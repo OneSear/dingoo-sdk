@@ -1,0 +1,92 @@
+AstroLander :
+  fichier cree : scores.dat 0 octets 811c9dc5
+  75 images e058cdb2, son : 24576 octets f3756ed9, 4 fichiers lus, 2 taches
+  memoire : 104932 octets de code et de variables, 673100 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+ListDirectory :
+  2 images a61b6cfe, 1 fichiers lus, 0 taches
+  memoire : 42272 octets de code et de variables, 186478 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+MineSweeper :
+  fichier cree : screenshot0.tga 230418 octets 7ee40c01
+  fichier cree : screenshot0.tga 230418 octets 455073cb
+  fichier cree : screenshot0.tga 230418 octets 1e1c1bf9
+  278 images 8d00079b, 1 fichiers lus, 0 taches
+  memoire : 51476 octets de code et de variables, 417489 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+SDLPong :
+  139 images a2d72081, son : 581632 octets 4c4a1dc5, 4 fichiers lus, 2 taches
+  memoire : 896912 octets de code et de variables, 811483 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+fgl_cube_demo :
+  118 images ac20067f, 1 fichiers lus, 0 taches
+  memoire : 246756 octets de code et de variables, 342942 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+fgl_model_demo :
+  118 images e8e1f298, 2 fichiers lus, 0 taches
+  memoire : 247620 octets de code et de variables, 10137210 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+fgl_sphere_demo :
+  118 images 867005a6, 1 fichiers lus, 0 taches
+  memoire : 246516 octets de code et de variables, 838750 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+fgl_sprite_demo :
+  118 images 2307c01c, 1 fichiers lus, 0 taches
+  memoire : 245188 octets de code et de variables, 342750 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+modplay_demo :
+  1 images 2a2e74a3, son : 112640 octets 7bbf14d8, 1 fichiers lus, 1 taches
+  memoire : 97380 octets de code et de variables, 600426 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+posix_readdir :
+  fichier cree : stdout.txt 142 octets fb22dbdc
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 26612 octets de code et de variables, 2750 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+printf_replacement :
+  fichier cree : stdout.txt 30 octets e9f097e3
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 25140 octets de code et de variables, 1650 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sdl_hello_world :
+  48 images 41961978, 0 fichiers lus, 0 taches
+  memoire : 255352 octets de code et de variables, 173366 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sml_audio_demo :
+  1 images 2a2e74a3, son : 499192 octets 9a5957fd, 1 fichiers lus, 1 taches
+  memoire : 48580 octets de code et de variables, 408930 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sml_mixer_demo :
+  1 images 2a2e74a3, son : 249596 octets 2efe0651, 1 fichiers lus, 2 taches
+  memoire : 78164 octets de code et de variables, 413034 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sml_overclock :
+  76 images 694f6420, 1 fichiers lus, 0 taches
+  memoire : 52292 octets de code et de variables, 186478 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sml_resource_demo :
+  49 images 71dfa419, son : 157848 octets 85932443, 3 fichiers lus, 2 taches
+  memoire : 83516 octets de code et de variables, 485601 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+sml_sprite_demo :
+  fichier cree : sprite.spt 5264 octets 093a3f8a
+  75 images 50b8300d, 5 fichiers lus, 0 taches
+  memoire : 46356 octets de code et de variables, 197366 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+smlgui_keyboard :
+  fichier cree : screenshot0.tga 230418 octets 18dee284
+  106 images a8297d06, 1 fichiers lus, 0 taches
+  memoire : 93852 octets de code et de variables, 447176 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+testthread :
+  76 images 9f594d30, 0 fichiers lus, 1 taches
+  memoire : 118288 octets de code et de variables, 185982 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+tga_viewer_sim :
+  76 images 2acd203c, 2 fichiers lus, 0 taches
+  memoire : 91120 octets de code et de variables, 206500 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+zaxxon_hello_world :
+  1 images 54131121, 0 fichiers lus, 0 taches
+  memoire : 91648 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -7,11 +7,10 @@
 #define FILE_MAX 40000
 #include "fsys.h"
 extern const u8 media_start[], media_end[];
-extern u16* g_pGameDecodeBuf;
 extern bool _memsys_init(void);
 extern u8 testStringH(void), testStringsH(void), testMath(void), testSetJmp(void), testSprite(void), testTexture(void);
 extern void* testArg[];
-static u16 lcd[320 * 240], buffer[320 * 240];
+static u16 lcd[320 * 240];
 void* _lcd_get_frame(void) { return lcd; }
 void _lcd_set_frame(void) {}
 static bool failed;
@@ -23,7 +22,6 @@ static void check(const char* name, bool ok) {
 int main(void) {
 	u32 i, picture;
 	display* d;
-	g_pGameDecodeBuf = buffer;
 	_app_path = "";
 	_memsys_init();
 	check("string.h", testStringH() == 0);

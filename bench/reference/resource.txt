@@ -1,0 +1,10 @@
+lecture : juste
+majuscules : juste
+dossiers : juste
+plusieurs points : juste
+fichier vide : juste
+texte ligne par ligne, puis ecriture refusee : juste
+fichier absent : juste
+ouverture en ecriture refusee : juste
+memoire pleine : juste
+autre fichier : juste

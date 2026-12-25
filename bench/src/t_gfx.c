@@ -102,5 +102,25 @@ int main(void) {
 	disp.flags |= DISPLAY_DIRECT;
 	COLDRUN(a, display_flip(&disp));
 	row("display_flip direct", a);
+#ifndef ORIGINAL /* fonctions ajoutées depuis */
+	COST("gfx_tex_draw_flip 32x32", gfx_tex_draw_flip(100, 100, &tx, GFX_FLIP_X));
+	COST("sprite_draw_flip 32x32", sprite_draw_flip(sp, 101, 100, 0, GFX_FLIP_X));
+	COST("gfx_tex_draw_scaled 32x32 en 64x64", gfx_tex_draw_scaled(100, 100, 64, 64, &tx));
+	COST("sprite_draw_scaled 32x32 en 64x64", sprite_draw_scaled(sp, 101, 100, 64, 64, 0));
+	COST("gfx_tex_draw_alpha 32x32, moitie", gfx_tex_draw_alpha(100, 100, &tx, 128));
+	COST("gfx_tex_draw_alpha 32x32, quart", gfx_tex_draw_alpha(100, 100, &tx, 64));
+	COST("sprite_draw_alpha 32x32, moitie", sprite_draw_alpha(sp, 101, 100, 0, 128));
+	COST("sprite_draw_alpha 32x32, quart", sprite_draw_alpha(sp, 101, 100, 0, 64));
+	COLDRUN(a, gfx_tex_draw_alpha(0, 0, &bg, 128));
+	row("gfx_tex_draw_alpha 320x240, moitie", a);
+	COLDRUN(a, gfx_tex_draw_alpha(0, 0, &bg, 64));
+	row("gfx_tex_draw_alpha 320x240, quart", a);
+	COLDRUN(a, gfx_rect_fill_draw_alpha(0, 0, 320, 240, 0, 128));
+	row("gfx_rect_fill_draw_alpha 320x240, moitie", a);
+	COLDRUN(a, gfx_rect_fill_draw_alpha(0, 0, 320, 240, 0, 64));
+	row("gfx_rect_fill_draw_alpha 320x240, quart", a);
+	COST("gfx_circle_draw, rayon 50", gfx_circle_draw(160, 120, 50, 0x1234));
+	COST("gfx_circle_fill_draw, rayon 50", gfx_circle_fill_draw(160, 120, 50, 0x1234));
+#endif
 	return 0;
 }

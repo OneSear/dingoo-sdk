@@ -1,0 +1,9 @@
+gfx_tex_draw_flip         5280 dessins, faux=0, hors de l'image=0
+sprite_draw_flip          5280 dessins, faux=0, hors de l'image=0
+gfx_tex_draw_scaled       4000 dessins, faux=0, hors de l'image=0
+sprite_draw_scaled        4000 dessins, faux=0, hors de l'image=0
+gfx_tex_draw_alpha        4000 dessins, faux=0, hors de l'image=0
+sprite_draw_alpha         4000 dessins, faux=0, hors de l'image=0
+gfx_rect_fill_draw_alpha  4000 dessins, faux=0, hors de l'image=0
+gfx_circle_draw           2000 dessins, faux=0, hors de l'image=0
+gfx_circle_fill_draw      2000 dessins, faux=0, hors de l'image=0

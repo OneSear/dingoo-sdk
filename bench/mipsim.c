@@ -20,6 +20,8 @@
  *   9007  copie des octets comme le DMA, en mémoire vive et sans passer par le cache
  *   9008  renvoie le nombre d'accès aux registres d'une autre largeur que celle prévue par le manuel, puis le remet à zéro
  *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail
+ *   9010  appelle une fonction après un certain nombre d'instructions, comme une interruption. $27 contient l'adresse où
+ *         reprendre
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,6 +44,8 @@ static struct {
 	u32 a, v;
 	u64 when;
 } later; /* appel 9009 */
+static u32 handler;       /* appel 9010 */
+static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
 static int profile;
 static u64 budget = 3000000000ull;
 
@@ -405,6 +409,12 @@ int main(int ac, char** av) {
 		}
 		if(icount > budget)
 			die("instruction budget exceeded", 0);
+		if(icount >= alarm && npc == p + 4) { /* pas entre un branchement et l'instruction qui le suit */
+			alarm = ~0ull;
+			R[27] = p;
+			p = pc = handler;
+			npc = p + 4;
+		}
 		u64 c0 = cyc;
 		fetch(p);
 		u32 x = *(u32*)(mem + (p & MASK));
@@ -519,6 +529,10 @@ int main(int ac, char** av) {
 					later.a = R[4];
 					later.v = R[5];
 					later.when = cyc + R[6];
+					R[2] = 0;
+				} else if(n == 9010) {
+					handler = R[4];
+					alarm = icount + R[5];
 					R[2] = 0;
 				} else {
 					R[2] = 89;

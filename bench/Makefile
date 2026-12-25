@@ -153,6 +153,7 @@ $(call test,string,start t_string $(LIBC))
 $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
+$(call test,effects,start t_effects $(DRAW),,,apres)
 $(call test,display,start t_display display stubs_nolcd $(LIBC),-n 4000000000)
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,frame,$(FRAME))
@@ -175,10 +176,11 @@ $(call test,gfx_nopref30,start t_gfx $(call NOPREF,$(DRAW)),,,apres)
 $(call test,frame_nopref30,$(call NOPREF,$(FRAME)),,,apres)
 
 # Avec des couleurs de 32 bits (option SML_COLOR_32BIT de la SML)
-$(foreach o,src/t_gfx src/t_edges $(addprefix $(SDK_apres)/src/sml/,graphics sprite),$(eval \
+$(foreach o,src/t_gfx src/t_edges src/t_effects $(addprefix $(SDK_apres)/src/sml/,graphics sprite),$(eval \
 	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,-DSML_COLOR_32BIT)))
 $(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
 $(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
+$(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
 
 # Options propres à libm dans son Makefile
 LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
@@ -193,6 +195,7 @@ $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC))
 $(call test,trig,start t_trig fixmath string stubs_strict,-n 100000000)
 $(call test,tga,start stdio_names t_tga graphics sprite fixmath display stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
+$(call test,resource,start stdio_names t_resource stdio ctype $(LIBC),,,apres)
 $(call test,sdl,start t_sdl stubs $(LIBC))
 $(call test,sdlblit,start t_sdlblit stubs $(LIBC))
 $(call test,sdlrle,start t_sdlrle stubs $(LIBC))
@@ -391,11 +394,11 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 	@touch $@
 
 # Compile tout le SDK avec son propre script, sur une copie, puis chaque exemple. Lance ensuite dans le simulateur
-# l'application de test des auteurs du SDK (dingoo_sdk/test), avec les bibliothèques entières.
+# l'application de test des auteurs du SDK (dingoo_sdk/test), avec les bibliothèques entières, puis les exemples.
 SAMPLES := $(notdir $(patsubst %/Makefile,%,$(wildcard $(SDK_apres)/samples/*/Makefile)))
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
-.PHONY: $(SAMPLES:%=sample_%)
+.PHONY: $(SAMPLES:%=sample_%) $(SAMPLES:%=run_%)
 sdk: export DINGOO_SDK := $(abspath $B/sdk_complet)
 sdk: $B/mipsim
 	@rm -rf $(DINGOO_SDK) && cp -R $(SDK_apres) $(DINGOO_SDK)
@@ -410,8 +413,28 @@ sdk: $B/mipsim
 	@$(LD412) $(LDFLAGS) $(foreach f,printf fprintf sprintf abort,--defsym $f=_$f) -o $B/app $B/o/app/*.o \
 		$(DINGOO_SDK)/test/main.o -L$(DINGOO_SDK)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
 	@$B/mipsim $B/app
+	@$(MAKE) $(SAMPLES:%=run_%)
+	@cd $B/out/apps && for f in $(SAMPLES); do echo "$$f :"; cat $$f.txt; done > ../apps.txt
+	@./compare.sh apps
 $(SAMPLES:%=sample_%): sample_%:
 	@$(MAKE) -C $(DINGOO_SDK)/samples/$* > $B/log/$@.txt 2>&1 || { tail -n 30 $B/log/$@.txt; false; }
+
+# Lance un exemple avec firmware.c, qui contient l'application et les autres fichiers de son dossier. Deux exemples n'ont pas
+# de fichiers à montrer : ceux de VIEWED les remplacent.
+VIEWED := $(addprefix $(abspath $(SDK_apres))/,test/testimg.tga samples/sml_sprite_demo/sprite0.tga)
+$(SAMPLES:%=run_%): run_%: $B/o/apres/start.o $B/o/apres/firmware.o | $B/mipsim
+	@mkdir -p $B/o/apps $B/bin/apps $B/out/apps
+	@{ echo '.globl app, files'; echo '.section .data.files'; echo 'files:'; echo '.section .rodata'; \
+		for f in $(if $(filter tga_viewer_sim posix_readdir,$*),$(VIEWED)) $$(find $(DINGOO_SDK)/samples/$* -type f | \
+				grep -vE '\.(c|cpp|h|o|elf|bin|app|sim|opendingux)$$|/Makefile$$' | sort); do \
+			printf '1: .asciiz "%s"\n.align 5\n2: .incbin "%s"\n3: .byte 0\n' $${f##*/} $$f; \
+			printf '.section .data.files\n.word 1b, 2b, 3b\n.section .rodata\n'; \
+		done; \
+		printf '.align 5\napp: .incbin "%s"\n' $(DINGOO_SDK)/samples/$*/*.[as][pi][pm]; \
+		echo '.section .data.files'; echo '.word 0, 0, 0'; } > $B/o/apps/$*.S
+	@$(CC412) $(ARCH) -c $B/o/apps/$*.S -o $B/o/apps/$*.o
+	@$(LD412) $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$* $^ $B/o/apps/$*.o
+	@timeout 300 $B/mipsim -c $B/bin/apps/$* > $B/out/apps/$*.ppm 2> $B/out/apps/$*.txt || true
 
 # Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
 # Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.

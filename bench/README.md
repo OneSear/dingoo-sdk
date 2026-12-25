@@ -6,7 +6,7 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 ./run.sh              # tous les tests, puis comparaison avec reference/
 ./run.sh gfx sound    # quelques tests seulement, avec leurs résultats
 ./run.sh qemu         # vérifie que QEMU calcule la même chose que le simulateur
-./run.sh sdk          # compile tout le SDK et ses 20 exemples, puis lance l'application de test du SDK
+./run.sh sdk          # compile tout le SDK, puis lance son application de test et ses 21 exemples
 ./run.sh gcc12        # compile les bibliothèques C du SDK avec GCC 12 et affiche ce qui bloque
 ./run.sh clean        # vide build/
 ```
@@ -39,12 +39,14 @@ Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt r
 | `sizes` | Fonctions mémoire : petites tailles et alignements | 2.1 et 3.1 |
 | `gfx`, `gfx_nopref30`, `gfx_32bit` | Fonctions de dessin | 3.2 |
 | `edges`, `edges_32bit`, `clip`, `bugs3` | Fonctions de dessin : bords exacts de l'image et débordements | 2.1 et 6.1 |
+| `effects`, `effects_32bit` | Miroir, zoom, transparence, cercles et disques | 3.10 |
 | `display` | `display_flip()` : formats, tailles, retournements et filtres | 4 et 6.1 |
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
 | `opt_*` | Image type avec d'autres options de compilation ou GCC 12 | 5 et A.5 |
 | `float`, `float2`, `float_ieee` | Nombres flottants, comparés à la norme IEEE 754 | 3.3 |
 | `libm`, `float_all` | Fonctions `float` de libm : durée, puis précision sur 70 millions de valeurs | 3.3 |
 | `tga`, `stdio` | Images TGA et lecture de fichiers | 3.4, 4 et 6.1 |
+| `resource` | Fichiers rangés dans l'application | 3.10 |
 | `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 4, 6.1 et A.3 |
 | `fixmath`, `fixmath2`, `trig` | Virgule fixe | 3.7, 6.1 et A.4 |
 | `fix_all` | Virgule fixe : toutes les racines carrées possibles, tous les angles d'un tour | 2.1 et 3.7 |
@@ -57,6 +59,7 @@ Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt r
 | `time` | Heure, date et durées | 6.1 |
 | `hw` | Fréquence du processeur, réglage de la mémoire vive et DMA | 6.1 et 8 |
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
+| `apps` (avec `./run.sh sdk`) | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
 
@@ -64,7 +67,8 @@ Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` 
 
 - `mipsim.c` : le simulateur. Ses options et ses hypothèses sont décrites au début du fichier.
 - `src/` : les programmes de test (`t_*.c`) et ce qui remplace le firmware (`stubs*.c`, `fsys.h`).
-- `src/model.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle.
+- `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM.
+- `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
 - `pcmdiff.c`, `ieee.c`, `fixall.c` et `floatall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG.
