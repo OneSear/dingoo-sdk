@@ -159,9 +159,12 @@ $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
 $(call variant,t_profile,src/t_frame.c,-DPROFILE)
 # La même image type avec une mémoire vive plus rapide, puis plus lente
+$(call test,frame_mem0,$(FRAME),-f 0 -w 0)
 $(call test,frame_mem25,$(FRAME),-f 25 -w 20)
 $(call test,frame_mem60,$(FRAME),-f 60 -w 50)
 $(call test,frame_mem80,$(FRAME),-f 80 -w 60)
+# Sans l'instruction pref 4
+$(call test,frame_nopref4,$(FRAME),-d,,apres)
 
 # Sans l'instruction pref 30
 NOPREF = $(patsubst graphics,graphics_nopref30,$(1:string=string_nopref30))
@@ -202,6 +205,7 @@ $(call test,slcd,start t_slcd control timer time malloc snprintf stubs_strict $(
 $(call test,misc,start t_misc malloc snprintf stubs_libc string)
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
 $(call test,printf,start t_printf malloc snprintf stubs_libc string)
+$(call test,fprintf,start stdio_names t_fprintf stdio snprintf stubs $(LIBC))
 $(call test,float,start t_float string)
 $(call test,float2,start t_float2 string)
 

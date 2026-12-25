@@ -43,22 +43,22 @@ Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt r
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
 | `opt_*` | Image type avec d'autres options de compilation ou GCC 12 | 5 et A.5 |
 | `float`, `float2`, `float_ieee` | Nombres flottants, comparés à la norme IEEE 754 | 3.3 |
-| `libm`, `float_all` | Fonctions `float` de libm : durée, puis précision sur 70 millions de valeurs | |
+| `libm`, `float_all` | Fonctions `float` de libm : durée, puis précision sur 70 millions de valeurs | 3.3 |
 | `tga`, `stdio` | Images TGA et lecture de fichiers | 3.4, 4 et 6.1 |
 | `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 4, 6.1 et A.3 |
 | `fixmath`, `fixmath2`, `trig` | Virgule fixe | 3.7, 6.1 et A.4 |
 | `fix_all` | Virgule fixe : toutes les racines carrées possibles, tous les angles d'un tour | 2.1 et 3.7 |
 | `sound`, `play`, `wav`, `bugs_mixer` | Mixeur, sortie audio et fichiers WAV | 4, 6.1 et A.3 |
-| `sdl`, `slcd` | SDL : copies, horloge et pilote vidéo | 3.1, 4, 6.1 et A.6 |
-| `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | |
-| `sdlgame`, `sdlgame_rle` | Image de jeu dessinée avec SDL, sans et avec l'option `SDL_RLEACCEL` | |
-| `printf`, `printf_linux` | Textes de `sprintf`, comparés à ceux de Linux | |
-| `misc`, `malloc` | `malloc` et `sprintf` | 5, 6.1 et A.6 |
+| `sdl`, `slcd` | SDL : copies, remplissage, horloge et pilote vidéo | 3.1, 4, 6.1 et A.6 |
+| `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | 3.8 et A.6 |
+| `sdlgame`, `sdlgame_rle` | Image de jeu dessinée avec SDL, sans et avec l'option `SDL_RLEACCEL` | 3.8 et A.6 |
+| `printf`, `printf_linux`, `fprintf` | Textes de `sprintf`, comparés à ceux de Linux, et longs textes de `fprintf` | 6.1 |
+| `misc`, `malloc` | `malloc` et `sprintf` | 4, 6.1 et A.6 |
 | `time` | Heure, date et durées | 6.1 |
 | `hw` | Fréquence du processeur, réglage de la mémoire vive et DMA | 6.1 et 8 |
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
 
-Le suffixe `_nopref30` désigne le SDK compilé sans l'instruction `pref 30`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
+Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
 
 ## Contenu du dossier
 

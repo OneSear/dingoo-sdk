@@ -1,0 +1,3 @@
+fprintf(),  12 textes de 0 a 8000 caracteres : 0 longueurs renvoyees fausses, 0 fichiers faux
+avant : vfprintf(), 12 textes de 0 a 8000 caracteres : 11 longueurs renvoyees fausses, 3 fichiers faux
+apres : vfprintf(), 12 textes de 0 a 8000 caracteres : 0 longueurs renvoyees fausses, 0 fichiers faux
