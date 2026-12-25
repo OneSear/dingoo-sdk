@@ -25,13 +25,15 @@ struct tm
   int tm_isdst;
 };
 
-#define CLOCKS_PER_SEC (OS_TICKS_PER_SEC * 10000)
+// The clock only advances 100 times per second. This unit lets it run for almost 12 hours before it starts again from 0.
+#define CLOCKS_PER_SEC (OS_TICKS_PER_SEC * 1000)
 
 extern clock_t clock();
 
-extern time_t time(time_t* timer); //stub
-extern struct tm* localtime(const time_t* timer); //stub
-extern time_t mktime(struct tm *tm); //stub
+extern time_t time(time_t* timer);
+extern struct tm* localtime(const time_t* timer);
+extern struct tm* gmtime(const time_t* timer);
+extern time_t mktime(struct tm *tm);
 
 #ifdef __cplusplus
 }

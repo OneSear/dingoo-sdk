@@ -11,7 +11,7 @@ extern "C"
 extern unsigned int GetTickCount();
 #define GetTickCount_Resolution 1000000
 // The macro below fixes the problems with GetTickCount, but the function shouldn't be used.
-#define GetTickCount() ((OSTimeGet() * GetTickCount_Resolution) / OS_TICKS_PER_SEC)
+#define GetTickCount() (OSTimeGet() * (GetTickCount_Resolution / OS_TICKS_PER_SEC))
 
 extern void detect_clock();
 

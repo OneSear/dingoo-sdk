@@ -4,9 +4,9 @@
 
 int gettimeofday(struct timeval* tv, void* tzp){
 	if(tv != NULL) {
-		long tt = OSTimeGet();
-		tv->tv_sec = tt / 100;
-		tv->tv_usec = ((tt * 10000) % 1000000);
+		unsigned long tt = OSTimeGet();
+		tv->tv_sec = tt / OS_TICKS_PER_SEC;
+		tv->tv_usec = (tt % OS_TICKS_PER_SEC) * (1000000 / OS_TICKS_PER_SEC);
 	}
 	return 0;
 }

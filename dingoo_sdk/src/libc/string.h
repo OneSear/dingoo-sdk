@@ -8,7 +8,7 @@ extern "C"
 
 #include <stddef.h>
 
-extern int   strlen(const char *inStr);
+extern size_t strlen(const char *inStr);
 
 extern char *strchr(const char *inStr, int inChar);
 extern char *strrchr(const char *inStr, int inChar);

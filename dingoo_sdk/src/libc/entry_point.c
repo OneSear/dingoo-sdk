@@ -26,6 +26,7 @@ char* __to_locale_ansi(wchar_t* inInput) {
 }*/
 
 char* _app_path = NULL;
+extern char* _app_name;
 
 jmp_buf _libc_exit_jmp_buf;
 int     _libc_exit_status;
@@ -41,8 +42,8 @@ extern _PVFV __DTOR_LIST__[];
 extern _PVFV __DTOR_END__[];
 
 #ifdef MPU_JZ4740
-extern int _fread(void* ptr, size_t size, size_t count, FILE* stream);
-extern int _fwrite(const void* ptr, size_t size, size_t count, FILE* stream);
+extern size_t _fread(void* ptr, size_t size, size_t count, FILE* stream);
+extern size_t _fwrite(const void* ptr, size_t size, size_t count, FILE* stream);
 extern int _fseek(FILE* stream, long int offset, int origin);
 extern int _fprintf(FILE* stream, const char *fmt, ...);
 extern int _printf(const char *fmt, ...);
@@ -84,6 +85,8 @@ char* _app_path_init(const char* inPath) {
 		if((inPath[i] == '\\') || (inPath[i] == '/'))
 			j = i + 1;
 	}
+	if(_app_name == NULL)
+		_app_name = (char*)&inPath[j];
 	_app_path = (char*)malloc(FILENAME_MAX);
 	if(_app_path == NULL)
 		return NULL;

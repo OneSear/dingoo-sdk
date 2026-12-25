@@ -30,6 +30,11 @@ typedef struct {
 	_file_type_e type;
 	void*        data;
 	bool         eof;
+	bool         buffer_none;  // Asked by setbuf(stream, NULL).
+	bool         buffer_alloc; // Allocated by fread(), not given to setbuf().
+	uint16_t     buffer_pos;   // Next byte that the application will read.
+	uint16_t     buffer_len;   // Number of bytes read from the file.
+	uint8_t*     buffer;       // Bytes read ahead for the small reads, NULL until the first one.
 } _file_t;
 
 typedef struct {
@@ -46,6 +51,36 @@ extern char* _app_path;
 
 
 
+// The standard streams are only addresses: there is no _file_t behind them.
+static inline bool _file_reserved(FILE* stream) {
+	return (((uintptr_t)stream - (uintptr_t)&_stream_reserved) < sizeof(_stream_reserved));
+}
+
+// Forgets the bytes read ahead, and returns how many of them the application has not read.
+static long int _file_buffer_clear(_file_t* inFile) {
+	long int tempAhead = (inFile->buffer_len - inFile->buffer_pos);
+	inFile->buffer_pos = 0;
+	inFile->buffer_len = 0;
+	return tempAhead;
+}
+
+// Same, but also puts the file back where the application believes it is.
+static void _file_buffer_sync(_file_t* inFile) {
+	long int tempAhead = _file_buffer_clear(inFile);
+	if(tempAhead != 0)
+		fsys_fseek((FILE*)inFile->data, -tempAhead, FSYS_SEEK_CUR);
+}
+
+// Reads a file of the firmware, and returns the number of bytes read.
+static size_t _file_read(_file_t* inFile, void* outPtr, size_t inLength) {
+	if(fsys_feof((FILE*)inFile->data))
+		return 0;
+	int tempRead = fsys_fread(outPtr, 1, inLength, (FILE*)inFile->data);
+	return (tempRead > 0 ? tempRead : 0);
+}
+
+
+
 char* _file_path(const char* inPath) {
 	if(inPath == NULL)
 		return NULL;
@@ -57,6 +92,8 @@ char* _file_path(const char* inPath) {
 	}
 
 	char* tempPath = (char*)malloc(strlen(_app_path) + strlen(inPath) + 3);
+	if(tempPath == NULL)
+		return NULL;
 	if((inPath[0] == '/') || (inPath[0] == '\\')) {
 		// TODO - Fix unix style absolute paths.
 		free(tempPath);
@@ -115,26 +152,28 @@ FILE* fopen(const char* filename, const char* mode) {
 		return NULL;
 	}
 
-	tempFile->eof = false;
+	tempFile->eof          = false;
+	tempFile->buffer_none  = false;
+	tempFile->buffer_alloc = false;
+	tempFile->buffer_pos   = 0;
+	tempFile->buffer_len   = 0;
+	tempFile->buffer       = NULL;
 
 	return (FILE*)tempFile;
 }
 
 int fclose(FILE* stream) {
-	if(stream == stdin)
-		return 0;
-	if(stream == stdout)
-		return 0;
-	if(stream == stderr)
-		return 0;
-	if(stream == _serial)
+	if(_file_reserved(stream))
 		return 0;
 
 	_file_t* tempFile = (_file_t*)stream;
 
 	int res = 0;
-	if(tempFile->type == _file_type_file)
+	if(tempFile->type == _file_type_file) {
 		res = fsys_fclose((FILE*)tempFile->data);
+		if(tempFile->buffer_alloc)
+			free(tempFile->buffer);
+	}
 
 	if(tempFile->type == _file_type_mem) {
 		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
@@ -185,9 +224,21 @@ int fileno(FILE *f) {
     return -1;
 }
 
+// Only the reads have a buffer. NULL means that there must be none.
 void setbuf(FILE *stream, char *buf) {
-	(void)stream;
-        (void)buf;
+	if((stream == NULL) || _file_reserved(stream))
+		return;
+
+	_file_t* tempFile = (_file_t*)stream;
+	if(tempFile->type != _file_type_file)
+		return;
+
+	_file_buffer_sync(tempFile);
+	if(tempFile->buffer_alloc)
+		free(tempFile->buffer);
+	tempFile->buffer_alloc = false;
+	tempFile->buffer_none  = (buf == NULL);
+	tempFile->buffer       = (uint8_t*)buf;
 }
 
 
@@ -196,15 +247,26 @@ int _fseek(FILE* stream, long int offset, int origin) {
 #else
 int fseek(FILE* stream, long int offset, int origin) {
 #endif
-	if((stream == stdin) || (stream == stdout) || (stream == stderr))
-		return -1;
-	if(stream == _serial)
+	if(_file_reserved(stream))
 		return -1;
 
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file)
 	{
+		// A move inside the bytes read ahead does not need the firmware.
+		if((tempFile->buffer_len != 0) && (origin != FSYS_SEEK_END)) {
+			long int tempMove = (origin == FSYS_SEEK_SET ? (offset - ftell(stream)) : offset);
+			if((tempMove >= -tempFile->buffer_pos) && (tempMove <= (tempFile->buffer_len - tempFile->buffer_pos))) {
+				tempFile->buffer_pos += tempMove;
+				tempFile->eof = false;
+				return 0;
+			}
+		}
+
+		long int tempAhead = _file_buffer_clear(tempFile);
+		if(origin == FSYS_SEEK_CUR)
+			offset -= tempAhead;
 		int pos = fsys_fseek((FILE*)tempFile->data, offset, origin);
 		//we can detect success only when SET mode
 		if(origin == FSYS_SEEK_SET) {
@@ -242,6 +304,7 @@ int fseek(FILE* stream, long int offset, int origin) {
 			return -1;
 
 		tempFileMem->offset = (uintptr_t)tempOffset;
+		tempFile->eof = false;
 		return 0;
 	}
 
@@ -249,15 +312,15 @@ int fseek(FILE* stream, long int offset, int origin) {
 }
 
 long int ftell(FILE* stream) {
-	if((stream == stdin) || (stream == stdout) || (stream == stderr))
-		return -1;
-	if(stream == _serial)
+	if(_file_reserved(stream))
 		return -1;
 
 	_file_t* tempFile = (_file_t*)stream;
 
-	if(tempFile->type == _file_type_file)
-		return fsys_ftell((FILE*)tempFile->data);
+	if(tempFile->type == _file_type_file) {
+		long int tempPos = fsys_ftell((FILE*)tempFile->data);
+		return (tempPos < 0 ? tempPos : (tempPos - (tempFile->buffer_len - tempFile->buffer_pos)));
+	}
 
 	if(tempFile->type == _file_type_mem) {
 		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
@@ -270,9 +333,7 @@ long int ftell(FILE* stream) {
 
 
 int ferror(FILE* stream) {
-	if((stream == stdin) || (stream == stdout) || (stream == stderr))
-		return 0;
-	if(stream == _serial)
+	if(_file_reserved(stream))
 		return 0;
 
 	_file_t* tempFile = (_file_t*)stream;
@@ -284,9 +345,7 @@ int ferror(FILE* stream) {
 }
 
 int feof(FILE* stream) {
-	if((stream == stdin) || (stream == stdout) || (stream == stderr))
-		return 0;
-	if(stream == _serial)
+	if(_file_reserved(stream))
 		return 0;
 	return (((_file_t*)stream)->eof ? 1 : 0);
 }
@@ -294,10 +353,12 @@ int feof(FILE* stream) {
 
 
 #ifdef MPU_JZ4740
-int _fread(void* ptr, size_t size, size_t count, FILE* stream) {
+size_t _fread(void* ptr, size_t size, size_t count, FILE* stream) {
 #else
-int fread(void* ptr, size_t size, size_t count, FILE* stream) {
+size_t fread(void* ptr, size_t size, size_t count, FILE* stream) {
 #endif
+	if((size == 0) || (count == 0))
+		return 0;
 	if((stream == stdout) || (stream == stderr))
 		return 0;
 	if(stream == stdin) {
@@ -313,22 +374,56 @@ int fread(void* ptr, size_t size, size_t count, FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file) {
-		if(fsys_feof((FILE*)tempFile->data) && (size != 0) && (count != 0)) {
-			tempFile->eof = true;
-			return 0;
+		uint8_t* tempPtr  = (uint8_t*)ptr;
+		size_t   tempLeft = (size * count);
+		size_t   tempRead = (tempFile->buffer_len - tempFile->buffer_pos);
+		if(tempRead > tempLeft)
+			tempRead = tempLeft;
+		if(tempRead != 0) {
+			memcpy(tempPtr, &tempFile->buffer[tempFile->buffer_pos], tempRead);
+			tempFile->buffer_pos += tempRead;
+			if(tempRead == tempLeft)
+				return count;
+			tempPtr  += tempRead;
+			tempLeft -= tempRead;
 		}
 
-		int ret = fsys_fread(ptr, size, count, (FILE*)tempFile->data);
-		if((ret < 0) || ((size_t)ret < count))
-			tempFile->eof = true;
-		return ret;
+		// The big reads go straight to their destination.
+		bool tempDirect = (tempFile->buffer_none || (tempLeft >= BUFSIZ));
+		if(!tempDirect && (tempFile->buffer == NULL)) {
+			tempFile->buffer       = (uint8_t*)malloc(BUFSIZ);
+			tempFile->buffer_alloc = (tempFile->buffer != NULL);
+			tempDirect             = (tempFile->buffer == NULL);
+		}
+		_file_buffer_clear(tempFile);
+
+		while(tempLeft != 0) {
+			if(tempDirect) {
+				tempRead = _file_read(tempFile, tempPtr, tempLeft);
+			} else {
+				tempRead = tempFile->buffer_len = _file_read(tempFile, tempFile->buffer, BUFSIZ);
+				if(tempRead > tempLeft)
+					tempRead = tempLeft;
+				memcpy(tempPtr, tempFile->buffer, tempRead);
+				tempFile->buffer_pos = tempRead;
+			}
+			if(tempRead == 0)
+				break;
+			tempPtr  += tempRead;
+			tempLeft -= tempRead;
+		}
+
+		if(tempLeft == 0)
+			return count;
+		tempFile->eof = true;
+		return (((size * count) - tempLeft) / size);
 	}
 
 	if(tempFile->type == _file_type_mem) {
 		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
 
 		if(!tempFileMem->read)
-			return -1;
+			return 0;
 
 		uintptr_t tempMaxCount = ((tempFileMem->size - tempFileMem->offset) / size);
 		if(count > tempMaxCount) {
@@ -345,10 +440,12 @@ int fread(void* ptr, size_t size, size_t count, FILE* stream) {
 }
 
 #ifdef MPU_JZ4740
-int _fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
+size_t _fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 #else
-int fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
+size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 #endif
+	if((size == 0) || (count == 0))
+		return 0;
 	if(stream == stdin)
 		return 0;
 	if(stream == stdout) {
@@ -368,17 +465,18 @@ int fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file) {
+		_file_buffer_sync(tempFile);
 		int ret = fsys_fwrite(ptr, size, count, (FILE*)tempFile->data);
 		if((ret < 0) || ((size_t)ret < count))
 			tempFile->eof = true;
-		return ret;
+		return (ret < 0 ? 0 : ret);
 	}
 
 	if(tempFile->type == _file_type_mem) {
 		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
 
 		if(!tempFileMem->write)
-			return -1;
+			return 0;
 
 		uintptr_t tempMaxCount = ((tempFileMem->size - tempFileMem->offset) / size);
 		if(count > tempMaxCount) {
@@ -395,16 +493,23 @@ int fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 }
 
 int fflush(FILE* stream) {
+	if((stream == NULL) || _file_reserved(stream))
+		return 0;
 
 	_file_t* tempFile = (_file_t*)stream;
 
-	if(tempFile->type == _file_type_file)
+	if(tempFile->type == _file_type_file) {
+		_file_buffer_sync(tempFile);
 		return fsys_flush_cache((FILE*)tempFile->data);
+	}
 
 	return 0;
 }
 
 void clearerr(FILE *stream) {
+	if(_file_reserved(stream))
+		return;
+
 	_file_t* tempFile = (_file_t*)stream;
 
 #ifdef MPU_JZ4740
@@ -541,6 +646,12 @@ char* gets(char* s) {
 
 
 int fgetc(FILE* stream) {
+	if(!_file_reserved(stream)) {
+		_file_t* tempFile = (_file_t*)stream;
+		if((tempFile->type == _file_type_file) && (tempFile->buffer_pos != tempFile->buffer_len))
+			return tempFile->buffer[tempFile->buffer_pos++];
+	}
+
 	unsigned char c;
 
 	if (fread(&c, 1, 1, stream) != 1)
@@ -593,7 +704,7 @@ int fputs(const char* str, FILE* stream) {
 	if(str == NULL)
 		return 0;
 
-	int len = strlen(str);
+	size_t len = strlen(str);
 	if(fwrite(str, 1, len, stream) != len)
 		return EOF;
 	return 0;

@@ -120,8 +120,10 @@ _align_block* _align_block_create() {
 	if(tempBlock == NULL)
 		return NULL;
 	uintptr_t i;
-	for(i = 0; i < 256; i++)
+	for(i = 0; i < 256; i++) {
 		tempBlock->entry[i].align = NULL;
+		tempBlock->entry[i].real  = NULL;
+	}
 	tempBlock->next = NULL;
 	return tempBlock;
 }
@@ -192,7 +194,7 @@ void* _realloc(void* ptr, size_t size) {
 		tempAlloc = memalign(tempAlign->bound, size);
 		if(tempAlloc == NULL)
 			return NULL;
-		memcpy(tempAlloc, ptr, tempAlign->size);
+		memcpy(tempAlloc, ptr, (size < tempAlign->size ? size : tempAlign->size));
 		_free(ptr);
 		return tempAlloc;
 	}
@@ -214,8 +216,9 @@ void _free(void* ptr) {
 
 	_align_block_entry* tempAlign = _align_block_find(_align_list, ptr);
 	if(tempAlign != NULL) {
-		__free(tempAlign);
+		__free(tempAlign->real);
 		tempAlign->align = NULL;
+		tempAlign->real  = NULL;
 		return;
 	}
 
@@ -249,7 +252,7 @@ void* memalign(size_t align, size_t size) {
 	void* tempAlloc = __malloc(size + (align - 1));
 	if(tempAlloc == NULL)
 		return NULL;
-	tempOut = (void*)(((uintptr_t)tempAlloc + (align - 1)) & (align - 1));
+	tempOut = (void*)(((uintptr_t)tempAlloc + (align - 1)) & ~(align - 1));
 	if(_align_block_add(_align_list, tempOut, tempAlloc, align, size))
 		return tempOut;
 	__free(tempAlloc);

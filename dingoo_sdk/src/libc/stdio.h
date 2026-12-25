@@ -15,6 +15,8 @@ typedef long int fpos_t;
 
 #define EOF -1
 
+#define BUFSIZ 512
+
 #define SEEK_SET FSYS_SEEK_SET
 #define SEEK_CUR FSYS_SEEK_CUR
 #define SEEK_END FSYS_SEEK_END
@@ -50,8 +52,8 @@ extern void     rewind(FILE *stream);
 extern long int ftell(FILE* stream);
 extern int      ferror(FILE* stream);
 extern int      feof(FILE* stream);
-extern int      fread(void* ptr, size_t size, size_t count, FILE* stream);
-extern int      fwrite(const void* ptr, size_t size, size_t count, FILE* stream);
+extern size_t   fread(void* ptr, size_t size, size_t count, FILE* stream);
+extern size_t   fwrite(const void* ptr, size_t size, size_t count, FILE* stream);
 extern int      fflush(FILE* stream);
 extern void     clearerr(FILE *stream);
 

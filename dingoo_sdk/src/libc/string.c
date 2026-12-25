@@ -2,17 +2,32 @@
 #include <string.h>
 #include <stdint.h>
 #include <ctype.h>
-
-#ifdef MPU_JZ4740
-#include <jz4740/dma.h>
-#endif
+#include <dingoo/cache.h>
 
 
 
-int strlen(const char* inStr) {
-	uintptr_t i;
-	for(i = 0; inStr[i] != '\0'; i++);
-	return i;
+// A word that may be part of any object, and the same at any address (lwl and lwr on MIPS).
+typedef uint32_t __attribute__((may_alias)) _word_t;
+typedef struct {
+	uint32_t word;
+} __attribute__((packed, may_alias)) _word_packed_t;
+
+
+
+size_t strlen(const char* inStr) {
+	const char* tempPtr;
+	for(tempPtr = inStr; (uintptr_t)tempPtr & 3; tempPtr++) {
+		if(*tempPtr == '\0')
+			return (tempPtr - inStr);
+	}
+	// Look for the word that holds the end of the string, then for the end itself.
+	uint32_t tempWord;
+	do {
+		tempWord = *(const _word_t*)tempPtr;
+		tempPtr += 4;
+	} while(((tempWord - 0x01010101) & ~tempWord & 0x80808080) == 0);
+	for(tempPtr -= 4; *tempPtr != '\0'; tempPtr++);
+	return (tempPtr - inStr);
 }
 
 
@@ -20,9 +35,7 @@ int strlen(const char* inStr) {
 char* strchr(const char* inStr, int inChar) {
 	if(inStr == NULL)
 		return NULL;
-	if((inChar < -128) || (inChar >= 256))
-		return NULL;
-	char tempChar = (inChar >= 128 ? (inChar - 256) : inChar);
+	char tempChar = (char)inChar;
 	if(tempChar == '\0')
 		return &inStr[strlen(inStr)];
 	uintptr_t i;
@@ -36,9 +49,7 @@ char* strchr(const char* inStr, int inChar) {
 char* strrchr(const char* inStr, int inChar) {
 	if(inStr == NULL)
 		return NULL;
-	if((inChar < -128) || (inChar >= 256))
-		return NULL;
-	char tempChar = (inChar >= 128 ? (inChar - 256) : inChar);
+	char tempChar = (char)inChar;
 	if(tempChar == '\0')
 		return &inStr[strlen(inStr)];
 	uintptr_t i;
@@ -54,7 +65,7 @@ char* strstr(const char* inStr, const char* inFind) {
 	if((inStr == NULL) || (inFind == NULL))
 		return NULL;
 	if(inFind[0] == '\0')
-		return &inStr[strlen(inStr)];
+		return (char*)inStr;
 	uintptr_t i, j;
 	for(i = 0; inStr[i] != '\0'; i++) {
 		if(inStr[i] == inFind[0]) {
@@ -245,9 +256,7 @@ char *strpbrk(const char *s1, const char *s2)
 void* memchr (const void* inPtr, int inChar, size_t inLength) {
 	if(inPtr == NULL)
 		return NULL;
-	if((inChar < -128) || (inChar >= 256))
-		return NULL;
-	unsigned char tempChar = (inChar < 0 ? (inChar + 256) : inChar);
+	unsigned char tempChar = (unsigned char)inChar;
 	unsigned char* tempPtr = (unsigned char*)inPtr;
 	uintptr_t i;
 	for(i = 0; i < inLength; i++) {
@@ -265,58 +274,100 @@ void* memcpy(void* outDest, const void* inSrc, size_t inLength) {
 	if((outDest == NULL) || (inSrc == NULL))
 		return NULL;
 
-	/*if(inLength > 16384) {
-		uintptr_t tempChannel = dma_free();
-		if(tempChannel < 6) {
-			dma_copy(tempChannel, outDest, inSrc, inLength);
-			dma_wait(tempChannel, 0);
-			return outDest;
+	// The copy always goes forwards: memmove() relies on it.
+	uint8_t*       tempDest = (uint8_t*)outDest;
+	const uint8_t* tempSrc  = (const uint8_t*)inSrc;
+	uint32_t a, b, c, d, e, f, g, h;
+	if(inLength < 16) {
+		if(inLength & 8) {
+			a = ((const _word_packed_t*)tempSrc)[0].word;
+			b = ((const _word_packed_t*)tempSrc)[1].word;
+			((_word_packed_t*)tempDest)[0].word = a;
+			((_word_packed_t*)tempDest)[1].word = b;
+			tempSrc  += 8;
+			tempDest += 8;
 		}
-	}*/
+		if(inLength & 4) {
+			((_word_packed_t*)tempDest)->word = ((const _word_packed_t*)tempSrc)->word;
+			tempSrc  += 4;
+			tempDest += 4;
+		}
+		inLength &= 3;
+	} else {
+		for(; (uintptr_t)tempDest & 3; inLength--)
+			*(tempDest++) = *(tempSrc++);
 
-	size_t i;
-
-	/*if((((uintptr_t)outDest | (uintptr_t)inSrc) & 15) == 0) {
-		register uint32_t a, b, c, d;
-		i = 0;
-		for(i = 0, j = 0; i < (inLength >> 4); i++, j += 4) {
-			a = ((uint32_t*)inSrc)[j + 0];
-			b = ((uint32_t*)inSrc)[j + 1];
-			c = ((uint32_t*)inSrc)[j + 2];
-			d = ((uint32_t*)inSrc)[j + 3];
-			((uint32_t*)outDest)[j + 0] = a;
-			((uint32_t*)outDest)[j + 1] = b;
-			((uint32_t*)outDest)[j + 2] = c;
-			((uint32_t*)outDest)[j + 3] = d;
+		_word_t* tempDest32 = (_word_t*)tempDest;
+		if(((uintptr_t)tempSrc & 3) == 0) {
+			const _word_t* tempSrc32 = (const _word_t*)tempSrc;
+			// A line must not be reserved while it still holds bytes to be copied.
+			if((inLength >= DCACHE_PREPARE_MIN) && (((uintptr_t)tempSrc - (uintptr_t)tempDest) >= DCACHE_LINE_SIZE)) {
+				for(; (uintptr_t)tempDest32 & (DCACHE_LINE_SIZE - 1); inLength -= 4)
+					*(tempDest32++) = *(tempSrc32++);
+				for(; inLength >= DCACHE_LINE_SIZE; inLength -= DCACHE_LINE_SIZE, tempDest32 += 8, tempSrc32 += 8) {
+					__dcache_line_prepare(tempDest32);
+					a = tempSrc32[0];
+					b = tempSrc32[1];
+					c = tempSrc32[2];
+					d = tempSrc32[3];
+					e = tempSrc32[4];
+					f = tempSrc32[5];
+					g = tempSrc32[6];
+					h = tempSrc32[7];
+					tempDest32[0] = a;
+					tempDest32[1] = b;
+					tempDest32[2] = c;
+					tempDest32[3] = d;
+					tempDest32[4] = e;
+					tempDest32[5] = f;
+					tempDest32[6] = g;
+					tempDest32[7] = h;
+				}
+			}
+			for(; inLength >= 32; inLength -= 32, tempDest32 += 8, tempSrc32 += 8) {
+				a = tempSrc32[0];
+				b = tempSrc32[1];
+				c = tempSrc32[2];
+				d = tempSrc32[3];
+				e = tempSrc32[4];
+				f = tempSrc32[5];
+				g = tempSrc32[6];
+				h = tempSrc32[7];
+				tempDest32[0] = a;
+				tempDest32[1] = b;
+				tempDest32[2] = c;
+				tempDest32[3] = d;
+				tempDest32[4] = e;
+				tempDest32[5] = f;
+				tempDest32[6] = g;
+				tempDest32[7] = h;
+			}
+			for(; inLength >= 4; inLength -= 4)
+				*(tempDest32++) = *(tempSrc32++);
+			tempSrc = (const uint8_t*)tempSrc32;
+		} else {
+			const _word_packed_t* tempSrc32 = (const _word_packed_t*)tempSrc;
+			for(; inLength >= 16; inLength -= 16, tempDest32 += 4, tempSrc32 += 4) {
+				a = tempSrc32[0].word;
+				b = tempSrc32[1].word;
+				c = tempSrc32[2].word;
+				d = tempSrc32[3].word;
+				tempDest32[0] = a;
+				tempDest32[1] = b;
+				tempDest32[2] = c;
+				tempDest32[3] = d;
+			}
+			for(; inLength >= 4; inLength -= 4)
+				*(tempDest32++) = (tempSrc32++)->word;
+			tempSrc = (const uint8_t*)tempSrc32;
 		}
-		for(i <<= 4; i < inLength; i++)
-			((uint8_t*)outDest)[i] = ((uint8_t*)inSrc)[i];
-	} else if((((uintptr_t)outDest | (uintptr_t)inSrc) & 7) == 0) {
-		register uint32_t a, b;
-		for(i = 0, j = 0; i < (inLength >> 3); i++, j += 2) {
-			a = ((uint32_t*)inSrc)[j + 0];
-			b = ((uint32_t*)inSrc)[j + 1];
-			((uint32_t*)outDest)[j + 0] = a;
-			((uint32_t*)outDest)[j + 1] = b;
-		}
-		for(i <<= 3; i < inLength; i++)
-			((uint8_t*)outDest)[i] = ((uint8_t*)inSrc)[i];
-	} else if((((uintptr_t)outDest | (uintptr_t)inSrc) & 3) == 0) {
-		for(i = 0; i < (inLength >> 2); i++)
-			((uint32_t*)outDest)[i] = ((uint32_t*)inSrc)[i];
-		for(i <<= 2; i < inLength; i++)
-			((uint8_t*)outDest)[i] = ((uint8_t*)inSrc)[i];
-	} else if((((uintptr_t)outDest | (uintptr_t)inSrc) & 1) == 0) {
-		for(i = 0; i < (inLength >> 1); i++)
-			((uint16_t*)outDest)[i] = ((uint16_t*)inSrc)[i];
-		if((i << 1) < inLength)
-			((uint8_t*)outDest)[(i << 1) + 1] = ((uint8_t*)inSrc)[(i << 1) + 1];
-	} else */{
-		for(i = 0; i < inLength; i++)
-			((uint8_t*)outDest)[i] = ((uint8_t*)inSrc)[i];
+		tempDest = (uint8_t*)tempDest32;
 	}
-
-	// TODO - Optimize further for dest aligned copies.
+	if(inLength != 0) {
+		do {
+			*(tempDest++) = *(tempSrc++);
+		} while(--inLength != 0);
+	}
 
 	return outDest;
 }
@@ -326,10 +377,46 @@ void* memmove(void* outDest, const void* inSrc, size_t inLength) {
 		return memcpy(outDest, inSrc, inLength);
 	if((uintptr_t)outDest >= ((uintptr_t)inSrc + inLength))
 		return memcpy(outDest, inSrc, inLength);
-	size_t i;
-	for(i = (inLength - 1); (i + 1) != 0; i--)
-		((uint8_t*)outDest)[i] = ((uint8_t*)inSrc)[i];
-	// TODO - Optimize, make memcpy do memmove anyway and just make this a wrapper of memcpy.
+
+	uint8_t*       tempDest = (uint8_t*)outDest + inLength;
+	const uint8_t* tempSrc  = (const uint8_t*)inSrc + inLength;
+	if(inLength >= 12) {
+		for(; (uintptr_t)tempDest & 3; inLength--)
+			*(--tempDest) = *(--tempSrc);
+
+		_word_t* tempDest32 = (_word_t*)tempDest;
+		if(((uintptr_t)tempSrc & 3) == 0) {
+			const _word_t* tempSrc32 = (const _word_t*)tempSrc;
+			uint32_t a, b, c, d;
+			for(; inLength >= 16; inLength -= 16) {
+				tempDest32 -= 4;
+				tempSrc32  -= 4;
+				a = tempSrc32[3];
+				b = tempSrc32[2];
+				c = tempSrc32[1];
+				d = tempSrc32[0];
+				tempDest32[3] = a;
+				tempDest32[2] = b;
+				tempDest32[1] = c;
+				tempDest32[0] = d;
+			}
+			for(; inLength >= 4; inLength -= 4)
+				*(--tempDest32) = *(--tempSrc32);
+			tempSrc = (const uint8_t*)tempSrc32;
+		} else {
+			const _word_packed_t* tempSrc32 = (const _word_packed_t*)tempSrc;
+			for(; inLength >= 4; inLength -= 4)
+				*(--tempDest32) = (--tempSrc32)->word;
+			tempSrc = (const uint8_t*)tempSrc32;
+		}
+		tempDest = (uint8_t*)tempDest32;
+	}
+	if(inLength != 0) {
+		do {
+			*(--tempDest) = *(--tempSrc);
+		} while(--inLength != 0);
+	}
+
 	return outDest;
 }
 
@@ -340,11 +427,50 @@ void* memset(void* outDest, int inValue, size_t inLength) {
 #endif
 	if(outDest == NULL)
 		return NULL;
-	if((inValue >= 256) || (inValue < -128))
-		return NULL;
-	size_t i;
-	for(i = 0; i < inLength; i++)
-		((uint8_t*)outDest)[i] = (uint8_t)inValue;
-	// TODO - Optimize.
+
+	uint8_t* tempDest = (uint8_t*)outDest;
+	uint32_t tempFill = (uint8_t)inValue;
+	if(inLength >= 12) {
+		for(; (uintptr_t)tempDest & 3; inLength--)
+			*(tempDest++) = tempFill;
+
+		_word_t* tempDest32 = (_word_t*)tempDest;
+		tempFill |= (tempFill << 8);
+		tempFill |= (tempFill << 16);
+		if(inLength >= DCACHE_PREPARE_MIN) {
+			for(; (uintptr_t)tempDest32 & (DCACHE_LINE_SIZE - 1); inLength -= 4)
+				*(tempDest32++) = tempFill;
+			for(; inLength >= DCACHE_LINE_SIZE; inLength -= DCACHE_LINE_SIZE, tempDest32 += 8) {
+				__dcache_line_prepare(tempDest32);
+				tempDest32[0] = tempFill;
+				tempDest32[1] = tempFill;
+				tempDest32[2] = tempFill;
+				tempDest32[3] = tempFill;
+				tempDest32[4] = tempFill;
+				tempDest32[5] = tempFill;
+				tempDest32[6] = tempFill;
+				tempDest32[7] = tempFill;
+			}
+		}
+		for(; inLength >= 32; inLength -= 32, tempDest32 += 8) {
+			tempDest32[0] = tempFill;
+			tempDest32[1] = tempFill;
+			tempDest32[2] = tempFill;
+			tempDest32[3] = tempFill;
+			tempDest32[4] = tempFill;
+			tempDest32[5] = tempFill;
+			tempDest32[6] = tempFill;
+			tempDest32[7] = tempFill;
+		}
+		for(; inLength >= 4; inLength -= 4)
+			*(tempDest32++) = tempFill;
+		tempDest = (uint8_t*)tempDest32;
+	}
+	if(inLength != 0) {
+		do {
+			*(tempDest++) = tempFill;
+		} while(--inLength != 0);
+	}
+
 	return outDest;
 }
