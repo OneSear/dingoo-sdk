@@ -1,5 +1,6 @@
 #include <sml/sprite.h>
 #include <sml/graphics.h>
+#include <dingoo/fastmem.h>
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -257,12 +258,7 @@ sprite* sprite_load_from_tga_buffer(uint8_t* tgaFileData, size_t bufferSize, gfx
 
 // Draws opaque pixels that follow each other.
 static inline void _sprite_copy(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount) {
-	#ifndef SML_COLOR_32BIT
-	if(inCount >= 24) {
-		memcpy(outDest, inSrc, (inCount << 1));
-		return;
-	}
-	#endif
+	#ifdef SML_COLOR_32BIT
 	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
 		uint32_t a = inSrc[0];
 		uint32_t b = inSrc[1];
@@ -275,6 +271,12 @@ static inline void _sprite_copy(gfx_color* outDest, const uint16_t* inSrc, int32
 	}
 	for(; inCount > 0; inCount--)
 		*(outDest++) = *(inSrc++);
+	#else
+	if(inCount < __COPY_16BIT_MAX)
+		__copy_16bit(outDest, inSrc, inCount);
+	else
+		memcpy(outDest, inSrc, (inCount << 1));
+	#endif
 }
 
 void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
@@ -300,6 +302,42 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 	int32_t         tempEndY = (inY + tempHeight);
 	if(tempEndY > tempDestHeight)
 		tempEndY = tempDestHeight;
+
+	// The whole sprite is on the screen, which is by far the most common case.
+	if((inX >= 0) && (inY >= 0) && (tempEndX <= tempDestWidth) && ((inY + tempHeight) <= tempDestHeight)) {
+		gfx_color* tempDest = &tempLine[inX];
+		int32_t    tempSkip = (tempDestWidth - tempWidth);
+		int32_t    tempLeft = tempWidth; // Pixels left on this line.
+		while(tempHeight != 0) {
+			int32_t tempChunk = *(tempPtr++);
+			if((tempChunk & 0x8000) == 0) {
+				tempDest += tempChunk;
+				tempLeft -= tempChunk;
+			} else {
+				tempChunk &= 0x7FFF;
+				while(tempChunk > tempLeft) {
+					_sprite_copy(tempDest, tempPtr, tempLeft);
+					tempPtr   += tempLeft;
+					tempDest  += (tempLeft + tempSkip);
+					tempChunk -= tempLeft;
+					tempLeft   = tempWidth;
+					if(--tempHeight == 0)
+						return;
+				}
+				_sprite_copy(tempDest, tempPtr, tempChunk);
+				tempPtr  += tempChunk;
+				tempDest += tempChunk;
+				tempLeft -= tempChunk;
+			}
+			while(tempLeft <= 0) {
+				tempLeft += tempWidth;
+				tempDest += tempSkip;
+				if(--tempHeight == 0)
+					return;
+			}
+		}
+		return;
+	}
 
 	while(tempY < tempEndY) {
 		// A chunk of transparent pixels, or of opaque ones that follow it. It may run on to the next lines.

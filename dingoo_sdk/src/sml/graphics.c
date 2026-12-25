@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <dingoo/cache.h>
+#include <dingoo/fastmem.h>
 #include <sml/graphics.h>
 #include <sml/display.h>
 #include <sml/fixmath.h>
@@ -86,24 +87,20 @@ static void _gfx_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount) {
 	#endif
 }
 
+// Writes a pixel, unless the one of the texture is transparent.
+#ifdef SML_COLOR_32BIT
+	#define _gfx_store_unless(inPtr, inValue, inTest, inKey) do { if((inTest) != (inKey)) *(inPtr) = (inValue); } while(0)
+#else
+	#define _gfx_store_unless __store_16bit_unless
+#endif
+
 // Copies inCount pixels that follow each other.
 static inline void _gfx_copy(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount) {
-	if(inCount >= 24) {
-		memcpy(outDest, inSrc, (inCount * sizeof(gfx_color)));
-		return;
-	}
-	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
-		uint32_t a = inSrc[0];
-		uint32_t b = inSrc[1];
-		uint32_t c = inSrc[2];
-		uint32_t d = inSrc[3];
-		outDest[0] = a;
-		outDest[1] = b;
-		outDest[2] = c;
-		outDest[3] = d;
-	}
-	for(; inCount > 0; inCount--)
-		*(outDest++) = *(inSrc++);
+	inCount *= (sizeof(gfx_color) >> 1);
+	if(inCount < __COPY_16BIT_MAX)
+		__copy_16bit(outDest, inSrc, inCount);
+	else
+		memcpy(outDest, inSrc, (inCount << 1));
 }
 
 
@@ -656,7 +653,9 @@ void gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture) {
 		tempHeight = 1;
 	}
 
-	for(; tempHeight != 0; tempHeight--, tempDest += gfx_render_target->width, tempSrc += inTexture->width)
+	int32_t tempDestStride = gfx_render_target->width;
+	int32_t tempSrcStride  = inTexture->width;
+	for(; tempHeight != 0; tempHeight--, tempDest += tempDestStride, tempSrc += tempSrcStride)
 		_gfx_copy(tempDest, tempSrc, tempWidth);
 }
 
@@ -788,20 +787,27 @@ void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) 
 		if((tempCols > 0) && (tempLines > 0)) {
 			gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((tempY + tempTop) * gfx_render_target->width) + (tempX + tempLeft)];
 			gfx_color* tempSrc  = &((gfx_color*)inFont->texture->address)[((((*tempChar >> 4) * tempHeight) + tempTop) * tempStride) + ((*tempChar & 0x0F) * tempWidth) + tempLeft];
-			gfx_color  tempKey  = inFont->colorKey;
-			for(; tempLines != 0; tempLines--, tempDest += (gfx_render_target->width - tempCols), tempSrc += (tempStride - tempCols)) {
-				gfx_color* tempEnd = &tempSrc[tempCols];
-				if(inFont->colorize) {
-					gfx_color tempColor = inFont->fontColor;
-					for(; tempSrc != tempEnd; tempSrc++, tempDest++) {
-						if(*tempSrc != tempKey)
-							*tempDest = (~(*tempSrc) | tempColor);
-					}
-				} else {
-					for(; tempSrc != tempEnd; tempSrc++, tempDest++) {
-						if(*tempSrc != tempKey)
-							*tempDest = *tempSrc;
-					}
+			uint32_t   tempKey  = inFont->colorKey;
+			// The inverse of the texture is mixed with the color, if there is one.
+			uint32_t   tempInvert = (inFont->colorize ? 0xFFFFFFFF : 0x00000000);
+			uint32_t   tempColor  = (inFont->colorize ? inFont->fontColor : 0);
+			int32_t    tempDestSkip = (gfx_render_target->width - tempCols);
+			int32_t    tempSrcSkip  = (tempStride - tempCols);
+			for(; tempLines != 0; tempLines--, tempDest += tempDestSkip, tempSrc += tempSrcSkip) {
+				int32_t i;
+				for(i = tempCols; i >= 4; i -= 4, tempSrc += 4, tempDest += 4) {
+					uint32_t a = tempSrc[0];
+					uint32_t b = tempSrc[1];
+					uint32_t c = tempSrc[2];
+					uint32_t d = tempSrc[3];
+					_gfx_store_unless(&tempDest[0], ((a ^ tempInvert) | tempColor), a, tempKey);
+					_gfx_store_unless(&tempDest[1], ((b ^ tempInvert) | tempColor), b, tempKey);
+					_gfx_store_unless(&tempDest[2], ((c ^ tempInvert) | tempColor), c, tempKey);
+					_gfx_store_unless(&tempDest[3], ((d ^ tempInvert) | tempColor), d, tempKey);
+				}
+				for(; i != 0; i--, tempSrc++, tempDest++) {
+					uint32_t a = *tempSrc;
+					_gfx_store_unless(tempDest, ((a ^ tempInvert) | tempColor), a, tempKey);
 				}
 			}
 		}

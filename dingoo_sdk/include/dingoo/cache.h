@@ -29,6 +29,16 @@ extern void __icache_invalidate_all();
 	#define __dcache_line_prepare(inPtr)
 #endif
 
+// Starts to read a line from memory while the processor goes on. DCACHE_FETCH_AHEAD is how far ahead of the reads, in bytes,
+// a loop should ask for it. Never outside of a buffer: the DMA may be writing next to it. Compile with -DNO_PREF4 to do
+// without it.
+#define DCACHE_FETCH_AHEAD 128
+#if defined(MPU_JZ4740) && !defined(NO_PREF4)
+	#define __dcache_line_fetch(inPtr) __asm__ __volatile__("pref 4, 0(%0)" : : "r"(inPtr))
+#else
+	#define __dcache_line_fetch(inPtr)
+#endif
+
 #ifdef __cplusplus
 }
 #endif
