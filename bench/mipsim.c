@@ -1,0 +1,861 @@
+/* mipsim : simulateur MIPS32 R1 (little-endian) qui compte les cycles du JZ4740.
+ *
+ * Usage : mipsim [options] programme
+ *   -f N   cycles pour charger une ligne de cache (40 par défaut, hypothèse)
+ *   -w N   cycles pour réécrire une ligne de cache (36 par défaut, hypothèse)
+ *   -m N   cycles avant de pouvoir lire le résultat d'une multiplication (4 par défaut)
+ *   -n N   arrête le programme après N instructions
+ *   -p     affiche à la fin le temps passé dans chaque fonction
+ *
+ * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
+ * Caches : 16 Ko chacun, 4 voies, lignes de 32 octets, LRU, write-back.
+ *
+ * Appels système : exit (4001) et write (4004), comme sous Linux, plus ceux du banc :
+ *   9001  renvoie le nombre de cycles écoulés
+ *   9002  vide les caches et la prédiction de branchement
+ *   9005  réécrit tout le cache de données, comme __dcache_writeback_all()
+ *   9006  remet le profil à zéro
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint32_t u32;
+typedef int32_t s32;
+typedef uint64_t u64;
+typedef int64_t s64;
+#define MASK 0x03ffffffu
+static uint8_t* mem;
+static u32 R[32], HI, LO, pc, npc;
+static u64 cyc, icount, rdy[32], mdu, bus_free;
+static u32 T_FILL = 40, T_WB = 36, MDU_LAT = 4;
+static int profile;
+static u64 budget = 3000000000ull;
+
+typedef struct {
+	u32 tag[128][4];
+	uint8_t valid[128][4], dirty[128][4];
+	u64 lru[128][4];
+} cache_t;
+static cache_t D, I;
+static u64 tick;
+static struct {
+	u32 pc, target;
+	int ctr;
+} btb[64];
+
+static void die(const char* m, u32 a) {
+	fflush(stdout);
+	fprintf(stderr, "SIM ERROR: %s pc=%08x arg=%08x insn=%08x\n", m, pc, a, *(u32*)(mem + (pc & MASK)));
+	exit(99);
+}
+
+static inline void bus_fill(int dirty) {
+	u64 s = cyc > bus_free ? cyc : bus_free, e = s + T_FILL;
+	cyc = e;
+	bus_free = e;
+	if(dirty)
+		bus_free += T_WB;
+}
+static inline int look(cache_t* c, u32 a, int* way) {
+	u32 set = (a >> 5) & 127, tag = a >> 12;
+	for(int w = 0; w < 4; w++)
+		if(c->valid[set][w] && c->tag[set][w] == tag) {
+			c->lru[set][w] = ++tick;
+			*way = w;
+			return 1;
+		}
+	int v = 0;
+	for(int w = 0; w < 4; w++) {
+		if(!c->valid[set][w]) {
+			v = w;
+			break;
+		}
+		if(c->lru[set][w] < c->lru[set][v])
+			v = w;
+	}
+	*way = v;
+	return 0;
+}
+static inline void dacc(u32 a, int wr) {
+	int w;
+	u32 set = (a >> 5) & 127;
+	if(!look(&D, a, &w)) {
+		int d = D.valid[set][w] && D.dirty[set][w];
+		bus_fill(d);
+		D.valid[set][w] = 1;
+		D.dirty[set][w] = 0;
+		D.tag[set][w] = a >> 12;
+		D.lru[set][w] = ++tick;
+	}
+	if(wr)
+		D.dirty[set][w] = 1;
+}
+/* pref 30 : réserve la ligne sans la lire en mémoire, son contenu passe à zéro */
+static void pref30(u32 a) {
+	int w;
+	u32 set = (a >> 5) & 127;
+	if(!look(&D, a, &w)) {
+		if(D.valid[set][w] && D.dirty[set][w]) {
+			if(bus_free > cyc)
+				cyc = bus_free;
+			bus_free = cyc + T_WB;
+		}
+		D.valid[set][w] = 1;
+		D.dirty[set][w] = 1;
+		D.tag[set][w] = a >> 12;
+		D.lru[set][w] = ++tick;
+		memset(mem + (a & MASK & ~31u), 0, 32);
+	}
+}
+/* __dcache_writeback_all() : 512 opérations sur le cache, plus la réécriture des lignes modifiées */
+static void wb_all(void) {
+	for(int s = 0; s < 128; s++)
+		for(int w = 0; w < 4; w++) {
+			cyc += 4;
+			if(D.valid[s][w] && D.dirty[s][w]) {
+				if(bus_free > cyc)
+					cyc = bus_free;
+				bus_free = cyc + T_WB;
+			}
+			D.valid[s][w] = D.dirty[s][w] = 0;
+		}
+}
+static void cold(void) {
+	memset(&D, 0, sizeof D);
+	memset(&I, 0, sizeof I);
+	memset(btb, 0, sizeof btb);
+	bus_free = cyc;
+}
+
+static u32 lastline = ~0u;
+static inline void fetch(u32 a) {
+	u32 l = a >> 5;
+	if(l == lastline)
+		return;
+	lastline = l;
+	int w;
+	if(!look(&I, a, &w)) {
+		u32 set = (a >> 5) & 127;
+		bus_fill(0);
+		I.valid[set][w] = 1;
+		I.tag[set][w] = a >> 12;
+		I.lru[set][w] = ++tick;
+	}
+}
+static inline void branch(u32 p, int taken, u32 target, int likely) {
+	int i = (p >> 2) & 63, hit = btb[i].pc == p;
+	if(!hit) {
+		if(taken) {
+			cyc += 3;
+			btb[i].pc = p;
+			btb[i].target = target;
+			btb[i].ctr = 2;
+		} else if(likely)
+			cyc += 1;
+		return;
+	}
+	int pt = btb[i].ctr >= 2;
+	if(pt && taken && btb[i].target == target)
+		;
+	else if(!pt && !taken)
+		;
+	else
+		cyc += (likely && pt && !taken) ? 4 : 3;
+	if(taken) {
+		if(btb[i].ctr < 3)
+			btb[i].ctr++;
+		btb[i].target = target;
+	} else if(btb[i].ctr > 0)
+		btb[i].ctr--;
+}
+static int nbits(u32 x) { return x ? 32 - __builtin_clz(x) : 0; }
+
+typedef struct {
+	u32 a, sz;
+	char* n;
+	u64 c, ic;
+} sym_t;
+static sym_t* S;
+static int nS;
+static uint16_t* owner;
+static u32 tbase, tend;
+static int cmp(const void* x, const void* y) {
+	const sym_t *a = x, *b = y;
+	return a->a < b->a ? -1 : a->a > b->a;
+}
+static int cmpc(const void* x, const void* y) {
+	const sym_t *a = x, *b = y;
+	return a->c > b->c ? -1 : a->c < b->c;
+}
+
+static u32 load(const char* f) {
+	FILE* fp = fopen(f, "rb");
+	if(!fp) {
+		perror(f);
+		exit(2);
+	}
+	fseek(fp, 0, 2);
+	long n = ftell(fp);
+	rewind(fp);
+	uint8_t* b = malloc(n);
+	if(fread(b, 1, n, fp) != (size_t)n)
+		exit(2);
+	fclose(fp);
+	u32 phoff = *(u32*)(b + 28), shoff = *(u32*)(b + 32);
+	int phn = *(uint16_t*)(b + 44), shn = *(uint16_t*)(b + 48);
+	for(int i = 0; i < phn; i++) {
+		u32* p = (u32*)(b + phoff + 32 * i);
+		if(p[0] == 1)
+			memcpy(mem + (p[2] & MASK), b + p[1], p[4]);
+	}
+	for(int i = 0; i < shn; i++) {
+		u32* h = (u32*)(b + shoff + 40 * i);
+		if(h[1] != 2)
+			continue;
+		u32* st = (u32*)(b + shoff + 40 * h[6]);
+		char* str = (char*)b + st[4];
+		int c = h[5] / 16;
+		S = calloc(c + 1, sizeof *S);
+		for(int k = 0; k < c; k++) {
+			uint8_t* y = b + h[4] + 16 * k;
+			if((y[12] & 15) == 2) {
+				S[nS].n = str + *(u32*)y;
+				S[nS].a = *(u32*)(y + 4);
+				S[nS].sz = *(u32*)(y + 8);
+				nS++;
+			}
+		}
+	}
+	qsort(S, nS, sizeof *S, cmp);
+	if(nS) {
+		tbase = S[0].a;
+		tend = S[nS - 1].a + S[nS - 1].sz + 4096;
+		owner = calloc((tend - tbase) / 4 + 1, 2);
+		for(int i = 0; i < nS; i++) {
+			u32 e = i + 1 < nS ? S[i + 1].a : tend;
+			for(u32 a = S[i].a; a < e; a += 4)
+				owner[(a - tbase) / 4] = i + 1;
+		}
+	}
+	return *(u32*)(b + 24);
+}
+static void report(void) {
+	if(!profile)
+		return;
+	u64 t = 0;
+	for(int i = 0; i < nS; i++)
+		t += S[i].c;
+	qsort(S, nS, sizeof *S, cmpc);
+	fprintf(stderr, "-- profile (%llu cycles)\n", (unsigned long long)t);
+	for(int i = 0; i < nS && i < profile; i++)
+		if(S[i].c)
+			fprintf(stderr, "%5.1f%% %12llu cyc %12llu insn  %s\n", 100.0 * S[i].c / t, (unsigned long long)S[i].c,
+			    (unsigned long long)S[i].ic, S[i].n);
+}
+#define USE(r)          \
+	do {                \
+		if(rdy[r] > t)  \
+			t = rdy[r]; \
+	} while(0)
+#define SETR(r, v)      \
+	do {                \
+		if(r)           \
+			R[r] = (v); \
+	} while(0)
+#define ISSUE()      \
+	do {             \
+		cyc = t + 1; \
+	} while(0)
+
+int main(int ac, char** av) {
+	int i = 1;
+	for(; i < ac && av[i][0] == '-'; i++) {
+		switch(av[i][1]) {
+		case 'f': T_FILL = atoi(av[++i]); break;
+		case 'w': T_WB = atoi(av[++i]); break;
+		case 'm': MDU_LAT = atoi(av[++i]); break;
+		case 'p': profile = 25; break;
+		case 'n': budget = strtoull(av[++i], 0, 10); break;
+		}
+	}
+	if(i >= ac) {
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-p] programme\n");
+		return 2;
+	}
+	mem = calloc(1, MASK + 1 + 64);
+	pc = load(av[i]);
+	npc = pc + 4;
+	R[29] = 0x03f00000;
+	for(;;) {
+		u32 p = pc;
+		if((p & 3) || p < 0x1000) {
+			fprintf(stderr, "jump to %08x, ra=%08x\n", p, R[31]);
+			die("bad pc (unresolved symbol?)", p);
+		}
+		if(icount > budget)
+			die("instruction budget exceeded", 0);
+		u64 c0 = cyc;
+		fetch(p);
+		u32 x = *(u32*)(mem + (p & MASK));
+		u32 op = x >> 26, rs = (x >> 21) & 31, rt = (x >> 16) & 31, rd = (x >> 11) & 31, sh = (x >> 6) & 31,
+		    fn = x & 63;
+		s32 im = (int16_t)x;
+		u32 ui = x & 0xffff;
+		u64 t = cyc;
+		u32 nn = npc + 4;
+		int br = 0, taken = 0, likely = 0;
+		u32 tgt = 0;
+		icount++;
+		switch(op) {
+		case 0:
+			switch(fn) {
+			case 0:
+				USE(rt);
+				SETR(rd, R[rt] << sh);
+				ISSUE();
+				break;
+			case 2:
+				USE(rt);
+				SETR(rd, R[rt] >> sh);
+				ISSUE();
+				if(rs)
+					die("rotr", x);
+				break;
+			case 3:
+				USE(rt);
+				SETR(rd, (u32)((s32)R[rt] >> sh));
+				ISSUE();
+				break;
+			case 4:
+				USE(rt);
+				USE(rs);
+				SETR(rd, R[rt] << (R[rs] & 31));
+				ISSUE();
+				break;
+			case 6:
+				USE(rt);
+				USE(rs);
+				SETR(rd, R[rt] >> (R[rs] & 31));
+				ISSUE();
+				break;
+			case 7:
+				USE(rt);
+				USE(rs);
+				SETR(rd, (u32)((s32)R[rt] >> (R[rs] & 31)));
+				ISSUE();
+				break;
+			case 8:
+				USE(rs);
+				ISSUE();
+				br = taken = 1;
+				tgt = R[rs];
+				break;
+			case 9:
+				USE(rs);
+				ISSUE();
+				br = taken = 1;
+				tgt = R[rs];
+				SETR(rd, p + 8);
+				break;
+			case 10:
+				USE(rs);
+				USE(rt);
+				USE(rd);
+				if(!R[rt])
+					SETR(rd, R[rs]);
+				ISSUE();
+				break;
+			case 11:
+				USE(rs);
+				USE(rt);
+				USE(rd);
+				if(R[rt])
+					SETR(rd, R[rs]);
+				ISSUE();
+				break;
+			case 12: {
+				u32 n = R[2];
+				ISSUE();
+				R[7] = 0;
+				if(n == 4001) {
+					fflush(stdout);
+					report();
+					return (int)R[4];
+				} else if(n == 4004) {
+					fwrite(mem + (R[5] & MASK), 1, R[6], R[4] == 2 ? stderr : stdout);
+					R[2] = R[6];
+				} else if(n == 9001) {
+					R[2] = (u32)cyc;
+					R[3] = (u32)(cyc >> 32);
+				} else if(n == 9002) {
+					cold();
+					lastline = ~0u;
+					R[2] = 0;
+				} else if(n == 9005) {
+					wb_all();
+					R[2] = 0;
+				} else if(n == 9006) {
+					for(int k = 0; k < nS; k++)
+						S[k].c = S[k].ic = 0;
+					R[2] = 0;
+				} else {
+					R[2] = 89;
+					R[7] = 1;
+				}
+				break;
+			}
+			case 13: die("break", x); break;
+			case 15: ISSUE(); break;
+			case 16:
+				if(mdu > t)
+					t = mdu;
+				SETR(rd, HI);
+				ISSUE();
+				rdy[rd] = t + 4;
+				break;
+			case 18:
+				if(mdu > t)
+					t = mdu;
+				SETR(rd, LO);
+				ISSUE();
+				rdy[rd] = t + 4;
+				break;
+			case 17:
+				USE(rs);
+				if(mdu > t)
+					t = mdu;
+				HI = R[rs];
+				ISSUE();
+				break;
+			case 19:
+				USE(rs);
+				if(mdu > t)
+					t = mdu;
+				LO = R[rs];
+				ISSUE();
+				break;
+			case 24: {
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				s64 r = (s64)(s32)R[rs] * (s32)R[rt];
+				HI = (u32)(r >> 32);
+				LO = (u32)r;
+				ISSUE();
+				mdu = t + MDU_LAT;
+				break;
+			}
+			case 25: {
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				u64 r = (u64)R[rs] * R[rt];
+				HI = (u32)(r >> 32);
+				LO = (u32)r;
+				ISSUE();
+				mdu = t + MDU_LAT;
+				break;
+			}
+			case 26: {
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				s32 a = R[rs], b = R[rt];
+				int q;
+				if(b == 0) {
+					LO = HI = 0;
+					q = 33;
+				} else {
+					if(a == INT32_MIN && b == -1) {
+						LO = a;
+						HI = 0;
+					} else {
+						LO = a / b;
+						HI = a % b;
+					}
+					q = nbits(a < 0 ? -(u32)a : (u32)a) - nbits(b < 0 ? -(u32)b : (u32)b) + 1;
+				}
+				if(q < 1)
+					q = 1;
+				if(q > 33)
+					q = 33;
+				ISSUE();
+				mdu = t + 1 + q;
+				break;
+			}
+			case 27: {
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				u32 a = R[rs], b = R[rt];
+				int q;
+				if(!b) {
+					LO = HI = 0;
+					q = 33;
+				} else {
+					LO = a / b;
+					HI = a % b;
+					q = nbits(a) - nbits(b) + 1;
+				}
+				if(q < 1)
+					q = 1;
+				if(q > 33)
+					q = 33;
+				ISSUE();
+				mdu = t + 1 + q;
+				break;
+			}
+			case 32:
+			case 33:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] + R[rt]);
+				ISSUE();
+				break;
+			case 34:
+			case 35:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] - R[rt]);
+				ISSUE();
+				break;
+			case 36:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] & R[rt]);
+				ISSUE();
+				break;
+			case 37:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] | R[rt]);
+				ISSUE();
+				break;
+			case 38:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] ^ R[rt]);
+				ISSUE();
+				break;
+			case 39:
+				USE(rs);
+				USE(rt);
+				SETR(rd, ~(R[rs] | R[rt]));
+				ISSUE();
+				break;
+			case 42:
+				USE(rs);
+				USE(rt);
+				SETR(rd, (s32)R[rs] < (s32)R[rt]);
+				ISSUE();
+				break;
+			case 43:
+				USE(rs);
+				USE(rt);
+				SETR(rd, R[rs] < R[rt]);
+				ISSUE();
+				break;
+			case 52:
+				USE(rs);
+				USE(rt);
+				ISSUE();
+				if(R[rs] == R[rt])
+					die("teq trap", x);
+				break;
+			default: die("SPECIAL", fn);
+			}
+			break;
+		case 1:
+			USE(rs);
+			ISSUE();
+			br = 1;
+			tgt = p + 4 + (im << 2);
+			{
+				s32 v = R[rs];
+				switch(rt) {
+				case 0: taken = v < 0; break;
+				case 1: taken = v >= 0; break;
+				case 2:
+					taken = v < 0;
+					likely = 1;
+					break;
+				case 3:
+					taken = v >= 0;
+					likely = 1;
+					break;
+				case 16:
+					taken = v < 0;
+					R[31] = p + 8;
+					break;
+				case 17:
+					taken = v >= 0;
+					R[31] = p + 8;
+					break;
+				default: die("REGIMM", rt);
+				}
+			}
+			break;
+		case 2:
+			ISSUE();
+			br = taken = 1;
+			tgt = ((p + 4) & 0xf0000000) | ((x & 0x3ffffff) << 2);
+			break;
+		case 3:
+			ISSUE();
+			br = taken = 1;
+			tgt = ((p + 4) & 0xf0000000) | ((x & 0x3ffffff) << 2);
+			R[31] = p + 8;
+			break;
+		case 4:
+		case 20:
+			USE(rs);
+			USE(rt);
+			ISSUE();
+			br = 1;
+			likely = op > 15;
+			taken = R[rs] == R[rt];
+			tgt = p + 4 + (im << 2);
+			break;
+		case 5:
+		case 21:
+			USE(rs);
+			USE(rt);
+			ISSUE();
+			br = 1;
+			likely = op > 15;
+			taken = R[rs] != R[rt];
+			tgt = p + 4 + (im << 2);
+			break;
+		case 6:
+		case 22:
+			USE(rs);
+			ISSUE();
+			br = 1;
+			likely = op > 15;
+			taken = (s32)R[rs] <= 0;
+			tgt = p + 4 + (im << 2);
+			break;
+		case 7:
+		case 23:
+			USE(rs);
+			ISSUE();
+			br = 1;
+			likely = op > 15;
+			taken = (s32)R[rs] > 0;
+			tgt = p + 4 + (im << 2);
+			break;
+		case 8:
+		case 9:
+			USE(rs);
+			SETR(rt, R[rs] + im);
+			ISSUE();
+			break;
+		case 10:
+			USE(rs);
+			SETR(rt, (s32)R[rs] < im);
+			ISSUE();
+			break;
+		case 11:
+			USE(rs);
+			SETR(rt, R[rs] < (u32)im);
+			ISSUE();
+			break;
+		case 12:
+			USE(rs);
+			SETR(rt, R[rs] & ui);
+			ISSUE();
+			break;
+		case 13:
+			USE(rs);
+			SETR(rt, R[rs] | ui);
+			ISSUE();
+			break;
+		case 14:
+			USE(rs);
+			SETR(rt, R[rs] ^ ui);
+			ISSUE();
+			break;
+		case 15:
+			SETR(rt, ui << 16);
+			ISSUE();
+			break;
+		case 28:
+			switch(fn) {
+			case 0:
+			case 1:
+			case 4:
+			case 5: {
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				u64 a = ((u64)HI << 32) | LO, r = (fn & 1) ? (u64)R[rs] * R[rt] : (u64)((s64)(s32)R[rs] * (s32)R[rt]);
+				a = fn < 4 ? a + r : a - r;
+				HI = (u32)(a >> 32);
+				LO = (u32)a;
+				ISSUE();
+				mdu = t + MDU_LAT;
+				break;
+			}
+			case 2:
+				USE(rs);
+				USE(rt);
+				if(mdu > t)
+					t = mdu;
+				SETR(rd, R[rs] * R[rt]);
+				ISSUE();
+				rdy[rd] = t + 4;
+				mdu = t + MDU_LAT;
+				break;
+			case 32:
+				USE(rs);
+				SETR(rd, R[rs] ? __builtin_clz(R[rs]) : 32);
+				ISSUE();
+				break;
+			default: die("SPECIAL2", fn);
+			}
+			break;
+		case 32:
+		case 33:
+		case 34:
+		case 35:
+		case 36:
+		case 37:
+		case 38:
+		case 48: {
+			USE(rs);
+			if(op == 34 || op == 38)
+				USE(rt);
+			u32 a = R[rs] + im;
+			ISSUE();
+			dacc(a, 0);
+			uint8_t* m = mem + (a & MASK);
+			u32 v = 0;
+			switch(op) {
+			case 32: v = (s32)(int8_t)*m; break;
+			case 36: v = *m; break;
+			case 33:
+				if(a & 1)
+					die("ADDRESS ERROR lh", a);
+				v = (s32) * (int16_t*)m;
+				break;
+			case 37:
+				if(a & 1)
+					die("ADDRESS ERROR lhu", a);
+				v = *(uint16_t*)m;
+				break;
+			case 35:
+			case 48:
+				if(a & 3)
+					die("ADDRESS ERROR lw", a);
+				v = *(u32*)m;
+				break;
+			case 34: {
+				u32 w = *(u32*)(mem + (a & MASK & ~3u));
+				int k = a & 3;
+				v = k == 3 ? w : (R[rt] & (0x00ffffffu >> (8 * k))) | (w << (24 - 8 * k));
+				break;
+			}
+			case 38: {
+				u32 w = *(u32*)(mem + (a & MASK & ~3u));
+				int k = a & 3;
+				v = k == 0 ? w : (R[rt] & (0xffffff00u << (24 - 8 * k))) | (w >> (8 * k));
+				break;
+			}
+			}
+			SETR(rt, v);
+			if(rt)
+				rdy[rt] = cyc + 3;
+			break;
+		}
+		case 40:
+		case 41:
+		case 42:
+		case 43:
+		case 46:
+		case 56: {
+			USE(rs);
+			USE(rt);
+			u32 a = R[rs] + im;
+			ISSUE();
+			dacc(a, 1);
+			uint8_t* m = mem + (a & MASK);
+			u32 v = R[rt];
+			switch(op) {
+			case 40: *m = v; break;
+			case 41:
+				if(a & 1)
+					die("ADDRESS ERROR sh", a);
+				*(uint16_t*)m = v;
+				break;
+			case 43:
+			case 56:
+				if(a & 3)
+					die("ADDRESS ERROR sw", a);
+				*(u32*)m = v;
+				if(op == 56)
+					SETR(rt, 1);
+				break;
+			case 42: {
+				u32* w = (u32*)(mem + (a & MASK & ~3u));
+				int k = a & 3;
+				*w = k == 3 ? v : (*w & (0xffffff00u << (8 * k))) | (v >> (24 - 8 * k));
+				break;
+			}
+			case 46: {
+				u32* w = (u32*)(mem + (a & MASK & ~3u));
+				int k = a & 3;
+				*w = k == 0 ? v : (*w & (0x00ffffffu >> (24 - 8 * k))) | (v << (8 * k));
+				break;
+			}
+			}
+			break;
+		}
+		case 47:
+			ISSUE();
+			cyc++;
+			break;
+		case 51:
+			USE(rs);
+			ISSUE();
+			if(rt == 30)
+				pref30(R[rs] + im);
+			break;
+		default: die("opcode", op);
+		}
+		if(rd && op == 0 && fn != 16 && fn != 18)
+			rdy[rd] = 0;
+		if(op >= 8 && op <= 15)
+			rdy[rt] = 0;
+		if(owner && p >= tbase && p < tend) {
+			int o = owner[(p - tbase) / 4];
+			if(o) {
+				S[o - 1].c += cyc - c0;
+				S[o - 1].ic++;
+			}
+		}
+		pc = npc;
+		if(br) {
+			u64 b0 = cyc;
+			branch(p, taken, tgt, likely);
+			if(owner && p >= tbase && p < tend) {
+				int o = owner[(p - tbase) / 4];
+				if(o)
+					S[o - 1].c += cyc - b0;
+			}
+			if(taken)
+				npc = tgt;
+			else if(likely) {
+				pc = p + 8;
+				npc = p + 12;
+			} else
+				npc = nn;
+		} else
+			npc = nn;
+	}
+}

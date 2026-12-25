@@ -1,0 +1,8 @@
+malloc+free SDK, 0 blocs vivants : 140 cycles (firmware simule : 30)
+malloc+free SDK, 100 blocs vivants : 172 cycles (firmware simule : 30)
+malloc+free SDK, 1000 blocs vivants : 307 cycles (firmware simule : 30)
+malloc+free SDK, 5000 blocs vivants : 1201 cycles (firmware simule : 30)
+sprintf "%d" : 3102 cycles -> 1234
+sprintf HUD : 8181 cycles -> SCORE 01234  VIES 3
+sprintf "%.2f" : 37352 cycles -> 3.14
+rc=0

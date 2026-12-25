@@ -1,0 +1,10 @@
+crc resultats=4340bb69
+float  a*b   67 cycles
+float  a+b   96 cycles
+float  a/b   160 cycles
+float  a<b   33 cycles
+(int)float   38 cycles
+(float)int   27 cycles
+double a*b   220 cycles
+double a+b   185 cycles
+rc=0

@@ -1,0 +1,9 @@
+mul ecarts=0  div ecarts=0  sqrt ecarts=0
+sin erreur max (1/65536) : SDK=408 table=2
+fix16_asin(1.0)=0 (attendu 102943)  atan2(-1,1)=-328969 (attendu -51472)  atan2(1,-1)=-123082 (attendu 154415)  atan(1.0)=0 (attendu 51472)
+ROW|fix16_mul x1024|23700|21687|1.09
+ROW|fix16_div x1024|191909|131267|1.46
+ROW|fix16_sin x1024, angles nouveaux|303841|48471|6.26
+ROW|fix16_sin x1024, 32 angles repetes|70763|38153|1.85
+ROW|fix16_sqrt x1024, valeurs nouvelles|1008436|285752|3.52
+rc=0

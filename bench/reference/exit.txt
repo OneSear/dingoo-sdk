@@ -1,0 +1,2 @@
+application sans memalign : 256 pointeurs non initialises transmis a free()
+rc=0

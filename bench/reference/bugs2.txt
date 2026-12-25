@@ -1,0 +1,31 @@
+WAV mono   : 5000 trames chargees, 5000 trames jouees
+WAV stereo : 5000 trames chargees, 2500 trames jouees
+flip RGB888   : 100 % de l'ecran ecrit, 76800 octets hors du framebuffer
+flip RGBA8888 : 100 % de l'ecran ecrit, 153600 octets hors du framebuffer
+flip 640x480 reduit, filtre lineaire : 100 % de l'ecran ecrit, 460800 octets hors du framebuffer
+flip 640x480 reduit, sans filtre     : 100 % de l'ecran ecrit, 0 octets hors du framebuffer
+flip 160x120 agrandi, filtre lineaire : 100 % de l'ecran ecrit, 0 octets hors du framebuffer
+flip HFLIP : 0 % de l'ecran ecrit, 0 octets hors du framebuffer, renvoie NULL
+flip VFLIP : 0 % de l'ecran ecrit, 0 octets hors du framebuffer, renvoie NULL
+flip ROTATE : 0 % de l'ecran ecrit, 0 octets hors du framebuffer, renvoie NULL
+flip 160x120 non etire : 0 % de l'ecran ecrit, 0 octets hors du framebuffer, renvoie NULL
+flip CLUT8 etire : 0 % de l'ecran ecrit, 0 octets hors du framebuffer, renvoie NULL
+table RGBA4444 : 0 valeurs ecrites dans sa propre table, 4097 ecrites a partir de l'adresse 0, dont 16 justes sur 4096
+table RGBA2222 : 0 valeurs ecrites dans sa propre table, 256 ecrites a partir de l'adresse 0, dont 64 justes sur 256
+memset(p, 0x100, 8) : renvoie NULL, premier octet = 7 (attendu 0)
+memset(p, -200, 8)  : renvoie NULL, premier octet = 7 (attendu 56)
+memalign(32,100) = 0x0000001f ; free() de ce bloc : 1 adresse jamais allouee transmise au firmware, situee dans la table interne, 0 bloc rendu
+police : 2 blocs alloues au chargement, 1 encore occupe(s) apres gfx_font_delete
+texte : caractere entier = 64 pixels ; decale d'une ligne au-dessus de l'ecran = 0 (attendu 56)
+TGA 24 bits             : 256 pixels justes sur 256
+TGA 24 bits + champ ID  : 0 pixels justes sur 256
+TGA 32 bits             : 64 pixels justes sur 256
+gettimeofday au tick 100 : tv_sec=1 tv_usec=0 (attendu 0)
+gettimeofday au tick 214748 : tv_sec=2147 tv_usec=480000 (attendu 480000)
+gettimeofday au tick 214749 : tv_sec=2147 tv_usec=-477296 (attendu 490000)
+gettimeofday au tick 300000 : tv_sec=3000 tv_usec=-967296 (attendu 0)
+emc_sdram_refresh_set(800) : diviseur avant=2 apres=0 RTCOR=799 renvoie true
+mtaudio : ouvert a 44100, tampon demande a 48000 -> 1 ouverture(s), sortie reglee a 44100
+formule de SDL_GetTicks : 1656 cycles en double, 105 en entier
+_memsys_cleanup : 255 pointeurs non initialises transmis a free()
+rc=0
