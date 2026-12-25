@@ -1093,119 +1093,48 @@ static void Blit_RGB888_RGB555(SDL_BlitInfo *info)
 	                            (((*src)&0x0000FC00)>>5)| \
 	                            (((*src)&0x000000F8)>>3)); \
 }
-#define RGB888_RGB565_TWO(dst, src) { \
-	*(Uint32 *)(dst) = (((((src[HI])&0x00F80000)>>8)| \
-	                     (((src[HI])&0x0000FC00)>>5)| \
-	                     (((src[HI])&0x000000F8)>>3))<<16)| \
-	                     (((src[LO])&0x00F80000)>>8)| \
-	                     (((src[LO])&0x0000FC00)>>5)| \
-	                     (((src[LO])&0x000000F8)>>3); \
-}
+/* Converts 4 pixels */
+#define RGB888_RGB565_FOUR(dst, src)					\
+do {									\
+	Uint32 a = __word_at(src, 0);				\
+	Uint32 b = __word_at(src, 1);				\
+	Uint32 c = __word_at(src, 2);				\
+	Uint32 d = __word_at(src, 3);				\
+	(dst)[0] = (a >> 8 & 0xf800) | (a >> 5 & 0x07e0) | (a >> 3 & 0x001f); \
+	(dst)[1] = (b >> 8 & 0xf800) | (b >> 5 & 0x07e0) | (b >> 3 & 0x001f); \
+	(dst)[2] = (c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x001f); \
+	(dst)[3] = (d >> 8 & 0xf800) | (d >> 5 & 0x07e0) | (d >> 3 & 0x001f); \
+} while(0)
 static void Blit_RGB888_RGB565(SDL_BlitInfo *info)
 {
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint32 *src;
-	Uint16 *dst;
-	int srcskip, dstskip;
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint32 *src = (Uint32 *)info->s_pixels;
+	int srcskip = info->s_skip / 4;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
 
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = (Uint32 *)info->s_pixels;
-	srcskip = info->s_skip/4;
-	dst = (Uint16 *)info->d_pixels;
-	dstskip = info->d_skip/2;
-
-#ifdef USE_DUFFS_LOOP
 	while ( height-- ) {
-		DUFFS_LOOP(
+		int n = width;
+		if ( n * 2 >= DCACHE_PREPARE_MIN ) {
+			/* Whole cache lines: no need to read what they hold */
+			for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --n, ++src, ++dst )
+				RGB888_RGB565(dst, src);
+			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
+				__dcache_line_prepare(dst);
+				RGB888_RGB565_FOUR(dst, src);
+				RGB888_RGB565_FOUR(dst + 4, src + 4);
+				RGB888_RGB565_FOUR(dst + 8, src + 8);
+				RGB888_RGB565_FOUR(dst + 12, src + 12);
+			}
+		}
+		for ( ; n >= 4; n -= 4, src += 4, dst += 4 )
+			RGB888_RGB565_FOUR(dst, src);
+		for ( ; n > 0; --n, ++src, ++dst )
 			RGB888_RGB565(dst, src);
-			++src;
-			++dst;
-		, width);
 		src += srcskip;
 		dst += dstskip;
 	}
-#else
-	/* Memory align at 4-byte boundary, if necessary */
-	if ( (long)dst & 0x03 ) {
-		/* Don't do anything if width is 0 */
-		if ( width == 0 ) {
-			return;
-		}
-		--width;
-
-		while ( height-- ) {
-			/* Perform copy alignment */
-			RGB888_RGB565(dst, src);
-			++src;
-			++dst;
-
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				RGB888_RGB565_TWO(dst, src);
-				src += 2;
-				dst += 2;
-				RGB888_RGB565_TWO(dst, src);
-				src += 2;
-				dst += 2;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					RGB888_RGB565(dst, src);
-					++src;
-					++dst;
-				case 2:
-					RGB888_RGB565_TWO(dst, src);
-					src += 2;
-					dst += 2;
-					break;
-				case 1:
-					RGB888_RGB565(dst, src);
-					++src;
-					++dst;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	} else { 
-		while ( height-- ) {
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				RGB888_RGB565_TWO(dst, src);
-				src += 2;
-				dst += 2;
-				RGB888_RGB565_TWO(dst, src);
-				src += 2;
-				dst += 2;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					RGB888_RGB565(dst, src);
-					++src;
-					++dst;
-				case 2:
-					RGB888_RGB565_TWO(dst, src);
-					src += 2;
-					dst += 2;
-					break;
-				case 1:
-					RGB888_RGB565(dst, src);
-					++src;
-					++dst;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	}
-#endif /* USE_DUFFS_LOOP */
 }
 
 #endif /* SDL_HERMES_BLITTERS */
@@ -2155,6 +2084,19 @@ static void BlitNto1Key(SDL_BlitInfo *info)
 	}
 }
 
+/* Copies 4 pixels, except those of the transparent color */
+#define BLIT_2TO2_KEY_FOUR(dst, src, ckey)	\
+do {						\
+	Uint32 a = (src)[0];			\
+	Uint32 b = (src)[1];			\
+	Uint32 c = (src)[2];			\
+	Uint32 d = (src)[3];			\
+	STORE_KEYED((dst)[0], a, a, ckey);	\
+	STORE_KEYED((dst)[1], b, b, ckey);	\
+	STORE_KEYED((dst)[2], c, c, ckey);	\
+	STORE_KEYED((dst)[3], d, d, ckey);	\
+} while(0)
+
 static void Blit2to2Key(SDL_BlitInfo *info)
 {
 	int width = info->d_width;
@@ -2170,6 +2112,23 @@ static void Blit2to2Key(SDL_BlitInfo *info)
         srcskip /= 2;
         dstskip /= 2;
 	ckey &= rgbmask;
+
+	if ( info->src->Amask == 0 ) {
+		while ( height-- ) {
+			int n = width;
+			for ( ; n >= 8; n -= 8, srcp += 8, dstp += 8 ) {
+				BLIT_2TO2_KEY_FOUR(dstp, srcp, ckey);
+				BLIT_2TO2_KEY_FOUR(dstp + 4, srcp + 4, ckey);
+			}
+			for ( ; n > 0; --n, ++srcp, ++dstp ) {
+				Uint32 a = *srcp;
+				STORE_KEYED(*dstp, a, a, ckey);
+			}
+			srcp += srcskip;
+			dstp += dstskip;
+		}
+		return;
+	}
 
 	while ( height-- ) {
 		DUFFS_LOOP(

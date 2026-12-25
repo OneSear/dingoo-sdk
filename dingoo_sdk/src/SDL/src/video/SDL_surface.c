@@ -489,6 +489,14 @@ int SDL_UpperBlit (SDL_Surface *src, SDL_Rect *srcrect,
 		if(maxh < h)
 			h = maxh;
 	    
+		/* RLE is meant for images that are drawn as a whole.  To draw
+		   a sprite of a sheet, it reads all the lines above it, and
+		   what is on its left: do without it then. */
+		if ( (src->flags & SDL_RLEACCELOK) && !src->map->sheet &&
+		     (w > 0) && (h > 0) && (w * h <= src->w * src->h / 2) ) {
+			src->map->sheet = 1;
+			SDL_InvalidateMap(src->map);
+		}
 	} else {
 	        srcx = srcy = 0;
 		w = src->w;
@@ -545,6 +553,39 @@ static int SDL_FillRect4(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 	/* FIXME: We have to worry about packing order.. *sigh* */
 	SDL_SetError("4-bpp rect fill not yet implemented");
 	return -1;
+}
+
+/* Writes the same 32-bit word 'count' times */
+static void SDL_FillWords(Uint32 *dst, Uint32 value, int count)
+{
+	if ( count * 4 >= DCACHE_PREPARE_MIN ) {
+		/* Whole cache lines: no need to read what they hold */
+		for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --count )
+			*dst++ = value;
+		for ( ; count >= 8; count -= 8, dst += 8 ) {
+			__dcache_line_prepare(dst);
+			dst[0] = value;
+			dst[1] = value;
+			dst[2] = value;
+			dst[3] = value;
+			dst[4] = value;
+			dst[5] = value;
+			dst[6] = value;
+			dst[7] = value;
+		}
+	}
+	for ( ; count >= 8; count -= 8, dst += 8 ) {
+		dst[0] = value;
+		dst[1] = value;
+		dst[2] = value;
+		dst[3] = value;
+		dst[4] = value;
+		dst[5] = value;
+		dst[6] = value;
+		dst[7] = value;
+	}
+	for ( ; count > 0; --count )
+		*dst++ = value;
 }
 
 /* 
@@ -607,7 +648,7 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 		if ( !color && !((uintptr_t)row&3) && !(x&3) && !(dst->pitch&3) ) {
 			int n = x >> 2;
 			for ( y=dstrect->h; y; --y ) {
-				SDL_memset4(row, 0, n);
+				SDL_FillWords((Uint32 *)row, 0, n);
 				row += dst->pitch;
 			}
 		} else {
@@ -694,8 +735,7 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 					*pixels++ = c;
 					n--;
 				}
-				if(n >> 1)
-					SDL_memset4(pixels, cc, n >> 1);
+				SDL_FillWords((Uint32 *)pixels, cc, n >> 1);
 				if(n & 1)
 					pixels[n - 1] = c;
 				row += dst->pitch;
@@ -718,7 +758,7 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 
 		    case 4:
 			for(y = dstrect->h; y; --y) {
-				SDL_memset4(row, color, dstrect->w);
+				SDL_FillWords((Uint32 *)row, color, dstrect->w);
 				row += dst->pitch;
 			}
 			break;

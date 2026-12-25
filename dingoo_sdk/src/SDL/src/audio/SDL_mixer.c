@@ -90,6 +90,78 @@ static const Uint8 mix8[] =
 #define ADJUST_VOLUME(s, v)	(s = (s*v)/SDL_MIX_MAXVOLUME)
 #define ADJUST_VOLUME_U8(s, v)	(s = (((s-128)*v)/SDL_MIX_MAXVOLUME)+128)
 
+/* s = s * volume.  On MIPS the multiplier can only start again after 4 cycles:
+   the compiler keeps what is written between two of these where it is. */
+#if defined(__mips__) && defined(__GNUC__)
+#define SCALE_S16(s, volume)						\
+	__asm__ __volatile__("mul %0, %1, %2" : "=r" (s) : "r" (s), "r" (volume) : "hi", "lo")
+#else
+#define SCALE_S16(s, volume)	((s) *= (volume))
+#endif
+/* s / SDL_MIX_MAXVOLUME, rounded towards zero */
+#define UNSCALE_S16(s)		(((s) + (int)((Uint32)((s) >> 31) >> 25)) >> 7)
+/* Not zero if one of these samples is out of range */
+#define OUT_OF_RANGE_S16(a, b, c, d)					\
+	((((Uint32)(a) + 32768) | ((Uint32)(b) + 32768) |		\
+	  ((Uint32)(c) + 32768) | ((Uint32)(d) + 32768)) >> 16)
+#define CLIP_S16(s)							\
+do {									\
+	if ( (Uint32)(s) + 32768 > 65535 )				\
+		(s) = ((s) >> 31) ^ 32767;				\
+} while(0)
+
+/* Mixes samples in the byte order of the CPU, four at a time */
+static void SDL_MixAudio_S16(Sint16 *dst, const Sint16 *src, Uint32 len, int volume)
+{
+	for ( ; len >= 4; len -= 4 ) {
+		int s0, s1, s2, s3, d0, d1, d2, d3;
+		s0 = src[0];
+		s1 = src[1];
+		d0 = dst[0];
+		d1 = dst[1];
+		if ( volume == SDL_MIX_MAXVOLUME ) {
+			s2 = src[2];
+			s3 = src[3];
+			d2 = dst[2];
+			d3 = dst[3];
+			d0 += s0;
+			d1 += s1;
+			d2 += s2;
+			d3 += s3;
+		} else {
+			SCALE_S16(s0, volume);
+			s2 = src[2];
+			s3 = src[3];
+			d2 = dst[2];
+			d3 = dst[3];
+			SCALE_S16(s1, volume);
+			d0 += UNSCALE_S16(s0);
+			SCALE_S16(s2, volume);
+			d1 += UNSCALE_S16(s1);
+			SCALE_S16(s3, volume);
+			d2 += UNSCALE_S16(s2);
+			d3 += UNSCALE_S16(s3);
+		}
+		if ( OUT_OF_RANGE_S16(d0, d1, d2, d3) ) {
+			CLIP_S16(d0);
+			CLIP_S16(d1);
+			CLIP_S16(d2);
+			CLIP_S16(d3);
+		}
+		dst[0] = d0;
+		dst[1] = d1;
+		dst[2] = d2;
+		dst[3] = d3;
+		src += 4;
+		dst += 4;
+	}
+	for ( ; len > 0; --len ) {
+		int d = *dst + *src++ * volume / SDL_MIX_MAXVOLUME;
+		CLIP_S16(d);
+		*dst++ = d;
+	}
+}
+
 void SDL_MixAudio (Uint8 *dst, const Uint8 *src, Uint32 len, int volume)
 {
 	Uint16 format;
@@ -196,6 +268,9 @@ void SDL_MixAudio (Uint8 *dst, const Uint8 *src, Uint32 len, int volume)
 #if defined(__GNUC__) && defined(__M68000__) && defined(SDL_ASSEMBLY_ROUTINES)
 			SDL_MixAudio_m68k_S16LSB((short*)dst,(short*)src,(unsigned long)len,(long)volume);
 #else
+			if ( (((uintptr_t)dst | (uintptr_t)src) & 1) == 0 ) {
+				SDL_MixAudio_S16((Sint16 *)dst, (const Sint16 *)src, len / 2, volume);
+			} else
 			{
 			Sint16 src1, src2;
 			int dst_sample;

@@ -74,114 +74,56 @@ static void Blit1to1(SDL_BlitInfo *info)
 #define HI	0
 #define LO	1
 #endif
+/* Converts 4 pixels */
+#define BLIT_1TO2_FOUR(dst, src, map)	\
+do {					\
+	Uint32 a = (src)[0];		\
+	Uint32 b = (src)[1];		\
+	Uint32 c = (src)[2];		\
+	Uint32 d = (src)[3];		\
+	a = (map)[a];			\
+	b = (map)[b];			\
+	c = (map)[c];			\
+	d = (map)[d];			\
+	(dst)[0] = a;			\
+	(dst)[1] = b;			\
+	(dst)[2] = c;			\
+	(dst)[3] = d;			\
+} while(0)
+
 static void Blit1to2(SDL_BlitInfo *info)
 {
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint8 *src, *dst;
-	Uint16 *map;
-	int srcskip, dstskip;
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	int srcskip = info->s_skip;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	const Uint16 *map = (Uint16 *)info->table;
 
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = info->s_pixels;
-	srcskip = info->s_skip;
-	dst = info->d_pixels;
-	dstskip = info->d_skip;
-	map = (Uint16 *)info->table;
-
-#ifdef USE_DUFFS_LOOP
 	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-			*(Uint16 *)dst = map[*src++];
-			dst += 2;
-		},
-		width);
+		int n = width;
+		if ( n * 2 >= DCACHE_PREPARE_MIN ) {
+			/* Whole cache lines: no need to read what they hold */
+			for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --n )
+				*dst++ = map[*src++];
+			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
+				__dcache_line_prepare(dst);
+				BLIT_1TO2_FOUR(dst, src, map);
+				BLIT_1TO2_FOUR(dst + 4, src + 4, map);
+				BLIT_1TO2_FOUR(dst + 8, src + 8, map);
+				BLIT_1TO2_FOUR(dst + 12, src + 12, map);
+			}
+		}
+		for ( ; n >= 8; n -= 8, src += 8, dst += 8 ) {
+			BLIT_1TO2_FOUR(dst, src, map);
+			BLIT_1TO2_FOUR(dst + 4, src + 4, map);
+		}
+		for ( ; n > 0; --n )
+			*dst++ = map[*src++];
 		src += srcskip;
 		dst += dstskip;
 	}
-#else
-	/* Memory align at 4-byte boundary, if necessary */
-	if ( (long)dst & 0x03 ) {
-		/* Don't do anything if width is 0 */
-		if ( width == 0 ) {
-			return;
-		}
-		--width;
-
-		while ( height-- ) {
-			/* Perform copy alignment */
-			*(Uint16 *)dst = map[*src++];
-			dst += 2;
-
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				*(Uint32 *)dst =
-					(map[src[HI]]<<16)|(map[src[LO]]);
-				src += 2;
-				dst += 4;
-				*(Uint32 *)dst =
-					(map[src[HI]]<<16)|(map[src[LO]]);
-				src += 2;
-				dst += 4;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					*(Uint16 *)dst = map[*src++];
-					dst += 2;
-				case 2:
-					*(Uint32 *)dst =
-					  (map[src[HI]]<<16)|(map[src[LO]]);
-					src += 2;
-					dst += 4;
-					break;
-				case 1:
-					*(Uint16 *)dst = map[*src++];
-					dst += 2;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	} else { 
-		while ( height-- ) {
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				*(Uint32 *)dst =
-					(map[src[HI]]<<16)|(map[src[LO]]);
-				src += 2;
-				dst += 4;
-				*(Uint32 *)dst =
-					(map[src[HI]]<<16)|(map[src[LO]]);
-				src += 2;
-				dst += 4;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					*(Uint16 *)dst = map[*src++];
-					dst += 2;
-				case 2:
-					*(Uint32 *)dst =
-					  (map[src[HI]]<<16)|(map[src[LO]]);
-					src += 2;
-					dst += 4;
-					break;
-				case 1:
-					*(Uint16 *)dst = map[*src++];
-					dst += 2;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	}
-#endif /* USE_DUFFS_LOOP */
 }
 static void Blit1to3(SDL_BlitInfo *info)
 {
@@ -315,6 +257,23 @@ static void Blit1to1Key(SDL_BlitInfo *info)
 	}
 }
 
+/* Converts 4 pixels, except those of the transparent color */
+#define BLIT_1TO2_KEY_FOUR(dst, src, map, ckey)	\
+do {						\
+	Uint32 a = (src)[0];			\
+	Uint32 b = (src)[1];			\
+	Uint32 c = (src)[2];			\
+	Uint32 d = (src)[3];			\
+	Uint32 e = (map)[a];			\
+	Uint32 f = (map)[b];			\
+	Uint32 g = (map)[c];			\
+	Uint32 h = (map)[d];			\
+	STORE_KEYED((dst)[0], a, e, ckey);	\
+	STORE_KEYED((dst)[1], b, f, ckey);	\
+	STORE_KEYED((dst)[2], c, g, ckey);	\
+	STORE_KEYED((dst)[3], d, h, ckey);	\
+} while(0)
+
 static void Blit1to2Key(SDL_BlitInfo *info)
 {
 	int width = info->d_width;
@@ -322,23 +281,21 @@ static void Blit1to2Key(SDL_BlitInfo *info)
 	Uint8 *src = info->s_pixels;
 	int srcskip = info->s_skip;
 	Uint16 *dstp = (Uint16 *)info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint16 *palmap = (Uint16 *)info->table;
+	int dstskip = info->d_skip / 2;
+	const Uint16 *palmap = (Uint16 *)info->table;
 	Uint32 ckey = info->src->colorkey;
 
-	/* Set up some basic variables */
-	dstskip /= 2;
-
 	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-			if ( *src != ckey ) {
-				*dstp=palmap[*src];
-			}
-			src++;
-			dstp++;
-		},
-		width);
+		int n = width;
+		for ( ; n >= 8; n -= 8, src += 8, dstp += 8 ) {
+			BLIT_1TO2_KEY_FOUR(dstp, src, palmap, ckey);
+			BLIT_1TO2_KEY_FOUR(dstp + 4, src + 4, palmap, ckey);
+		}
+		for ( ; n > 0; --n, ++src, ++dstp ) {
+			Uint32 a = *src;
+			if ( a != ckey )
+				*dstp = palmap[a];
+		}
 		src += srcskip;
 		dstp += dstskip;
 	}

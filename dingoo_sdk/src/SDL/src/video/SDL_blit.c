@@ -165,6 +165,15 @@ static void SDL_BlitCopy(SDL_BlitInfo *info)
 	srcskip = w+info->s_skip;
 	dstskip = w+info->d_skip;
 
+	if ( w < __COPY_16BIT_MAX * 2 && info->dst->BytesPerPixel == 2 ) {
+		while ( h-- ) {
+			__copy_16bit(dst, src, w / 2);
+			src += srcskip;
+			dst += dstskip;
+		}
+		return;
+	}
+
 #ifdef SSE_ASMBLIT
 	if(SDL_HasSSE())
 	{
@@ -339,6 +348,7 @@ int SDL_CalculateBlit(SDL_Surface *surface)
 
 	/* Choose software blitting function */
 	if(surface->flags & SDL_RLEACCELOK
+	   && !surface->map->sheet
 	   && (surface->flags & SDL_HWACCEL) != SDL_HWACCEL) {
 
 	        if(surface->map->identity

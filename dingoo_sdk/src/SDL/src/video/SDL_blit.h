@@ -64,6 +64,10 @@ typedef struct SDL_BlitMap {
 	/* the version count matches the destination; mismatch indicates
 	   an invalid mapping */
         unsigned int format_version;
+
+	/* only parts of the surface are drawn: RLE would have to go through
+	   all that comes before each of them */
+	int sheet;
 } SDL_BlitMap;
 
 
@@ -388,6 +392,23 @@ do {						\
 	dG = (((sG-dG)*(A)+255)>>8)+dG;		\
 	dB = (((sB-dB)*(A)+255)>>8)+dB;		\
 } while(0)
+
+
+/*
+ * Tools for the 16-bit blitters.  On this CPU a value read from memory can only
+ * be used 4 cycles later: these blitters read several pixels, then use them.
+ */
+#include <dingoo/cache.h>
+#include <dingoo/fastmem.h>
+
+/* Blend a row of 16-bit pixels, with alpha from 0 to 31, or with an alpha of 50%:
+   the mask leaves out the lowest bit of each component then.  See SDL_blit_A.c */
+extern void SDL_BlendPixels565(Uint16 *dst, const Uint16 *src, int n, Uint32 alpha);
+extern void SDL_BlendPixels555(Uint16 *dst, const Uint16 *src, int n, Uint32 alpha);
+extern void SDL_AveragePixels16(Uint16 *dst, const Uint16 *src, int n, Uint32 mask);
+
+/* Stores a 16-bit pixel unless it is of the transparent color */
+#define STORE_KEYED(dst, pixel, value, ckey)	__store_16bit_unless(&(dst), value, pixel, ckey)
 
 
 /* This is a very useful loop for optimizing blitters */
