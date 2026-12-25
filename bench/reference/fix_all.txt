@@ -1,4 +1,4 @@
-sqrt reecrite : 2147483648 valeurs, ecarts=139482, tous de -1/65536 sauf 0, a partir de 16513.25 (0x40814000)
+sqrt reecrite : 2147483648 valeurs, ecarts=0
 sqrt du SDK   : 16909321 valeurs, ecarts=0
 div           : 209715200 tirages, ecarts=0
 sin, de -pi a pi        : 411775 angles, erreur max SDK=409 table=2

@@ -58,8 +58,9 @@ static fix16_t n_sqrt(fix16_t v) {
 		}
 		if(n == 0) {
 			if(num > 65535) {
+				/* res devient res + 1/2, et (res + 1/2)^2 = res^2 + res + 1/4 : il reste num - res - 1/4 */
 				num -= res;
-				num = (num << 16) - 0x8000;
+				num = (num << 16) - 0x4000;
 				res = (res << 16) + 0x8000;
 			} else {
 				num <<= 16;

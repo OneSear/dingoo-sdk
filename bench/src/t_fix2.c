@@ -1,4 +1,4 @@
-/* Division et racine réécrites contre SDK : valeurs extrêmes, tirages, cas où elles diffèrent (parties 2.1 et 3.7). */
+/* Division et racine réécrites contre SDK : valeurs extrêmes, tirages, cas déjà pris en défaut (parties 2.1 et 3.7). */
 #include "bench.h"
 #include <sml/fixmath.h>
 #include "fast_fix.h"

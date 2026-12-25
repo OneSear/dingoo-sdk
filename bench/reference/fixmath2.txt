@@ -2,6 +2,6 @@ div,  valeurs extremes       1406 valeurs, ecarts=0
 div,  tirages              150000 valeurs, ecarts=0
 sqrt, valeurs extremes       9564 valeurs, ecarts=0
 sqrt, tirages               50000 valeurs, ecarts=0
-sqrt, a partir de 24576     65536 valeurs, ecarts=15
-sqrt(0x40814000) : SDK=008080ff reecrite=008080fe
+sqrt, a partir de 24576     65536 valeurs, ecarts=0
+sqrt(0x40814000) : SDK=008080ff reecrite=008080ff
 rc=0

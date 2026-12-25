@@ -65,7 +65,7 @@ L'analyse a aussi révélé plus de quarante bugs, détaillés dans la [partie 6
 - Il a ensuite tourné dans `mipsim`, un simulateur écrit pour cette analyse et conservé dans le dossier [`bench/`](bench/README.md). Celui-ci compte les cycles d'après le manuel du JZ4740 : durée des instructions, caches, prédiction de branchement.
 - Les résultats produits (pixels, sons, textes) sont identiques à ceux de QEMU sur tous les programmes comparés. Cela valide les calculs, pas les durées.
 - Les durées en millisecondes supposent un processeur à 336 MHz, sa fréquence au démarrage.
-- Les fonctions réécrites pour ces essais ont été comparées à celles du SDK, ou à un résultat exact. Il n'y a aucun écart, sauf dans de rares cas pour les nombres flottants (voir [3.3](#33-accélérer-les-nombres-flottants)) et la racine carrée (voir [3.7](#37-réécrire-fix16_sqrt-et-fix16_sin)) :
+- Les fonctions réécrites pour ces essais ont été comparées à celles du SDK, ou à un résultat exact. Il n'y a aucun écart, sauf dans de rares cas pour les nombres flottants (voir [3.3](#33-accélérer-les-nombres-flottants)) :
   - mémoire : 1 500 essais aléatoires pour chacune des quatre familles de fonctions, puis 78 592 essais sur les petites tailles et tous les alignements ;
   - dessin : 1 400 dessins aléatoires, dont certains débordent de l'écran, puis 38 088 autour des bords exacts d'une petite image ;
   - son : 60 mixages ;
@@ -210,11 +210,9 @@ Ces écarts sont inaudibles. La dernière ligne remplace `-DOPT_ACCURACY` par `-
 
 | Fonction | Gain | Précision |
 |---|---:|---|
-| `fix16_sqrt()` | ×3,5 | résultats identiques, sauf 0,0065 % des valeurs |
+| `fix16_sqrt()` | ×3,5 | résultat exact pour toutes les valeurs positives |
 | `fix16_sin()`, nouveaux angles | ×6,3 | erreur maximale ramenée de 409 à 2 (en 1/65 536), sur tous les angles de −π à π |
 | `fix16_sin()`, angles déjà calculés | ×1,9 | idem |
-
-**Point de vigilance.** La nouvelle racine carrée a été comparée au résultat exact pour chaque valeur possible. Sur 2 147 483 648, 139 482 donnent 1/65 536 de moins, toutes au-dessus de 16 513. L'erreur vient d'une constante de `n_sqrt()`, dans `bench/src/fast_fix.h` : avec `0x4000` au lieu de `0x8000` dans la soustraction, tous les résultats deviennent exacts (essayé), sans rien changer à la durée.
 
 ## 4. Gains secondaires
 
