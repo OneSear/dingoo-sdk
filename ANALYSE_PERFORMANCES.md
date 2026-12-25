@@ -27,7 +27,7 @@ Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeu
 
 ## 1. L'essentiel
 
-Ce qui freinait les applications n'était ni le compilateur ni ses options, mais le SDK lui-même : il copiait la mémoire octet par octet et dessinait pixel par pixel. Avec les corrections, une image de jeu type se dessine cinq fois plus vite, et les applications prennent près d'un tiers de mémoire vive en moins.
+Ce qui freinait les applications n'était ni le compilateur ni ses options, mais le SDK lui-même : il copiait la mémoire octet par octet et dessinait pixel par pixel. Avec les corrections, une image de jeu type se dessine cinq fois plus vite, et les applications prennent un tiers de mémoire vive en moins.
 
 Cette image est dessinée avec SML, la bibliothèque maison du SDK (affichage, sprites, son, manette). Elle réunit un fond plein écran, 30 sprites, 40 tuiles, 6 rectangles et 4 lignes de texte.
 
@@ -46,14 +46,15 @@ Cette image est dessinée avec SML, la bibliothèque maison du SDK (affichage, s
 | Partie | Amélioration | Gain mesuré |
 |---|---|---|
 | 3.1 | Copier et remplir la mémoire par mots de 32 bits | ×7,6 à ×9,4 en cache, ×3,7 pour copier une image entière |
-| 3.2 | Dessiner par lignes entières | fond ×9,1, sprites ×11,2, tuiles ×13,7, texte ×4,0 |
+| 3.2 | Dessiner par lignes entières | fond ×9,1, sprites ×11,2, tuiles ×13,9, texte ×4,0 |
 | 3.3 | Remplacer l'émulation des nombres flottants | ×1,9 à ×7,9 selon l'opération |
 | 3.4 | Lire les images TGA par paquets | 903 appels au firmware au lieu de 460 825 |
 | 3.5 | Activer l'instruction `madd` dans libmad | décodage MP3 : −27 % |
 | 3.6 | Afficher sans recopier l'image, en option | 1,1 ms de moins par image |
 | 3.7 | Réécrire `fix16_sqrt()` et `fix16_sin()` | ×3,8 et ×6,4 |
 | 3.8 | Accélérer les copies, les mélanges et le mixage de SDL | image de jeu ×2,6, ou ×4,6 avec l'option `SDL_RLEACCEL` |
-| 3.9 | Retirer des applications ce qui ne leur sert pas | −30 % de mémoire vive sur l'ensemble des exemples |
+| 3.9 | Retirer des applications ce qui ne leur sert pas | −33 % de mémoire vive sur l'ensemble des exemples, plus 150 Ko pour certains |
+| 3.10 | Ajouter miroir, zoom, transparence et disques à SML, et ranger des fichiers dans le `.app` | nouvelles fonctions |
 
 L'analyse a aussi révélé plus de soixante bugs, tous corrigés (voir la [partie 6](#6-bugs)). Les plus gênants :
 
@@ -79,9 +80,17 @@ Les bibliothèques du SDK sont statiques : il faut recompiler une application p
 | `cpu_clock_set()` | Les fréquences au-delà de 500 MHz sont refusées : c'est la limite du processeur. | Vérifier la valeur renvoyée. |
 | `cpm_pll_freq_set()` | Elle attend les valeurs du registre. | Rien si elles viennent de `cpm_pll_freq_calc()`. |
 | Fonction audio donnée à SDL | Elle dispose de 64 Ko de pile au lieu de 128. Le décodage OGG en utilise 23. | Ne pas y déclarer de très grands tableaux locaux. |
+| `g_pGameDecodeBuf` | SML ne définit plus cette variable, et le lancement ne réserve plus 150 Ko pour elle. | Si l'application s'en sert, y déclarer `void* g_pGameDecodeBuf;`. Tout se passe alors comme avant. |
 | Makefile de l'application | L'éditeur de liens sait retirer les fonctions inutilisées. | Ajouter `--gc-sections` à `LD_OPTS`, comme dans les exemples. Sans cette option, tout fonctionne, mais l'application reste plus grosse. |
 
-Quatre nouveautés sont facultatives : l'affichage sans recopie (`DISPLAY_DIRECT`, voir [3.6](#36-afficher-sans-recopier-limage)), les fonctions `float` comme `sinf()` et `sqrtf()` (voir [3.3](#33-accélérer-les-nombres-flottants)), le réglage du délai du son (`sound_buffer_size_set()`, voir la [partie 4](#4-gains-secondaires)) et les sons de 8 bits ou d'une autre fréquence que 48 000 Hz.
+Six nouveautés sont facultatives :
+
+- l'affichage sans recopie, `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)) ;
+- le miroir, le zoom, la transparence et les disques (voir [3.10](#310-ajouter-des-fonctions-du-sdk-officiel)) ;
+- les fichiers rangés dans le `.app` (voir [3.10](#310-ajouter-des-fonctions-du-sdk-officiel)) ;
+- les fonctions `float`, comme `sinf()` et `sqrtf()` (voir [3.3](#33-accélérer-les-nombres-flottants)) ;
+- le réglage du délai du son, `sound_buffer_size_set()` (voir la [partie 4](#4-gains-secondaires)) ;
+- les sons de 8 bits ou d'une autre fréquence que 48 000 Hz.
 
 ## 2. Méthode et fiabilité
 
@@ -90,23 +99,25 @@ Quatre nouveautés sont facultatives : l'affichage sans recopie (`DISPLAY_DIREC
 - Le code du SDK a été compilé avec la toolchain officielle (GCC 4.1.2) et les options de ses Makefiles.
 - Il a ensuite tourné dans `mipsim`, un simulateur écrit pour cette analyse et conservé dans le dossier [`bench/`](bench/README.md). Celui-ci compte les cycles d'après le manuel du JZ4740 : durée des instructions, caches, prédiction de branchement.
 - Chaque test est lancé deux fois : avec le SDK d'origine, puis avec le SDK corrigé.
-- Les 110 programmes de test donnent les mêmes résultats (pixels, sons, textes) dans QEMU. Cela valide les calculs, pas les durées.
+- Les 113 programmes de test donnent les mêmes résultats (pixels, sons, textes) dans QEMU. Cela valide les calculs, pas les durées.
 - Les durées en millisecondes supposent un processeur à 336 MHz, sa fréquence au démarrage.
-- Les 20 exemples du SDK se compilent, et l'application de test écrite par ses auteurs réussit tous ses essais.
+- L'application de test écrite par les auteurs du SDK réussit tous ses essais.
+- Les 21 exemples du SDK, dont un nouveau, vont jusqu'au bout dans le simulateur, où un petit programme joue le rôle du firmware.
+- Sur les 20 exemples d'origine, 16 donnent les mêmes images, les mêmes sons et les mêmes fichiers qu'avec le SDK d'origine. Trois autres diffèrent à cause de bugs corrigés : une courbe un peu plus juste et, pour `sml_mixer_demo`, un son stéréo complet. Le dernier, `sml_overclock`, n'a pas pu être comparé : sa version d'origine s'arrête dans le simulateur, qui n'imite pas les horloges.
 
 Les fonctions réécrites ont été comparées au résultat exact, ou à une version simple et lente écrite pour l'occasion. Il n'y a aucun écart, sauf les arrondis chiffrés en [3.3](#33-accélérer-les-nombres-flottants), [3.5](#35-activer-madd-dans-libmad), [3.7](#37-réécrire-fix16_sqrt-et-fix16_sin), [3.8](#38-accélérer-sdl) et [6.3](#63-limites-connues) :
 
 | Domaine | Essais |
 |---|---|
 | Mémoire | 1 500 essais au hasard pour chacune des quatre familles de fonctions, puis 78 592 sur les petites tailles et tous les alignements |
-| Dessin | 1 800 dessins au hasard, puis 86 229 autour des bords exacts d'une petite image |
+| Dessin | 1 800 dessins au hasard, puis 86 229 autour des bords exacts d'une petite image, et 34 560 pour les nouvelles fonctions |
 | Affichage | 528 images : tous les formats, plusieurs tailles, tous les retournements et filtres |
 | SDL | 14 sortes de copies d'images, 200 dessins avec et sans RLE, 3 584 mélanges de sons |
 | Son | 120 mixages et 8 sortes de sons joués |
 | Virgule fixe | plus de 200 millions de divisions, toutes les racines carrées possibles et 411 775 angles sur un tour |
 | Nombres flottants | 60 528 calculs, comparés à la norme IEEE 754, et 70 millions de valeurs pour les fonctions `float` de libm |
 | Textes | 18 734 textes de `sprintf()`, comparés à ceux de Linux |
-| Fichiers et images | 12 000 opérations sur fichiers et 8 sortes d'images TGA |
+| Fichiers et images | 12 000 opérations sur fichiers, 8 sortes d'images TGA et 236 fichiers rangés dans un `.app` |
 | Dates | chaque jour de 1902 à 2037 |
 
 ### 2.2 Niveaux de preuve
@@ -167,14 +178,14 @@ Les fonctions réécrites ont été comparées au résultat exact, ou à une ver
 
 | Dessin | Emplacement | Avant | Après | Gain |
 |---|---|---:|---:|---:|
-| Fond 320×240 | `src/sml/graphics.c:785` | 3 236 068 | 357 256 | ×9,1 |
-| Tuile 32×32 | `src/sml/graphics.c:785` | 38 969 | 2 838 | ×13,7 |
+| Fond 320×240 | `src/sml/graphics.c:785` | 3 236 068 | 357 333 | ×9,1 |
+| Tuile 32×32 | `src/sml/graphics.c:785` | 38 969 | 2 798 | ×13,9 |
 | Sprite 32×32, en forme de disque | `src/sml/sprite.c:258` | 45 032 | 4 017 | ×11,2 |
 | Rectangle plein 100×50 | `src/sml/graphics.c:541` | 86 028 | 6 564 | ×13,1 |
-| Contour de rectangle 100×50 | `src/sml/graphics.c:511` | 5 021 | 1 340 | ×3,7 |
-| Triangle plein de 100×100 | `src/sml/graphics.c:771` | 21 290 | 11 303 | ×1,9 |
+| Contour de rectangle 100×50 | `src/sml/graphics.c:511` | 5 021 | 1 342 | ×3,7 |
+| Triangle plein de 100×100 | `src/sml/graphics.c:771` | 21 290 | 11 474 | ×1,9 |
 | Texte, 13 caractères 8×8 | `src/sml/graphics.c:894` | 33 751 | 8 471 | ×4,0 |
-| Effacement de l'écran | `src/sml/graphics.c:64` | 354 873 | 161 647 | ×2,2 |
+| Effacement de l'écran | `src/sml/graphics.c:64` | 354 873 | 161 687 | ×2,2 |
 
 Sur l'image type, le processeur passe maintenant 61 % du temps à attendre la mémoire vive, contre 14 % avant. C'est donc elle, et non plus le calcul, qui limite la vitesse.
 
@@ -249,7 +260,7 @@ Ces écarts sont inaudibles. Les deux dernières lignes sont des variantes que l
 
 **Avant.** À chaque affichage, `display_flip()` recopiait les 153 600 octets de l'image dans le framebuffer (`src/sml/display.c:377`). Cette recopie prenait 1,8 ms, soit 10,8 % du processeur à 60 images par seconde.
 
-**Correction.** La recopie reste le réglage normal, mais ne prend plus que 1,1 ms. L'option `DISPLAY_DIRECT` la supprime : l'application dessine directement dans la mémoire de l'écran, et `display_flip()` ne coûte plus que 2 892 cycles, soit moins de 0,01 ms.
+**Correction.** La recopie reste le réglage normal, mais ne prend plus que 1,1 ms. L'option `DISPLAY_DIRECT` la supprime : l'application dessine directement dans la mémoire de l'écran, et `display_flip()` ne coûte plus que 2 892 cycles, soit moins de 0,01 ms. Elle économise aussi les 150 Ko de cette image.
 
 ```c
 display* tempDisplay = display_create(320, 240, 0, (DISPLAY_FORMAT_RGB565 | DISPLAY_DIRECT), NULL, NULL);
@@ -302,27 +313,67 @@ L'image de jeu réunit un fond plein écran, 40 tuiles, 30 sprites transparents,
 
 ### 3.9 Réduire la mémoire vive occupée
 
-**Avant.** La console n'a que 32 Mo de mémoire vive. Pourtant, une application embarquait un fichier entier du SDK dès qu'elle utilisait une de ses fonctions. L'option `-O3` grossissait aussi le code, le plus souvent sans l'accélérer. Enfin, SDL réservait 128 Ko pour la pile du son, et `src/sml/fixmath.c` 96 Ko pour ses tables.
+**Avant.** La console n'a que 32 Mo de mémoire vive. Pourtant, une application embarquait un fichier entier du SDK dès qu'elle utilisait une de ses fonctions. L'option `-O3` grossissait aussi le code, le plus souvent sans l'accélérer. SDL réservait 128 Ko pour la pile du son, et `src/sml/fixmath.c` 96 Ko pour ses tables. Enfin, le lancement de chaque application réservait 150 Ko pour une image de l'écran, même si elle ne s'en servait pas. Le code qui s'en charge, `lib/dingoo.o`, était fourni sans ses sources.
 
-**Correction.** Chaque fonction a maintenant sa propre section (`-ffunction-sections -fdata-sections`), et l'éditeur de liens retire celles qui ne servent pas (`--gc-sections`). Tout est compilé avec `-O2`, sauf `memcpy` et ses voisines, le mixeur et la virgule fixe, qui restent en `-O3`. La pile du son de SDL prend 64 Ko, et les tables 4 Ko.
+**Correction.** Chaque fonction a maintenant sa propre section (`-ffunction-sections -fdata-sections`), et l'éditeur de liens retire celles qui ne servent pas (`--gc-sections`). Tout est compilé avec `-O2`, sauf `memcpy` et ses voisines, le mixeur et la virgule fixe, qui restent en `-O3`. La pile du son de SDL prend 64 Ko, et les tables 4 Ko. Le code de lancement a été réécrit dans `src/dingoo/`. Il passe de 9 552 à 1 840 octets et ne réserve plus rien : `display_create()` demande elle-même la mémoire de l'image, si elle en a besoin.
 
 **Gain mesuré** sur la mémoire occupée au chargement, en octets :
 
 | Exemple | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `sml_sprite_demo` | 85 596 | 53 232 | −38 % |
-| `sml_audio_demo` | 192 020 | 55 556 | −71 % |
-| `sdl_hello_world` | 401 692 | 263 148 | −34 % |
-| `SDLPong` | 1 210 088 | 903 920 | −25 % |
-| `fgl_cube_demo` | 276 404 | 253 620 | −8 % |
-| Ensemble des 20 exemples | 4 667 784 | 3 247 628 | −30 % |
+| `sml_sprite_demo` | 85 596 | 46 348 | −46 % |
+| `sml_audio_demo` | 192 020 | 48 572 | −75 % |
+| `sdl_hello_world` | 401 692 | 255 352 | −36 % |
+| `SDLPong` | 1 210 088 | 896 908 | −26 % |
+| `fgl_cube_demo` | 276 404 | 246 748 | −11 % |
+| Ensemble des 20 exemples | 4 667 784 | 3 106 356 | −33 % |
 
-Les fichiers `.app` perdent 26 % au total. L'[annexe A.8](#a8-mémoire-occupée-par-les-exemples) donne le détail. Les exemples qui utilisent la bibliothèque 3D `fgl` gagnent peu, car elle ne peut pas être recompilée.
+Les 150 Ko du lancement s'ajoutaient à ces chiffres. Neuf exemples sur vingt les économisent : ceux qui utilisent `fgl` ou SDL, ceux qui n'affichent rien, et `zaxxon_hello_world`, qui écrit directement dans la mémoire de l'écran. Les autres en ont besoin pour dessiner, sauf avec `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)).
+
+Les fichiers `.app` perdent 30 % au total. L'[annexe A.8](#a8-mémoire-occupée-par-les-exemples) donne le détail. Les exemples qui utilisent la bibliothèque 3D `fgl` gagnent peu, car elle ne peut pas être recompilée.
 
 **Points de vigilance.**
 
 - Une application qui a son propre Makefile doit ajouter `--gc-sections` à `LD_OPTS`.
+- Cette option retire aussi les fonctions que seul le firmware appelle. Le script `src/dingoo/dingoo.xn` garde donc celles des fichiers `.sim` : `GetFileType()`, `GetDefaultPath()` et `GetModuleName()`.
 - La fonction audio donnée à SDL planterait si elle utilisait plus de 64 Ko de pile. Le décodage OGG en prend 23. La taille se règle dans `src/SDL/src/audio/dingoo/dingoo_sound.h`.
+
+### 3.10 Ajouter des fonctions du SDK officiel
+
+**Avant.** Le SDK officiel de la console, S2DSDK, proposait des fonctions qui manquaient ici. Il ne contient aucune licence, seulement un copyright de China Chip : nous en avons donc repris les idées et le format des fichiers, mais pas le code.
+
+**Dessin.** SML sait maintenant dessiner avec un miroir, une autre taille ou de la transparence. En cycles :
+
+| Fonctions | Dessin mesuré | Image | Sprite en forme de disque |
+|---|---|---:|---:|
+| `gfx_tex_draw_flip()` et `sprite_draw_flip()` | Miroir, 32×32 | 4 356 | 7 159 |
+| `gfx_tex_draw_scaled()` et `sprite_draw_scaled()` | Zoom, de 32×32 à 64×64 | 24 104 | 41 192 |
+| `gfx_tex_draw_alpha()` et `sprite_draw_alpha()` | Transparence de 128 sur 255, 32×32 | 8 989 | 11 435 |
+| Les mêmes | Autre transparence, 32×32 | 17 373 | 16 787 |
+
+`gfx_rect_fill_draw_alpha()` assombrit tout l'écran en 1,5 ms avec une transparence de 128, et en 3,0 ms avec une autre. `gfx_circle_draw()` et `gfx_circle_fill_draw()` tracent des cercles et des disques.
+
+**Fichiers dans le `.app`.** `elf2app` y range les fichiers indiqués après le nom de l'application. Un jeu peut ainsi tenir en un seul fichier :
+
+```sh
+elf2app mon_jeu font.tga sprite.tga bounce.wav
+```
+
+L'application les ouvre ensuite avec le préfixe `res:` :
+
+```c
+gfx_font* tempFont = gfx_font_load("res:font.tga", COLOR_BLACK);
+```
+
+Tout ce qui passe par `fopen()` accepte ce préfixe, y compris SDL. `SDLPong`, modifié pour l'essai, donne les mêmes images et le même son quand son image, sa police et son bruitage sont dans le `.app`. L'exemple `sml_resource_demo` montre l'ensemble, et `doc/CCDL_APP_Format.txt` décrit le format.
+
+**Exactitude.** Les nouvelles fonctions de dessin ont été comparées point par point à un modèle simple. Quant à `elf2app`, il range les 236 fichiers d'une application officielle exactement comme elle.
+
+**Points de vigilance.**
+
+- Un fichier ouvert reste entier en mémoire vive jusqu'à `fclose()`. Un son WAV occupe donc deux fois sa taille pendant son chargement, et `SDLPong` a besoin de 112 Ko de plus.
+- Ces fichiers ne peuvent pas être modifiés. Leur nom est rangé sans dossier et en minuscules : `elf2app` refuse deux fichiers du même nom.
+- Leur lecture dépend de fonctions du firmware, comme `dl_res_open()`. Les applications officielles s'en servent, mais ce SDK ne les a encore jamais appelées sur une console.
 
 ## 4. Gains secondaires
 
@@ -351,14 +402,14 @@ Ces pistes semblaient prometteuses, mais les mesures les ont écartées. Sauf me
 
 | Piste | Résultat |
 |---|---|
-| `-O3` au lieu de `-O2` | même vitesse, et `graphics.o` 42 % plus gros. Le SDK est donc passé à `-O2` (voir [3.9](#39-réduire-la-mémoire-vive-occupée)). |
-| `-Os` | 2 % plus lent, mais `graphics.o` 9 % plus petit |
+| `-O3` au lieu de `-O2` | même vitesse, et `graphics.o` 43 % plus gros. Le SDK est donc passé à `-O2` (voir [3.9](#39-réduire-la-mémoire-vive-occupée)). |
+| `-Os` | 2 % plus lent, mais `graphics.o` 17 % plus petit |
 | `-mtune=4kc` | identique |
-| `-funroll-loops` | 5 % plus lent, et `graphics.o` 2,2 fois plus gros |
+| `-funroll-loops` | 5 % plus lent, et `graphics.o` 2,4 fois plus gros |
 | Intégrer `fix16_mul()` à l'appelant (inlining) | ×1,09 seulement, mesuré avec le SDK d'origine |
 | Retirer `-D_DEBUG` | aucun effet, car rien dans le SDK n'en dépend (lu) |
 
-**Changer de compilateur** ne rapporte plus rien sur l'image type : GCC 12 y est 1 % plus lent. Il gagne encore 7 % sur le décodage OGG et 10 % sur le décodage MP3. Les bibliothèques C du SDK se compilent désormais avec lui sans erreur (vérifié avec `bench/run.sh gcc12`). Il faut garder `-fno-builtin`, déjà présente dans les Makefiles : sans elle, GCC 12 remplace la boucle de `memset` par un appel à `memset`, qui s'appelle alors elle-même sans fin.
+**Changer de compilateur** ne rapporte plus rien sur l'image type : GCC 12 y est 2 % plus lent. Il gagne encore 7 % sur le décodage OGG et 10 % sur le décodage MP3. Les bibliothèques C du SDK se compilent désormais avec lui sans erreur (vérifié avec `bench/run.sh gcc12`). Il faut garder `-fno-builtin`, déjà présente dans les Makefiles : sans elle, GCC 12 remplace la boucle de `memset` par un appel à `memset`, qui s'appelle alors elle-même sans fin.
 
 **À l'inverse, plusieurs parties étaient déjà bien écrites** et n'ont pas eu besoin d'être accélérées :
 
@@ -482,6 +533,7 @@ Ces points n'ont pas été reproduits avec le SDK d'origine, mais ils sont corri
 - **L'étirement filtré et la réduction filtrée de 640×480** supposaient que le `stride` de l'image était égal à sa largeur. Quand les deux différaient, l'image était déformée (`src/sml/display.c:592` et `:584`).
 - **`GetTickCount()`** donnait un résultat faux après 43 secondes (`include/dingoo/time.h:14`).
 - **`setbuf()`** était une fonction vide (`src/libc/stdio.c:188`).
+- **`elf2app`** ne signalait pas une écriture incomplète, par exemple sur un disque plein (`tools/elf2app/src/app.c:328`).
 - **`strlen()`, `fread()` et `fwrite()`** étaient déclarées avec le type de retour `int` au lieu de `size_t`.
 - **Des échecs d'allocation** passaient inaperçus, par exemple dans `timer_create()` et dans les tables de couleurs de `display_create()`.
 
@@ -493,6 +545,7 @@ Ces points n'ont pas été reproduits avec le SDK d'origine, mais ils sont corri
 - **`SDL_Delay()`** ne peut pas attendre plus de 655 secondes environ.
 - **Formats de `sprintf()`.** `%e`, `%g` et `%a` s'écrivent comme `%f`. Quant à `%.0f`, il arrondit 0,5 à 1, alors que Linux choisit le chiffre pair.
 - **Dates.** `localtime()` et `mktime()` ignorent les fuseaux horaires : l'heure est celle réglée sur la console.
+- **`GUI_Unlock()`.** Cette fonction du firmware est inutilisable, car `elf2app` la cherche sous le nom `GUI_Unloc` (`tools/elf2app/import:127`). Rien dans le SDK ne l'appelle, et son vrai nom reste à vérifier : le SDK officiel ne la mentionne pas.
 
 ## 7. Pourquoi `memcpy` est resté lent
 
@@ -550,13 +603,20 @@ Dans l'ordre conseillé :
 
 | À essayer | Pourquoi | Ce qu'il faut voir |
 |---|---|---|
-| 1. Une application simple, recompilée | Les fonctions mémoire et les instructions `pref 30` et `pref 4` servent partout. | Image et son intacts. Sinon, recompiler le SDK avec `-DNO_PREF30 -DNO_PREF4` et comparer. |
-| 2. `sml_overclock` | `cpu_clock_set()` règle désormais vraiment la mémoire vive. Au pire, la console se fige jusqu'à son redémarrage (déduit). | Aucun blocage après plusieurs minutes à chaque fréquence |
-| 3. `DISPLAY_DIRECT` | On ignore si le firmware alterne deux buffers. | Aucun scintillement |
-| 4. `sml_mixer_demo`, puis `sound_buffer_size_set(1024)` | Le mixeur a été réécrit, et un buffer court laisse moins de marge. | Son complet, sans craquement |
-| 5. Une application SDL avec du son | La pile du son est deux fois plus petite. | Aucun plantage après plusieurs minutes |
-| 6. `time()` | La lecture de l'horloge matérielle vient du manuel. | La même heure que dans le menu de la console |
-| 7. `dma_copy()` | Rien dans le SDK ne s'en sert, surtout vers l'écran. | Copie juste, sans gêner le son |
+| 1. Une application simple, recompilée | Le code de lancement est nouveau. Les fonctions mémoire et les instructions `pref 30` et `pref 4` servent partout. | Image et son intacts. Sinon, voir les deux conseils sous ce tableau. |
+| 2. `sml_resource_demo` | Ce SDK n'a jamais lu de fichiers rangés dans un `.app`. | Trois chars, un soleil et du texte, puis un son avec A. L'écran devient rouge si un fichier n'a pas pu être lu. |
+| 3. `tga_viewer.sim` | Le firmware appelle lui-même trois de ses fonctions. | Une image TGA s'ouvre depuis le menu de la console |
+| 4. `sml_overclock` | `cpu_clock_set()` règle désormais vraiment la mémoire vive. Au pire, la console se fige jusqu'à son redémarrage (déduit). | Aucun blocage après plusieurs minutes à chaque fréquence |
+| 5. `DISPLAY_DIRECT` | On ignore si le firmware alterne deux buffers. | Aucun scintillement |
+| 6. `sml_mixer_demo`, puis `sound_buffer_size_set(1024)` | Le mixeur a été réécrit, et un buffer court laisse moins de marge. | Son complet, sans craquement |
+| 7. Une application SDL avec du son | La pile du son est deux fois plus petite. | Aucun plantage après plusieurs minutes |
+| 8. `time()` | La lecture de l'horloge matérielle vient du manuel. | La même heure que dans le menu de la console |
+| 9. `dma_copy()` | Rien dans le SDK ne s'en sert, surtout vers l'écran. | Copie juste, sans gêner le son |
+
+En cas de problème avec la première application :
+
+- si elle ne démarre pas, y déclarer `void* g_pGameDecodeBuf;` et remettre l'ancien `lib/dingoo.o` (commit `74c3184`) avant de la recompiler ;
+- si l'image ou le son sont abîmés, recompiler le SDK avec `-DNO_PREF30 -DNO_PREF4` et comparer.
 
 Une petite application pourrait enchaîner ces essais et afficher les durées. Elle reste à écrire. Comme l'horloge avance par pas de 10 ms, il faut répéter chaque opération pendant plusieurs secondes, puis calculer une moyenne.
 
@@ -587,27 +647,27 @@ Sans `pref 30`, `memcpy` se passe aussi de `pref 4`.
 | Version | Cycles | Temps à 336 MHz | Gain |
 |---|---:|---:|---:|
 | Avant | 7 195 525 | 21,4 ms | – |
-| Après | 1 319 473 | 3,9 ms | ×5,5 |
-| Après, sans `pref 4` | 1 535 347 | 4,6 ms | ×4,7 |
-| Après, sans `pref 30` ni `pref 4` | 1 810 050 | 5,4 ms | ×4,0 |
-| Après, avec `DISPLAY_DIRECT` | 954 469 | 2,8 ms | ×7,5 |
-| Après, avec `DISPLAY_DIRECT`, sans `pref 4` | 1 064 999 | 3,2 ms | ×6,8 |
-| Après, avec `DISPLAY_DIRECT`, sans `pref 30` ni `pref 4` | 1 202 283 | 3,6 ms | ×6,0 |
+| Après | 1 319 928 | 3,9 ms | ×5,5 |
+| Après, sans `pref 4` | 1 535 873 | 4,6 ms | ×4,7 |
+| Après, sans `pref 30` ni `pref 4` | 1 810 128 | 5,4 ms | ×4,0 |
+| Après, avec `DISPLAY_DIRECT` | 954 772 | 2,8 ms | ×7,5 |
+| Après, avec `DISPLAY_DIRECT`, sans `pref 4` | 1 065 301 | 3,2 ms | ×6,8 |
+| Après, avec `DISPLAY_DIRECT`, sans `pref 30` ni `pref 4` | 1 202 246 | 3,6 ms | ×6,0 |
 
 Le gain dépend de la vitesse supposée de la mémoire vive :
 
 | Chargement et réécriture d'une ligne de cache | Avant | Après | Gain | Après, avec `DISPLAY_DIRECT` | Gain |
 |---|---:|---:|---:|---:|---:|
-| 0 cycle (mémoire instantanée) | 6 156 311 | 520 073 | ×11,8 | 404 780 | ×15,2 |
-| 25 et 20 cycles | 6 802 835 | 919 809 | ×7,4 | 689 337 | ×9,9 |
-| 40 et 36 cycles (hypothèse retenue) | 7 195 525 | 1 319 473 | ×5,5 | 954 469 | ×7,5 |
-| 60 et 50 cycles | 7 763 184 | 1 827 206 | ×4,2 | 1 298 956 | ×6,0 |
-| 80 et 60 cycles | 8 328 238 | 2 286 617 | ×3,6 | 1 614 310 | ×5,2 |
+| 0 cycle (mémoire instantanée) | 6 156 311 | 519 998 | ×11,8 | 404 699 | ×15,2 |
+| 25 et 20 cycles | 6 802 835 | 920 044 | ×7,4 | 689 468 | ×9,9 |
+| 40 et 36 cycles (hypothèse retenue) | 7 195 525 | 1 319 928 | ×5,5 | 954 772 | ×7,5 |
+| 60 et 50 cycles | 7 763 184 | 1 827 893 | ×4,2 | 1 299 411 | ×6,0 |
+| 80 et 60 cycles | 8 328 238 | 2 287 544 | ×3,6 | 1 614 922 | ×5,2 |
 
 Les fonctions qui pèsent le plus :
 
 - avant : `gfx_tex_draw()` 68,7 %, `gfx_point_draw()` 13,1 %, `display_flip()` 8,4 %, `sprite_draw()` 6,8 %, `gfx_font_print()` 2,0 % ;
-- après : `memcpy` 55,2 %, `gfx_tex_draw()` 23,2 %, `sprite_draw()` 15,6 %, `gfx_font_print()` 3,5 %, remplissage des rectangles 1,4 %.
+- après : `memcpy` 55,2 %, `gfx_tex_draw()` 23,1 %, `sprite_draw()` 15,6 %, `gfx_font_print()` 3,5 %, remplissage des rectangles 1,4 %.
 
 ### A.3 Son
 
@@ -651,16 +711,16 @@ Les fonctions qui pèsent le plus dans chaque décodeur :
 
 | Compilateur et options | Avant | Après | Après, avec `DISPLAY_DIRECT` | `graphics.o` avant, en octets | `graphics.o` après, en octets |
 |---|---:|---:|---:|---:|---:|
-| GCC 4.1.2, `-O2` (réglage actuel du SDK) | 7 195 090 | 1 319 889 | 954 886 | 11 120 | 8 960 |
-| GCC 4.1.2, `-O3` (réglage d'origine) | 7 195 485 | 1 319 193 | 954 221 | 12 080 | 12 720 |
-| GCC 4.1.2, `-O3 -mtune=4kc` | 7 195 485 | 1 319 193 | 954 221 | 12 080 | 12 720 |
-| GCC 4.1.2, `-O3 -funroll-loops` | 7 214 072 | 1 390 867 | 1 025 560 | 19 328 | 28 320 |
-| GCC 4.1.2, `-Os` | 6 902 714 | 1 348 543 | 983 447 | 9 856 | 8 128 |
-| GCC 12, `-O2` | 6 398 358 | 1 334 763 | 969 796 | 10 472 | 8 296 |
-| GCC 12, `-O2 -mtune=4kc` | 6 393 652 | 1 339 531 | 974 573 | 10 392 | 8 216 |
-| GCC 12, `-O3` | 6 618 893 | 1 326 568 | 961 611 | 14 456 | 11 416 |
+| GCC 4.1.2, `-O2` (réglage actuel du SDK) | 7 195 090 | 1 319 314 | 954 315 | 11 120 | 14 100 |
+| GCC 4.1.2, `-O3` (réglage d'origine) | 7 195 485 | 1 319 857 | 954 889 | 12 080 | 20 156 |
+| GCC 4.1.2, `-O3 -mtune=4kc` | 7 195 485 | 1 319 857 | 954 889 | 12 080 | 20 156 |
+| GCC 4.1.2, `-O3 -funroll-loops` | 7 214 072 | 1 391 385 | 1 026 063 | 19 328 | 48 860 |
+| GCC 4.1.2, `-Os` | 6 902 714 | 1 350 457 | 985 337 | 9 856 | 11 760 |
+| GCC 12, `-O2` | 6 398 358 | 1 343 319 | 978 360 | 10 472 | 12 632 |
+| GCC 12, `-O2 -mtune=4kc` | 6 393 652 | 1 343 063 | 978 083 | 10 392 | 12 536 |
+| GCC 12, `-O3` | 6 618 893 | 1 326 893 | 961 913 | 14 456 | 20 328 |
 
-Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne sont pas aux mêmes adresses.
+Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne sont pas aux mêmes adresses. Après, `graphics.o` contient aussi les nouvelles fonctions : l'éditeur de liens retire celles dont l'application ne se sert pas.
 
 ### A.6 SDL, `malloc` et `sprintf`
 
@@ -720,54 +780,54 @@ Avec `SDL_RLEACCEL`, le fond est aussi décalé d'un pixel en mémoire.
 |---|---:|---:|
 | 320×240, RGB565 | 605 502 | 366 768 |
 | 320×240, RGB565, avec `DISPLAY_DIRECT` | – | 2 892 |
-| 160×120 agrandie | 1 104 510 | 684 826 |
-| 160×120 agrandie, avec filtre | 8 153 605 | 4 081 898 |
+| 160×120 agrandie | 1 104 510 | 685 574 |
+| 160×120 agrandie, avec filtre | 8 153 605 | 4 081 910 |
 | 640×480 réduite, avec filtre | faux | 3 110 750 |
-| Retournée (`DISPLAY_HFLIP`) | aucun affichage | 1 267 754 |
-| Tournée (`DISPLAY_ROTATE`) | aucun affichage | 1 590 094 |
-| Palette de 256 couleurs (CLUT8) | faux | 1 479 507 |
-| RGBA5551 | non mesuré | 1 803 419 |
-| RGB888 | faux | 2 131 161 |
-| RGBA8888 | faux | 2 120 745 |
+| Retournée (`DISPLAY_HFLIP`) | aucun affichage | 1 267 578 |
+| Tournée (`DISPLAY_ROTATE`) | aucun affichage | 1 586 905 |
+| Palette de 256 couleurs (CLUT8) | faux | 1 479 559 |
+| RGBA5551 | non mesuré | 1 803 431 |
+| RGB888 | faux | 2 131 109 |
+| RGBA8888 | faux | 2 120 761 |
 
 | Lecture de 4 000 octets | Avant | Après | Appels au firmware, avant | Appels au firmware, après |
 |---|---:|---:|---:|---:|
-| `fgetc()` | 586 476 | 180 883 | 8 001 | 17 |
-| `fgets()` | 557 491 | 158 474 | 8 001 | 17 |
-| `fread()` de 2 octets | 318 341 | 257 697 | 4 001 | 17 |
-| `fread()` de 4 000 octets | 35 270 | 7 293 | 2 | 2 |
+| `fgetc()` | 586 476 | 181 056 | 8 001 | 17 |
+| `fgets()` | 557 491 | 158 382 | 8 001 | 17 |
+| `fread()` de 2 octets | 318 341 | 257 855 | 4 001 | 17 |
+| `fread()` de 4 000 octets | 35 270 | 7 379 | 2 | 2 |
 
 Ces durées ne comptent presque rien pour le firmware : sur console, c'est surtout le nombre d'appels qui compte (déduit).
 
 ### A.8 Mémoire occupée par les exemples
 
-Au chargement, en octets : code, données et variables. Ces valeurs viennent de `mipsel-linux-size`, lancé sur le fichier `.elf` de chaque exemple. La mémoire demandée ensuite par `malloc()` n'est pas comptée.
+Au chargement, en octets : code, données et variables. Ces valeurs viennent de `mipsel-linux-size`, lancé sur le fichier `.elf` de chaque exemple. La mémoire demandée par `malloc()` n'est pas comptée, pas même les 153 600 octets que le SDK d'origine réservait au lancement.
 
 | Exemple | Mémoire vive, avant | Après | Gain | Fichier `.app`, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|---:|
-| `AstroLander` | 244 292 | 111 908 | −54 % | 121 552 | 82 832 | −32 % |
-| `ListDirectory` | 82 556 | 49 144 | −40 % | 83 056 | 46 192 | −44 % |
-| `MineSweeper` | 88 796 | 58 344 | −34 % | 89 520 | 55 600 | −38 % |
-| `SDLPong` | 1 210 088 | 903 920 | −25 % | 1 063 952 | 828 944 | −22 % |
-| `fgl_cube_demo` | 276 404 | 253 620 | −8 % | 178 752 | 152 528 | −15 % |
-| `fgl_model_demo` | 277 236 | 254 628 | −8 % | 179 584 | 153 536 | −15 % |
-| `fgl_sphere_demo` | 276 148 | 253 380 | −8 % | 178 496 | 152 288 | −15 % |
-| `fgl_sprite_demo` | 274 804 | 252 052 | −8 % | 177 152 | 150 960 | −15 % |
-| `modplay_demo` | 250 712 | 104 232 | −58 % | 142 816 | 91 216 | −36 % |
-| `posix_readdir` | 69 572 | 33 456 | −52 % | 70 320 | 38 496 | −45 % |
-| `printf_replacement` | 68 260 | 31 984 | −53 % | 69 264 | 37 280 | −46 % |
-| `sdl_hello_world` | 401 692 | 263 148 | −34 % | 258 656 | 190 928 | −26 % |
-| `sml_audio_demo` | 192 020 | 55 556 | −71 % | 94 416 | 52 832 | −44 % |
-| `sml_mixer_demo` | 221 268 | 85 140 | −62 % | 98 736 | 56 272 | −43 % |
-| `sml_overclock` | 93 804 | 59 168 | −37 % | 94 560 | 56 432 | −40 % |
-| `sml_sprite_demo` | 85 596 | 53 232 | −38 % | 86 352 | 50 528 | −41 % |
-| `smlgui_keyboard` | 133 004 | 101 056 | −24 % | 133 680 | 98 272 | −26 % |
-| `testthread` | 161 020 | 126 116 | −22 % | 128 992 | 90 624 | −30 % |
-| `tga_viewer_sim` | 130 876 | 98 112 | −25 % | 131 200 | 94 896 | −28 % |
-| `zaxxon_hello_world` | 129 636 | 99 432 | −23 % | 130 768 | 104 736 | −20 % |
-| Ensemble | 4 667 784 | 3 247 628 | −30 % | 3 511 824 | 2 585 392 | −26 % |
+| `AstroLander` | 244 292 | 104 924 | −57 % | 121 552 | 75 888 | −38 % |
+| `ListDirectory` | 82 556 | 42 272 | −49 % | 83 056 | 39 360 | −53 % |
+| `MineSweeper` | 88 796 | 51 476 | −42 % | 89 520 | 48 784 | −46 % |
+| `SDLPong` | 1 210 088 | 896 908 | −26 % | 1 063 952 | 821 968 | −23 % |
+| `fgl_cube_demo` | 276 404 | 246 748 | −11 % | 178 752 | 145 696 | −18 % |
+| `fgl_model_demo` | 277 236 | 247 612 | −11 % | 179 584 | 146 560 | −18 % |
+| `fgl_sphere_demo` | 276 148 | 246 508 | −11 % | 178 496 | 145 456 | −19 % |
+| `fgl_sprite_demo` | 274 804 | 245 180 | −11 % | 177 152 | 144 128 | −19 % |
+| `modplay_demo` | 250 712 | 97 372 | −61 % | 142 816 | 84 400 | −41 % |
+| `posix_readdir` | 69 572 | 26 612 | −62 % | 70 320 | 31 696 | −55 % |
+| `printf_replacement` | 68 260 | 25 140 | −63 % | 69 264 | 30 480 | −56 % |
+| `sdl_hello_world` | 401 692 | 255 352 | −36 % | 258 656 | 183 168 | −29 % |
+| `sml_audio_demo` | 192 020 | 48 572 | −75 % | 94 416 | 45 888 | −51 % |
+| `sml_mixer_demo` | 221 268 | 78 156 | −65 % | 98 736 | 49 328 | −50 % |
+| `sml_overclock` | 93 804 | 52 284 | −44 % | 94 560 | 49 600 | −48 % |
+| `sml_sprite_demo` | 85 596 | 46 348 | −46 % | 86 352 | 43 696 | −49 % |
+| `smlgui_keyboard` | 133 004 | 93 844 | −29 % | 133 680 | 91 104 | −32 % |
+| `testthread` | 161 020 | 118 288 | −27 % | 128 992 | 82 848 | −36 % |
+| `tga_viewer_sim` | 130 876 | 91 112 | −30 % | 131 200 | 88 032 | −33 % |
+| `zaxxon_hello_world` | 129 636 | 91 648 | −29 % | 130 768 | 96 992 | −26 % |
+| Ensemble | 4 667 784 | 3 106 356 | −33 % | 3 511 824 | 2 445 072 | −30 % |
 
-Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`.
+Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`. `sml_resource_demo` est un nouvel exemple : il n'a pas d'équivalent dans le SDK d'origine.
 
 ## Annexe B. Refaire les mesures
 
@@ -777,7 +837,7 @@ Tout ce qui a servi aux mesures se trouve dans le dossier [`bench/`](bench/READM
 bench/run.sh
 ```
 
-Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter environ deux minutes, plus quelques minutes la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, compilation de tout le SDK et de ses exemples, compilation avec GCC 12.
+Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter environ deux minutes, plus quelques minutes la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, compilation de tout le SDK et lancement de ses exemples, compilation avec GCC 12.
 
 Le simulateur utilise les paramètres suivants :
 
@@ -797,6 +857,7 @@ Le simulateur utilise les paramètres suivants :
 - **Compilées, mais non étudiées :** SDL_mixer, SDL_image, SDL_ttf, libmikmod, modplay, zlib, libpng, freetype, libstdc++, smlgui et les fonctions `double` de libm.
 - **Ni compilées ni étudiées :** pthread et fgl_image, absentes du Makefile principal.
 - **Sans code source :** le firmware et la bibliothèque 3D `fgl` (`lib/libfgl.a`). On sait seulement que cette dernière réserve 96 Ko de caches et ne peut pas être recompilée.
+- **SDK officiel (S2DSDK) :** examiné pour ce qu'il peut apporter au nôtre, pas pour ses performances. DingKit, un autre kit cité sur les forums, est resté introuvable.
 - **SDL :** seuls le pilote vidéo, l'horloge, le son, les remplissages et les copies d'images ont été examinés. Le pilote n'accepte que le mode 320×240 en 16 bits.
 
 ## Annexe D. Sources
@@ -816,6 +877,7 @@ Le simulateur utilise les paramètres suivants :
 
 - [README du noyau OpenDingux pour l'A320](https://github.com/uli/opendingux-kernel/blob/jz-2.6.34/README-A320) : fréquence de 336 MHz au démarrage.
 - [Discussion sur l'overclocking](https://pyra-handheld.com/boards/threads/new-improved-overclocker-application.49581) : rapport entre fréquence du processeur et fréquence de la mémoire.
+- [Copie du SDK officiel S2DSDK](https://github.com/minexew/soft3d-re/tree/8f2783b4d51e8ad4bc975d6c6b5ea7b05446859b/Other/S2DSDK) : lancement d'une application, fichiers rangés dans le `.app` et fonctions de dessin.
 - Dépôt d'origine du SDK, [issue 64](https://github.com/flatmush/dingoo-sdk/issues/64) (scintillement de SDL) et [issue 60](https://github.com/flatmush/dingoo-sdk/issues/60) (trigonométrie).
 
 **Code et outils**
