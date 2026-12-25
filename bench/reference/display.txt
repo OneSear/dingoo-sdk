@@ -1,0 +1,22 @@
+apres : sans etirement     : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : etirement simple   : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran
+apres : affichage direct : adresses justes
+apres : affichage direct impossible : refuse
+avant : agrandissement, derniere ligne de l'image   : 0 pixels de l'ecran
+apres : agrandissement, derniere ligne de l'image   : 640 pixels de l'ecran
+avant : agrandissement, derniere colonne de l'image : 0 pixels de l'ecran
+apres : agrandissement, derniere colonne de l'image : 480 pixels de l'ecran
+ROW|RGB565 320x240|696524|459025|1.52
+ROW|RGB565 160x120 agrandi|1104510|682847|1.62
+ROW|RGB565 160x120 agrandi, filtre lineaire|8153605|4082095|2.00
+ROW|RGB565 640x480 reduit, filtre lineaire|-|3110748|-
+ROW|RGB565 320x240 HFLIP|-|1267083|-
+ROW|RGB565 240x320 ROTATE|-|1590384|-
+ROW|CLUT8 320x240|-|1478751|-
+ROW|RGBA5551 320x240|-|1802704|-
+ROW|RGB888 320x240|-|2130359|-
+ROW|RGBA8888 320x240|-|2121639|-

@@ -1,6 +1,7 @@
 gfx_tex_draw       : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
 gfx_rect_fill_draw : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
-gfx_rect_draw      : 27 appels sur 300 ecrivent hors du framebuffer, 863 pixels
+avant : gfx_rect_draw      : 27 appels sur 300 ecrivent hors du framebuffer, 863 pixels
+apres : gfx_rect_draw      : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
 gfx_line_draw      : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
   ligne horizontale : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
   ligne verticale  : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
@@ -9,6 +10,7 @@ gfx_tri_fill_draw  : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
 gfx_font_print     : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
 sprite_draw        : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
 gfx_point_draw     : 0 appels sur 300 ecrivent hors du framebuffer, 0 pixels
-exemple : gfx_rect_draw(10, -5, 50, 20) ecrit 50 pixels hors du framebuffer
-exemple : gfx_rect_draw(10, 230, 50, 20) ecrit 50 pixels hors du framebuffer
-rc=0
+avant : exemple : gfx_rect_draw(10, -5, 50, 20) ecrit 50 pixels hors du framebuffer
+apres : exemple : gfx_rect_draw(10, -5, 50, 20) ecrit 0 pixels hors du framebuffer
+avant : exemple : gfx_rect_draw(10, 230, 50, 20) ecrit 50 pixels hors du framebuffer
+apres : exemple : gfx_rect_draw(10, 230, 50, 20) ecrit 0 pixels hors du framebuffer

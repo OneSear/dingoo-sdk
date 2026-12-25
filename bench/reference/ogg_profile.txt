@@ -1,0 +1,56 @@
+avant
+ret=0 octets PCM=352800 cycles/echantillon stereo=1228 crc=85928334
+-- profile (112250529 cycles)
+ 45.3%     50798143 cyc     30415630 insn  mdct_backward
+ 11.2%     12614690 cyc      7162271 insn  vorbis_book_decodevv_add
+  7.0%      7843334 cyc      3557812 insn  _vorbis_apply_window
+  6.3%      7097007 cyc      2470866 insn  vorbis_synthesis_blockin
+  4.8%      5347762 cyc      3801952 insn  floor1_inverse2
+  3.8%      4229562 cyc      2484147 insn  ov_read
+  3.5%      3931186 cyc      3055670 insn  _memset
+  2.3%      2558285 cyc      1756226 insn  oggpack_look
+  2.2%      2508849 cyc      1770021 insn  main
+  2.1%      2368514 cyc      1204126 insn  mapping0_inverse
+  1.3%      1475056 cyc      1024119 insn  _make_words
+  1.3%      1434356 cyc      1177957 insn  oggpack_adv
+  1.0%      1162820 cyc       457928 insn  vorbis_book_decode
+  1.0%      1122142 cyc       538390 insn  res2_inverse
+  1.0%      1110429 cyc       693025 insn  vorbis_book_init_decode
+  0.9%      1036718 cyc       540100 insn  floor1_inverse1
+  0.9%      1004369 cyc       612099 insn  _book_unquantize
+  0.6%       644661 cyc       507323 insn  qsort
+  0.5%       612219 cyc       472788 insn  ogg_sync_pageseek
+  0.5%       594839 cyc       458497 insn  oggpack_read
+  0.4%       409954 cyc       309752 insn  calloc
+  0.4%       408239 cyc       263592 insn  rd
+  0.3%       308453 cyc        39404 insn  _packetout
+  0.3%       297219 cyc       173186 insn  vorbis_staticbook_unpack
+  0.2%       223494 cyc       137408 insn  sort32a
+apres
+ret=0 octets PCM=352800 cycles/echantillon stereo=961 crc=85928334
+-- profile (88711487 cycles)
+ 33.8%     29996939 cyc     16916958 insn  mdct_backward
+ 14.2%     12629419 cyc      7162271 insn  vorbis_book_decodevv_add
+  9.4%      8327780 cyc      3557812 insn  _vorbis_apply_window
+  8.0%      7119189 cyc      2470866 insn  vorbis_synthesis_blockin
+  6.4%      5700454 cyc      3802206 insn  floor1_inverse2
+  4.8%      4224603 cyc      2484147 insn  ov_read
+  2.9%      2553061 cyc      1756226 insn  oggpack_look
+  2.8%      2503425 cyc      1770005 insn  main
+  2.6%      2317495 cyc      1204126 insn  mapping0_inverse
+  1.7%      1475038 cyc      1024119 insn  _make_words
+  1.6%      1423847 cyc      1177957 insn  oggpack_adv
+  1.3%      1146753 cyc       457928 insn  vorbis_book_decode
+  1.3%      1111965 cyc       538390 insn  res2_inverse
+  1.3%      1110785 cyc       692491 insn  vorbis_book_init_decode
+  1.2%      1057873 cyc       540100 insn  floor1_inverse1
+  1.1%       995907 cyc       605587 insn  _book_unquantize
+  0.7%       644586 cyc       507323 insn  qsort
+  0.7%       610786 cyc       472788 insn  ogg_sync_pageseek
+  0.7%       599465 cyc       458497 insn  oggpack_read
+  0.6%       536928 cyc       370417 insn  _memset
+  0.5%       409297 cyc       309752 insn  calloc
+  0.5%       408026 cyc       263592 insn  rd
+  0.3%       297062 cyc       173186 insn  vorbis_staticbook_unpack
+  0.3%       255287 cyc        39404 insn  _packetout
+  0.3%       223494 cyc       137408 insn  sort32a

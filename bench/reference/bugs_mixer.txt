@@ -1,5 +1,8 @@
-stereo de 5 trames en boucle (gauche=1, droite=2) : 1212121212121212
+avant : stereo de 5 trames en boucle (gauche=1, droite=2) : 1212112121121211
+apres : stereo de 5 trames en boucle (gauche=1, droite=2) : 1212121212121212
 stereo de 62398 trames, puis mono : termine
 mono, puis stereo de 62399 trames : termine
-stereo de 62399 trames, puis mono : termine
-rc=0
+avant : stereo de 62399 trames, puis mono : 
+apres : stereo de 62399 trames, puis mono : termine
+avant : SIM ERROR: instruction budget exceeded pc=004027a0 arg=00000000 insn=0204102b
+avant : rc=99

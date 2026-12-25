@@ -1,5 +1,6 @@
 /* Outils communs aux programmes de test : appels au simulateur, affichage, nombres aléatoires, mesures.
- * Sortie 1 (stdout) : résultats des calculs, comparables avec QEMU. Sortie 2 (stderr) : durées. */
+ * Sortie 1 (stdout) : résultats des calculs, comparables avec QEMU. Sortie 2 (stderr) : durées.
+ * Chaque programme est compilé avec les deux SDK. ORIGINAL est défini pour celui d'origine. */
 #ifndef BENCH_H
 #define BENCH_H
 #include <stdint.h>
@@ -92,22 +93,12 @@ static inline u32 crc(const void* p, u32 n) {
 		var = CYC() - c0_; \
 	} while(0)
 
-/* Affiche : ROW|mesure|cycles du SDK|cycles de la version réécrite|rapport */
-static inline void row(const char* n, u32 a, u32 b) {
-	u32 r;
+/* Durée d'une opération : merge.awk réunit ensuite les valeurs des deux SDK */
+static inline void row(const char* n, u32 cycles) {
 	out(2, "ROW|");
 	out(2, n);
 	out(2, "|");
-	outu(2, a, 0);
-	out(2, "|");
-	outu(2, b, 0);
-	out(2, "|");
-	r = b ? (u32)(((uint64_t)a * 100) / b) : 0;
-	outu(2, r / 100, 0);
-	out(2, ".");
-	if(r % 100 < 10)
-		out(2, "0");
-	outu(2, r % 100, 0);
+	outu(2, cycles, 0);
 	out(2, "\n");
 }
 #endif

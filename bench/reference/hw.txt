@@ -1,0 +1,92 @@
+avant : PLL, frequences acceptees de 1 a 600 MHz : 519
+apres : PLL, frequences acceptees de 1 a 600 MHz : 477
+   mal reglees ou mal relues : 0
+avant :    hors des limites du manuel : 165
+apres :    hors des limites du manuel : 0
+avant : cpm_freq_get(), 2000 reglages, erreurs pour l'horloge des pixels : 1482
+apres : cpm_freq_get(), 2000 reglages, erreurs pour l'horloge des pixels : 0
+avant :    pour la carte SD : 2000
+apres :    pour la carte SD : 0
+   pour les autres : 0
+cpm_freq_set(), reglages permis par le manuel : 330
+avant :    acceptes : 0
+apres :    acceptes : 330
+avant :    justes : 0
+apres :    justes : 330
+   reglages interdits acceptes : 0
+avant : Rafraichissement, 2852 intervalles : arrete : 2852
+apres : Rafraichissement, 2852 intervalles : arrete : 0
+   trop espace : 0
+   trop frequent de plus de 20 % : 0
+Reglages de la memoire, 1000 essais : faux : 0
+   bits voisins modifies : 0
+avant :    latence CAS differente de celle de la barrette : acceptee
+apres :    latence CAS differente de celle de la barrette : refusee
+avant : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 100 MHz, carte SD 28 MHz
+apres : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 100 MHz, carte SD 28 MHz
+avant : cpu_clock_set(300 MHz) : memoire 150 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 150 MHz, carte SD 27 MHz
+apres : cpu_clock_set(300 MHz) : memoire 150 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 150 MHz, carte SD 27 MHz
+avant : cpu_clock_set(333 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, carte SD 27 MHz
+apres : cpu_clock_set(333 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15375 ns, LCD 111 MHz, carte SD 27 MHz
+avant : cpu_clock_set(336 MHz) : memoire 112 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 112 MHz, carte SD 28 MHz
+apres : cpu_clock_set(336 MHz) : memoire 112 MHz, delais suffisants, rafraichie toutes les 15428 ns, LCD 112 MHz, carte SD 28 MHz
+avant : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 120 MHz, carte SD 27 MHz
+apres : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 120 MHz, carte SD 27 MHz
+avant : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 133 MHz, carte SD 28 MHz
+apres : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 133 MHz, carte SD 28 MHz
+avant : cpu_clock_set(430 MHz) : memoire 143 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 143 MHz, carte SD 28 MHz
+apres : cpu_clock_set(430 MHz) : memoire 143 MHz, delais suffisants, rafraichie toutes les 15181 ns, LCD 143 MHz, carte SD 28 MHz
+avant : cpu_clock_set(500 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, carte SD 27 MHz
+apres : cpu_clock_set(500 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 125 MHz, carte SD 27 MHz
+avant : Acces aux registres d'une largeur interdite : 64127
+apres : Acces aux registres d'une largeur interdite : 0
+avant : Canal libre au demarrage, 6 pour aucun : 6
+apres : Canal libre au demarrage, 6 pour aucun : 5
+avant :    sa premiere copie : refusee
+apres :    sa premiere copie : lancee
+avant : Attente d'un transfert de 1 ms, duree en ms : 10
+apres : Attente d'un transfert de 1 ms, duree en ms : 1
+avant : Erreur d'adresse : dma_wait() renvoie true, apres une attente sans fin
+apres : Erreur d'adresse : dma_wait() renvoie false
+Copie vers l'ecran : juste
+dma_copy(), 600 essais : refuses : 0
+   contenu faux : 0
+avant :    contenu faux si le programme modifie les octets voisins : 299
+apres :    contenu faux si le programme modifie les octets voisins : 0
+   resultat reste en partie dans le cache : 0
+avant :    blocs a cheval : 174
+apres :    blocs a cheval : 0
+avant :    bus monopolise (mode bloc) : 599
+apres :    bus monopolise (mode bloc) : 0
+Motif de 1 octets, dma_set(), 600 essais : refuses : 0
+avant :    contenu faux : 122
+apres :    contenu faux : 0
+avant :    contenu faux si le programme modifie les octets voisins : 295
+apres :    contenu faux si le programme modifie les octets voisins : 0
+   resultat reste en partie dans le cache : 0
+avant :    blocs a cheval : 162
+apres :    blocs a cheval : 0
+avant :    bus monopolise (mode bloc) : 589
+apres :    bus monopolise (mode bloc) : 0
+Motif de 2 octets, dma_set(), 600 essais : refuses : 0
+avant :    contenu faux : 179
+apres :    contenu faux : 0
+avant :    contenu faux si le programme modifie les octets voisins : 297
+apres :    contenu faux si le programme modifie les octets voisins : 0
+   resultat reste en partie dans le cache : 0
+avant :    blocs a cheval : 172
+apres :    blocs a cheval : 0
+avant :    bus monopolise (mode bloc) : 595
+apres :    bus monopolise (mode bloc) : 0
+Motif de 4 octets, dma_set(), 600 essais : refuses : 0
+avant :    contenu faux : 141
+apres :    contenu faux : 0
+avant :    contenu faux si le programme modifie les octets voisins : 298
+apres :    contenu faux si le programme modifie les octets voisins : 0
+   resultat reste en partie dans le cache : 0
+avant :    blocs a cheval : 153
+apres :    blocs a cheval : 0
+avant :    bus monopolise (mode bloc) : 599
+apres :    bus monopolise (mode bloc) : 0
+ROW|Lancer une copie de 4 096 octets|3087|2418|1.28
+ROW|Lancer une copie de 153 600 octets|3087|5411|0.57

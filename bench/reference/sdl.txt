@@ -1,3 +1,7 @@
 crc=a53c8043
-SDL opaque 320x240 : 1314993 | opaque 32x32 : 13395 | colorkey 32x32 : 12747 | FillRect 200x100 : 95598
-rc=0
+SDL_GetTicks() : 0 fausses ; SDL_Delay() : 0 fausses
+ROW|SDL, copie opaque 320x240|1316427|478459|2.75
+ROW|SDL, copie opaque 32x32|13590|3481|3.90
+ROW|SDL, copie transparente 32x32|12759|12747|1.00
+ROW|SDL, remplissage 200x100|95640|95640|1.00
+ROW|SDL_GetTicks()|1612|122|13.21

@@ -1,10 +1,12 @@
-mul ecarts=0  div ecarts=0  sqrt ecarts=0
-sin erreur max (1/65536) : SDK=408 table=2
-fix16_asin(1.0)=102943 (attendu 102943)  atan2(-1,1)=-51472 (attendu -51472)  atan2(1,-1)=154415 (attendu 154415)  atan(1.0)=51472 (attendu 51472)
-ROW|fix16_mul x1024|23700|21687|1.09
-ROW|fix16_div x1024|188802|130213|1.44
-ROW|fix16_sin x1024, angles nouveaux|303912|48431|6.27
-ROW|fix16_sin x1024, 32 angles repetes|70803|38111|1.85
-ROW|fix16_sqrt x1024, valeurs nouvelles|1008400|285752|3.52
-fix16_atan2 x1024 : 303970 | fix16_asin x1024, valeurs nouvelles : 1362292
-rc=0
+fix16_mul  : 0 resultats faux sur 1024
+fix16_div  : 0 resultats faux sur 1024
+fix16_sqrt : 0 resultats faux sur 1024
+avant : fix16_sin  : erreur maximale 408/65536
+apres : fix16_sin  : erreur maximale 1/65536
+ROW|fix16_mul x1024|23699|23699|1.00
+ROW|fix16_div x1024|197242|126728|1.56
+ROW|fix16_sin x1024, angles nouveaux|310397|48510|6.40
+ROW|fix16_sin x1024, 32 angles repetes|70802|44132|1.60
+ROW|fix16_sqrt x1024, valeurs nouvelles|1007154|262789|3.83
+ROW|fix16_atan2 x1024|-|253464|-
+ROW|fix16_asin x1024, valeurs nouvelles|-|503850|-

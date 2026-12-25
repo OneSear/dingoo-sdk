@@ -1,11 +1,15 @@
-/* Autre version de stubs.c, plus sévère : chaque bloc alloué est rempli de 0xAA et chaque free() est vérifié.
+/* Autre version de stubs.c, plus sévère : chaque bloc alloué est rempli de 0xAA, suivi de 8 octets à ne pas modifier,
+ * et chaque free() est vérifié.
  * Simule aussi l'horloge et la sortie audio du firmware. */
 #include "bench.h"
 static u8 heap[4 << 20] __attribute__((aligned(32)));
 static u32 hp = 8;
-static void* live[4096];
+static struct {
+	u8* p;
+	u32 n;
+} live[4096];
 static u32 nl;
-u32 n_live, n_badfree, n_garbage;
+u32 n_live, n_badfree, n_garbage, n_overflow;
 void* last_bad;
 void* malloc(size_t n) {
 	u8* p = heap + hp;
@@ -15,19 +19,23 @@ void* malloc(size_t n) {
 		out(2, "heap exhausted\n");
 		sc(4001, 77, 0, 0);
 	}
-	for(i = 0; i < n; i++)
+	for(i = 0; i < n + 8; i++)
 		p[i] = 0xAA;
-	live[nl++] = p;
+	live[nl].p = p;
+	live[nl++].n = n;
 	n_live++;
 	return p;
 }
 void free(void* p) {
-	u32 i;
+	u32 i, k;
 	if(!p)
 		return;
 	for(i = 0; i < nl; i++)
-		if(live[i] == p) {
-			live[i] = 0;
+		if(live[i].p == p) {
+			for(k = 0; k < 8 && live[i].p[live[i].n + k] == 0xAA; k++) {
+			}
+			n_overflow += k < 8;
+			live[i].p = 0;
 			n_live--;
 			return;
 		}

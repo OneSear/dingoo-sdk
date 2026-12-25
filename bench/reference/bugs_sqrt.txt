@@ -1,10 +1,18 @@
 RGB565 : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
-CLUT8  : 50% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
-CLUT4  : 25% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
-RGB888 : 100% de l'ecran ecrit, 76800 octets ecrits HORS du framebuffer
-memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
-memalign(32,100) = 0x0000001f POINTEUR INVALIDE
-memalign(32,100) = 0x004e4ac0 ok
-memalign(32,100) = 0x004e4b40 ok
-SIM ERROR: instruction budget exceeded pc=00403234 arg=00000000 insn=00a0c821
-rc=99
+avant : CLUT8  : 50% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
+apres : CLUT8  : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
+avant : CLUT4  : 25% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
+apres : CLUT4  : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
+avant : RGB888 : 100% de l'ecran ecrit, 76800 octets ecrits HORS du framebuffer
+apres : RGB888 : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
+avant : memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
+apres : memcmp(0x80, 0x01) > 0 (correct)
+avant : memalign(32,100) = 0x0000001f POINTEUR INVALIDE
+apres : memalign(32,100) = 0x004d64e0 ok
+avant : memalign(32,100) = 0x004ed040 ok
+apres : memalign(32,100) = 0x004d6580 ok
+avant : memalign(32,100) = 0x004ed0c0 ok
+apres : memalign(32,100) = 0x004d6600 ok
+apres : sqrt(-1) termine
+avant : SIM ERROR: instruction budget exceeded pc=00402f8c arg=00000000 insn=00a0c821
+avant : rc=99

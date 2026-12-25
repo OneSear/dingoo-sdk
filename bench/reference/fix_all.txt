@@ -1,9 +1,19 @@
-sqrt reecrite : 2147483648 valeurs, ecarts=0
-sqrt du SDK   : 16909321 valeurs, ecarts=0
-div           : 209715200 tirages, ecarts=0
-sin, de -pi a pi        : 411775 angles, erreur max SDK=409 table=2
-sin, de -10 a 10 tours  : 8235481 angles, erreur max SDK=418 table=2
-sin, toutes les valeurs : 4307891 angles, erreur max SDK=4746 table=251
-asin et acos  : toutes les valeurs, erreur max 0.01019 et 0.01020 rad
-atan          : toutes les valeurs de -200 a 200, une sur 101 au-dela, erreur max 0.01016 rad
-atan2         : 131072000 tirages, erreur max 0.01016 rad
+avant : sqrt  :   16909321 valeurs, resultats faux=0
+apres : sqrt  : 2147483648 valeurs, resultats faux=0
+div   :  209715200 tirages, resultats faux=0
+sdiv  :  209715200 tirages, resultats faux=0
+avant : sin et cos, de -pi a pi :   411775 angles, erreur max 409 et 410
+apres : sin et cos, de -pi a pi :   411775 angles, erreur max 1 et 1
+avant : sin et cos, de -10 a 10 tours :  8235481 angles, erreur max 418 et 418
+apres : sin et cos, de -10 a 10 tours :  8235481 angles, erreur max 1 et 1
+avant : sin et cos, toutes grandeurs :  2153946 angles, erreur max 2576 et 2576
+apres : sin et cos, toutes grandeurs :  2153946 angles, erreur max 2 et 2
+avant : tan, de -1 a 1 radian : erreur max 10
+apres : tan, de -1 a 1 radian : erreur max 4
+apres : tan, autour de pi/2 : 16384 21845 -32768 -32768 -32768 -32768 -32768 -21845
+avant : asin et acos, toutes les valeurs : erreur max 1.5708 et 1.5708 rad
+apres : asin et acos, toutes les valeurs : erreur max 0.0102 et 0.0102 rad
+avant : atan, toutes les valeurs de -181 a 181 (ne se termine pas au-dela) : erreur max 27878.9132 rad
+apres : atan, toutes les valeurs de -181 a 181, une sur 101 au-dela : erreur max 0.0102 rad
+avant : atan2, 131072000 tirages : erreur max 27768.5520 rad
+apres : atan2, 131072000 tirages : erreur max 0.0102 rad

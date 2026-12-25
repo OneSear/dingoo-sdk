@@ -1,17 +1,16 @@
-fuzz n_memcpy  errors=0
-fuzz n_memmove errors=0
-fuzz n_memset  errors=0
-fuzz n_memcmp/strlen errors=0
-fuzz SDK memcpy errors=0
-ROW|memcpy 153600 octets (une image, hors cache)|1305882|603745|2.16
-ROW|memcpy 4096 octets (en cache)|24687|2943|8.38
-ROW|memcpy 640 octets (une ligne, en cache)|3911|527|7.42
-ROW|memcpy 640 octets, source decalee de 2|3911|806|4.85
-ROW|memcpy 32 octets|303|146|2.07
-ROW|memcpy 8 octets|119|138|0.86
-ROW|memset 153600 octets (hors cache)|806643|352928|2.28
-ROW|memset 4096 octets (en cache)|16457|1660|9.91
-ROW|memmove arriere 4096 octets (en cache)|32884|3455|9.51
-ROW|memcmp 1024 octets egaux|11373|2930|3.88
-ROW|strlen 200|1470|674|2.18
-rc=0
+memcpy          : 0 erreurs sur 1500
+memmove         : 0 erreurs sur 1500
+memset          : 0 erreurs sur 1500
+avant : memcmp et strlen: 88 erreurs sur 1500
+apres : memcmp et strlen: 0 erreurs sur 1500
+ROW|memcpy 153600 octets (une image, hors cache)|1305842|462123|2.83
+ROW|memcpy 4096 octets (en cache)|24688|3085|8.00
+ROW|memcpy 640 octets (une ligne, en cache)|3952|601|6.58
+ROW|memcpy 640 octets, source decalee de 2|3911|808|4.84
+ROW|memcpy 32 octets|304|158|1.92
+ROW|memcpy 8 octets|163|134|1.22
+ROW|memset 153600 octets (hors cache)|806683|161571|4.99
+ROW|memset 4096 octets (en cache)|16457|1757|9.37
+ROW|memmove arriere 4096 octets (en cache)|32884|3457|9.51
+ROW|memcmp 1024 octets egaux|11374|2933|3.88
+ROW|strlen 200|1472|638|2.31

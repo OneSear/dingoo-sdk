@@ -1,0 +1,8 @@
+graphics.o, opt_O3_sdk : 12080 14224 octets
+graphics.o, opt_O2 : 11120 8672 octets
+graphics.o, opt_Os : 9856 7808 octets
+graphics.o, opt_O3_4kc : 12080 14224 octets
+graphics.o, opt_O3_unroll : 19328 32928 octets
+graphics.o, opt_gcc12_O2 : 10472 7928 octets
+graphics.o, opt_gcc12_O3 : 14456 10776 octets
+graphics.o, opt_gcc12_O2_4kc : 10392 7864 octets

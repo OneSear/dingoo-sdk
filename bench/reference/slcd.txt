@@ -1,11 +1,17 @@
-sdl_hello_world, tel quel           : 422 images, 0 scintillements
-sdl_hello_world avec SDL_DOUBLEBUF  : 422 images, 0 scintillements
-dessin au hasard, 16 bits           : 122 images, 0 fausses, dessin conserve
+avant : sdl_hello_world, tel quel           : 422 images, 318 scintillements
+apres : sdl_hello_world, tel quel           : 422 images, 0 scintillements
+avant : sdl_hello_world avec SDL_DOUBLEBUF  : 422 images, 418 scintillements
+apres : sdl_hello_world avec SDL_DOUBLEBUF  : 422 images, 0 scintillements
+avant : dessin au hasard, 16 bits           : 122 images, 116 fausses, DESSIN PERDU
+apres : dessin au hasard, 16 bits           : 122 images, 0 fausses, dessin conserve
 dessin au hasard, SDL_DOUBLEBUF     : 122 images, 0 fausses
 dessin au hasard, 8 bits            : 122 images, 0 fausses, dessin conserve
-SDL_SetVideoMode avant SDL_Quit     : 0 adresses liberees a tort
+avant : SDL_SetVideoMode avant SDL_Quit     : 1 adresses liberees a tort
+apres : SDL_SetVideoMode avant SDL_Quit     : 0 adresses liberees a tort
 dessin au hasard, sortie TV         : 122 images, 0 fausses, dessin conserve
-SDL_Flip, 16 bits                     605882 cycles
-SDL_Flip, SDL_DOUBLEBUF                19874 cycles
-SDL_UpdateRects, 100 x 100, 16 bits   106235 cycles
-rc=0
+avant : SDL_Flip, 16 bits                      19729 cycles
+apres : SDL_Flip, 16 bits                     495745 cycles
+avant : SDL_Flip, SDL_DOUBLEBUF                19729 cycles
+apres : SDL_Flip, SDL_DOUBLEBUF                19888 cycles
+avant : SDL_UpdateRects, 100 x 100, 16 bits   891828 cycles
+apres : SDL_UpdateRects, 100 x 100, 16 bits   107656 cycles

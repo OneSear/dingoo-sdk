@@ -1,11 +1,4 @@
 /* Point d'entrée des programmes de test. */
-#ifdef FAST_STRING
-#define MEMCPY n_memcpy
-#define MEMSET n_memset
-#else
-#define MEMCPY _memcpy
-#define MEMSET _memset
-#endif
 	.set noreorder
 	.text
 	.globl _start
@@ -23,12 +16,12 @@ _start:
 	/* mêmes sauts que ceux écrits par dl_patch() dans dingoo.o au lancement d'une application */
 	.globl memcpy
 	.ent memcpy
-memcpy:	j MEMCPY
+memcpy:	j _memcpy
 	nop
 	.end memcpy
 	.globl memset
 	.ent memset
-memset:	j MEMSET
+memset:	j _memset
 	nop
 	.end memset
 	.bss

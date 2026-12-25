@@ -1,97 +1,134 @@
-/* Chargement d'une image TGA : appels au firmware et durée (partie 3.4). */
+/* Images TGA et sprites (parties 3.4 et 6.1) : pixels lus dans chaque sorte de TGA, image ou sprite enregistré puis relu,
+ * appels au firmware et durée. */
 #include "bench.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include <sml/graphics.h>
-char* _app_path = ""; /* défini par entry_point.c dans une vraie application */
-static u8 file[18 + 320 * 240 * 3];
-static u32 pos, calls;
-void* fsys_fopen(const char* a, const char* b) {
-	(void)a;
-	(void)b;
-	pos = 0;
-	return (void*)4;
+#include <sml/sprite.h>
+#define FILE_MAX (18 + 255 + 320 * 240 * 4 * 2)
+#include "fsys.h"
+static u16 want[320 * 240];
+/* Un pixel du fichier, et la couleur qui doit s'afficher */
+static u16 pixel(u8* p, int bpp) {
+	u32 v = rnd();
+	p[0] = v;
+	p[1] = v >> 8;
+	if(bpp == 16) /* 1 bit de transparence, puis 5 bits par couleur */
+		return ((v & 0x7C00) << 1) | ((v & 0x3E0) << 1) | ((v >> 4) & 0x20) | (v & 0x1F);
+	p[2] = v >> 16;
+	if(bpp == 32)
+		p[3] = v >> 24;
+	return ((v >> 8) & 0xF800) | ((v >> 5) & 0x07E0) | ((v >> 3) & 0x1F);
 }
-int fsys_feof(void* f) {
-	(void)f;
-	calls++;
-	return pos >= sizeof file;
+static void make(int w, int h, int ident, int bpp, bool rle, bool down) {
+	int i, n = 0, x, y, bytes = bpp / 8;
+	u8* p = file;
+	for(i = 0; i < 18 + ident; i++)
+		*p++ = i < 18 ? 0 : 0x33;
+	file[0] = ident;
+	file[2] = rle ? 10 : 2;
+	file[12] = w;
+	file[13] = w >> 8;
+	file[14] = h;
+	file[15] = h >> 8;
+	file[16] = bpp;
+	file[17] = (down ? 0x20 : 0) | (bpp == 32 ? 8 : 0);
+	for(i = 0; i < w * h; i += n) {
+		u8 head = rnd(); /* paquet : 1 à 128 pixels, répétés ou non */
+		n = rle ? (head & 127) + 1 : 1;
+		if(n > w * h - i)
+			n = w * h - i;
+		if(rle)
+			*p++ = (head & 128) | (n - 1);
+		for(x = 0; x < n; x++) {
+			static u16 c;
+			if(!rle || !x || !(head & 128)) {
+				c = pixel(p, bpp);
+				p += bytes;
+			}
+			y = down ? (i + x) / w : h - 1 - (i + x) / w;
+			want[y * w + (i + x) % w] = c;
+		}
+	}
+	file_size = p - file;
 }
-int fsys_fclose(void* f) {
-	(void)f;
-	calls++;
-	return 0;
-}
-extern void* n_memcpy(void*, const void*, size_t);
-int fsys_fread(void* p, size_t s, size_t n, void* f) {
-	u32 k = s * n;
-	(void)f;
-	calls++;
-	if(k == 1)
-		*(u8*)p = file[pos];
-	else
-		n_memcpy(p, file + pos, k);
-	pos += k;
-	return n;
-}
-static u16 rd16(const u8* p) { return p[0] | (p[1] << 8); }
-/* même résultat que gfx_tex_load_tga(), avec une seule lecture par ligne */
-static gfx_texture* n_load(const char* path) {
-	u8 h[18];
-	FILE* f = fopen(path, "rb");
-	int w, ht, j, i;
+static void load(const char* n, int w, int h, int ident, int bpp, bool rle, bool down) {
 	gfx_texture* t;
-	u8* line;
-	if(!f)
-		return NULL;
-	fread(h, 1, 18, f);
-	w = rd16(h + 12);
-	ht = rd16(h + 14);
-	t = malloc(sizeof(gfx_texture) + w * ht * 2);
-	line = malloc(w * 3);
-	if(!t || !line) {
-		fclose(f);
-		return NULL;
+	u32 i, ok = 0;
+	make(w, h, ident, bpp, rle, down);
+	t = gfx_tex_load_tga_from_buffer(file, file_size);
+	for(i = 0; t && t->width == w && i < (u32)(w * h); i++)
+		ok += ((u16*)t->address)[i] == want[i];
+	out(1, n);
+	outu(1, ok * 100 / (w * h), 3);
+	out(1, " % de pixels justes\n");
+	heap_reset();
+}
+/* Image enregistrée puis relue, avec ou sans la mémoire qu'il faut pour la convertir en une fois */
+extern bool heap_may_fail;
+static void save(const char* n, bool full) {
+	gfx_texture *t = gfx_tex_allocate(50, 40), *r;
+	u32 i, calls;
+	bool ok;
+	for(i = 0; i < 50 * 40; i++)
+		((u16*)t->address)[i] = want[i] = rnd();
+	heap_may_fail = full;
+	while(full && malloc(1000)) {
 	}
-	t->address = t + 1;
-	t->width = w;
-	t->height = ht;
-	for(j = 0; j < ht; j++) {
-		u16* d = (u16*)t->address + ((h[17] & 0x20) ? j : ht - 1 - j) * w;
-		const u8* s = line;
-		fread(line, 3, w, f);
-		for(i = 0; i < w; i++, s += 3)
-			*d++ = ((s[2] & 0xF8) << 8) | ((s[1] & 0xFC) << 3) | (s[0] >> 3);
+	file_calls = 0;
+	ok = gfx_tex_save_tga("/a.tga", t) && file_size == 18 + 50 * 40 * 3;
+	calls = file_calls;
+	heap_may_fail = false;
+	heap_reset();
+	r = gfx_tex_load_tga("/a.tga");
+	ok = ok && r && r->width == 50 && r->height == 40 && !memcmp(r->address, want, 50 * 40 * 2);
+	out(1, n);
+	out(1, ok ? "juste, " : "faux, ");
+	outu(1, calls, 0);
+	out(1, " appels au firmware\n");
+	heap_reset();
+}
+static void save_sprite(void) {
+	sprite *s = sprite_create(40, 30), *r[2];
+	u32 i, k, n, ok = 0;
+	for(k = 0; k < 3; k++) {
+		for(i = 0; i < 40 * 30; i++)
+			want[i] = i % 7 < k * 3 ? 0xF81F : rnd();
+		s = sprite_frame_add_bitmap(s, want, 0xF81F);
 	}
-	free(line);
-	fclose(f);
-	return t;
+	sprite_save(s, "/a.spr");
+	r[0] = sprite_load("/a.spr");
+	r[1] = sprite_load_from_buffer(file, file_size);
+	for(i = 0; i < 2; i++)
+		for(k = 0; r[i] && r[i]->width == 40 && r[i]->height == 30 && k < 3; k++) {
+			n = sprite_frame_len(s, k);
+			ok += sprite_frame_len(r[i], k) == n && !memcmp(r[i]->frame_data[k], s->frame_data[k], n * 2);
+		}
+	out(1, "sprite enregistre puis relu : ");
+	outu(1, ok, 0);
+	out(1, " images justes sur 6\n");
+	heap_reset();
 }
 int main(void) {
-	u32 i, a, b, ca, cb;
-	gfx_texture *t, *u;
-	for(i = 0; i < sizeof file; i++)
-		file[i] = rnd();
-	for(i = 0; i < 18; i++)
-		file[i] = 0;
-	file[2] = 2;
-	file[12] = 320 & 255;
-	file[13] = 320 >> 8;
-	file[14] = 240;
-	file[16] = 24;
-	calls = 0;
+	u32 a;
+	gfx_texture* t;
+	load("TGA 24 bits                       : ", 50, 40, 0, 24, false, false);
+	load("TGA 24 bits, de haut en bas       : ", 50, 40, 0, 24, false, true);
+	load("TGA 24 bits, champ identification : ", 50, 40, 5, 24, false, false);
+	load("TGA 16 bits                       : ", 50, 40, 0, 16, false, false);
+	load("TGA 32 bits                       : ", 50, 40, 0, 32, false, true);
+	load("TGA 24 bits, compresse            : ", 50, 40, 0, 24, true, false);
+	load("TGA 16 bits, compresse            : ", 51, 40, 9, 16, true, true);
+	load("TGA 32 bits, compresse            : ", 51, 40, 0, 32, true, false);
+	save("TGA enregistre puis relu                    : ", false);
+	save("TGA enregistre puis relu, memoire presque pleine : ", true);
+	save_sprite();
+	make(320, 240, 0, 24, false, false);
+	file_calls = 0;
 	COLDRUN(a, t = gfx_tex_load_tga("/a.tga"));
-	ca = calls;
-	calls = 0;
-	COLDRUN(b, u = n_load("/a.tga"));
-	cb = calls;
-	out(1, "TGA ecart=");
-	outu(1, crc(t->address, 153600) != crc(u->address, 153600), 0);
-	out(1, " appels firmware : SDK=");
-	outu(1, ca, 0);
-	out(1, " par lignes=");
-	outu(1, cb, 0);
-	out(1, "\n");
-	row("chargement TGA 320x240 (firmware compte pour ~0)", a, b);
+	out(1, "TGA 320x240 : ");
+	outu(1, file_calls, 0);
+	out(1, " appels au firmware, image ");
+	out(1, memcmp(t->address, want, 153600) ? "fausse\n" : "juste\n");
+	row("chargement TGA 320x240 (firmware compte pour presque rien)", a);
 	return 0;
 }

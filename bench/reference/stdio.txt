@@ -1,0 +1,15 @@
+fichier            : 0 erreurs sur 6000 operations, contenu juste
+avant : fichier en memoire : 483 erreurs sur 6000 operations, contenu juste
+apres : fichier en memoire : 0 erreurs sur 6000 operations, contenu juste
+avant : fgetc : 8001 appels au firmware
+apres : fgetc : 17 appels au firmware
+avant : fgets : 8001 appels au firmware
+apres : fgets : 17 appels au firmware
+avant : fread de 2 octets : 4001 appels au firmware
+apres : fread de 2 octets : 17 appels au firmware
+fread de 4000 octets : 2 appels au firmware
+lectures justes
+ROW|fgetc, 4000 octets|586476|181688|3.23
+ROW|fgets, 4000 octets|557491|139154|4.01
+ROW|fread de 2 octets, 4000 octets|318341|318410|1.00
+ROW|fread de 4000 octets, 4000 octets|35270|9740|3.62

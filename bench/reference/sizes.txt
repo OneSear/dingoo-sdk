@@ -1,6 +1,6 @@
 memcpy   7672 essais, ecarts=0
 memmove 44556 essais, ecarts=0
 memset   9408 essais, ecarts=0
-memcmp  16352 essais, ecarts=0
+avant : memcmp  16352 essais, ecarts=7948
+apres : memcmp  16352 essais, ecarts=0
 strlen    604 essais, ecarts=0
-rc=0

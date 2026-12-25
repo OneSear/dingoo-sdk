@@ -1,10 +1,11 @@
-/* Copies et remplissages de SDL, avec le memcpy du SDK ou avec la version réécrite (parties 3.1 et A.6).
- * Le choix se fait à l'édition de liens : start.o ou start_fast.o. */
+/* SDL : copies et remplissages (parties 3.1 et A.6), horloge (partie 4). */
 #include "bench.h"
 #include "SDL.h"
+extern u32 os_time;
+extern void SDL_StartTicks(void);
 static u16 dst[320 * 240] __attribute__((aligned(32))), src[320 * 240] __attribute__((aligned(32)));
 int main(void) {
-	u32 i, c1, c2, c3, c4;
+	u32 i, c1, c2, c3, c4, c5, wrong = 0, late = 0;
 	SDL_Surface *d, *s, *t;
 	SDL_Rect r = {100, 100, 0, 0}, r2 = {40, 40, 200, 100};
 	for(i = 0; i < 76800; i++)
@@ -25,14 +26,25 @@ int main(void) {
 	out(1, "crc=");
 	outx(1, crc(dst, sizeof dst));
 	out(1, "\n");
-	out(2, "SDL opaque 320x240 : ");
-	outu(2, c1, 0);
-	out(2, " | opaque 32x32 : ");
-	outu(2, c2, 0);
-	out(2, " | colorkey 32x32 : ");
-	outu(2, c3, 0);
-	out(2, " | FillRect 200x100 : ");
-	outu(2, c4, 0);
-	out(2, "\n");
+	/* Un tick dure 10,01 ms. Vérifié sur 30 jours pour l'horloge, sur 10 minutes pour les attentes. */
+	SDL_StartTicks();
+	for(os_time = 0; os_time < 258900000; os_time += 12347)
+		wrong += SDL_GetTicks() != os_time * 1001ull / 100;
+	for(i = 5001; i < 600000; i += 37) {
+		os_time = 0;
+		SDL_Delay(i);
+		late += os_time != i * 100ull / 1001;
+	}
+	out(1, "SDL_GetTicks() : ");
+	outu(1, wrong, 0);
+	out(1, " fausses ; SDL_Delay() : ");
+	outu(1, late, 0);
+	out(1, " fausses\n");
+	WARMRUN(c5, (os_time = 123456, SDL_GetTicks()));
+	row("SDL, copie opaque 320x240", c1);
+	row("SDL, copie opaque 32x32", c2);
+	row("SDL, copie transparente 32x32", c3);
+	row("SDL, remplissage 200x100", c4);
+	row("SDL_GetTicks()", c5);
 	return 0;
 }

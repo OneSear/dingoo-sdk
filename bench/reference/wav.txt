@@ -1,0 +1,10 @@
+16 bits, stereo                         : juste
+8 bits, mono, nombre impair de valeurs  : juste
+bloc fmt de 18 octets et bloc fact      : juste
+avant : bloc LIST avant fmt et avant data       : refuse
+apres : bloc LIST avant fmt et avant data       : juste
+avant : bloc inconnu de taille impaire          : refuse
+apres : bloc inconnu de taille impaire          : juste
+bloc apres les donnees                  : juste
+avant : fichier coupe avant la fin des donnees  : refuse
+apres : fichier coupe avant la fin des donnees  : juste

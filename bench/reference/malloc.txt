@@ -1,0 +1,11 @@
+contenus perdus : 0
+avant : adresses fausses ou mal alignees : 494
+apres : adresses fausses ou mal alignees : 0
+ecritures apres la fin d'un bloc : 0
+avant : blocs encore occupes, avec les tables internes : 538
+apres : blocs encore occupes, avec les tables internes : 3
+adresses jamais allouees et rendues : 0
+calloc : bloc vide
+avant : fermeture, adresses jamais allouees : 10258
+apres : fermeture, adresses jamais allouees : 0
+fermeture, blocs encore occupes : 0

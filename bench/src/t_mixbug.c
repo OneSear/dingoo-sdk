@@ -1,29 +1,12 @@
-/* Son stéréo à nombre impair de trames : le mixeur ne doit ni se bloquer, ni échanger gauche et droite (partie 6.1).
- * FAST : version réécrite au lieu de celle du SDK. */
+/* Son stéréo à nombre impair de trames : le mixeur ne doit ni se bloquer, ni échanger gauche et droite (partie 6.1). */
 #include "bench.h"
 #include "sound.c" /* le fichier du SDK lui-même, pour accéder à son type de voie privé */
-#include "fast_mix.h"
-#ifdef FAST
-#define MIX(c) n_mix((_channel_t*)(c))
-#else
-#define MIX(c) _sound_channel_mix(c)
-#endif
 #define P(s) out(1, s)
 #define N(v) outu(1, v, 0)
 static int16_t smp[70000];
-bool mtaudio_init(void* c, uint32_t r) {
-	(void)c;
-	(void)r;
-	return true;
-}
+bool mtaudio_init(void* c, uint32_t r) { return true; }
 void mtaudio_term() {}
-void mtaudio_buffer_set(void* b, uintptr_t s, uint8_t c, uint8_t v, uint32_t r) {
-	(void)b;
-	(void)s;
-	(void)c;
-	(void)v;
-	(void)r;
-}
+void mtaudio_buffer_set(void* b, uintptr_t s, uint8_t c, uint8_t v, uint32_t r) {}
 static void play(int channels, u32 frames, bool loop) {
 	sound_t s = {smp, frames, 48000, 16, channels};
 	sound_play(s, loop);
@@ -33,7 +16,7 @@ static void mix(u32 buffers) {
 	while(buffers--) {
 		_sound_buffer_used[0] = 0;
 		for(i = 0; i < 16; i++)
-			MIX(&_sound_sources[i]);
+			_sound_channel_mix(&_sound_sources[i]);
 	}
 }
 int main(void) {

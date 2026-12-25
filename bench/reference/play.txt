@@ -1,0 +1,27 @@
+avant : 16 bits, 48 000 Hz, stereo      : 5001 valeurs fausses sur 10002
+apres : 16 bits, 48 000 Hz, stereo      : 0 valeurs fausses sur 10002
+16 bits, 48 000 Hz, mono, boucle: 0 valeurs fausses sur 40000
+avant : 16 bits, 44 100 Hz, stereo      : refuse
+apres : 16 bits, 44 100 Hz, stereo      : 0 valeurs fausses sur 10886
+avant : 16 bits, 22 050 Hz, mono, boucle: refuse
+apres : 16 bits, 22 050 Hz, mono, boucle: 0 valeurs fausses sur 40000
+avant : 16 bits, 96 000 Hz, stereo      : refuse
+apres : 16 bits, 96 000 Hz, stereo      : 0 valeurs fausses sur 9000
+avant :  8 bits, 48 000 Hz, mono        : refuse
+apres :  8 bits, 48 000 Hz, mono        : 0 valeurs fausses sur 10000
+avant :  8 bits, 11 025 Hz, stereo      : refuse
+apres :  8 bits, 11 025 Hz, stereo      : 0 valeurs fausses sur 26124
+avant :  8 bits,  8 000 Hz, mono, boucle: refuse
+apres :  8 bits,  8 000 Hz, mono, boucle: 0 valeurs fausses sur 40000
+avant : volume 50 % pendant un son  : 30 sur 30
+apres : volume 50 % pendant un son  : 15 sur 30
+avant : volume 50 % pendant le silence : 30 sur 30
+apres : volume 50 % pendant le silence : 15 sur 30
+avant : volume 20 % pendant un son  : 30 sur 30
+apres : volume 20 % pendant un son  : 6 sur 30
+sound_term pendant un son : rapide
+avant : apres une nouvelle ouverture    : 5001 valeurs fausses sur 10002
+apres : apres une nouvelle ouverture    : 0 valeurs fausses sur 10002
+apres : 1024 paires par buffer               : 0 valeurs fausses sur 10002
+avant : sound_term pendant une pause    : BLOQUE
+apres : sound_term pendant une pause    : termine

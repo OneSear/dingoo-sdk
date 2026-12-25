@@ -10,41 +10,35 @@ extern void _memsys_cleanup(void);
 static void* live[6000];
 static char buf[128];
 volatile int sink;
+static void print(const char* n, u32 cycles) {
+	row(n, cycles);
+	out(1, n);
+	out(1, " -> ");
+	out(1, buf);
+	out(1, "\n");
+}
 int main(void) {
-	u32 a, b, i, n = 0;
+	u32 a, i, n = 0;
 	static const u32 lv[] = {0, 100, 1000, 5000};
+	static const char* name[] = {"malloc + free, aucun autre bloc", "malloc + free, 100 autres blocs",
+	                             "malloc + free, 1000 autres blocs", "malloc + free, 5000 autres blocs"};
 	int k;
 	_memsys_init();
 	for(k = 0; k < 4; k++) {
 		while(n < lv[k])
 			live[n++] = _malloc(24 + (rnd() & 31));
 		WARMRUN(a, for(i = 0; i < 64; i++) _free(_malloc(40)));
-		WARMRUN(b, for(i = 0; i < 64; i++) free(malloc(40)));
-		out(2, "malloc+free SDK, ");
-		outu(2, lv[k], 0);
-		out(2, " blocs vivants : ");
-		outu(2, a / 64, 0);
-		out(2, " cycles (firmware simule : ");
-		outu(2, b / 64, 0);
-		out(2, ")\n");
+		row(name[k], a / 64);
 	}
+	WARMRUN(a, for(i = 0; i < 64; i++) free(malloc(40)));
+	row("part du firmware simule", a / 64);
 	for(i = 0; i < n; i++)
 		_free(live[i]);
 	WARMRUN(a, sink = _sprintf(buf, "%d", 1234));
-	out(2, "sprintf \"%d\" : ");
-	outu(2, a, 0);
-	out(2, " cycles -> ");
-	out(2, buf);
+	print("sprintf \"%d\"", a);
 	WARMRUN(a, sink = _sprintf(buf, "SCORE %05d  VIES %d", 1234, 3));
-	out(2, "\nsprintf HUD : ");
-	outu(2, a, 0);
-	out(2, " cycles -> ");
-	out(2, buf);
+	print("sprintf, ligne de score", a);
 	WARMRUN(a, sink = _sprintf(buf, "%.2f", 3.14159));
-	out(2, "\nsprintf \"%.2f\" : ");
-	outu(2, a, 0);
-	out(2, " cycles -> ");
-	out(2, buf);
-	out(2, "\n");
+	print("sprintf \"%.2f\"", a);
 	return 0;
 }

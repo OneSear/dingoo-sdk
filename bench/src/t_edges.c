@@ -1,126 +1,111 @@
-/* Dessins réécrits contre SDK, à tous les bords exacts d'une petite cible (partie 2.1). */
+/* Dessins à tous les bords exacts d'une petite image, comparés point par point à un modèle (parties 2.1 et 6.1). */
 #include "bench.h"
-#include <sml/graphics.h>
-#include <sml/sprite.h>
-extern void n_gfx_tex_draw(int16_t, int16_t, gfx_texture*),
-    n_gfx_rect_fill_draw(int16_t, int16_t, int16_t, int16_t, gfx_color),
-    n_gfx_font_print(int16_t, int16_t, gfx_font*, char*), n_sprite_draw(sprite*, int16_t, int16_t, uint16_t);
+#include "model.h"
 extern void sprite_delete(sprite*);
-#define W 40
+#define W 32
 #define H 30
-#define G 12 /* lignes de garde au-dessus et au-dessous de la cible */
+#define G 48 /* lignes de garde au-dessus et au-dessous de l'image */
 #define T ((H + 2 * G) * W)
-static u16 A[T] __attribute__((aligned(32))), B[T] __attribute__((aligned(32)));
-static gfx_texture rt;
-static u16 pix[128 * 128];
-static u32 tests, bad, gA, gB;
-static void clear(void) {
-	u32 i;
-	for(i = 0; i < T; i++)
-		A[i] = B[i] = 0xAAAA;
-}
-static u32 guard(const u16* m) {
-	const u32* p = (const u32*)m;
-	u32 i, c = 0;
-	for(i = 0; i < G * W / 2; i++)
-		c |= (p[i] ^ 0xAAAAAAAA) | (p[(G + H) * W / 2 + i] ^ 0xAAAAAAAA);
-	return c != 0;
-}
-static u32 differ(void) {
-	const u32 *a = (const u32*)A, *b = (const u32*)B;
-	u32 i, c = 0;
-	for(i = 0; i < T / 2; i++)
-		c |= a[i] ^ b[i];
-	return c != 0;
+#define KEY 0xF81F
+static gfx_color A[T] __attribute__((aligned(32))), B[T] __attribute__((aligned(32)));
+static gfx_texture rt = {0, W, H};
+static gfx_color pix[128 * 128];
+static u32 tests, bad, outside;
+static bool same(u32 from, u32 to) { /* numéros de pixels, multiples de W */
+	const u32 *a = (u32*)(A + from), *b = (u32*)(B + from), *end = (u32*)(A + to);
+	u32 d = 0;
+	for(; a < end; a += 8, b += 8)
+		d |= (a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3]) | (a[4] ^ b[4]) | (a[5] ^ b[5]) |
+		     (a[6] ^ b[6]) | (a[7] ^ b[7]);
+	return d == 0;
 }
 static void check(void) {
-	u32 d = differ(), a = guard(A), b = guard(B);
+	u32 i;
 	tests++;
-	bad += d;
-	gA += a;
-	gB += b;
-	if(d || a || b)
-		clear();
+	if(same(0, T))
+		return;
+	bad++;
+	outside += !same(0, G * W) || !same((G + H) * W, T); /* le modèle n'écrit jamais hors de l'image */
+	for(i = 0; i < sizeof A / 4; i++)
+		((u32*)A)[i] = ((u32*)B)[i] = 0xAAAAAAAA;
 }
-/* le même dessin avec les deux versions, chacune dans son image */
-#define BOTH(sdk, fast)         \
+/* le même dessin par le SDK et par le modèle, chacun dans son image */
+#define BOTH(sdk, model)        \
 	do {                        \
 		rt.address = A + G * W; \
 		sdk;                    \
 		rt.address = B + G * W; \
-		fast;                   \
+		model;                  \
 		check();                \
 	} while(0)
 static void report(const char* n) {
 	out(1, n);
 	outu(1, tests, 6);
-	out(1, " dessins, ecarts=");
+	out(1, " dessins, faux=");
 	outu(1, bad, 0);
-	out(1, ", dessins hors de la cible : SDK=");
-	outu(1, gA, 0);
-	out(1, " reecrit=");
-	outu(1, gB, 0);
+	out(1, ", hors de l'image=");
+	outu(1, outside, 0);
 	out(1, "\n");
-	tests = bad = gA = gB = 0;
-	clear();
+	tests = bad = outside = 0;
 }
-/* Les 12 positions qui encadrent les deux bords, pour un objet de taille s sur une cible de taille m */
+/* Les 12 positions qui encadrent les deux bords, pour un objet de taille s sur une image de taille m */
 #define NP 12
 static int pos(int k, int s, int m) {
 	int d = k % 3 - 1;
 	return k < 3 ? d - s : k < 6 ? d : k < 9 ? m - s + d : m + d;
 }
 static void textures(void) {
-	static const u16 w[] = {1, 2, 3, 5, 23, 24, 25, 32, 39, 40, 41, 55}, h[] = {1, 2, 7, 30, 33};
+	static const u16 w[] = {1, 2, 3, 5, 23, 24, 25, 31, 32, 33, 47}, h[] = {1, 2, 7, 30, 33};
 	u32 i, j, a, b;
 	for(i = 0; i < 128 * 128; i++)
 		pix[i] = rnd();
-	for(i = 0; i < 12; i++)
+	for(i = 0; i < 11; i++)
 		for(j = 0; j < 5; j++) {
 			gfx_texture t = {pix + (i & 1), w[i], h[j]};
 			for(a = 0; a < NP; a++)
 				for(b = 0; b < NP; b++) {
 					int x = pos(a, w[i], W), y = pos(b, h[j], H);
-					BOTH(gfx_tex_draw(x, y, &t), n_gfx_tex_draw(x, y, &t));
+					BOTH(gfx_tex_draw(x, y, &t), m_tex_draw(x, y, &t));
 				}
 		}
-	report("tex_draw  ");
+	report("gfx_tex_draw      ");
 }
-static void rectangles(void) {
-	static const int s[] = {-5, -1, 0, 1, 2, 3, 15, 16, 17, 30, 39, 40, 41};
+static void rectangles(bool full) {
+	static const int s[] = {-33, -5, -1, 0, 1, 2, 3, 15, 16, 17, 30, 31, 32, 33};
 	u32 i, j, a, b;
-	for(i = 0; i < 13; i++)
-		for(j = 0; j < 13; j++)
+	for(i = 0; i < 14; i++)
+		for(j = 0; j < 14; j++)
 			for(a = 0; a < NP; a++)
 				for(b = (a + i) & 1; b < NP; b += 2) {
 					int x = pos(a, s[i], W), y = pos(b, s[j], H);
-					u16 c = rnd();
-					BOTH(gfx_rect_fill_draw(x, y, s[i], s[j], c), n_gfx_rect_fill_draw(x, y, s[i], s[j], c));
+					gfx_color c = rnd();
+					BOTH((full ? gfx_rect_fill_draw : gfx_rect_draw)(x, y, s[i], s[j], c), m_rect(x, y, s[i], s[j], c, full));
 				}
-	report("rect_fill ");
+	report(full ? "gfx_rect_fill_draw" : "gfx_rect_draw     ");
 }
 static void texts(void) {
 	static const u16 w[] = {16, 48, 128}, h[] = {16, 80, 128};
 	static char* txt[] = {"A", "\377\200", "AB\nC", "A\tB", "AB\rC", " A\n\nB", "", "ABCDEFGH"};
 	u32 i, j, a, b;
 	for(i = 0; i < 128 * 128; i++)
-		pix[i] = (rnd() & 1) ? 0xF81F : rnd();
+		pix[i] = (rnd() & 1) ? KEY : rnd();
 	for(i = 0; i < 9; i++) {
 		gfx_texture t = {pix, w[i % 3], h[i / 3]};
-		gfx_font f = {&t, 0xF81F, false, 0};
+		gfx_font f = {&t, KEY, false, 0};
 		for(j = 0; j < 8; j++)
 			for(a = 0; a < NP; a++)
 				for(b = 0; b < NP; b++) {
 					int x = pos(a, w[i % 3] >> 4, W), y = pos(b, h[i / 3] >> 4, H);
 					f.colorize = (a ^ b) & 1;
 					f.fontColor = rnd();
-					BOTH(gfx_font_print(x, y, &f, txt[j]), n_gfx_font_print(x, y, &f, txt[j]));
+					BOTH(gfx_font_print(x, y, &f, txt[j]), m_font_print(x, y, &f, txt[j]));
 				}
 	}
-	report("font_print");
+	report("gfx_font_print    ");
 }
 static void sprites(void) {
-	static const u16 w[] = {1, 2, 7, 24, 25, 33, 40, 45}, h[] = {1, 2, 9, 31};
+	static const u16 w[] = {1, 2, 7, 24, 25, 32, 33, 45}, h[] = {1, 2, 9, 31};
+	static u16 dots[45 * 31];
 	u32 i, j, k, m, a, b;
 	for(i = 0; i < 8; i++)
 		for(j = 0; j < 4; j++)
@@ -133,27 +118,50 @@ static void sprites(void) {
 						opaque = m == 2 ? 1 : !opaque;
 					}
 					left--;
-					pix[k] = opaque ? rnd() & 0xF7FF : 0xF81F;
+					dots[k] = opaque ? rnd() & 0xF7FF : KEY;
 				}
 				sp = sprite_create(w[i], h[j]);
-				sp = sprite_frame_add_bitmap(sp, pix, 0xF81F);
+				sp = sprite_frame_add_bitmap(sp, dots, KEY);
 				for(a = 0; a < NP; a++)
 					for(b = (a + m) & 1; b < NP; b += 2) {
 						int x = pos(a, w[i], W), y = pos(b, h[j], H);
-						BOTH(sprite_draw(sp, x, y, 0), n_sprite_draw(sp, x, y, 0));
+						BOTH(sprite_draw(sp, x, y, 0), m_sprite_draw(x, y, dots, w[i], h[j], KEY));
 					}
 				sprite_delete(sp);
 			}
-	report("sprite    ");
+	report("sprite_draw       ");
+}
+/* Lignes et triangles : toutes les lignes entre 14 positions, puis des triangles tirés au hasard */
+#define NB 14
+static const int X[NB] = {-20, -2, -1, 0, 1, 2, 10, 20, W - 2, W - 1, W, W + 1, W + 2, W + 20};
+static const int Y[NB] = {-20, -2, -1, 0, 1, 2, 7, 19, H - 2, H - 1, H, H + 1, H + 2, H + 20};
+static void lines(void) {
+	u32 a, b, c, d;
+	for(a = 0; a < NB; a++)
+		for(b = 0; b < NB; b++)
+			for(c = 0; c < NB; c++)
+				for(d = (a + b + c) % 3; d < NB; d += 3)
+					BOTH(gfx_line_draw(X[a], Y[b], X[c], Y[d], 0x1111), m_line(X[a], Y[b], X[c], Y[d], 0x1111));
+	report("gfx_line_draw     ");
+}
+static void triangles(bool full) {
+	u32 i;
+	for(i = 0; i < 10000; i++) {
+		int a = X[rnd() % NB], b = Y[rnd() % NB], c = X[rnd() % NB], d = Y[rnd() % NB], e = X[rnd() % NB], f = Y[rnd() % NB];
+		BOTH((full ? gfx_tri_fill_draw : gfx_tri_draw)(a, b, c, d, e, f, 0x2222),
+		     (full ? m_tri_fill : m_tri)(a, b, c, d, e, f, 0x2222));
+	}
+	report(full ? "gfx_tri_fill_draw " : "gfx_tri_draw      ");
 }
 int main(void) {
-	rt.width = W;
-	rt.height = H;
 	gfx_render_target = &rt;
-	clear();
 	textures();
-	rectangles();
+	rectangles(true);
+	rectangles(false);
 	texts();
 	sprites();
+	lines();
+	triangles(false);
+	triangles(true);
 	return 0;
 }

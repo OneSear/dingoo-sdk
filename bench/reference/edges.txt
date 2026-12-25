@@ -1,5 +1,14 @@
-tex_draw    8640 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-rect_fill  12168 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-font_print 10368 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-sprite      6912 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-rc=0
+gfx_tex_draw        7920 dessins, faux=0, hors de l'image=0
+avant : gfx_rect_fill_draw 14112 dessins, faux=1638, hors de l'image=0
+apres : gfx_rect_fill_draw 14112 dessins, faux=0, hors de l'image=0
+avant : gfx_rect_draw      14112 dessins, faux=3940, hors de l'image=2050
+apres : gfx_rect_draw      14112 dessins, faux=0, hors de l'image=0
+avant : gfx_font_print     10368 dessins, faux=1275, hors de l'image=0
+apres : gfx_font_print     10368 dessins, faux=0, hors de l'image=0
+sprite_draw         6912 dessins, faux=0, hors de l'image=0
+avant : gfx_line_draw      12805 dessins, faux=71, hors de l'image=43
+apres : gfx_line_draw      12805 dessins, faux=0, hors de l'image=0
+avant : gfx_tri_draw       10000 dessins, faux=101, hors de l'image=86
+apres : gfx_tri_draw       10000 dessins, faux=0, hors de l'image=0
+avant : gfx_tri_fill_draw  10000 dessins, faux=2, hors de l'image=0
+apres : gfx_tri_fill_draw  10000 dessins, faux=0, hors de l'image=0

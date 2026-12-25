@@ -1,15 +1,3 @@
-tex_draw   ecarts=0/400
-rect_fill  ecarts=0/400
-sprite     ecarts=0/400
-font_print ecarts=0/200
-FB crc=0146eb35 0146eb35
-ROW|gfx_tex_draw fond 320x240|2852848|599397|4.75
-ROW|gfx_tex_draw tuile 32x32|33848|2848|11.88
-ROW|sprite_draw disque 32x32|38796|5279|7.34
-ROW|gfx_rect_fill_draw 100x50|86055|5459|15.76
-ROW|gfx_font_print 13 car. 8x8|32892|9361|3.51
-ROW|display_flip : memcpy par lignes de cache|586214|603199|0.97
-ROW|display_flip : echange de buffers sans copie|586214|2150|272.65
-ROW|IMAGE COMPLETE type (fond+30 sprites+40 tuiles+HUD+flip)|6394275|1276250|5.01
-rc=0
-graphics.o : 10392 octets
+image : 5f30f50d
+ROW|image type, affichage par copie|6393652|1633174|3.91
+ROW|image type, affichage direct|6393652|1181293|5.41

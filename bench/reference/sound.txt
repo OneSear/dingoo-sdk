@@ -1,5 +1,5 @@
-mixage ecarts=0/60 crc=c31a6e7f
-ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|66932|21412|3.12
-ROW|mixeur 8 voies stereo|732198|354439|2.06
-ROW|mixeur 8 voies mono|723105|364991|1.98
-rc=0
+mixages faux : 0 sur 120
+ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|67928|11903|5.71
+ROW|mixeur 8 voies stereo|731756|295691|2.47
+ROW|mixeur 8 voies mono|722591|354588|2.04
+ROW|mixeur 8 voies mono, 8 bits, 22 050 Hz|-|1132964|-

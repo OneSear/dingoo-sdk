@@ -1,9 +1,6 @@
-/* Fonctions mémoire réécrites : toutes les petites tailles et tous les alignements (parties 2.1 et 3.1). */
+/* Fonctions mémoire : toutes les petites tailles et tous les alignements (parties 2.1 et 3.1). */
 #include "bench.h"
-extern void *n_memcpy(void*, const void*, size_t), *n_memmove(void*, const void*, size_t),
-    *n_memset(void*, int, size_t);
-extern int n_memcmp(const void*, const void*, size_t);
-extern size_t n_strlen(const char*);
+#include <string.h>
 #define N 512
 /* D reçoit le résultat, E ce qu'il devrait être : elles sont comparées en entier, pour voir aussi les débordements */
 static u8 D[N] __attribute__((aligned(32))), E[N] __attribute__((aligned(32))), S[N] __attribute__((aligned(32)));
@@ -40,7 +37,7 @@ int main(void) {
 				fill();
 				for(k = 0; k < n; k++)
 					E[64 + a + k] = S[32 + b + k];
-				bad += n_memcpy(D + 64 + a, S + 32 + b, n) != D + 64 + a || !same();
+				bad += memcpy(D + 64 + a, S + 32 + b, n) != D + 64 + a || !same();
 			}
 	report("memcpy ");
 	for(n = 0; n <= 150; n += n < 70 ? 1 : 9)
@@ -54,7 +51,7 @@ int main(void) {
 				else
 					for(k = n; k-- > 0;)
 						ed[k] = es[k];
-				bad += n_memmove(d, s, n) != d || !same();
+				bad += memmove(d, s, n) != d || !same();
 			}
 	report("memmove");
 	for(n = 0; n <= 200; n += n < 80 ? 1 : 7)
@@ -63,7 +60,7 @@ int main(void) {
 				fill();
 				for(k = 0; k < n; k++)
 					E[64 + a + k] = v[b];
-				bad += n_memset(D + 64 + a, v[b], n) != D + 64 + a || !same();
+				bad += memset(D + 64 + a, v[b], n) != D + 64 + a || !same();
 			}
 	report("memset ");
 	for(n = 1; n <= 70; n++)
@@ -81,7 +78,7 @@ int main(void) {
 						E[64 + b + k] = y;
 						w = x < y ? -1 : x > y;
 					}
-					r = n_memcmp(D + 64 + a, E + 64 + b, n);
+					r = memcmp(D + 64 + a, E + 64 + b, n);
 					bad += (r < 0) != (w < 0) || (r > 0) != (w > 0);
 				}
 	report("memcmp ");
@@ -90,7 +87,7 @@ int main(void) {
 			for(i = 0; i < N; i++)
 				D[i] = i % 3 ? 0x80 : 0x01;
 			D[64 + a + n] = 0;
-			bad += n_strlen((char*)D + 64 + a) != n;
+			bad += strlen((char*)D + 64 + a) != n;
 		}
 	report("strlen ");
 	return 0;

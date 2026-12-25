@@ -1,4 +1,4 @@
-/* Nombres flottants : routines de GCC 4.1.2 ou de compiler-rt, selon l'édition de liens (partie 3.3).
+/* Nombres flottants : routines de GCC 4.1.2, puis celles de compiler-rt que le SDK met à leur place (partie 3.3).
  * La somme de contrôle des résultats doit être la même dans les deux cas. */
 #include "bench.h"
 volatile float fs;
@@ -10,12 +10,10 @@ static double DA[256], DB[256];
 	for(i = 0; i < 256; i++) { \
 		e;                     \
 	}
-#define T(n, e)              \
-	do {                     \
-		WARMRUN(a, L(e));    \
-		out(2, n);           \
-		outu(2, a / 256, 0); \
-		out(2, " cycles\n"); \
+#define T(n, e)           \
+	do {                  \
+		WARMRUN(a, L(e)); \
+		row(n, a / 256);  \
 	} while(0)
 int main(void) {
 	u32 i, a, h = 0;
@@ -25,14 +23,14 @@ int main(void) {
 		DA[i] = A[i];
 		DB[i] = B[i];
 	}
-	T("float  a*b   ", fs = A[i] * B[i]);
-	T("float  a+b   ", fs = A[i] + B[i]);
-	T("float  a/b   ", fs = A[i] / B[i]);
-	T("float  a<b   ", is = A[i] < B[i]);
-	T("(int)float   ", is = (int)A[i]);
-	T("(float)int   ", fs = (float)(int)i);
-	T("double a*b   ", ds = DA[i] * DB[i]);
-	T("double a+b   ", ds = DA[i] + DB[i]);
+	T("float a*b", fs = A[i] * B[i]);
+	T("float a+b", fs = A[i] + B[i]);
+	T("float a/b", fs = A[i] / B[i]);
+	T("float a<b", is = A[i] < B[i]);
+	T("(int)float", is = (int)A[i]);
+	T("(float)int", fs = (float)(int)i);
+	T("double a*b", ds = DA[i] * DB[i]);
+	T("double a+b", ds = DA[i] + DB[i]);
 	for(i = 0; i < 256; i++) {
 		union {
 			float f;

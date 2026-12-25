@@ -2,29 +2,47 @@ gfx_tex_draw       : 0 appels sur 196 ecrivent hors du framebuffer, 0 pixels
 sprite_draw        : 0 appels sur 196 ecrivent hors du framebuffer, 0 pixels
 gfx_font_print     : 0 appels sur 196 ecrivent hors du framebuffer, 0 pixels
 gfx_rect_fill_draw : 0 appels sur 588 ecrivent hors du framebuffer, 0 pixels
-gfx_rect_draw      : 84 appels sur 588 ecrivent hors du framebuffer, 1980 pixels
-gfx_line_draw      : 248 appels sur 38416 ecrivent hors du framebuffer, 8399 pixels
-gfx_tri_draw       : 109 appels sur 6000 ecrivent hors du framebuffer, 3682 pixels
+avant : gfx_rect_draw      : 84 appels sur 588 ecrivent hors du framebuffer, 1980 pixels
+apres : gfx_rect_draw      : 0 appels sur 588 ecrivent hors du framebuffer, 0 pixels
+avant : gfx_line_draw      : 248 appels sur 38416 ecrivent hors du framebuffer, 8399 pixels
+apres : gfx_line_draw      : 0 appels sur 38416 ecrivent hors du framebuffer, 0 pixels
+avant : gfx_tri_draw       : 109 appels sur 6000 ecrivent hors du framebuffer, 3682 pixels
+apres : gfx_tri_draw       : 0 appels sur 6000 ecrivent hors du framebuffer, 0 pixels
 gfx_tri_fill_draw  : 0 appels sur 250 ecrivent hors du framebuffer, 0 pixels
-gfx_line_draw(0, 239, 319, 240, 1) ecrit 159 pixels hors du framebuffer
-gfx_line_draw(100, 230, 200, 240, 1) ecrit 4 pixels hors du framebuffer
-gfx_line_draw(200, 230, 100, 240, 1) ecrit 6 pixels hors du framebuffer
-gfx_tri_draw(160, 100, 60, 239, 260, 240, 1) ecrit 99 pixels hors du framebuffer
-gfx_line_draw(310, 100, 320, 200, 1) ecrit 4 pixels sur le bord gauche de l'ecran (attendu 0)
-gfx_tri_fill_draw(-10, -10, 700, -10, -10, 500, 1) ecrit 0 pixels (attendu 76800)
-gfx_rect_fill_draw(20, 20, -30, 10, 1) ecrit 0 pixels (attendu 200)
+avant : gfx_line_draw(0, 239, 319, 240, 1) ecrit 159 pixels hors du framebuffer
+apres : gfx_line_draw(0, 239, 319, 240, 1) ecrit 0 pixels hors du framebuffer
+avant : gfx_line_draw(100, 230, 200, 240, 1) ecrit 4 pixels hors du framebuffer
+apres : gfx_line_draw(100, 230, 200, 240, 1) ecrit 0 pixels hors du framebuffer
+avant : gfx_line_draw(200, 230, 100, 240, 1) ecrit 6 pixels hors du framebuffer
+apres : gfx_line_draw(200, 230, 100, 240, 1) ecrit 0 pixels hors du framebuffer
+avant : gfx_tri_draw(160, 100, 60, 239, 260, 240, 1) ecrit 99 pixels hors du framebuffer
+apres : gfx_tri_draw(160, 100, 60, 239, 260, 240, 1) ecrit 0 pixels hors du framebuffer
+avant : gfx_line_draw(310, 100, 320, 200, 1) ecrit 4 pixels sur le bord gauche de l'ecran (attendu 0)
+apres : gfx_line_draw(310, 100, 320, 200, 1) ecrit 0 pixels sur le bord gauche de l'ecran (attendu 0)
+avant : gfx_tri_fill_draw(-10, -10, 700, -10, -10, 500, 1) ecrit 0 pixels (attendu 76800)
+apres : gfx_tri_fill_draw(-10, -10, 700, -10, -10, 500, 1) ecrit 76800 pixels (attendu 76800)
+avant : gfx_rect_fill_draw(20, 20, -30, 10, 1) ecrit 0 pixels (attendu 200)
+apres : gfx_rect_fill_draw(20, 20, -30, 10, 1) ecrit 200 pixels (attendu 200)
 gfx_rect_fill_draw(40, 20, -30, 10, 1) ecrit 300 pixels (attendu 300)
 gfx_rect_draw(10, 0, 50, 40) : 2 pixels sur la ligne 20 (attendu 2)
 gfx_rect_draw(10, -1, 50, 40) : 2 pixels sur la ligne 20 (attendu 2)
-gfx_rect_draw(10, -2, 50, 40) : 0 pixels sur la ligne 20 (attendu 2)
-gfx_rect_draw(10, -3, 50, 40) : 0 pixels sur la ligne 20 (attendu 2)
-flip 320x240 HFLIP            : 0 % de l'ecran ecrit, renvoie NULL
-  apres gfx_render_target_swap(), les dessins suivants vont a l'adresse 0
+avant : gfx_rect_draw(10, -2, 50, 40) : 0 pixels sur la ligne 20 (attendu 2)
+apres : gfx_rect_draw(10, -2, 50, 40) : 2 pixels sur la ligne 20 (attendu 2)
+avant : gfx_rect_draw(10, -3, 50, 40) : 0 pixels sur la ligne 20 (attendu 2)
+apres : gfx_rect_draw(10, -3, 50, 40) : 2 pixels sur la ligne 20 (attendu 2)
+avant : flip 320x240 HFLIP            : 0 % de l'ecran ecrit, renvoie NULL
+apres : flip 320x240 HFLIP            : 100 % de l'ecran ecrit, en haut a gauche : pixel (319, 0) de l'image
+avant :   apres gfx_render_target_swap(), les dessins suivants vont a l'adresse 0
 flip 160x120 STRETCH          : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
-flip 160x120 STRETCH + HFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
-flip 160x120 STRETCH + VFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
-flip 120x160 STRETCH + ROTATE : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
-strstr("abc", "") : decalage 3 (attendu 0)
-clock() au tick 429496 : 4294960000
-clock() au tick 429497 : 2704
-rc=0
+avant : flip 160x120 STRETCH + HFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
+apres : flip 160x120 STRETCH + HFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (159, 0) de l'image
+avant : flip 160x120 STRETCH + VFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
+apres : flip 160x120 STRETCH + VFLIP  : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 119) de l'image
+avant : flip 120x160 STRETCH + ROTATE : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 0) de l'image
+apres : flip 120x160 STRETCH + ROTATE : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 31) de l'image
+avant : strstr("abc", "") : decalage 3 (attendu 0)
+apres : strstr("abc", "") : decalage 0 (attendu 0)
+avant : clock() au tick 429496 : 4294960000
+apres : clock() au tick 429496 : 429496000
+avant : clock() au tick 429497 : 2704
+apres : clock() au tick 429497 : 429497000

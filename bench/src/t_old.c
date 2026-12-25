@@ -1,4 +1,4 @@
-/* Bugs des anciennes versions rapides de memcpy, aujourd'hui désactivées (parties 6.1 et 7). */
+/* Bugs des anciennes versions rapides de memcpy, désactivées dans le SDK d'origine (parties 6.1 et 7). */
 #include "bench.h"
 /* memcpy tel qu'il était avant la mise en commentaire de ses optimisations */
 void* old_memcpy(void* outDest, const void* inSrc, size_t inLength) {

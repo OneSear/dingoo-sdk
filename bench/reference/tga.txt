@@ -1,3 +1,22 @@
-TGA ecart=0 appels firmware : SDK=460825 par lignes=483
-ROW|chargement TGA 320x240 (firmware compte pour ~0)|32134052|1939009|16.57
-rc=0
+TGA 24 bits                       : 100 % de pixels justes
+TGA 24 bits, de haut en bas       : 100 % de pixels justes
+avant : TGA 24 bits, champ identification :   0 % de pixels justes
+apres : TGA 24 bits, champ identification : 100 % de pixels justes
+avant : TGA 16 bits                       :   0 % de pixels justes
+apres : TGA 16 bits                       : 100 % de pixels justes
+avant : TGA 32 bits                       :   0 % de pixels justes
+apres : TGA 32 bits                       : 100 % de pixels justes
+avant : TGA 24 bits, compresse            :   0 % de pixels justes
+apres : TGA 24 bits, compresse            : 100 % de pixels justes
+avant : TGA 16 bits, compresse            :   0 % de pixels justes
+apres : TGA 16 bits, compresse            : 100 % de pixels justes
+avant : TGA 32 bits, compresse            :   0 % de pixels justes
+apres : TGA 32 bits, compresse            : 100 % de pixels justes
+avant : TGA enregistre puis relu                    : juste, 2 appels au firmware
+apres : TGA enregistre puis relu                    : juste, 3 appels au firmware
+avant : TGA enregistre puis relu, memoire presque pleine : juste, 6013 appels au firmware
+apres : TGA enregistre puis relu, memoire presque pleine : juste, 42 appels au firmware
+sprite enregistre puis relu : 6 images justes sur 6
+avant : TGA 320x240 : 460825 appels au firmware, image juste
+apres : TGA 320x240 : 903 appels au firmware, image juste
+ROW|chargement TGA 320x240 (firmware compte pour presque rien)|33515899|4176710|8.02

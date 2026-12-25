@@ -1,26 +1,13 @@
-/* Autres bugs : WAV, affichage, tables de couleurs, memset, polices, TGA, horloge, son, etc. (partie 6.1). */
+/* Autres bugs : affichage, memset, polices, TGA, horloge, sortie audio, etc. (partie 6.1). */
 #include "bench.h"
 #include <sml/display.h>
 #include <sml/graphics.h>
-#include <sml/sound.h>
-#include <sml/wav.h>
 #include <sml/mtaudio.h>
 #include <sys/time.h>
 #undef malloc
 #undef free
 extern u32 n_live, n_badfree, n_garbage, ticks, wo_opens, wo_rate;
 extern void* last_bad;
-typedef struct {
-	int16_t* sample_data;
-	uintptr_t sample_count, sample_offset, sound_id;
-	bool stereo, loop, used;
-} ch_t;
-extern volatile ch_t _sound_sources[16];
-extern uintptr_t _sound_buffer_used[3], _sound_buffer_mixing;
-extern void _sound_channel_mix(volatile ch_t*);
-extern u16* _display_lut[16];
-extern bool _display_lut_create_rgba5551(), _display_lut_create_rgba4444(), _display_lut_create_rgba2222(),
-    _display_lut_create_rgb332();
 extern void* _memset(void*, int, size_t);
 extern bool _memsys_init(void);
 extern void _memsys_cleanup(void);
@@ -34,59 +21,11 @@ static u16 lcd[LCDN];
 void* _lcd_get_frame(void) { return lcd; }
 void _lcd_set_frame(void) {}
 static u8 src[640 * 480 * 2 * 5];
-static u8 wavb[44 + 5000 * 4];
 static u8 tga[18 + 256 + 128 * 128 * 4];
-static void w32(u8* p, u32 v) {
-	p[0] = v;
-	p[1] = v >> 8;
-	p[2] = v >> 16;
-	p[3] = v >> 24;
-}
-static void s4(u8* p, const char* s) {
-	int i;
-	for(i = 0; i < 4; i++)
-		p[i] = s[i];
-}
 #define P(s) out(1, s)
 #define N(v) outu(1, v, 0)
-static void wav(int ch) {
-	u32 F = 5000, i, tot = 0, n = 0;
-	sound_t* s;
-	for(i = 0; i < sizeof wavb; i++)
-		wavb[i] = 1;
-	s4(wavb, "RIFF");
-	w32(wavb + 4, 36 + F * ch * 2);
-	s4(wavb + 8, "WAVE");
-	s4(wavb + 12, "fmt ");
-	w32(wavb + 16, 16);
-	w32(wavb + 20, 1 | (ch << 16));
-	w32(wavb + 24, 48000);
-	w32(wavb + 28, 96000 * ch);
-	w32(wavb + 32, (ch * 2) | (16 << 16));
-	s4(wavb + 36, "data");
-	w32(wavb + 40, F * ch * 2);
-	s = wav_load_from_buffer(wavb, 44 + F * ch * 2);
-	if(!s) {
-		P("wav refuse\n");
-		return;
-	}
-	if(!sound_play(*s, false)) {
-		P("play refuse\n");
-		return;
-	}
-	while(_sound_sources[0].used && n++ < 20) {
-		_sound_buffer_used[0] = 0;
-		_sound_channel_mix(&_sound_sources[0]);
-		tot += _sound_buffer_used[0];
-	}
-	P(ch == 2 ? "WAV stereo" : "WAV mono  ");
-	P(" : ");
-	N(F);
-	P(" trames chargees, ");
-	N(tot / 2);
-	P(" trames jouees\n");
-}
 static void flip(const char* n, u32 w, u32 h, u32 fmt) {
+	static u16 palette[256];
 	display d;
 	u32 i, in = 0, over = 0;
 	void* r;
@@ -98,7 +37,7 @@ static void flip(const char* n, u32 w, u32 h, u32 fmt) {
 	d.height = h;
 	d.flags = fmt;
 	d.buffer = src;
-	d.palette = 0;
+	d.palette = palette;
 	r = display_flip(&d);
 	for(i = 0; i < LCDN; i++)
 		if(lcd[i] != 0xAAAA) {
@@ -152,20 +91,9 @@ static void tgat(const char* n, int ident, int bpp) {
 	N(ok);
 	P(" pixels justes sur 256\n");
 }
-static u32 getticks_like(void) {
-	static u32 start;
-	u32 now = OSTimeGet() * 10.01;
-	return now - start;
-}
-static u32 getticks_int(void) {
-	static u32 start;
-	return OSTimeGet() * 10 - start;
-}
 int main(void) {
-	u32 i, a, b, k;
+	u32 i, a, k;
 	_memsys_init();
-	wav(1);
-	wav(2);
 	flip("RGB888  ", 320, 240, DISPLAY_FORMAT_RGB888);
 	flip("RGBA8888", 320, 240, DISPLAY_FORMAT_RGBA8888);
 	flip("640x480 reduit, filtre lineaire", 640, 480, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
@@ -176,53 +104,6 @@ int main(void) {
 	flip("ROTATE", 240, 320, DISPLAY_FORMAT_RGB565 | DISPLAY_ROTATE);
 	flip("160x120 non etire", 160, 120, DISPLAY_FORMAT_RGB565);
 	flip("CLUT8 etire", 160, 120, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH);
-	{
-		volatile u16* z = (volatile u16*)0;
-		u32 n = 0, own = 0, good = 0, r, g;
-		for(i = 0; i < 8192; i++)
-			z[i] = 0x5555;
-		_display_lut_create_rgba4444();
-		for(i = 0; i < 8192; i++)
-			n += z[i] != 0x5555;
-		for(i = 0; i < 4096; i++)
-			own += _display_lut[DISPLAY_FORMAT_RGBA4444][i] != 0xAAAA;
-		for(i = 0, r = 0; r < 16; r++)
-			for(g = 0; g < 16; g++)
-				for(b = 0; b < 16; b++, i++)
-					good +=
-					    z[i] == ((((r << 1) | (r >> 3)) << 11) | (((g << 2) | (g >> 2)) << 5) | ((b << 1) | (b >> 3)));
-		P("table RGBA4444 : ");
-		N(own);
-		P(" valeurs ecrites dans sa propre table, ");
-		N(n);
-		P(" ecrites a partir de l'adresse 0, dont ");
-		N(good);
-		P(" justes sur 4096\n");
-	}
-	{
-		volatile u16* z = (volatile u16*)0;
-		u32 n = 0, own = 0, good = 0, r, g, x;
-		for(i = 0; i < 8192; i++)
-			z[i] = 0x5555;
-		_display_lut_create_rgba2222();
-		for(i = 0; i < 8192; i++)
-			n += z[i] != 0x5555;
-		for(i = 0; i < 256; i++)
-			own += _display_lut[DISPLAY_FORMAT_RGBA2222][i] != 0xAAAA;
-		for(i = 0, r = 0; r < 4; r++)
-			for(g = 0; g < 4; g++)
-				for(b = 0; b < 4; b++)
-					for(x = 0; x < 4; x++, i++)
-						good += z[i] == ((((r << 3) | (r << 1) | (r >> 1)) << 11) | (((g << 4) | (g << 2) | g) << 5) |
-						                    ((b << 3) | (b << 1) | (b >> 1)));
-		P("table RGBA2222 : ");
-		N(own);
-		P(" valeurs ecrites dans sa propre table, ");
-		N(n);
-		P(" ecrites a partir de l'adresse 0, dont ");
-		N(good);
-		P(" justes sur 256\n");
-	}
 	{
 		u8 m[8];
 		void* r;
@@ -342,21 +223,10 @@ int main(void) {
 		N(wo_rate);
 		P("\n");
 	}
-	{
-		volatile u32 s;
-		ticks = 12345;
-		WARMRUN(a, s = getticks_like());
-		WARMRUN(b, s = getticks_int());
-		P("formule de SDL_GetTicks : ");
-		N(a);
-		P(" cycles en double, ");
-		N(b);
-		P(" en entier\n");
-	}
 	n_badfree = n_garbage = 0;
 	_memsys_cleanup();
 	P("_memsys_cleanup : ");
 	N(n_garbage);
-	P(" pointeurs non initialises transmis a free()\n");
+	P(" pointeurs jamais initialises transmis a free()\n");
 	return 0;
 }

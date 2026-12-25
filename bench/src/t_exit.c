@@ -14,6 +14,6 @@ int main(void) {
 	_memsys_cleanup();
 	out(1, "application sans memalign : ");
 	outu(1, n_garbage, 0);
-	out(1, " pointeurs non initialises transmis a free()\n");
+	out(1, " pointeurs jamais initialises transmis a free()\n");
 	return 0;
 }

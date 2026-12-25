@@ -1,24 +1,27 @@
-tex_draw   ecarts=0/400
-rect_fill  ecarts=0/400
-sprite     ecarts=0/400
-font_print ecarts=0/200
-FB crc=0146eb35 0146eb35
-ROW|gfx_tex_draw fond 320x240|3236134|608718|5.31
-ROW|gfx_tex_draw tuile 32x32|38971|2928|13.30
-ROW|sprite_draw disque 32x32|45071|6342|7.10
-ROW|gfx_rect_fill_draw 100x50|86068|5511|15.61
-ROW|gfx_font_print 13 car. 8x8|33747|9047|3.73
-ROW|display_flip : memcpy par lignes de cache|605461|613057|0.98
-ROW|display_flip : echange de buffers sans copie|605461|2190|276.46
--- profile (7194728 cycles)
- 68.7%      4942547 cyc      2862143 insn  gfx_tex_draw
- 13.1%       941915 cyc       532800 insn  gfx_point_draw
-  8.4%       602622 cyc        96057 insn  display_flip
-  6.8%       486398 cyc       422670 insn  sprite_draw
-  2.1%       147966 cyc        90200 insn  gfx_font_print
+avant
+-- profile (7195049 cycles)
+ 68.7%      4943251 cyc      2862143 insn  gfx_tex_draw
+ 13.1%       942403 cyc       532800 insn  gfx_point_draw
+  8.4%       602961 cyc        96057 insn  display_flip
+  6.8%       486312 cyc       422670 insn  sprite_draw
+  2.0%       146867 cyc        90200 insn  gfx_font_print
   0.8%        60200 cyc        35820 insn  gfx_rect_fill_draw
   0.1%         9243 cyc            8 insn  __dcache_writeback_all
-  0.1%         3746 cyc         2301 insn  main
-  0.0%           86 cyc            3 insn  _lcd_get_frame
+  0.1%         3719 cyc         2307 insn  main
+  0.0%           46 cyc            3 insn  _lcd_get_frame
+  0.0%           42 cyc            2 insn  _start
   0.0%            5 cyc            2 insn  _lcd_set_frame
-rc=0
+apres
+-- profile (1687714 cycles)
+ 84.1%      1420143 cyc       405202 insn  _memcpy
+  8.7%       147628 cyc        92400 insn  sprite_draw
+  3.0%        50874 cyc        23636 insn  gfx_font_print
+  1.9%        31554 cyc        21760 insn  gfx_tex_draw
+  1.2%        19767 cyc         5382 insn  gfx_rect_fill_draw
+  0.5%         9239 cyc            8 insn  __dcache_writeback_all
+  0.2%         3807 cyc         3764 insn  memcpy
+  0.2%         3752 cyc         2307 insn  main
+  0.1%          857 cyc           67 insn  display_flip
+  0.0%           46 cyc            3 insn  _lcd_get_frame
+  0.0%           42 cyc            2 insn  _start
+  0.0%            5 cyc            2 insn  _lcd_set_frame

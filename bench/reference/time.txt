@@ -1,0 +1,11 @@
+avant : gettimeofday()        : 626 erreurs sur 1000
+apres : gettimeofday()        : 0 erreurs sur 1000
+clock(), une seconde  : 0 erreurs sur 1000
+avant : clock() ne repart pas de 0 pendant 1 h
+apres : clock() ne repart pas de 0 pendant 11 h
+avant : time() : faux
+apres : time() : juste
+avant : localtime() et gmtime() : 99348 erreurs sur 99348
+apres : localtime() et gmtime() : 0 erreurs sur 99348
+avant : mktime()                : 49674 erreurs sur 49674
+apres : mktime()                : 0 erreurs sur 49674

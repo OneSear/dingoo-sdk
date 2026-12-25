@@ -1,14 +1,18 @@
-tex_draw   ecarts=0/400
-rect_fill  ecarts=0/400
-sprite     ecarts=0/400
-font_print ecarts=0/200
-FB crc=0146eb35 0146eb35
-ROW|gfx_tex_draw fond 320x240|3236287|608644|5.31
-ROW|gfx_tex_draw tuile 32x32|39008|2928|13.32
-ROW|sprite_draw disque 32x32|45071|6345|7.10
-ROW|gfx_rect_fill_draw 100x50|86065|5514|15.60
-ROW|gfx_font_print 13 car. 8x8|33707|9007|3.74
-ROW|display_flip : memcpy par lignes de cache|605521|612932|0.98
-ROW|display_flip : echange de buffers sans copie|605521|2150|281.63
-ROW|IMAGE COMPLETE type (fond+30 sprites+40 tuiles+HUD+flip)|7194860|1321026|5.44
-rc=0
+gfx_tex_draw       400 dessins, ecarts=0
+avant : gfx_rect_fill_draw 400 dessins, ecarts=4
+apres : gfx_rect_fill_draw 400 dessins, ecarts=0
+sprite_draw        400 dessins, ecarts=0
+avant : gfx_font_print     200 dessins, ecarts=8
+apres : gfx_font_print     200 dessins, ecarts=0
+gfx_tri_fill_draw  400 dessins, ecarts=0
+ROW|gfx_tex_draw fond 320x240|3236068|463010|6.99
+ROW|gfx_tex_draw tuile 32x32|38969|3565|10.93
+ROW|sprite_draw disque 32x32|45032|6864|6.56
+ROW|gfx_rect_fill_draw 100x50|86028|6305|13.64
+ROW|gfx_rect_draw 100x50|5021|1302|3.86
+ROW|gfx_font_print 13 car. 8x8|33751|9745|3.46
+ROW|gfx_line_draw (10,10)-(200,100)|3060|3067|1.00
+ROW|gfx_tri_fill_draw, triangle de 100x100|21290|10938|1.95
+ROW|gfx_render_target_clear|354873|161610|2.20
+ROW|display_flip par copie|605502|472485|1.28
+ROW|display_flip direct|605461|3046|198.77

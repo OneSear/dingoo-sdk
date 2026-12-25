@@ -1,8 +1,11 @@
-malloc+free SDK, 0 blocs vivants : 140 cycles (firmware simule : 30)
-malloc+free SDK, 100 blocs vivants : 172 cycles (firmware simule : 30)
-malloc+free SDK, 1000 blocs vivants : 307 cycles (firmware simule : 30)
-malloc+free SDK, 5000 blocs vivants : 1201 cycles (firmware simule : 30)
-sprintf "%d" : 3102 cycles -> 1234
-sprintf HUD : 8181 cycles -> SCORE 01234  VIES 3
-sprintf "%.2f" : 37352 cycles -> 3.14
-rc=0
+sprintf "%d" -> 1234
+sprintf, ligne de score -> SCORE 01234  VIES 3
+sprintf "%.2f" -> 3.14
+ROW|malloc + free, aucun autre bloc|153|154|0.99
+ROW|malloc + free, 100 autres blocs|177|178|0.99
+ROW|malloc + free, 1000 autres blocs|357|323|1.11
+ROW|malloc + free, 5000 autres blocs|1319|1230|1.07
+ROW|part du firmware simule|31|31|1.00
+ROW|sprintf "%d"|5910|5015|1.18
+ROW|sprintf, ligne de score|11417|10425|1.10
+ROW|sprintf "%.2f"|45541|21281|2.14

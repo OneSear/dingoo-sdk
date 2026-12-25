@@ -6,6 +6,18 @@ cd "$(dirname "$0")"
 repo=$(cd .. && pwd)
 mkdir -p build
 
+# Le SDK d'origine, tel qu'il était avant les corrections, sert de point de comparaison
+original=74c3184
+if [ ! -d build/original ]; then
+	git cat-file -e "$original^{commit}" || {
+		echo "Le SDK d'origine (commit $original) manque dans ce dépôt. Pour l'obtenir : git fetch --unshallow" >&2
+		exit 1
+	}
+	rm -rf build/original.tmp && mkdir build/original.tmp
+	git -C .. archive "$original" dingoo_sdk | tar -x -C build/original.tmp
+	mv build/original.tmp build/original
+fi
+
 docker image inspect dingoo-bench > /dev/null 2>&1 ||
 	echo "Première utilisation : préparation de l'image Docker, quelques minutes."
 docker build --quiet --tag dingoo-bench - < Dockerfile > /dev/null

@@ -1,10 +1,9 @@
 crc resultats=4340bb69
-float  a*b   225 cycles
-float  a+b   245 cycles
-float  a/b   484 cycles
-float  a<b   138 cycles
-(int)float   74 cycles
-(float)int   214 cycles
-double a*b   418 cycles
-double a+b   325 cycles
-rc=0
+ROW|float a*b|231|67|3.45
+ROW|float a+b|240|94|2.55
+ROW|float a/b|484|159|3.04
+ROW|float a<b|145|33|4.39
+ROW|(int)float|74|38|1.95
+ROW|(float)int|214|27|7.93
+ROW|double a*b|418|220|1.90
+ROW|double a+b|325|185|1.76

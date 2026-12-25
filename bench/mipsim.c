@@ -5,6 +5,7 @@
  *   -w N   cycles pour réécrire une ligne de cache (36 par défaut, hypothèse)
  *   -m N   cycles avant de pouvoir lire le résultat d'une multiplication (4 par défaut)
  *   -n N   arrête le programme après N instructions
+ *   -c     sépare le contenu du cache de données de celui de la mémoire vive, pour tester les programmes qui s'en occupent
  *   -p     affiche à la fin le temps passé dans chaque fonction
  *
  * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
@@ -15,11 +16,15 @@
  *   9002  vide les caches et la prédiction de branchement
  *   9005  réécrit tout le cache de données, comme __dcache_writeback_all()
  *   9006  remet le profil à zéro
+ *   9007  copie des octets comme le DMA, en mémoire vive et sans passer par le cache
+ *   9008  renvoie le nombre d'accès aux registres d'une autre largeur que celle prévue par le manuel, puis le remet à zéro
+ *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+typedef uint8_t u8;
 typedef uint32_t u32;
 typedef int32_t s32;
 typedef uint64_t u64;
@@ -29,6 +34,12 @@ static uint8_t* mem;
 static u32 R[32], HI, LO, pc, npc;
 static u64 cyc, icount, rdy[32], mdu, bus_free;
 static u32 T_FILL = 40, T_WB = 36, MDU_LAT = 4;
+static uint8_t* ram; /* contenu de la mémoire vive avec l'option -c, mem étant alors ce que voit le processeur */
+static u32 bad_width;
+static struct {
+	u32 a, v;
+	u64 when;
+} later; /* appel 9009 */
 static int profile;
 static u64 budget = 3000000000ull;
 
@@ -77,12 +88,33 @@ static inline int look(cache_t* c, u32 a, int* way) {
 	*way = v;
 	return 0;
 }
+/* Option -c : une ligne qui quitte le cache est réécrite en mémoire vive, mais seulement si elle a été modifiée */
+static inline void leave(u32 set, int w) {
+	if(ram && D.valid[set][w]) {
+		u32 a = (D.tag[set][w] << 12 | set << 5) & MASK;
+		if(D.dirty[set][w])
+			memcpy(ram + a, mem + a, 32);
+		else
+			memcpy(mem + a, ram + a, 32);
+	}
+}
 static inline void dacc(u32 a, int wr) {
 	int w;
 	u32 set = (a >> 5) & 127;
+	if(a >> 29 == 5) { /* adresse sans cache : registres */
+		if(bus_free > cyc)
+			cyc = bus_free;
+		cyc += T_FILL / 2;
+		if(later.when && cyc >= later.when) {
+			*(u32*)(mem + (later.a & MASK)) = later.v;
+			later.when = 0;
+		}
+		return;
+	}
 	if(!look(&D, a, &w)) {
 		int d = D.valid[set][w] && D.dirty[set][w];
 		bus_fill(d);
+		leave(set, w);
 		D.valid[set][w] = 1;
 		D.dirty[set][w] = 0;
 		D.tag[set][w] = a >> 12;
@@ -101,6 +133,7 @@ static void pref30(u32 a) {
 				cyc = bus_free;
 			bus_free = cyc + T_WB;
 		}
+		leave(set, w);
 		D.valid[set][w] = 1;
 		D.dirty[set][w] = 1;
 		D.tag[set][w] = a >> 12;
@@ -108,20 +141,67 @@ static void pref30(u32 a) {
 		memset(mem + (a & MASK & ~31u), 0, 32);
 	}
 }
+static void write_back(u32 set, int w) {
+	if(D.valid[set][w] && D.dirty[set][w]) {
+		if(bus_free > cyc)
+			cyc = bus_free;
+		bus_free = cyc + T_WB;
+	}
+}
 /* __dcache_writeback_all() : 512 opérations sur le cache, plus la réécriture des lignes modifiées */
 static void wb_all(void) {
 	for(int s = 0; s < 128; s++)
 		for(int w = 0; w < 4; w++) {
 			cyc += 4;
-			if(D.valid[s][w] && D.dirty[s][w]) {
-				if(bus_free > cyc)
-					cyc = bus_free;
-				bus_free = cyc + T_WB;
-			}
+			write_back(s, w);
+			leave(s, w);
 			D.valid[s][w] = D.dirty[s][w] = 0;
 		}
 }
+/* Instruction cache, pour le cache de données. 1 : réécrit et libère une ligne désignée par son numéro. Les autres désignent
+ * une adresse. 0x11 : libère la ligne sans la réécrire. 0x15 : la réécrit et la libère. 0x19 : la réécrit. */
+static void cache_op(u32 op, u32 a) {
+	u32 set = (a >> 5) & 127;
+	int w = (a >> 12) & 3;
+	if(op != 0x01 && op != 0x11 && op != 0x15 && op != 0x19)
+		return;
+	if((op != 0x01 && !look(&D, a, &w)) || !D.valid[set][w])
+		return;
+	if(op == 0x11)
+		D.dirty[set][w] = 0;
+	write_back(set, w);
+	leave(set, w);
+	D.dirty[set][w] = 0;
+	if(op != 0x19)
+		D.valid[set][w] = 0;
+}
+/* Copie faite par le DMA : le processeur ne la voit que si la destination n'est pas en cache */
+static void dma_copy(u32 d, u32 s, u32 n) {
+	for(; n; n--, d++, s++) {
+		int w, hit = 0;
+		u32 set = (d >> 5) & 127;
+		u8 v = (ram ? ram : mem)[s & MASK];
+		for(w = 0; w < 4; w++)
+			hit |= D.valid[set][w] && ((D.tag[set][w] << 12) & MASK) == (d & MASK & ~0xfffu);
+		if(ram)
+			ram[d & MASK] = v;
+		if(!ram || !hit)
+			mem[d & MASK] = v;
+	}
+}
+/* Largeur des registres d'après le manuel : 32 bits pour les horloges, le DMA et DMCR, 16 pour le rafraîchissement */
+static inline void check_width(u32 op, u32 a) {
+	static const u8 size[64] = {[32] = 1, [33] = 2, [35] = 4, [36] = 1, [37] = 2, [40] = 1, [41] = 2, [43] = 4};
+	a &= 0x1fffffff;
+	if(a >> 12 == 0x10000 || a >> 12 == 0x13020 || (a & ~3u) == 0x13010080)
+		bad_width += size[op] != 4;
+	else if(a >= 0x13010084 && a < 0x13010090)
+		bad_width += size[op] != 2;
+}
 static void cold(void) {
+	for(int s = 0; s < 128 && ram; s++)
+		for(int w = 0; w < 4; w++)
+			leave(s, w);
 	memset(&D, 0, sizeof D);
 	memset(&I, 0, sizeof I);
 	memset(btb, 0, sizeof btb);
@@ -276,15 +356,18 @@ int main(int ac, char** av) {
 		case 'w': T_WB = atoi(av[++i]); break;
 		case 'm': MDU_LAT = atoi(av[++i]); break;
 		case 'p': profile = 25; break;
+		case 'c': ram = calloc(1, MASK + 1 + 64); break;
 		case 'n': budget = strtoull(av[++i], 0, 10); break;
 		}
 	}
 	if(i >= ac) {
-		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-p] programme\n");
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-c] [-p] programme\n");
 		return 2;
 	}
 	mem = calloc(1, MASK + 1 + 64);
 	pc = load(av[i]);
+	if(ram)
+		memcpy(ram, mem, MASK + 1);
 	npc = pc + 4;
 	R[29] = 0x03f00000;
 	for(;;) {
@@ -398,6 +481,17 @@ int main(int ac, char** av) {
 				} else if(n == 9006) {
 					for(int k = 0; k < nS; k++)
 						S[k].c = S[k].ic = 0;
+					R[2] = 0;
+				} else if(n == 9007) {
+					dma_copy(R[4], R[5], R[6]);
+					R[2] = 0;
+				} else if(n == 9008) {
+					R[2] = bad_width;
+					bad_width = 0;
+				} else if(n == 9009) {
+					later.a = R[4];
+					later.v = R[5];
+					later.when = cyc + R[6];
 					R[2] = 0;
 				} else {
 					R[2] = 89;
@@ -733,6 +827,8 @@ int main(int ac, char** av) {
 				USE(rt);
 			u32 a = R[rs] + im;
 			ISSUE();
+			if(a >> 29 == 5)
+				check_width(op, a);
 			dacc(a, 0);
 			uint8_t* m = mem + (a & MASK);
 			u32 v = 0;
@@ -783,6 +879,8 @@ int main(int ac, char** av) {
 			USE(rt);
 			u32 a = R[rs] + im;
 			ISSUE();
+			if(a >> 29 == 5)
+				check_width(op, a);
 			dacc(a, 1);
 			uint8_t* m = mem + (a & MASK);
 			u32 v = R[rt];
@@ -817,8 +915,10 @@ int main(int ac, char** av) {
 			break;
 		}
 		case 47:
+			USE(rs);
 			ISSUE();
 			cyc++;
+			cache_op(rt, R[rs] + im);
 			break;
 		case 51:
 			USE(rs);
