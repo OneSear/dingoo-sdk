@@ -329,46 +329,6 @@ static void SLCD_dma_copy_part(unsigned long dest, unsigned long source, int y_s
 }
 #endif
 
-/* Copies pixels, eight at a time if possible */
-static void SLCD_copy_pixels(uint16_t* dest, const uint16_t* source, int count)
-{
-	if (((uintptr_t)dest & 2) && (count > 0))
-	{
-		*(dest++) = *(source++);
-		count--;
-	}
-
-	if (((uintptr_t)source & 2) == 0)
-	{
-		uint32_t* dest32 = (uint32_t*)dest;
-		const uint32_t* source32 = (const uint32_t*)source;
-
-		while (count >= 8)
-		{
-			uint32_t a = source32[0];
-			uint32_t b = source32[1];
-			uint32_t c = source32[2];
-			uint32_t d = source32[3];
-			dest32[0] = a;
-			dest32[1] = b;
-			dest32[2] = c;
-			dest32[3] = d;
-			dest32 += 4;
-			source32 += 4;
-			count -= 8;
-		}
-
-		dest = (uint16_t*)dest32;
-		source = (const uint16_t*)source32;
-	}
-
-	while (count > 0)
-	{
-		*(dest++) = *(source++);
-		count--;
-	}
-}
-
 /* There are two buffers: this->hidden->buffer, in which the application draws, and lcd_frame, which is sent to the
    screen. The rectangles are copied from the first one to the second one.
 
@@ -414,7 +374,7 @@ static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swa
 
 			while (rows > 0)
 			{
-				SLCD_copy_pixels(tempDispBuff16, tempDrawBuff16, rects[i].w);
+				SDL_memcpy(tempDispBuff16, tempDrawBuff16, rects[i].w * 2);
 				tempDispBuff16 += 320;
 				tempDrawBuff16 += 320;
 				rows--;

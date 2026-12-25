@@ -50,10 +50,22 @@ union magic {
 };
 #endif
 
+#if defined(__mips__) && (__GNUC__ < 4 || (__GNUC__ == 4 && __GNUC_MINOR__ < 4))
+/* GCC 4.1.2 keeps a 64-bit product in memory, instead of reading its high
+ * word from the processor. GCC 4.4 does better, and no longer accepts "h". */
+#define _MIPS_MULT_
+#endif
+
 STIN ogg_int32_t MULT32(ogg_int32_t x, ogg_int32_t y) {
+#ifdef _MIPS_MULT_
+  ogg_int32_t hi;
+  __asm__("mult %1,%2" : "=h"(hi) : "%r"(x), "r"(y) : "lo");
+  return hi;
+#else
   union magic magic;
   magic.whole = (ogg_int64_t)x * y;
   return magic.halves.hi;
+#endif
 }
 
 STIN ogg_int32_t MULT31(ogg_int32_t x, ogg_int32_t y) {
@@ -61,9 +73,16 @@ STIN ogg_int32_t MULT31(ogg_int32_t x, ogg_int32_t y) {
 }
 
 STIN ogg_int32_t MULT31_SHIFT15(ogg_int32_t x, ogg_int32_t y) {
+#ifdef _MIPS_MULT_
+  ogg_int32_t hi;
+  ogg_uint32_t lo;
+  __asm__("mult %2,%3" : "=l"(lo), "=h"(hi) : "%r"(x), "r"(y));
+  return (lo>>15) | (hi<<17);
+#else
   union magic magic;
   magic.whole  = (ogg_int64_t)x * y;
   return ((ogg_uint32_t)(magic.halves.lo)>>15) | ((magic.halves.hi)<<17);
+#endif
 }
 
 #else

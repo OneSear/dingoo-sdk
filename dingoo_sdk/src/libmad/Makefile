@@ -12,7 +12,7 @@ SOURCE    = .
 
 INCLUDE   = -I. -I$(DINGOO_SDK)/include
 
-MAD_OPTS  = -DOPT_ACCURACY -DFPM_MIPS
+MAD_OPTS  = -DOPT_ACCURACY -DFPM_MIPS -DHAVE_MADD_ASM
 W_OPTS    = -Wall -Wextra -finline-functions -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions $(MAD_OPTS)
 CPP_OPTS  = -G0 -O3 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
 CC_OPTS   = -G0 -O3 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c

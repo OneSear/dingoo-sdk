@@ -24,7 +24,7 @@
 extern "C" {
 # endif
 
-# define FPM_INTEL
+# define FPM_MIPS
 
 
 
@@ -348,6 +348,23 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
  * This MIPS version is fast and accurate; the disposition of the least
  * significant bit depends on OPT_ACCURACY via mad_f_scale64().
  */
+# if (__GNUC__ > 4) || ((__GNUC__ == 4) && (__GNUC_MINOR__ >= 4))
+/*
+ * These compilers no longer accept the "h" constraint, but they make the same
+ * instructions out of C.
+ */
+#  define MAD_F_MLX(hi, lo, x, y)  \
+    ({ long long __prod = (long long) (x) * (y);  \
+       (hi) = __prod >> 32;  \
+       (lo) = __prod;  \
+    })
+#  define MAD_F_MLA(hi, lo, x, y)  \
+    ({ long long __sum = ((long long) (hi) << 32) | (lo);  \
+       __sum += (long long) (x) * (y);  \
+       (hi) = __sum >> 32;  \
+       (lo) = __sum;  \
+    })
+# else
 #  define MAD_F_MLX(hi, lo, x, y)  \
     asm ("mult	%2,%3"  \
 	 : "=l" (lo), "=h" (hi)  \
@@ -372,6 +389,7 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
 	 : "+l" (lo), "+h" (hi)  \
 	 : "%r" ((x) >> 12), "r" ((y) >> 16))
 #  define MAD_F_MLZ(hi, lo)  ((mad_fixed_t) (lo))
+# endif
 # endif
 
 # if defined(OPT_SPEED)

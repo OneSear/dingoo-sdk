@@ -22,8 +22,8 @@ fi
 
 make install
 
-rm -f $DINGOO_SDK/lib/libgcc.a
-cp $MIPSTOOLS/lib/gcc/mipsel-linux/*/libgcc.a $DINGOO_SDK/lib
+make -C $DINGOO_SDK/src/libgcc clean
+make -C $DINGOO_SDK/src/libgcc
 
 rm -f $DINGOO_SDK/lib/dingoo.xn
 echo "ENTRY(AppMain)

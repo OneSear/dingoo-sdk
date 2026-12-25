@@ -33,16 +33,22 @@
 
 static uint32_t start;
 
+/* A tick lasts 10.01 ms. There is no floating point unit, so stay with integers. */
+static uint32_t current_ms(void)
+{
+	uint32_t ticks = OSTimeGet();
+	return ticks * 10 + ticks / 100;
+}
+
 void SDL_StartTicks(void)
 {
 	/* Set first ticks value. */
-	start = OSTimeGet() * 10.01;
+	start = current_ms();
 }
 
 Uint32 SDL_GetTicks(void)
 {
-	uint32_t now = OSTimeGet() * 10.01;
-	return(now - start);
+	return(current_ms() - start);
 }
 
 void SDL_Delay(Uint32 ms)
@@ -56,7 +62,7 @@ void SDL_Delay(Uint32 ms)
 	}
 	else
 	{
-		OSTimeDly(ms / 10.01);
+		OSTimeDly(ms / 1001 * 100 + ms % 1001 * 100 / 1001);
 	}
 }
 

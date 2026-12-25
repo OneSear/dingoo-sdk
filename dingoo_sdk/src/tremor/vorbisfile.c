@@ -871,7 +871,7 @@ static int _fetch_and_process_packet(OggVorbis_File *vf,
 	  /* we're streaming */
 	  /* fetch the three header packets, build the info struct */
 	  
-	  int ret=_fetch_headers(vf,vf->vi,vf->vc,NULL,NULL,&og);
+	  ret=_fetch_headers(vf,vf->vi,vf->vc,NULL,NULL,&og);
 	  if(ret) goto cleanup;
           vf->current_serialno=vf->os->serialno;
 	  vf->current_link++;
@@ -968,6 +968,7 @@ static int _ov_open2(OggVorbis_File *vf){
     }
     return(ret);
   }
+  vf->ready_state=STREAMSET;
   return 0;
 }
 
