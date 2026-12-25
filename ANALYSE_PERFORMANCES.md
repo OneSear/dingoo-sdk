@@ -2,7 +2,7 @@
 
 *Analyse du 24 décembre 2026, branche `master`, commit `74c3184`. Les chemins de fichiers partent de `dingoo_sdk/`. Vérifiée et corrigée le 25 décembre 2026, sur la branche `v2`.*
 
-Ce document rassemble tout ce que l'analyse a révélé, des points majeurs aux simples détails. À cette date, le code du SDK n'a pas été modifié.
+Ce document rassemble tout ce que l'analyse a révélé, des points majeurs aux simples détails. À cette date, le code du SDK n'avait pas été modifié. Depuis, seuls trois bugs du mixeur audio ont été corrigés (voir [6.1](#61-confirmés-par-lexécution)).
 
 ## Sommaire
 
@@ -50,7 +50,7 @@ Sept améliorations sont prioritaires :
 L'analyse a aussi révélé plus de quarante bugs, détaillés dans la [partie 6](#6-bugs). Les plus gênants :
 
 - `fix16_atan()`, `fix16_asin()`, `fix16_acos()` et `fix16_atan2()` donnent des résultats faux ;
-- un son WAV stéréo s'arrête à la moitié et peut bloquer le mixeur pour de bon ;
+- un son WAV stéréo s'arrêtait à la moitié et pouvait bloquer le mixeur pour de bon (corrigé) ;
 - `display_flip()`, `gfx_rect_draw()`, `gfx_line_draw()` et `gfx_tri_draw()` écrivent parfois hors du framebuffer ;
 - `memalign()` peut renvoyer un pointeur invalide ;
 - à la fermeture de chaque application, le SDK libère 256 pointeurs jamais initialisés.
@@ -220,7 +220,7 @@ Ces écarts sont inaudibles. La dernière ligne remplace `-DOPT_ACCURACY` par `-
 
 | Sujet | Constat et correction | Effet | Preuve |
 |---|---|---|---|
-| Mixeur audio, `src/sml/sound.c:66` | Relit ses variables globales à chaque valeur traitée. Il suffit de les garder dans des variables locales. Corriger d'abord les bugs du mixeur (voir [6.1](#61-confirmés-par-lexécution)), car la nouvelle version les reprend. | 8 voies stéréo : 2,5 % du processeur au lieu de 5,1 % | mesuré |
+| Mixeur audio, `src/sml/sound.c:66` | Relit ses variables globales à chaque valeur traitée. Il suffit de les garder dans des variables locales. | 8 voies stéréo : 2,5 % du processeur au lieu de 5,1 % | mesuré |
 | Décodage OGG (Tremor), `src/tremor/misc.h:53` | `MULT32` passe par une union de 64 bits. Deux instructions assembleur suffisent : `mult` et `mfhi`. | −19 %, son identique au bit près | mesuré |
 | `memmove`, `memcmp` et `strlen` | Octet par octet, comme `memcpy`. À traiter par mots. | ×9,5, ×3,9 et ×2,2 | mesuré |
 | `fix16_div()` | Division en 64 bits. Mieux vaut s'appuyer sur l'instruction `divu`. | ×1,5, résultats identiques | mesuré |
@@ -263,6 +263,8 @@ Ces pistes semblaient prometteuses, mais les mesures les ont écartées :
 
 ## 6. Bugs
 
+Sauf les trois bugs du mixeur marqués « Corrigé », tous sont encore dans le SDK.
+
 ### 6.1 Confirmés par l'exécution
 
 **Calculs en virgule fixe** (`src/sml/fixmath.c`)
@@ -299,13 +301,13 @@ Les autres fonctions de dessin (textures, sprites, texte, rectangles et triangle
 
 | Fonction | Problème | Cause |
 |---|---|---|
-| Mixeur, `src/sml/sound.c:73` | Un WAV stéréo s'arrête à la moitié. L'exemple `sml_mixer_demo` est concerné. | `wav_load()` compte des paires gauche-droite, le mixeur des valeurs isolées |
-| Mixeur, `src/sml/sound.c:77` | Boucle sans fin quand un son stéréo, avec un nombre impair de paires gauche-droite, se termine pendant qu'un son mono joue sur une voie suivante. `sound_play()` et `sound_stop()` se bloquent ensuite à leur tour (déduit). Le fichier `test.wav` de `sml_mixer_demo` compte justement 62 399 paires. | Il reste une seule place dans le buffer, alors que chaque valeur mono en demande deux |
-| Mixeur, `src/sml/sound.c:89` | Joué en boucle, un tel son échange la gauche et la droite à chaque tour. | Même confusion entre paires et valeurs |
+| Mixeur, `src/sml/sound.c:73` | **Corrigé.** Un WAV stéréo s'arrêtait à la moitié. L'exemple `sml_mixer_demo` était concerné. | `wav_load()` compte des paires gauche-droite, le mixeur des valeurs isolées |
+| Mixeur, `src/sml/sound.c:77` | **Corrigé.** Boucle sans fin quand un son stéréo, avec un nombre impair de paires gauche-droite, se terminait pendant qu'un son mono jouait sur une voie suivante. `sound_play()` et `sound_stop()` se bloquaient ensuite à leur tour (déduit). Le fichier `test.wav` de `sml_mixer_demo` compte justement 62 399 paires. | Il restait une seule place dans le buffer, alors que chaque valeur mono en demande deux |
+| Mixeur, `src/sml/sound.c:89` | **Corrigé.** Joué en boucle, un tel son échangeait la gauche et la droite à chaque tour. | Même confusion entre paires et valeurs |
 | `mtaudio_init()`, `src/sml/mtaudio.c:56` | Si l'on ouvre la sortie à 44 100 Hz, puis que l'on envoie un buffer à 48 000 Hz, elle reste à 44 100 Hz : le son est ralenti. | Fréquence demandée jamais mémorisée |
 | Tremor en flux, `src/tremor/vorbisfile.c:960` | `ov_read()` renvoie 0 dès le premier appel quand la source ne permet pas de revenir en arrière. | `_ov_open2()` ne passe pas à l'état `STREAMSET`. Une variable `ret` déclarée deux fois (ligne 874) masque ensuite l'erreur. Ces deux points corrigés, le décodage est parfait. |
 
-Une seule ligne corrige les trois bugs du mixeur (essayé) : dans `sound_play()`, multiplier `sample_count` par le nombre de canaux (`src/sml/sound.c:249`).
+Une seule ligne corrige les trois bugs du mixeur : `sound_play()` multiplie maintenant `sample_count` par le nombre de canaux (`src/sml/sound.c:249`). Une application qui contournait le bug en doublant elle-même `sample_count` doit donc cesser de le faire, sinon le mixeur lirait après la fin du son.
 
 **Mémoire et système**
 
@@ -384,7 +386,7 @@ Le second problème a été corrigé trois jours après la mise en commentaire, 
 ## 9. Ordre conseillé
 
 1. Réécrire les fonctions mémoire et le dessin, puis ajouter l'option de libmad (3.1, 3.2 et 3.5). L'essentiel du gain est là, sans changer le comportement des applications.
-2. Corriger les bugs les plus gênants : trigonométrie, mixeur, écritures hors du framebuffer, `memalign()` et fermeture des applications.
+2. Corriger les bugs les plus gênants : trigonométrie, écritures hors du framebuffer, `memalign()` et fermeture des applications. Trois bugs du mixeur le sont déjà.
 3. Traiter les nombres flottants, le chargement TGA et les fonctions `fix16` (3.3, 3.4 et 3.7).
 4. Essayer le tout sur une console. En profiter pour valider `pref 30` et observer `_lcd_get_frame()`.
 5. Proposer ensuite l'affichage sans recopie, en option (3.6).
@@ -442,9 +444,9 @@ Le gain dépend de la vitesse supposée de la mémoire vive :
 
 | Mixeur, pour un buffer de 43 ms | SDK actuel | Réécrit | Gain |
 |---|---:|---:|---:|
-| 1 voie stéréo | 66 888 | 21 424 | ×3,1 |
-| 8 voies stéréo | 732 200 | 354 448 | ×2,1 |
-| 8 voies mono | 723 111 | 365 019 | ×2,0 |
+| 1 voie stéréo | 66 972 | 21 330 | ×3,1 |
+| 8 voies stéréo | 732 198 | 354 357 | ×2,1 |
+| 8 voies mono | 723 105 | 364 991 | ×2,0 |
 
 Les fonctions qui pèsent le plus dans chaque décodeur :
 

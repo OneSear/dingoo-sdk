@@ -1,5 +1,5 @@
 WAV mono   : 5000 trames chargees, 5000 trames jouees
-WAV stereo : 5000 trames chargees, 2500 trames jouees
+WAV stereo : 5000 trames chargees, 5000 trames jouees
 flip RGB888   : 100 % de l'ecran ecrit, 76800 octets hors du framebuffer
 flip RGBA8888 : 100 % de l'ecran ecrit, 153600 octets hors du framebuffer
 flip 640x480 reduit, filtre lineaire : 100 % de l'ecran ecrit, 460800 octets hors du framebuffer

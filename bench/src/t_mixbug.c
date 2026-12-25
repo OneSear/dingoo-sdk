@@ -1,4 +1,4 @@
-/* Son stéréo à nombre impair de trames : le mixeur peut ne plus jamais rendre la main (partie 6.1).
+/* Son stéréo à nombre impair de trames : le mixeur ne doit ni se bloquer, ni échanger gauche et droite (partie 6.1).
  * FAST : version réécrite au lieu de celle du SDK. */
 #include "bench.h"
 #include "sound.c" /* le fichier du SDK lui-même, pour accéder à son type de voie privé */

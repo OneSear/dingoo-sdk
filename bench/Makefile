@@ -274,7 +274,7 @@ $(TESTS): %: $B/out/%.txt
 # QEMU exécute les mêmes programmes : les résultats des calculs doivent être identiques.
 # Tests exclus : ceux qui n'écrivent rien sur stdout, qui touchent au matériel, qui ne se terminent pas ou qui se
 # passent du simulateur.
-QEMU_TESTS := $(filter-out misc bugs2 bugs_sqrt bugs_mixer% ogg_stream mad_diff float_ieee fix_all assert,$(TESTS))
+QEMU_TESTS := $(filter-out misc bugs2 bugs_sqrt ogg_stream mad_diff float_ieee fix_all assert,$(TESTS))
 qemu: $(QEMU_TESTS:%=$B/qemu/%.ok)
 	@echo "$(words $^) programmes donnent les mêmes résultats dans QEMU."
 $B/qemu/%.ok: $B/bin/% $B/out/%.txt

@@ -23,7 +23,7 @@ Sans modification du SDK, les résultats doivent être identiques à ceux de `re
 
 Seul `opt_O3_unroll` peut différer sans raison : avec `-funroll-loops`, GCC 4.1.2 ne produit pas toujours le même code. Il suffit alors de recompiler, après `./run.sh clean`.
 
-Trois tests, `bugs_sqrt`, `bugs_mixer` et `bugs_mixer_fast`, finissent exprès sur `instruction budget exceeded` : ils montrent des boucles sans fin.
+Le test `bugs_sqrt` finit exprès sur `instruction budget exceeded` : il montre une boucle sans fin.
 
 Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt reference/`.
 

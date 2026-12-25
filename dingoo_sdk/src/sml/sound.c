@@ -246,7 +246,7 @@ uintptr_t sound_play(sound_t inSound, bool inLoop) {
 	for(i = 0; i < _sound_sources_count; i++) {
 		if(!_sound_sources[i].used) {
 			_sound_sources[i].sample_data   = inSound.sample_data;
-			_sound_sources[i].sample_count  = inSound.sample_count;
+			_sound_sources[i].sample_count  = inSound.sample_count * inSound.channels; // The mixer counts values, not stereo pairs.
 			_sound_sources[i].sample_offset = 0;
 			_sound_sources[i].sound_id      = _sound_id_max++;
 			_sound_sources[i].stereo        = (inSound.channels == 2);
