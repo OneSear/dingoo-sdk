@@ -25,56 +25,57 @@ volatile uint16_t*               const emc_rtcnt = ((uint16_t*)EMC_RTCNT);
 
 
 
-uintptr_t _emc_sdram_refresh_order[8] = { 0, 2, 4, 6, 8, 10, 11, 12 };
+// Dividers of the refresh clock by value of cks, as powers of two. When cks is 0 the clock is stopped.
+static const uintptr_t _emc_sdram_refresh_order[8] = { 0, 2, 4, 6, 8, 10, 11, 12 };
 
 
+
+// Writes the divider of the refresh clock.
+static bool _emc_sdram_refresh_clock_set(uintptr_t inCKS) {
+	emc_sdram_ref_stat_reg tempStat;
+	tempStat.mask = 0;
+	tempStat.cks  = inCKS;
+	emc_rtcsr->mask = tempStat.mask;
+
+	tempStat.mask = emc_rtcsr->mask;
+	return (tempStat.cks == inCKS);
+}
 
 bool emc_sdram_refresh_set(uintptr_t inTREF) {
-	emc_sdram_ref_stat_reg tempStat = *emc_rtcsr;
+	if(inTREF == 0)
+		return _emc_sdram_refresh_clock_set(0);
 
-	if(inTREF == 0) {
-		tempStat.cks = 0;
-		emc_rtcsr->cks = tempStat.cks;
-		if(emc_rtcsr->cks != tempStat.cks)
+	emc_sdram_ref_stat_reg tempStat;
+	tempStat.mask = emc_rtcsr->mask;
+
+	// Keep the current divider if the interval takes 8 to 256 of its periods. Otherwise use the smallest one with which the
+	// interval fits in the 8-bit counter, or still the current one if it can't be changed.
+	uintptr_t tempCKS   = tempStat.cks;
+	uintptr_t tempCount = (inTREF >> _emc_sdram_refresh_order[tempCKS]);
+	if((tempCKS == 0) || (tempCount < 8) || (tempCount > 256)) {
+		for(tempCKS = 1; (tempCKS < 7) && ((inTREF >> _emc_sdram_refresh_order[tempCKS]) > 256); tempCKS++);
+		if(!_emc_sdram_refresh_clock_set(tempCKS))
+			tempCKS = tempStat.cks;
+		if(tempCKS == 0)
 			return false;
-		return true;
 	}
 
-	uintptr_t tempTREF = ((inTREF + ((1 << _emc_sdram_refresh_order[tempStat.cks]) - 1)) >> _emc_sdram_refresh_order[tempStat.cks]);
-	tempTREF = (tempTREF == 0 ? 0 : (tempTREF - 1));
-	bool tempValid = (tempTREF <= 0xFF);
+	// Rounded down, as the memory has to be refreshed at least this often.
+	tempCount = (inTREF >> _emc_sdram_refresh_order[tempCKS]);
+	tempCount = max(min(tempCount, 256), 1);
+	*emc_rtcor = (tempCount - 1);
+	*emc_rtcnt = (tempCount - 1);
 
-	uintptr_t tempDiv;
-	for(tempDiv = 1; ((inTREF >> _emc_sdram_refresh_order[tempDiv]) > 0xFF) && (tempDiv < 8); tempDiv++);
-
-	if(tempDiv >= 8)
-		return false;
-
-	tempStat.cks = 0;
-	emc_rtcsr->cks = tempStat.cks;
-	if(emc_rtcsr->cks != tempStat.cks) {
-		if(tempValid) {
-			*emc_rtcor = tempTREF;
-			*emc_rtcnt = *emc_rtcor;
-			return true;
-		}
-		return false;
-	}
-
-	tempTREF = ((inTREF + ((1 << _emc_sdram_refresh_order[tempStat.cks]) - 1)) >> _emc_sdram_refresh_order[tempStat.cks]);
-	tempTREF = (tempTREF == 0 ? 0 : (tempTREF - 1));
-	*emc_rtcor = tempTREF;
-	*emc_rtcnt = *emc_rtcor;
-
-	return true;
+	return (emc_sdram_refresh_get() <= inTREF);
 }
 
 uintptr_t emc_sdram_refresh_get() {
-	emc_sdram_ref_stat_reg tempStat = *emc_rtcsr;
+	emc_sdram_ref_stat_reg tempStat;
+	tempStat.mask = emc_rtcsr->mask;
 	if(tempStat.cks == 0)
 		return 0;
 
-	uintptr_t tempTREF = *emc_rtcor;
+	uintptr_t tempTREF = (*emc_rtcor & 0xFF);
 	tempTREF  += 1;
 	tempTREF <<= _emc_sdram_refresh_order[tempStat.cks];
 	return tempTREF;
@@ -83,7 +84,8 @@ uintptr_t emc_sdram_refresh_get() {
 
 
 emc_sdram_timings emc_sdram_timings_get() {
-	emc_sdram_ctrl_reg tempCtrl = *emc_dmcr;
+	emc_sdram_ctrl_reg tempCtrl;
+	tempCtrl.mask = emc_dmcr->mask;
 	emc_sdram_timings  tempOut;
 
 	tempOut.tras = (tempCtrl.tras + 4);
@@ -108,17 +110,17 @@ bool emc_sdram_timings_set(emc_sdram_timings inTimings) {
 		return false;
 	if(((inTimings.trc & 1) == 0) || (inTimings.trc > 15))
 		return false;
-	if((inTimings.tcl == 1) || (inTimings.tcl > 3))
+	if(inTimings.tcl != emc_sdram_timings_get().tcl)
 		return false;
 
-	emc_sdram_ctrl_reg tempCtrl = *emc_dmcr;
+	emc_sdram_ctrl_reg tempCtrl;
+	tempCtrl.mask = emc_dmcr->mask;
 
 	tempCtrl.tras = (inTimings.tras - 4);
 	tempCtrl.rcd  = (inTimings.rcd  - 1);
 	tempCtrl.tpc  = (inTimings.tpc  - 1);
 	tempCtrl.trwl = (inTimings.trwl - 1);
 	tempCtrl.trc  = (inTimings.trc >> 1);
-	tempCtrl.tcl  = (inTimings.tcl == 0 ? 0 : (inTimings.tcl - 1));
 
 	emc_sdram_ctrl_reg tempMask;
 	tempMask.mask = 0;
@@ -128,16 +130,12 @@ bool emc_sdram_timings_set(emc_sdram_timings inTimings) {
 	tempMask.tpc  = 7;
 	tempMask.trwl = 3;
 	tempMask.trc  = 7;
-	tempMask.tcl  = 3;
 
-	// TODO - Work out why DMCR is read-only and write it properly.
-	*emc_dmcr = tempCtrl;
+	emc_dmcr->mask = tempCtrl.mask;
 	if((emc_dmcr->mask & tempMask.mask) != (tempCtrl.mask & tempMask.mask))
 		return false;
 
-	emc_sdram_refresh_set(inTimings.tref);
-
-	return true;
+	return emc_sdram_refresh_set(inTimings.tref);
 }
 
 bool emc_sdram_timings_safe(emc_sdram_timings inTimings) {
@@ -203,7 +201,8 @@ bool emc_sdram_timings_dump(const char* inPath, uintptr_t inFreq) {
 
 
 bool emc_sdram_ctrl_reg_dump(const char* inPath) {
-	emc_sdram_ctrl_reg tempCtrl = *emc_dmcr;
+	emc_sdram_ctrl_reg tempCtrl;
+	tempCtrl.mask = emc_dmcr->mask;
 
 	FILE* tempFile = fopen(inPath, "wb");
 	if(tempFile == NULL)
@@ -211,7 +210,7 @@ bool emc_sdram_ctrl_reg_dump(const char* inPath) {
 
 	char tempString[256];
 
-	sprintf(tempString, "Bus Width:            %lu\n", (tempCtrl.bus_width ? 32 : 16));
+	sprintf(tempString, "Bus Width:            %lu\n", (tempCtrl.bus_width ? 16 : 32));
 	fwrite(tempString, 1, strlen(tempString), tempFile);
 	if(tempCtrl.col_addr_width > 4)
 		sprintf(tempString, "Column Address Width: Reserved\n");

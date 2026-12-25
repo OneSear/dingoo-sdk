@@ -9,6 +9,9 @@ extern "C"
 #include <stdbool.h>
 #include <stdint.h>
 
+// DMCR only supports 32-bit accesses, and RTCSR, RTCOR and RTCNT 16-bit ones: read them whole into a variable with mask,
+// change the fields of the variable, then write mask back.
+
 typedef union {
 	struct {
 		unsigned int tcl             : 2;
@@ -30,19 +33,19 @@ typedef union {
 		unsigned int col_addr_width  : 3;
 		unsigned int reserved3       : 2;
 		unsigned int bus_width       : 1;
-	} __attribute__((__packed__));
+	};
 	uint32_t mask;
-} __attribute__((__packed__)) emc_sdram_ctrl_reg;
+} emc_sdram_ctrl_reg;
 
 typedef union {
 	struct {
-		unsigned int cks       : 3;
-		unsigned int reserved0 : 4;
-		unsigned int cmf       : 1;
-		unsigned int reserved1 : 8;
-	} __attribute__((__packed__));
+		uint16_t cks       : 3;
+		uint16_t reserved0 : 4;
+		uint16_t cmf       : 1;
+		uint16_t reserved1 : 8;
+	};
 	uint16_t mask;
-} __attribute__((__packed__)) emc_sdram_ref_stat_reg;
+} emc_sdram_ref_stat_reg;
 
 typedef struct {
 	uintptr_t tras, rcd, tpc, trwl, trc, tcl, tref;
@@ -60,6 +63,8 @@ extern volatile uint16_t*               const emc_rtcnt;
 extern uintptr_t emc_sdram_refresh_get();
 extern bool      emc_sdram_refresh_set(uintptr_t inTREF);
 
+// The CAS latency (tcl) can only be read: changing it takes a new setting of the memory chip itself, from a program which
+// doesn't run in this memory.
 extern emc_sdram_timings emc_sdram_timings_get();
 extern bool              emc_sdram_timings_set(emc_sdram_timings inTimings);
 extern bool              emc_sdram_timings_safe(emc_sdram_timings inTimings);

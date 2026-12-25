@@ -19,33 +19,44 @@ volatile uint32_t*         const cpm_i2scdr = (uint32_t*)CPM_I2SCDR;
 
 
 
+// Dividers of the main clocks, by value of their field in CPCCR.
+static const uintptr_t _cpm_div[16] = {
+	 1,  2,  3,  4,
+	 6,  8, 12, 16,
+	24, 32,  1,  1,
+	 1,  1,  1,  1
+	};
+
+// Finds the field which divides inCore by enough to give inFreq, the same way as cpm_freq_get(). Returns 10 if none does.
+static uintptr_t _cpm_div_find(uintptr_t inCore, uintptr_t inFreq) {
+	uintptr_t i;
+	for(i = 0; (i < 10) && ((inCore / _cpm_div[i]) != inFreq); i++);
+	return i;
+}
+
+
+
 cpm_freq cpm_freq_get() {
 	cpm_freq tempFreq;
-	cpm_clk_ctrl_reg tempClkCtrl = *cpm_cpccr;
+	cpm_clk_ctrl_reg tempClkCtrl;
+	tempClkCtrl.mask = cpm_cpccr->mask;
 
 	tempFreq.pll = cpm_pll_freq_get();
 
-	uintptr_t tempDiv[16] = {
-		 1,  2,  3,  4,
-		 6,  8, 12, 16,
-		24, 32,  1,  1,
-		 1,  1,  1,  1
-		};
-
-	tempFreq.pclk   = tempFreq.pll / tempDiv[tempClkCtrl.pdiv];
-	tempFreq.mclk   = tempFreq.pll / tempDiv[tempClkCtrl.mdiv];
-	tempFreq.hclk   = tempFreq.pll / tempDiv[tempClkCtrl.hdiv];
-	tempFreq.cclk   = tempFreq.pll / tempDiv[tempClkCtrl.cdiv];
+	tempFreq.pclk   = tempFreq.pll / _cpm_div[tempClkCtrl.pdiv];
+	tempFreq.mclk   = tempFreq.pll / _cpm_div[tempClkCtrl.mdiv];
+	tempFreq.hclk   = tempFreq.pll / _cpm_div[tempClkCtrl.hdiv];
+	tempFreq.cclk   = tempFreq.pll / _cpm_div[tempClkCtrl.cdiv];
 
 	tempFreq.cko    = (tempClkCtrl.clkoen ? tempFreq.mclk : 0);
 
 	tempFreq.ldclk  = ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / (tempClkCtrl.ldiv + 1));
-	tempFreq.lpclk  = ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / ((*cpm_lpcdr & 0x000001FF) + 1));
+	tempFreq.lpclk  = ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / ((*cpm_lpcdr & 0x000007FF) + 1));
 
 	tempFreq.usbclk = (tempClkCtrl.ucs ? ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / (tempClkCtrl.udiv + 1)) : EXCLK_FREQ);
 	// TODO - Get other USB frequencies.
 
-	tempFreq.mscclk = ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / (*cpm_msccdr & 0x0000001F));
+	tempFreq.mscclk = ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / ((*cpm_msccdr & 0x0000001F) + 1));
 
 	tempFreq.i2sclk = (tempClkCtrl.i2cs ? ((tempFreq.pll >> (1 - tempClkCtrl.pcs)) / ((*cpm_i2scdr & 0x000001FF) + 1)) : EXCLK_FREQ);
 
@@ -57,72 +68,59 @@ cpm_freq cpm_freq_get() {
 }
 
 bool cpm_freq_set(cpm_freq inFreq) {
-	if(inFreq.mclk % inFreq.pclk)
-		return false;
-	if((inFreq.hclk != inFreq.mclk) && (inFreq.hclk != (inFreq.mclk << 1)))
-		return false;
-	if(inFreq.cclk % inFreq.hclk)
-		return false;
-
-	if(inFreq.ldclk > 150000000)
-		return false;
-
 	uintptr_t tempM, tempN, tempD;
 	if(!cpm_pll_freq_calc(inFreq.cclk, &tempM, &tempN, &tempD))
 		return false;
 
-	uintptr_t tempLookup[33];
-	uintptr_t i;
-	for(i = 0; i <= 32; i++)
-		tempLookup[i] = 0xFFFFFFFF;
-	tempLookup[1] = 0;
-	tempLookup[2] = 1;
-	tempLookup[3] = 2;
-	tempLookup[4] = 3;
-	tempLookup[6] = 4;
-	tempLookup[8] = 5;
-	tempLookup[12] = 6;
-	tempLookup[16] = 7;
-	tempLookup[24] = 8;
-	tempLookup[32] = 9;
+	uintptr_t tempMDiv = _cpm_div_find(inFreq.cclk, inFreq.mclk);
+	uintptr_t tempHDiv = _cpm_div_find(inFreq.cclk, inFreq.hclk);
+	uintptr_t tempPDiv = _cpm_div_find(inFreq.cclk, inFreq.pclk);
+	if((tempMDiv > 9) || (tempHDiv > 9) || (tempPDiv > 9))
+		return false;
 
-	uintptr_t tempCDiv, tempMDiv, tempHDiv, tempPDiv;
+	// HCLK is the same as MCLK or twice as fast, and PCLK divides both of them.
+	if((_cpm_div[tempMDiv] != _cpm_div[tempHDiv]) && (_cpm_div[tempMDiv] != (_cpm_div[tempHDiv] << 1)))
+		return false;
+	if((_cpm_div[tempPDiv] % _cpm_div[tempMDiv]) || (_cpm_div[tempPDiv] % _cpm_div[tempHDiv]))
+		return false;
+	// CCLK can't be 24 or 32 times as fast as HCLK.
+	if(tempHDiv > 7)
+		return false;
 
-	tempCDiv = 0;
+	cpm_clk_ctrl_reg tempClkCtrl;
+	tempClkCtrl.mask = cpm_cpccr->mask;
+	uint32_t tempCE = tempClkCtrl.ce;
 
-	tempMDiv = (inFreq.cclk / inFreq.mclk);
-	if(tempMDiv > 32) return false;
-	tempMDiv = tempLookup[inFreq.cclk / inFreq.mclk];
-	if(tempMDiv > 9) return false;
+	uintptr_t tempSource = (inFreq.cclk >> (1 - tempClkCtrl.pcs));
+	uintptr_t tempLDiv;
+	for(tempLDiv = 1; (tempLDiv <= 32) && ((tempSource / tempLDiv) > inFreq.ldclk); tempLDiv++);
+	if((tempLDiv > 32) || ((tempSource / tempLDiv) > 150000000))
+		return false;
 
-	tempHDiv = (inFreq.cclk / inFreq.hclk);
-	if(tempHDiv > 32) return false;
-	tempHDiv = tempLookup[inFreq.cclk / inFreq.hclk];
-	if(tempHDiv > 9) return false;
-
-	tempPDiv = (inFreq.cclk / inFreq.pclk);
-	if(tempPDiv > 32) return false;
-	tempPDiv = tempLookup[inFreq.cclk / inFreq.pclk];
-	if(tempPDiv > 9) return false;
-
-	cpm_cpccr->ce = 0;
-
-	cpm_clk_ctrl_reg tempClkCtrl = *cpm_cpccr;
-
-	tempClkCtrl.cdiv = tempCDiv;
+	tempClkCtrl.cdiv = 0;
 	tempClkCtrl.mdiv = tempMDiv;
 	tempClkCtrl.hdiv = tempHDiv;
 	tempClkCtrl.pdiv = tempPDiv;
-
-	tempClkCtrl.ldiv = (inFreq.cclk / inFreq.ldclk) - 1;
+	tempClkCtrl.ldiv = (tempLDiv - 1);
 
 	// TODO - Set other clocks correctly.
 
-	*cpm_cpccr = tempClkCtrl;
+	// The dividers change along with the PLL, or at once if it keeps its frequency.
+	tempClkCtrl.ce = (cpm_pll_freq_get() == inFreq.cclk);
 
-	cpm_pll_freq_set(tempM, tempN, tempD);
+	// The LCD must be stopped while its divider changes.
+	uint32_t tempClkGate = cpm_clkgr->mask;
+	cpm_clkgr->mask = (tempClkGate | CPM_CLKGR_LCD);
 
-	return false;
+	cpm_cpccr->mask = tempClkCtrl.mask;
+	bool tempSet = cpm_pll_freq_set(tempM, tempN, tempD);
+
+	tempClkCtrl.ce = tempCE;
+	cpm_cpccr->mask = tempClkCtrl.mask;
+
+	cpm_clkgr->mask = tempClkGate;
+
+	return tempSet;
 }
 
 bool cpm_freq_dump(const char* inPath) {
@@ -163,54 +161,68 @@ bool cpm_freq_dump(const char* inPath) {
 
 
 
+// Power of two by which the PLL divides its output.
+static uintptr_t _cpm_pll_shift(uintptr_t inD) {
+	return (inD == 0 ? 0 : (inD == 3 ? 2 : 1));
+}
+
+// EXCLK_FREQ * M doesn't always fit in 32 bits, so the quotient and the remainder of EXCLK_FREQ / N are scaled apart.
+static uintptr_t _cpm_pll_freq(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
+	uintptr_t tempM = (inM + 2);
+	uintptr_t tempN = (inN + 2);
+	uintptr_t tempFreq = ((EXCLK_FREQ / tempN) * tempM);
+	tempFreq += (((EXCLK_FREQ % tempN) * tempM) / tempN);
+	return (tempFreq >> _cpm_pll_shift(inD));
+}
+
+
+
 uintptr_t cpm_pll_freq_get() {
-	cpm_pll_ctrl_reg tempCtrl = *cpm_cppcr;
+	cpm_pll_ctrl_reg tempCtrl;
+	tempCtrl.mask = cpm_cppcr->mask;
 
-	uintptr_t tempFreq = EXCLK_FREQ;
-
-	if(tempCtrl.enable && !tempCtrl.bypass) {
-		tempFreq *= (tempCtrl.m + 2);
-		tempFreq /= (tempCtrl.n + 2);
-		tempFreq >>= (tempCtrl.output_div > 0 ? (tempCtrl.output_div == 3 ? 2 : 1) : 0);
-	}
-
-	return (uintptr_t)tempFreq;
+	if(!tempCtrl.enable || tempCtrl.bypass)
+		return EXCLK_FREQ;
+	return _cpm_pll_freq(tempCtrl.m, tempCtrl.n, tempCtrl.output_div);
 }
 
 bool cpm_pll_freq_calc(uintptr_t inFreq, uintptr_t* outM, uintptr_t* outN, uintptr_t* outDiv) {
-	uintptr_t tempNew = EXCLK_FREQ;
-	intptr_t  tempNewDiff = ((inFreq > tempNew) ? (inFreq - tempNew) : (tempNew - inFreq));
+	if(inFreq > CPM_PLL_FREQ_MAX)
+		return false;
 
-	uintptr_t tempCurM = 0;
-	uintptr_t tempCurN = 0;
-	uintptr_t tempCurD = 0;
-	intptr_t  tempCurDiff = tempNewDiff;
+	// For EXCLK_FREQ, all zero: cpm_pll_freq_set() turns the PLL off.
+	uintptr_t tempM = 0;
+	uintptr_t tempN = 0;
+	uintptr_t tempD = 0;
+	bool tempFound = (inFreq == EXCLK_FREQ);
 
-	uintptr_t n, m, d;
-	for(d = 0; (d < 3) && (tempCurDiff != 0); d += 1) {
-		for(n = 0; (n < 32) && (tempCurDiff != 0); n++) {
-			for(m = 0; (m < 512) && (tempCurDiff != 0); m++) {
-				tempNew = ((EXCLK_FREQ * (m + 2)) / (n + 2)) >> d;
-				tempNewDiff = ((inFreq > tempNew) ? (inFreq - tempNew) : (tempNew - inFreq));
-				if(tempNewDiff < tempCurDiff) {
-					tempCurM = m;
-					tempCurN = n;
-					tempCurD = (d + (d >> 1));
-					tempCurDiff = tempNewDiff;
-				}
-			}
+	uintptr_t i, j;
+	for(i = 0; (i < 3) && !tempFound; i++) {
+		// The PLL runs at 100 to 500 MHz before the output divider, and the slower it runs the less power it takes.
+		uintptr_t tempFreq = (inFreq << i);
+		if((tempFreq < CPM_PLL_FREQ_MIN) || (tempFreq > CPM_PLL_FREQ_MAX))
+			continue;
+		uintptr_t tempQuot = (tempFreq / EXCLK_FREQ);
+		uintptr_t tempRem  = (tempFreq % EXCLK_FREQ);
+
+		// Its input, EXCLK_FREQ / j, has to be of 1 MHz at least, and the smaller j is the steadier the clock gets.
+		for(j = 2; (j <= (EXCLK_FREQ / 1000000)) && !tempFound; j++) {
+			tempM = ((tempQuot * j) + (((tempRem * j) + (EXCLK_FREQ - 1)) / EXCLK_FREQ) - 2);
+			tempN = (j - 2);
+			tempD = (i + (i >> 1));
+			tempFound = ((tempM < 512) && (_cpm_pll_freq(tempM, tempN, tempD) == inFreq));
 		}
 	}
 
-	if(tempCurDiff != 0)
+	if(!tempFound)
 		return false;
 
 	if(outM != NULL)
-		*outM   = tempCurM;
+		*outM   = tempM;
 	if(outN != NULL)
-		*outN   = tempCurN;
+		*outN   = tempN;
 	if(outDiv != NULL)
-		*outDiv = tempCurD;
+		*outDiv = tempD;
 
 	return true;
 }
@@ -218,27 +230,23 @@ bool cpm_pll_freq_calc(uintptr_t inFreq, uintptr_t* outM, uintptr_t* outN, uintp
 bool cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
 	if((inM >= 512) || (inN >= 32) || (inD > 3))
 		return false;
-	inD += (inD >> 1);
 
-	bool tempNoDiv = ((inM + 2) == ((inN + 2) << inD));
+	bool tempNoDiv = ((inM + 2) == ((inN + 2) << _cpm_pll_shift(inD)));
+
+	cpm_pll_ctrl_reg tempCtrl;
+	tempCtrl.mask = cpm_cppcr->mask;
 
 	if(tempNoDiv) {
-		cpm_cppcr->enable = 0;
+		tempCtrl.enable = 0;
 	} else {
-		//cpm_cppcr->bypass = 1;
-		//cpm_cppcr->enable = 0;
-
-		cpm_pll_ctrl_reg tempCtrl = *cpm_cppcr;
 		tempCtrl.n          = inN;
 		tempCtrl.m          = inM;
 		tempCtrl.output_div = inD;
+		tempCtrl.bypass     = 0;
 		tempCtrl.enable     = 1;
-		*cpm_cppcr = tempCtrl;
-
-		//while(cpm_cppcr->stable == 0);
-
-		//cpm_cppcr->bypass = 0;
 	}
+
+	cpm_cppcr->mask = tempCtrl.mask;
 
 	// Update OS state.
 	detect_clock();
@@ -249,7 +257,8 @@ bool cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
 
 
 bool cpm_pll_ctrl_dump(const char* inPath) {
-	cpm_pll_ctrl_reg tempPllCtrl = *cpm_cppcr;
+	cpm_pll_ctrl_reg tempPllCtrl;
+	tempPllCtrl.mask = cpm_cppcr->mask;
 
 	char tempString[256];
 

@@ -304,7 +304,7 @@ static inline void jz_sync(void)
 
 /* LCD Pixel Clock Divider Register */
 #define CPM_LPCDR_PIXDIV_BIT	0
-#define CPM_LPCDR_PIXDIV_MASK	(0x1ff << CPM_LPCDR_PIXDIV_BIT)
+#define CPM_LPCDR_PIXDIV_MASK	(0x7ff << CPM_LPCDR_PIXDIV_BIT)
 
 /* MSC Clock Divider Register */
 #define CPM_MSCCDR_MSCDIV_BIT	0
