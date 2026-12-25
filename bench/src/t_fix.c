@@ -104,5 +104,14 @@ int main(void) {
 	COLDRUN(a, L(fix16_sqrt(V[i])));
 	COLDRUN(b, L(n_sqrt(V[i])));
 	row("fix16_sqrt x1024, valeurs nouvelles", a, b);
+	for(i = 0; i < 1024; i++)
+		V[i] = (int32_t)(rnd() % 131073) - 65536;
+	WARMRUN(a, L(fix16_atan2(V[i], W[i])));
+	COLDRUN(b, L(fix16_asin(V[i])));
+	out(2, "fix16_atan2 x1024 : ");
+	outu(2, a, 0);
+	out(2, " | fix16_asin x1024, valeurs nouvelles : ");
+	outu(2, b, 0);
+	out(2, "\n");
 	return 0;
 }

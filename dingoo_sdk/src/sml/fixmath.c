@@ -19,8 +19,6 @@ uint32_t uint32_log2(uint32_t inVal) {
 
 fix16_t _fix16_sin_cache_index[4096] = { 0 };
 fix16_t _fix16_sin_cache_value[4096] = { 0 };
-fix16_t _fix16_atan_cache_index[4096] = { 0 };
-fix16_t _fix16_atan_cache_value[4096] = { 0 };
 fix16_t _fix16_sqrt_cache_index[4096] = { 0 };
 fix16_t _fix16_sqrt_cache_value[4096] = { 0 };
 
@@ -149,70 +147,67 @@ fix16_t fix16_tan(fix16_t inAngle) {
 	return fix16_div(fix16_sin(inAngle), fix16_cos(inAngle));
 }
 
+/* The four functions below come from libfixmath (https://github.com/PetteriAimonen/libfixmath, commit 27afec4),
+   see LICENSE.libfixmath. The error on the angle is at most 0.0103 radians (0.6 degrees). */
+
 fix16_t fix16_asin(fix16_t inValue) {
-	if((inValue > 1) || (inValue < -1))
+	if((inValue > fix16_one) || (inValue < -fix16_one))
 		return 0;
+
+	// The formula below would divide by zero.
+	if(inValue == fix16_one)
+		return (fix16_pi >> 1);
+	if(inValue == -fix16_one)
+		return -(fix16_pi >> 1);
+
 	fix16_t tempOut;
-	tempOut = (1 - fix16_mul(inValue, inValue));
-	tempOut = (inValue / fix16_sqrt(tempOut));
-	tempOut = fix16_atan(tempOut);
-	return tempOut;
+	tempOut = (fix16_one - fix16_mul(inValue, inValue));
+	tempOut = fix16_div(inValue, fix16_sqrt(tempOut));
+	return fix16_atan(tempOut);
 }
 
 fix16_t fix16_acos(fix16_t inValue) {
 	return ((fix16_pi >> 1) - fix16_asin(inValue));
 }
 
-fix16_t _fix16_atan(fix16_t inValue) {
-	fix16_t tempOut;
-	if(inValue > 29736) {
-		tempOut = (1 + fix16_mul(inValue, inValue));
-		tempOut = (1 + fix16_sqrt(tempOut));
-		tempOut = (inValue / tempOut);
-		tempOut = _fix16_atan(tempOut);
-		return (tempOut << 1);
-	}
-
-	fix16_t tempValue = inValue;
-	fix16_t tempValSq = fix16_mul(inValue, inValue);
-	tempOut = inValue;
-	tempValue = fix16_mul(tempValue, tempValSq);
-	tempOut += (tempValue / 3);
-	tempValue = fix16_mul(tempValue, tempValSq);
-	tempOut += (tempValue / 5);
-	tempValue = fix16_mul(tempValue, tempValSq);
-	tempOut += (tempValue / 7);
-	tempValue = fix16_mul(tempValue, tempValSq);
-	tempOut += (tempValue / 9);
-	tempValue = fix16_mul(tempValue, tempValSq);
-	tempOut += (tempValue / 11);
-
-	return tempOut;
-}
-
 fix16_t fix16_atan(fix16_t inValue) {
-	fix16_t tempIndex = (((inValue >> 16) ^ (inValue >> 4)) & 0x00000FFF);
-	if(_fix16_atan_cache_index[tempIndex] == inValue)
-		return _fix16_atan_cache_value[tempIndex];
-	fix16_t tempOut = _fix16_atan(inValue);
-	_fix16_atan_cache_index[tempIndex] = inValue;
-	_fix16_atan_cache_value[tempIndex] = tempOut;
-	return tempOut;
+	return fix16_atan2(inValue, fix16_one);
 }
 
 fix16_t fix16_atan2(fix16_t inY, fix16_t inX) {
-	if(inX == 0) {
-		if(inY == 0)
-			return 0;
-		if(inY > 0)
-			return (fix16_pi >> 1);
-		return -(fix16_pi >> 1);
+	if((inX == 0) && (inY == 0))
+		return 0;
+
+	fix16_t tempX = inX;
+	fix16_t tempY = inY;
+	uint32_t tempAbsX = ((inX < 0) ? -(uint32_t)inX : (uint32_t)inX);
+	uint32_t tempAbsY = ((inY < 0) ? -(uint32_t)inY : (uint32_t)inY);
+
+	// Scale large coordinates to keep sums representable.
+	if((tempAbsX > (uint32_t)fix16_MAX) || (tempAbsY > (uint32_t)fix16_MAX - tempAbsX)) {
+		if(tempAbsX / 2 + tempAbsY / 2 > (uint32_t)fix16_MAX) {
+			tempX /= 4;
+			tempY /= 4;
+		} else {
+			tempX /= 2;
+			tempY /= 2;
+		}
 	}
-	if(inY > 0)
-		return fix16_atan(fix16_div(inY, inX));
-	if(inY >= 0)
-		return (fix16_pi + fix16_atan(fix16_div(inY, inX)));
-	return (-fix16_pi + fix16_atan(fix16_div(inY, inX)));
+	if(tempY < 0)
+		tempY = -tempY;
+
+	fix16_t tempOut, tempRatio;
+	if(inX >= 0) {
+		tempRatio = fix16_div((tempX - tempY), (tempX + tempY));
+		tempOut = 0x0000C910; // pi / 4 (libfixmath rounds it down, which gives -1/65536 instead of 0 if inY is 0)
+	} else {
+		tempRatio = fix16_div((tempX + tempY), (tempY - tempX));
+		tempOut = 0x00025B2F; // 3 * pi / 4
+	}
+	tempOut -= fix16_mul(0x0000FB50, tempRatio);
+	tempOut += fix16_mul(0x00003240, fix16_mul(fix16_mul(tempRatio, tempRatio), tempRatio));
+
+	return ((inY < 0) ? -tempOut : tempOut);
 }
 
 

@@ -4,7 +4,7 @@ CLUT4  : 25% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
 RGB888 : 100% de l'ecran ecrit, 76800 octets ecrits HORS du framebuffer
 memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
 memalign(32,100) = 0x0000001f POINTEUR INVALIDE
-memalign(32,100) = 0x004ecfe0 ok
-memalign(32,100) = 0x004ed060 ok
-SIM ERROR: instruction budget exceeded pc=00402f8c arg=00000000 insn=00a0c821
+memalign(32,100) = 0x004e4ac0 ok
+memalign(32,100) = 0x004e4b40 ok
+SIM ERROR: instruction budget exceeded pc=00403234 arg=00000000 insn=00a0c821
 rc=99

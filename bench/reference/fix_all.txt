@@ -4,3 +4,6 @@ div           : 209715200 tirages, ecarts=0
 sin, de -pi a pi        : 411775 angles, erreur max SDK=409 table=2
 sin, de -10 a 10 tours  : 8235481 angles, erreur max SDK=418 table=2
 sin, toutes les valeurs : 4307891 angles, erreur max SDK=4746 table=251
+asin et acos  : toutes les valeurs, erreur max 0.01019 et 0.01020 rad
+atan          : toutes les valeurs de -200 a 200, une sur 101 au-dela, erreur max 0.01016 rad
+atan2         : 131072000 tirages, erreur max 0.01016 rad

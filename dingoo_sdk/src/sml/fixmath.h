@@ -83,19 +83,19 @@ extern fix16_t fix16_cos(fix16_t inAngle);
 */
 extern fix16_t fix16_tan(fix16_t inAngle);
 
-/*! Returns the arcsine of the given fix16_t.
+/*! Returns the arcsine of the given fix16_t, or 0 if it is not between -1 and 1. The error is at most 0.0103 radians.
 */
 extern fix16_t fix16_asin(fix16_t inValue);
 
-/*! Returns the arccosine of the given fix16_t.
+/*! Returns the arccosine of the given fix16_t, or pi/2 if it is not between -1 and 1. The error is at most 0.0103 radians.
 */
 extern fix16_t fix16_acos(fix16_t inValue);
 
-/*! Returns the arctangent of the given fix16_t.
+/*! Returns the arctangent of the given fix16_t. The error is at most 0.0103 radians.
 */
 extern fix16_t fix16_atan(fix16_t inValue);
 
-/*! Returns the arctangent of inY/inX.
+/*! Returns the angle between the x axis and the point (inX, inY), from -pi to pi. The error is at most 0.0103 radians.
 */
 extern fix16_t fix16_atan2(fix16_t inY, fix16_t inX);
 

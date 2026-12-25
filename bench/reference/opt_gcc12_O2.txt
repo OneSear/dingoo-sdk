@@ -4,12 +4,12 @@ sprite     ecarts=0/400
 font_print ecarts=0/200
 FB crc=0146eb35 0146eb35
 ROW|gfx_tex_draw fond 320x240|2853047|600348|4.75
-ROW|gfx_tex_draw tuile 32x32|33879|2971|11.40
-ROW|sprite_draw disque 32x32|38796|5489|7.06
+ROW|gfx_tex_draw tuile 32x32|33879|2968|11.41
+ROW|sprite_draw disque 32x32|38796|5486|7.07
 ROW|gfx_rect_fill_draw 100x50|91058|5715|15.93
-ROW|gfx_font_print 13 car. 8x8|33013|9938|3.32
+ROW|gfx_font_print 13 car. 8x8|33013|9941|3.32
 ROW|display_flip : memcpy par lignes de cache|586142|603206|0.97
 ROW|display_flip : echange de buffers sans copie|586142|2150|272.62
-ROW|IMAGE COMPLETE type (fond+30 sprites+40 tuiles+HUD+flip)|6398958|1294505|4.94
+ROW|IMAGE COMPLETE type (fond+30 sprites+40 tuiles+HUD+flip)|6398958|1294796|4.94
 rc=0
 graphics.o : 10472 octets

@@ -4,6 +4,6 @@ CLUT4  : 25% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
 RGB888 : 100% de l'ecran ecrit, 76800 octets ecrits HORS du framebuffer
 memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
 memalign(32,100) = 0x0000001f POINTEUR INVALIDE
-memalign(32,100) = 0x004ecf40 ok
-memalign(32,100) = 0x004ecfc0 ok
+memalign(32,100) = 0x004e4a20 ok
+memalign(32,100) = 0x004e4aa0 ok
 rc=0
