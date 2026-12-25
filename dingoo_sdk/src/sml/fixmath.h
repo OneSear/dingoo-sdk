@@ -71,15 +71,15 @@ extern fix16_t fix16_div(fix16_t inArg0, fix16_t inArg1);
 */
 extern fix16_t fix16_sdiv(fix16_t inArg0, fix16_t inArg1);
 
-/*! Returns the sine of the given fix16_t.
+/*! Returns the sine of the given fix16_t. The error is at most 2/65536.
 */
 extern fix16_t fix16_sin(fix16_t inAngle);
 
-/*! Returns the cosine of the given fix16_t.
+/*! Returns the cosine of the given fix16_t. The error is at most 2/65536.
 */
 extern fix16_t fix16_cos(fix16_t inAngle);
 
-/*! Returns the tangent of the given fix16_t.
+/*! Returns the tangent of the given fix16_t (overflow-protected).
 */
 extern fix16_t fix16_tan(fix16_t inAngle);
 
@@ -99,7 +99,7 @@ extern fix16_t fix16_atan(fix16_t inValue);
 */
 extern fix16_t fix16_atan2(fix16_t inY, fix16_t inX);
 
-/*! Returns the square root of the given fix16_t.
+/*! Returns the square root of the given fix16_t, or 0 if it is negative.
 */
 extern fix16_t fix16_sqrt(fix16_t inValue);
 

@@ -182,11 +182,11 @@ int main(int argc, char** argv) {
 								if(control_just_pressed(CONTROL_TRIGGER_RIGHT))
 									gameDifficultyNext(); // cycle through difficulties if the right shoulder button is pressed while paused
 								if(control_just_pressed(CONTROL_DPAD_UP)) {
-									gameVolume = sound_volume_set(gameVolume + 3);
+									gameVolume = sound_volume_set(gameVolume + 10);
 									gameVolumeShow = 15;
 								}
 								if(control_just_pressed(CONTROL_DPAD_DOWN)) {
-									gameVolume = sound_volume_set(gameVolume >= 3 ? (gameVolume - 3) : 0);
+									gameVolume = sound_volume_set(gameVolume >= 10 ? (gameVolume - 10) : 0);
 									gameVolumeShow = 15;
 								}
 							}

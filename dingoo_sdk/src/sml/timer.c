@@ -5,6 +5,8 @@
 
 timer* timer_create() {
 	timer* tempTimer = (timer*)malloc(sizeof(timer));
+	if(tempTimer == NULL)
+		return NULL;
 	tempTimer->start = (uint32_t)clock();
 	tempTimer->last  = tempTimer->start;
 	return tempTimer;

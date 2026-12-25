@@ -11,10 +11,10 @@ extern "C"
 
 typedef struct {
 	int16_t* sample_data;
-	uint32_t sample_count;
-	uint32_t sample_rate;
-	uint8_t  sample_bits;
-	uint8_t  channels;
+	uint32_t sample_count; /*!< the number of samples: the left and the right value of a stereo sound count as one */
+	uint32_t sample_rate;  /*!< from 1 to 192000 Hz. Any other rate than 48000 Hz is converted while the sound plays */
+	uint8_t  sample_bits;  /*!< 16, or 8 for unsigned bytes */
+	uint8_t  channels;     /*!< 1 or 2 */
 } sound_t;
 
 extern bool sound_init();
@@ -23,7 +23,20 @@ extern void sound_term();
 extern uintptr_t sound_play(sound_t inSound, bool inLoop);
 extern void      sound_stop(uintptr_t inSound);
 
+/**
+	\brief Sets the volume of all the sounds
+	\param inVolume from 0 (silence) to 100 (loudest)
+	\return the volume that was set
+*/
 extern uintptr_t sound_volume_set(uintptr_t inVolume);
+
+/**
+	\brief Sets how many samples are mixed at once
+	\param inSamples from 1024 (21 ms) to 2048 (43 ms), which is the default
+	\return the number of samples that was set
+	A sound starts sooner with a shorter buffer, but breaks up if the application keeps the mixer from running in time.
+*/
+extern uintptr_t sound_buffer_size_set(uintptr_t inSamples);
 
 #ifdef __cplusplus
 }

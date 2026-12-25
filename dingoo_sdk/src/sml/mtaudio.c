@@ -70,6 +70,7 @@ bool mtaudio_init(void* inCallback,uint32_t inRate) {
 		_audio_thread_stack = NULL;
 		return false;
 	}
+	_audio_buffer_rate = inRate;
 
 	_audio_callback = inCallback;
 	uint8_t i, j;

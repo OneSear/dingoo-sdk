@@ -51,11 +51,7 @@ sound_t* _wav_load(FILE* tempFile) {
 	sound_t* tempOut = NULL;
 
 	wavRiffChunk tempRiffChunk;
-	fread(tempRiffChunk.wrcChunkID, 1, 4, tempFile);
-	fread(&tempRiffChunk.wrcChunkSize, 4, 1, tempFile);
-	fread(tempRiffChunk.wrcFormat, 1, 4, tempFile);
-
-	if(strncmp(tempRiffChunk.wrcChunkID, "RIFF", 4) != 0) {
+	if((fread(&tempRiffChunk, sizeof(tempRiffChunk), 1, tempFile) != 1) || (strncmp(tempRiffChunk.wrcChunkID, "RIFF", 4) != 0)) {
 		wav_error("Not RIFF file.", 3);
 		goto wav_load_end;
 	}
@@ -63,22 +59,36 @@ sound_t* _wav_load(FILE* tempFile) {
 		wav_error("Not wave file.", 4);
 		goto wav_load_end;
 	}
-	if(tempRiffChunk.wrcChunkSize < (tempLen - 8)) {
-		wav_error("Incorrect data length.", 5);
-		goto wav_load_end;
+
+	// The format comes before the data. There may be other chunks around them, which are skipped.
+	wavFmtChunk  tempFmtChunk;
+	wavDataChunk tempDataChunk;
+	bool         tempFmtFound = false;
+	uint32_t     tempLeft;
+	while(true) {
+		if(fread(&tempDataChunk, sizeof(tempDataChunk), 1, tempFile) != 1) {
+			wav_error("No data chunk detected.", 8);
+			goto wav_load_end;
+		}
+		tempLeft = (tempLen - ftell(tempFile));
+		if(strncmp(tempDataChunk.wdcSubchunk2ID, "data", 4) == 0)
+			break;
+		if(tempDataChunk.wdcSubchunk2Size >= tempLeft) {
+			wav_error("No data chunk detected.", 8);
+			goto wav_load_end;
+		}
+
+		uint32_t tempSkip = (tempDataChunk.wdcSubchunk2Size + (tempDataChunk.wdcSubchunk2Size & 1)); // Chunks have an even size.
+		if((strncmp(tempDataChunk.wdcSubchunk2ID, "fmt ", 4) == 0) && (tempSkip >= 16)) {
+			fread(&tempFmtChunk.wfcAudioFormat, 16, 1, tempFile);
+			tempFmtFound = true;
+			tempSkip    -= 16;
+		}
+		if(tempSkip != 0)
+			fseek(tempFile, tempSkip, SEEK_CUR);
 	}
 
-	wavFmtChunk tempFmtChunk;
-	fread(tempFmtChunk.wfcSubchunk1ID, 1, 4, tempFile);
-	fread(&tempFmtChunk.wfcSubchunk1Size, 4, 1, tempFile);
-	fread(&tempFmtChunk.wfcAudioFormat, 2, 1, tempFile);
-	fread(&tempFmtChunk.wfcNumChannels, 2, 1, tempFile);
-	fread(&tempFmtChunk.wfcSampleRate, 4, 1, tempFile);
-	fread(&tempFmtChunk.wfcByteRate, 4, 1, tempFile);
-	fread(&tempFmtChunk.wfcBlockAlign, 2, 1, tempFile);
-	fread(&tempFmtChunk.wfcBitsPerSample, 2, 1, tempFile);
-
-	if(strncmp(tempFmtChunk.wfcSubchunk1ID, "fmt ", 4) != 0) {
+	if(!tempFmtFound) {
 		wav_error("No fmt chunk detected.", 6);
 		goto wav_load_end;
 	}
@@ -86,30 +96,12 @@ sound_t* _wav_load(FILE* tempFile) {
 		wav_error("Incompatible audio format.", 7);
 		goto wav_load_end;
 	}
-	fseek(tempFile, (tempFmtChunk.wfcSubchunk1Size - 16), SEEK_CUR);
-
-	wavDataChunk tempDataChunk;
-	fread(tempDataChunk.wdcSubchunk2ID, 1, 4, tempFile);
-	fread(&tempDataChunk.wdcSubchunk2Size, 4, 1, tempFile);
-
-	if(strncmp(tempDataChunk.wdcSubchunk2ID, "fact", 4) == 0) {
-		fseek(tempFile, tempDataChunk.wdcSubchunk2Size, SEEK_CUR);
-		fread(tempDataChunk.wdcSubchunk2ID, 1, 4, tempFile);
-		fread(&tempDataChunk.wdcSubchunk2Size, 4, 1, tempFile);
-	}
-
-	if(strncmp(tempDataChunk.wdcSubchunk2ID, "data", 4) != 0) {
-		wav_error("No data chunk detected.", 8);
-		goto wav_load_end;
-	}
-	if(tempLen < ((tempFmtChunk.wfcSubchunk1Size + 8) + (tempDataChunk.wdcSubchunk2Size + 8) + 12)) {
-		wav_error("Incorrect data chunk length.", 9);
-		goto wav_load_end;
-	}
-	if(tempFmtChunk.wfcBlockAlign == 0) {
+	if((tempFmtChunk.wfcBlockAlign == 0) || (tempFmtChunk.wfcBlockAlign < ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3))) {
 		wav_error("Invalid block align value in format chunk.", 10);
 		goto wav_load_end;
 	}
+	if(tempDataChunk.wdcSubchunk2Size > tempLeft)
+		tempDataChunk.wdcSubchunk2Size = tempLeft; // Truncated file: keep what there is.
 
 	uint32_t tempSampleCount = (tempDataChunk.wdcSubchunk2Size / tempFmtChunk.wfcBlockAlign);
 	uint32_t tempSampleSize = ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3);
