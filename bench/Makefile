@@ -104,9 +104,11 @@ $(eval $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG))
 $(eval $(call variant,t_mixbug_fast,src/t_mixbug.c,-DFAST))
 $(eval $(call variant,t_assert_ndebug,src/t_assert.c,-DNDEBUG))
 $(eval $(call variant,t_sdl,src/t_sdl.c,-I$(OUT)/include/SDL))
+$(eval $(call variant,t_slcd,src/t_slcd.c,-DNDEBUG -I$(OUT)/include/SDL -I$(SDK)/src/SDL/src/video/slcd \
+	-I$(SDK)/samples/sdl_hello_world))
 $B/o/media_mp3.o: media/t.mp3
 $B/o/media_ogg.o: media/t.ogg
-$B/o/t_sdl.o: $(LIBSDL)
+$B/o/t_sdl.o $B/o/t_slcd.o: $(LIBSDL)
 
 # ---------------------------------------------------------------- Tests
 
@@ -150,6 +152,8 @@ sdl_LIBS      := $(LIBSDL)
 sdl_fast_LIBS := $(LIBSDL)
 $(eval $(call test,sdl,start t_sdl stubs $(LIBC)))
 $(eval $(call test,sdl_fast,start_fast t_sdl stubs fast_string uclibc_memcmp))
+slcd_LIBS     := $(LIBSDL)
+$(eval $(call test,slcd,start t_slcd control timer time malloc snprintf stubs_strict $(LIBC)))
 $(eval $(call test,misc,start t_misc malloc snprintf stubs_libc string))
 CRT := $(patsubst %.c,%,$(sort $(wildcard crt/*.c)))
 $(eval $(call test,float,start t_float string))

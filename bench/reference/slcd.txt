@@ -1,0 +1,11 @@
+sdl_hello_world, tel quel           : 422 images, 0 scintillements
+sdl_hello_world avec SDL_DOUBLEBUF  : 422 images, 0 scintillements
+dessin au hasard, 16 bits           : 122 images, 0 fausses, dessin conserve
+dessin au hasard, SDL_DOUBLEBUF     : 122 images, 0 fausses
+dessin au hasard, 8 bits            : 122 images, 0 fausses, dessin conserve
+SDL_SetVideoMode avant SDL_Quit     : 0 adresses liberees a tort
+dessin au hasard, sortie TV         : 122 images, 0 fausses, dessin conserve
+SDL_Flip, 16 bits                     605882 cycles
+SDL_Flip, SDL_DOUBLEBUF                19874 cycles
+SDL_UpdateRects, 100 x 100, 16 bits   106235 cycles
+rc=0

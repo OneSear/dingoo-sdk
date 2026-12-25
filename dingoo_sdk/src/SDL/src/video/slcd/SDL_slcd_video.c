@@ -66,6 +66,7 @@ static int SLCD_AllocHWSurface(_THIS, SDL_Surface *surface);
 static int SLCD_LockHWSurface(_THIS, SDL_Surface *surface);
 static void SLCD_UnlockHWSurface(_THIS, SDL_Surface *surface);
 static void SLCD_FreeHWSurface(_THIS, SDL_Surface *surface);
+static int SLCD_FlipHWSurface(_THIS, SDL_Surface *surface);
 
 /* etc. */
 static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects);
@@ -119,7 +120,7 @@ static SDL_VideoDevice *SLCD_CreateDevice(int devindex)
 	device->SetHWAlpha = NULL;
 	device->LockHWSurface = SLCD_LockHWSurface;
 	device->UnlockHWSurface = SLCD_UnlockHWSurface;
-	device->FlipHWSurface = NULL;
+	device->FlipHWSurface = SLCD_FlipHWSurface;
 	device->FreeHWSurface = SLCD_FreeHWSurface;
 	device->SetCaption = NULL;
 	device->SetIcon = NULL;
@@ -202,11 +203,11 @@ SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
 		return NULL;
 	}
 
-	if ( this->hidden->buffer ) {
-		SDL_free( this->hidden->buffer );
+	/* The size never changes, so later calls keep the first buffer. It must not be freed here:
+	   once swapped by SLCD_display_rects(), it is the frame buffer of the firmware. */
+	if ( ! this->hidden->buffer ) {
+		this->hidden->buffer = SDL_malloc(width * height * (bpp / 8));
 	}
-
-	this->hidden->buffer = SDL_malloc(width * height * (bpp / 8));
 	if ( ! this->hidden->buffer ) {
 		SDL_SetError("Couldn't allocate buffer for requested mode");
 		return(NULL);
@@ -218,14 +219,15 @@ SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
 
 	/* Allocate the new pixel format for the screen */
 	if ( ! SDL_ReallocFormat(current, bpp, 0, 0, 0, 0) ) {
-		SDL_free(this->hidden->buffer);
-		this->hidden->buffer = NULL;
 		SDL_SetError("Couldn't allocate new pixel format for requested mode");
 		return(NULL);
 	}
 
 	/* Set up the new mode framebuffer */
 	current->flags = flags & SDL_FULLSCREEN;
+#ifdef MPU_JZ4740
+	current->flags |= flags & SDL_DOUBLEBUF; /* see SLCD_FlipHWSurface() */
+#endif
 	this->hidden->w = current->w = width;
 	this->hidden->h = current->h = height;
 	current->pitch = current->w * (bpp / 8);
@@ -327,17 +329,62 @@ static void SLCD_dma_copy_part(unsigned long dest, unsigned long source, int y_s
 }
 #endif
 
-static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
+/* Copies pixels, eight at a time if possible */
+static void SLCD_copy_pixels(uint16_t* dest, const uint16_t* source, int count)
+{
+	if (((uintptr_t)dest & 2) && (count > 0))
+	{
+		*(dest++) = *(source++);
+		count--;
+	}
+
+	if (((uintptr_t)source & 2) == 0)
+	{
+		uint32_t* dest32 = (uint32_t*)dest;
+		const uint32_t* source32 = (const uint32_t*)source;
+
+		while (count >= 8)
+		{
+			uint32_t a = source32[0];
+			uint32_t b = source32[1];
+			uint32_t c = source32[2];
+			uint32_t d = source32[3];
+			dest32[0] = a;
+			dest32[1] = b;
+			dest32[2] = c;
+			dest32[3] = d;
+			dest32 += 4;
+			source32 += 4;
+			count -= 8;
+		}
+
+		dest = (uint16_t*)dest32;
+		source = (const uint16_t*)source32;
+	}
+
+	while (count > 0)
+	{
+		*(dest++) = *(source++);
+		count--;
+	}
+}
+
+/* There are two buffers: this->hidden->buffer, in which the application draws, and lcd_frame, which is sent to the
+   screen. The rectangles are copied from the first one to the second one.
+
+   If can_swap is set, a large update swaps the two buffers instead. This is much faster, but the application then
+   draws on the image before last: the screen flickers if it only draws what has changed. */
+static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swap)
 {
 	// Will probably crash if user provides out of boundaries rects,
 	// but according to docs that's the user's responsibility to check
 
 #ifdef MPU_JZ4740
 	int lcd_active;
-	int hidden_buffer_used;
 #endif
 	int i;
 
+	(void)can_swap; /* not used on the CC1800 */
 	if (this->hidden->buffer == NULL)
 		return;
 
@@ -346,14 +393,12 @@ static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 	
 	SDLC_wait_display_done();
 	
-	if ((!lcd_active) || (numrects != 1) || (rects[0].w != 320) || (rects[0].h < 128))
+	if ((!can_swap) || (!lcd_active) || (numrects != 1) || (rects[0].w != 320) || (rects[0].h < 128))
 	{
 #endif
 		for (i = 0; i < numrects; i++)
 		{	
 			int start = (rects[i].y * 320) + rects[i].x;
-			int consecutive = rects[i].w;
-			int skipBetween = 320 - consecutive;
 			int rows = rects[i].h;
 
 #ifdef MPU_JZ4740
@@ -362,32 +407,22 @@ static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 			uint16_t* tempDispBuff16 = (uint16_t*)LCDGetFB();
 #endif
 
-			uint16_t* tempDrawBuff16 = (uint16_t*)(this->hidden->buffer);;
-			uint16_t* tempDispEnd16;
+			uint16_t* tempDrawBuff16 = (uint16_t*)(this->hidden->buffer);
 
 			tempDispBuff16 += start;
 			tempDrawBuff16 += start;
 
 			while (rows > 0)
 			{
-				tempDispEnd16 = tempDispBuff16;
-				tempDispEnd16 += consecutive;
-
-				while(tempDispBuff16 < tempDispEnd16)
-				{
-					*(tempDispBuff16++) = *(tempDrawBuff16++);
-				}
-
-				tempDispBuff16 += skipBetween;
-				tempDrawBuff16 += skipBetween;
-
+				SLCD_copy_pixels(tempDispBuff16, tempDrawBuff16, rects[i].w);
+				tempDispBuff16 += 320;
+				tempDrawBuff16 += 320;
 				rows--;
 			}
 		}
 
 #ifdef MPU_JZ4740
 		__dcache_writeback_all();
-		hidden_buffer_used = 0;
 	}
 	else
 	{
@@ -410,7 +445,6 @@ static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 		{
 			SLCD_dma_copy_part(lcd_frame, (uint32_t)(this->hidden->buffer), last_line, 240 - last_line);
 		}
-		hidden_buffer_used = 1;
 		SLCD_wait_for_dma_copy();
 	}
 		
@@ -445,9 +479,9 @@ static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 	
 		/* Set enable bit to start DMA.*/
 		REG_DMAC_DCCSR(0)|=DMAC_DCCSR_EN;
-			/* if we don't swap buffers, we have here to wait here */	
-		if (!hidden_buffer_used)
-			SDLC_wait_display_done();
+
+		/* No need to wait for the end of the transfer: the application draws in the other buffer,
+		   and the next call waits before it changes this one. */
 	}
 	else
 	{
@@ -460,6 +494,26 @@ static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 	FlushDCache();
 	LCDFlushFB();
 #endif
+}
+
+static void SLCD_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
+{
+	/* With a shadow surface (8, 24 or 32 bits per pixel), the application does not see that buffers are swapped */
+	SLCD_display_rects(this, numrects, rects, this->shadow != NULL);
+}
+
+/* SDL_Flip(), if the application asked for SDL_DOUBLEBUF: it must then redraw the entire screen on every update
+   (see SDL_SetVideoMode() in SDL_video.h) */
+static int SLCD_FlipHWSurface(_THIS, SDL_Surface *surface)
+{
+	SDL_Rect rect;
+
+	rect.x = 0;
+	rect.y = 0;
+	rect.w = surface->w;
+	rect.h = surface->h;
+	SLCD_display_rects(this, 1, &rect, 1);
+	return(0);
 }
 
 int SLCD_SetColors(_THIS, int firstcolor, int ncolors, SDL_Color *colors)

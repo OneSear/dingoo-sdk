@@ -1,3 +1,3 @@
 crc=a53c8043
-SDL opaque 320x240 : 611796 | opaque 32x32 : 3184 | colorkey 32x32 : 12747 | FillRect 200x100 : 95598
+SDL opaque 320x240 : 612509 | opaque 32x32 : 3277 | colorkey 32x32 : 12747 | FillRect 200x100 : 95598
 rc=0
