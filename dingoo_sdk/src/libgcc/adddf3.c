@@ -17,6 +17,7 @@
 
 ARM_EABI_FNALIAS(dadd, adddf3)
 
-COMPILER_RT_ABI double __adddf3(double a, double b){
+// Called by __adddf3() in mips32_double.S for the uncommon cases.
+COMPILER_RT_ABI double __adddf3_ieee(double a, double b){
     return __addXf3__(a, b);
 }

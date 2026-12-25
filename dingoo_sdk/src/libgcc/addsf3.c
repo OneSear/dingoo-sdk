@@ -17,6 +17,7 @@
 
 ARM_EABI_FNALIAS(fadd, addsf3)
 
-COMPILER_RT_ABI float __addsf3(float a, float b) {
+// Called by __addsf3() in mips32_float.S for the uncommon cases.
+COMPILER_RT_ABI float __addsf3_ieee(float a, float b) {
     return __addXf3__(a, b);
 }

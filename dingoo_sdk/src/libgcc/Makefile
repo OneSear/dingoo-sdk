@@ -1,5 +1,6 @@
-# Floating point routines of compiler-rt 3.9, from the LLVM project (see LICENSE.TXT). They follow IEEE 754 and take the
-# place of the slower ones in the libgcc.a of the compiler, so that applications have nothing to change.
+# Floating point routines that follow IEEE 754. They take the place of the slower ones in the libgcc.a of the compiler, so
+# that applications have nothing to change. They come from compiler-rt 3.9, from the LLVM project (see LICENSE.TXT), except
+# additions, subtractions and multiplications: mips32_*.S makes them, and leaves the rare cases to compiler-rt.
 
 # Define the applications properties here:
 
@@ -16,7 +17,7 @@ CC_OPTS   = -G0 -O2 -std=gnu99 -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_YUGA_
 LIB_PATH  = $(DINGOO_SDK)/lib
 
 OBJS = adddf3.o addsf3.o comparedf2.o comparesf2.o divdf3.o divsf3.o extendsfdf2.o fixdfsi.o fixsfsi.o \
-	floatsidf.o floatsisf.o muldf3.o mulsf3.o negdf2.o negsf2.o subdf3.o subsf3.o truncdfsf2.o
+	floatsidf.o floatsisf.o mips32_double.o mips32_float.o muldf3.o mulsf3.o negdf2.o negsf2.o truncdfsf2.o
 
 # Objects of the original library that define the same functions.
 OLD_OBJS = $(foreach OP, addsub mul div compare eq ne gt ge lt le unord negate, _$(OP)_sf.o _$(OP)_df.o) \
@@ -35,7 +36,10 @@ $(LIB_PATH)/lib$(LIB_NAME).a: $(OBJS)
 	$(AR) d $@ $(OLD_OBJS)
 	$(AR) rs $@ $(OBJS)
 
-$(OBJS) : %.o : %.c
+%.o : %.c
+	$(CC) $(CC_OPTS) -o $@ $<
+
+%.o : %.S
 	$(CC) $(CC_OPTS) -o $@ $<
 
 

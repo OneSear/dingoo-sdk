@@ -17,6 +17,7 @@
 
 ARM_EABI_FNALIAS(dmul, muldf3)
 
-COMPILER_RT_ABI fp_t __muldf3(fp_t a, fp_t b) {
+// Called by __muldf3() in mips32_double.S for the uncommon cases.
+COMPILER_RT_ABI fp_t __muldf3_ieee(fp_t a, fp_t b) {
     return __mulXf3__(a, b);
 }
