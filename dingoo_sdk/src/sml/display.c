@@ -7,10 +7,6 @@
 #define SCREEN_WIDTH  320
 #define SCREEN_HEIGHT 240
 
-uint16_t* g_pGameDecodeBuf = NULL;
-
-bool _display_buffer_allocated = false;
-
 // RGB565 color of each value of a pixel, for the formats of 4 and 8 bits that have no palette.
 uint16_t* _display_lut[16] = {
 	NULL, NULL, NULL, NULL,
@@ -179,30 +175,15 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 			display_delete(tempDisplay);
 			return NULL;
 		}
-		if(inBuffer == g_pGameDecodeBuf) {
-			if(_display_buffer_allocated) {
-				display_delete(tempDisplay);
-				return NULL;
-			}
-			_display_buffer_allocated = true;
-		}
 		tempDisplay->buffer = inBuffer;
 		tempDisplay->flags |= DISPLAY_BUFFER_STATIC;
 	} else {
-		uintptr_t tempBuffSize = _display_buffer_size(tempDisplay);
-		if(inFlags & DISPLAY_BUFFER_STATIC) {
-			if((_display_buffer_allocated) || (tempBuffSize > (SCREEN_WIDTH * SCREEN_HEIGHT * 2))) {
-				display_delete(tempDisplay);
-				return NULL;
-			}
-			tempDisplay->buffer = g_pGameDecodeBuf;
-			_display_buffer_allocated = true;
-		} else {
-			tempDisplay->buffer = malloc(tempBuffSize);
-			if(tempDisplay->buffer == NULL) {
-				display_delete(tempDisplay);
-				return NULL;
-			}
+		// Without a buffer from the application, DISPLAY_BUFFER_STATIC has no effect.
+		tempDisplay->flags &= ~DISPLAY_BUFFER_STATIC;
+		tempDisplay->buffer = calloc(_display_buffer_size(tempDisplay), 1);
+		if(tempDisplay->buffer == NULL) {
+			display_delete(tempDisplay);
+			return NULL;
 		}
 	}
 
@@ -220,8 +201,6 @@ void display_delete(display* inDisplay) {
 		free(inDisplay->palette);
 	if((inDisplay->flags & DISPLAY_BUFFER_STATIC) == 0)
 		free(inDisplay->buffer);
-	else if(inDisplay->buffer == g_pGameDecodeBuf)
-		_display_buffer_allocated = false;
 	_display_lut_ref[inDisplay->flags & 0xF]--;
 	if(_display_lut_ref[inDisplay->flags & 0xF] == 0) {
 		free(_display_lut[inDisplay->flags & 0xF]);

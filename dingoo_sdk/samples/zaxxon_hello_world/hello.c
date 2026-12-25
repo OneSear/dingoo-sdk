@@ -7,8 +7,6 @@
 
 #define CONTROL_BUTTON_SELECT 0x00000400
 
-unsigned short *g_pGameDecodeBuf = 0L;
-
 void PutChar(int X, int Y, unsigned char Char) {
 	unsigned short *Frame;
 	int x, y;

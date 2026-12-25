@@ -33,7 +33,7 @@ extern "C"
 #define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen. Without this flag, a smaller display is centered on a black screen */
 #define DISPLAY_FILTER_NEAREST (0 << 8) /*!< Resize the display using nearest-neighbor algorithm (usually ugly but fast) */
 #define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower) */
-#define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< Use a preallocated buffer, so it won't be freed from memory when the display is freed */
+#define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< The buffer was given by the application, so it won't be freed from memory when the display is freed. display_create() sets this flag itself */
 #define DISPLAY_PALETTE_STATIC (1 << 10) /*!< Use a preallocated palette, so it won't be freed from memory when the display is freed */
 #define DISPLAY_DIRECT         (1 << 11) /*!< Draw straight into the memory of the screen, which spares display_flip() a copy. Each call to display_flip() changes the address of the buffer (gfx_render_target_swap() takes care of it) and leaves an older image there: draw the whole screen again for each frame. Only for a 320x240 RGB565 display that is not flipped nor rotated, without a buffer of your own */
 
@@ -53,13 +53,13 @@ typedef struct {
 	\param inHeight the height of the dislpay
 	\param inStride the number of pixels between one scan line and the next scan line in that block of memory, 0 for the width
 	\param inFlags flags to apply to the display
-	\param inBuffer the address of the dislpay buffer to use
+	\param inBuffer the address of the display buffer to use, NULL to allocate one filled with zeros
 	\param inPalette the address of the pallete to use
 	\return a configured display
 */
 extern display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, uint32_t inFlags, void* inBuffer, void* inPalette);
 
-/*! Creates a display with Dingoo defaults: 320x240 screen, RGB565 (16-bit color), and a static display buffer.
+/*! Creates a display with Dingoo defaults: 320x240 screen and RGB565 (16-bit color).
 	\return a default configured display
 */
 extern display* display_create_fastest();

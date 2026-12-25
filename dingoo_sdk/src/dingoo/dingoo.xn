@@ -1,0 +1,52 @@
+/* Script for the linker: every application is linked with it, and is loaded at the same address by the firmware. */
+ENTRY(AppMain)
+OUTPUT_FORMAT("elf32-tradlittlemips")
+
+/* The firmware calls these functions of the .sim applications. Nothing else does, so --gc-sections would remove them. */
+EXTERN(GetFileType GetDefaultPath GetModuleName)
+
+SECTIONS
+{
+    .dingoo 0x80A00000 :
+    {
+        KEEP(dingoo.o (.text))
+        *(.text*)
+        *(.rodata*)
+        *(.data*)
+        *(.eh_frame*)
+        *(.gcc_except_table*)
+
+        . = ALIGN(8);
+        __CTOR_LIST__ = ABSOLUTE(.);
+        KEEP(*(SORT(.ctors*)))
+        __CTOR_END__ = ABSOLUTE(.);
+        __DTOR_LIST__ = ABSOLUTE(.);
+        KEEP(*(SORT(.dtors*)))
+        __DTOR_END__ = ABSOLUTE(.);
+
+        *(.lit8)
+        *(.lit4)
+        *(.sdata)
+    }
+    _fbss = .;
+    .bss :
+    {
+        *(.sbss)
+        *(.scommon)
+        *(.bss*)
+        *(COMMON)
+    }
+    _end = .;
+    .export_table :
+    {
+        KEEP(*(.export_table))
+    }
+    .export_string :
+    {
+        KEEP(*(.export_string))
+    }
+    /DISCARD/ :
+    {
+        *(*)
+    }
+}

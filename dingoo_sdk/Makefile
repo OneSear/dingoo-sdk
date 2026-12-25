@@ -1,6 +1,7 @@
 # Core/Extra definitions
 
 CORE_LIBS = \
+	dingoo\
 	jz4740\
 	libc\
 	libstdc++\
