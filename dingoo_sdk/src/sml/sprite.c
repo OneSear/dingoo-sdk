@@ -366,3 +366,203 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 		} while(tempChunk != 0);
 	}
 }
+
+
+
+// Same as _sprite_copy(), in the opposite order.
+static inline void _sprite_copy_reverse(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount) {
+	#ifdef SML_COLOR_32BIT
+	for(outDest += inCount; inCount > 0; inCount--)
+		*(--outDest) = *(inSrc++);
+	#else
+	__copy_16bit_reverse(outDest, inSrc, inCount);
+	#endif
+}
+
+// Same as _sprite_copy(), with a level from 0, invisible, to 32, opaque.
+extern void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uint32_t inLevel);
+static inline void _sprite_blend(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel) {
+	#ifdef SML_COLOR_32BIT
+	for(; inCount > 0; inCount--) {
+		gfx_color tempColor = *(inSrc++);
+		_gfx_blend(outDest++, &tempColor, 1, inLevel);
+	}
+	#else
+	_gfx_blend(outDest, inSrc, inCount, inLevel);
+	#endif
+}
+
+// Reads the pixels of a sprite.
+typedef struct {
+	const uint16_t* ptr;
+	int32_t         left;  // Pixels left in this group.
+	bool            solid; // Are they opaque?
+} _sprite_reader;
+
+// Returns how many pixels of the same group come next, up to inMax.
+static inline int32_t _sprite_read(_sprite_reader* inReader, int32_t inMax) {
+	if(inReader->left == 0) {
+		uint32_t tempChunk = *(inReader->ptr++);
+		inReader->solid = ((tempChunk & 0x8000) != 0);
+		inReader->left  = (tempChunk & 0x7FFF);
+	}
+	return _min(inReader->left, inMax);
+}
+
+// Goes past inCount pixels of this group.
+static inline void _sprite_skip(_sprite_reader* inReader, int32_t inCount) {
+	inReader->left -= inCount;
+	if(inReader->solid)
+		inReader->ptr += inCount;
+}
+
+// Draws each group of opaque pixels, line by line. This is always inlined, for the compiler to remove what is not used.
+static inline __attribute__((always_inline)) void _sprite_draw_lines(sprite* inSprite, int32_t inX, int32_t inY, uint16_t inFrame, uint8_t inFlip, uint32_t inLevel) {
+	if((inSprite == NULL) || (inFrame >= inSprite->frame_count))
+		return;
+
+	int32_t tempWidth     = inSprite->width;
+	int32_t tempDestWidth = gfx_render_target->width;
+	int32_t tempNextY     = 1;
+	if(inFlip & GFX_FLIP_Y) {
+		inY      += (inSprite->height - 1);
+		tempNextY = -1;
+	}
+
+	_sprite_reader tempReader = { inSprite->frame_data[inFrame], 0, false };
+	int32_t        tempHeight, tempX, tempCount;
+	for(tempHeight = inSprite->height; tempHeight != 0; tempHeight--, inY += tempNextY) {
+		gfx_color* tempLine    = &((gfx_color*)gfx_render_target->address)[inY * tempDestWidth];
+		bool       tempVisible = ((inY >= 0) && (inY < gfx_render_target->height));
+		for(tempX = 0; tempX < tempWidth; tempX += tempCount) {
+			tempCount = _sprite_read(&tempReader, (tempWidth - tempX));
+			if(tempReader.solid && tempVisible) {
+				int32_t tempDestX = (inX + ((inFlip & GFX_FLIP_X) ? (tempWidth - tempX - tempCount) : tempX));
+				int32_t tempStart = (tempDestX < 0 ? -tempDestX : 0);
+				int32_t tempEnd   = _min(tempCount, (tempDestWidth - tempDestX));
+				if(tempStart < tempEnd) {
+					if(inFlip & GFX_FLIP_X)
+						_sprite_copy_reverse(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempCount - tempEnd], (tempEnd - tempStart));
+					else if(inLevel != 32)
+						_sprite_blend(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempStart], (tempEnd - tempStart), inLevel);
+					else
+						_sprite_copy(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempStart], (tempEnd - tempStart));
+				}
+			}
+			_sprite_skip(&tempReader, tempCount);
+		}
+	}
+}
+
+void sprite_draw_flip(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inFlip) {
+	_sprite_draw_lines(inSprite, inX, inY, inFrame, inFlip, 32);
+}
+
+void sprite_draw_alpha(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inAlpha) {
+	uint32_t tempLevel = ((inAlpha + 4) >> 3); // Same as in gfx_tex_draw_alpha().
+	if(tempLevel == 32)
+		sprite_draw(inSprite, inX, inY, inFrame);
+	else if(tempLevel != 0)
+		_sprite_draw_lines(inSprite, inX, inY, inFrame, 0, tempLevel);
+}
+
+
+
+// Draws inCount pixels, inStep apart in inSrc. inPos is the position of the first one. Both are 16.16 fixed point.
+static inline void _sprite_copy_scaled(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inPos, uint32_t inStep) {
+	for(; inCount >= 4; inCount -= 4, outDest += 4) {
+		uint32_t a = inSrc[inPos >> 16];
+		inPos += inStep;
+		uint32_t b = inSrc[inPos >> 16];
+		inPos += inStep;
+		uint32_t c = inSrc[inPos >> 16];
+		inPos += inStep;
+		uint32_t d = inSrc[inPos >> 16];
+		inPos += inStep;
+		outDest[0] = a;
+		outDest[1] = b;
+		outDest[2] = c;
+		outDest[3] = d;
+	}
+	for(; inCount > 0; inCount--, inPos += inStep)
+		*(outDest++) = inSrc[inPos >> 16];
+}
+
+// Draws inCount pixels of a line of the sprite, to the left of outDest if it is flipped. inPos is the position of the first one.
+static void _sprite_draw_line_scaled(_sprite_reader inReader, int32_t inWidth, gfx_color* outDest, bool inFlip, int32_t inCount, uint32_t inPos, uint32_t inStep) {
+	int32_t tempX, tempCount;
+	for(tempX = 0; (tempX < inWidth) && (inCount != 0); tempX += tempCount) {
+		tempCount = _sprite_read(&inReader, (inWidth - tempX));
+
+		// How many pixels this group gives. The last one gives all those that are left.
+		int32_t  tempDraw = inCount;
+		uint32_t tempEnd  = ((uint32_t)(tempX + tempCount) << 16);
+		if((tempX + tempCount) != inWidth)
+			tempDraw = (inPos < tempEnd ? _min((((tempEnd - 1 - inPos) / inStep) + 1), (uint32_t)inCount) : 0);
+
+		uint32_t tempNext = (inPos + (tempDraw * inStep));
+		if(inFlip)
+			outDest -= tempDraw;
+		if(inReader.solid) {
+			const uint16_t* tempSrc = (inReader.ptr - tempX);
+			if(inFlip)
+				_sprite_copy_scaled(outDest, tempSrc, tempDraw, (tempNext - inStep), -inStep);
+			else
+				_sprite_copy_scaled(outDest, tempSrc, tempDraw, inPos, inStep);
+		}
+		if(!inFlip)
+			outDest += tempDraw;
+		inPos    = tempNext;
+		inCount -= tempDraw;
+		_sprite_skip(&inReader, tempCount);
+	}
+}
+
+void sprite_draw_scaled(sprite* inSprite, int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, uint16_t inFrame) {
+	if((inSprite == NULL) || (inFrame >= inSprite->frame_count) || (inWidth == 0) || (inHeight == 0))
+		return;
+
+	// The sprite is always read from its first pixel to its last one: a flipped one is drawn from right to left, or from bottom
+	// to top.
+	bool    tempFlip   = (inWidth < 0);
+	int32_t tempNextY  = (inHeight < 0 ? -1 : 1);
+	int32_t tempY      = (inHeight < 0 ? (inY - 1) : inY);
+	int32_t tempWidth  = (tempFlip ? -inWidth : inWidth);
+	int32_t tempHeight = (inHeight * tempNextY);
+
+	// Steps in the sprite from a pixel of the screen to the next one, as in gfx_tex_draw_scaled().
+	uint32_t tempStepX = (((uint32_t)inSprite->width << 16) / tempWidth);
+	uint32_t tempStepY = (((uint32_t)inSprite->height << 16) / tempHeight);
+	uint32_t tempPosY  = (tempStepY >> 1);
+
+	// The part of each line that is on the screen.
+	int32_t tempDestWidth = gfx_render_target->width;
+	int32_t tempStart     = (tempFlip ? (inX - tempDestWidth) : -inX);
+	int32_t tempEnd       = (tempFlip ? inX : (tempDestWidth - inX));
+	if(tempStart < 0)
+		tempStart = 0;
+	if(tempEnd > tempWidth)
+		tempEnd = tempWidth;
+	if(tempStart >= tempEnd)
+		return;
+	int32_t tempX = (tempFlip ? (inX - tempStart) : (inX + tempStart));
+
+	_sprite_reader tempReader = { inSprite->frame_data[inFrame], 0, false };
+	uint32_t       tempLine;
+	for(tempLine = 0; (tempLine < inSprite->height) && (tempHeight != 0); tempLine++) {
+		// Draws this line of the sprite as many times as needed.
+		for(; ((tempPosY >> 16) == tempLine) && (tempHeight != 0); tempHeight--, tempY += tempNextY, tempPosY += tempStepY) {
+			if((tempY >= 0) && (tempY < gfx_render_target->height)) {
+				gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[(tempY * tempDestWidth) + tempX];
+				_sprite_draw_line_scaled(tempReader, inSprite->width, tempDest, tempFlip, (tempEnd - tempStart), ((tempStart * tempStepX) + (tempStepX >> 1)), tempStepX);
+			}
+		}
+
+		// Goes to the next one.
+		int32_t tempLeft, tempCount;
+		for(tempLeft = inSprite->width; tempLeft != 0; tempLeft -= tempCount) {
+			tempCount = _sprite_read(&tempReader, tempLeft);
+			_sprite_skip(&tempReader, tempCount);
+		}
+	}
+}

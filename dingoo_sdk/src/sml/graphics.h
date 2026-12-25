@@ -75,8 +75,23 @@ extern void         gfx_rect_draw(int16_t inX, int16_t inY, int16_t inWidth, int
 extern void         gfx_rect_fill_draw(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_color inColor);
 extern void         gfx_tri_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor);
 extern void         gfx_tri_fill_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor);
+extern void         gfx_circle_draw(int16_t inX, int16_t inY, int16_t inRadius, gfx_color inColor);
+extern void         gfx_circle_fill_draw(int16_t inX, int16_t inY, int16_t inRadius, gfx_color inColor);
 
 extern void         gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture);
+
+// Swaps the left and the right of an image, its top and its bottom, or both.
+#define GFX_FLIP_X 1
+#define GFX_FLIP_Y 2
+extern void         gfx_tex_draw_flip(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t inFlip);
+
+// Draws the whole texture with another size. As for a rectangle, a negative one goes to the left or to the top of inX, inY: the
+// image is then flipped.
+extern void         gfx_tex_draw_scaled(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_texture* inTexture);
+
+// The alpha goes from 0, invisible, to 255, opaque. It is rounded to a multiple of 8, and 128 is the quickest one.
+extern void         gfx_tex_draw_alpha(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t inAlpha);
+extern void         gfx_rect_fill_draw_alpha(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_color inColor, uint8_t inAlpha);
 
 extern gfx_font*    gfx_font_load(const char* inPath, gfx_color inKey);
 extern gfx_font*    gfx_font_load_from_buffer(uint8_t* buffer, size_t size, gfx_color inKey);

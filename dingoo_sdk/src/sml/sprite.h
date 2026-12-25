@@ -31,6 +31,11 @@ extern sprite* sprite_load_from_tga_buffer(uint8_t* tgaFileData, size_t bufferSi
 
 extern void    sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame);
 
+// These work like gfx_tex_draw_flip(), gfx_tex_draw_scaled() and gfx_tex_draw_alpha().
+extern void    sprite_draw_flip(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inFlip);
+extern void    sprite_draw_scaled(sprite* inSprite, int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, uint16_t inFrame);
+extern void    sprite_draw_alpha(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inAlpha);
+
 #ifdef __cplusplus
 }
 #endif

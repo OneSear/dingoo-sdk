@@ -119,4 +119,23 @@ static __inline__ void __copy_16bit(void* outDest, const void* inSrc, int32_t in
 		*tempDest = *tempSrc;
 }
 
+// Copies 16-bit values in the opposite order, or nothing if inCount is negative.
+static __inline__ void __copy_16bit_reverse(void* outDest, const void* inSrc, int32_t inCount) {
+	fastmem_half_t*       tempDest = ((fastmem_half_t*)outDest + inCount);
+	const fastmem_half_t* tempSrc  = (const fastmem_half_t*)inSrc;
+	for(; inCount >= 4; inCount -= 4, tempSrc += 4) {
+		uint32_t a = tempSrc[0];
+		uint32_t b = tempSrc[1];
+		uint32_t c = tempSrc[2];
+		uint32_t d = tempSrc[3];
+		tempDest -= 4;
+		tempDest[3] = a;
+		tempDest[2] = b;
+		tempDest[1] = c;
+		tempDest[0] = d;
+	}
+	for(; inCount > 0; inCount--)
+		*(--tempDest) = *(tempSrc++);
+}
+
 #endif

@@ -103,6 +103,171 @@ static inline void _gfx_copy(gfx_color* outDest, const gfx_color* inSrc, int32_t
 		memcpy(outDest, inSrc, (inCount << 1));
 }
 
+// Same in the opposite order.
+static inline void _gfx_copy_reverse(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount) {
+	#ifdef SML_COLOR_32BIT
+	for(outDest += inCount; inCount > 0; inCount--)
+		*(--outDest) = *(inSrc++);
+	#else
+	__copy_16bit_reverse(outDest, inSrc, inCount);
+	#endif
+}
+
+
+
+// Blending. A word holds a pixel of 32 bits, or two pixels of 16 bits. It is split in two, to leave room between the components
+// of the colors.
+#ifdef SML_COLOR_32BIT
+	#define _GFX_MASK_A 0x00FF00FF // Red and blue.
+	#define _GFX_MASK_B 0x000000FF // Green, once shifted.
+	#define _GFX_SHIFT  8
+	#define _GFX_HALF   0x00FEFEFE // All the bits, except the lowest one of each component.
+#else
+	#define _GFX_MASK_A 0x07E0F81F // Red and blue of a pixel, green of the other one.
+	#define _GFX_MASK_B 0x07C0F83F // The other components, once shifted.
+	#define _GFX_SHIFT  5
+	#define _GFX_HALF   0xF7DEF7DE
+#endif
+
+// Words of a line of the cache, and how many must be left to ask for the next one in advance. Small images are mostly in the
+// cache already.
+#define _GFX_LINE_WORDS (DCACHE_LINE_SIZE >> 2)
+#define _GFX_FETCH_MIN  (3 * _GFX_LINE_WORDS)
+
+// The level goes from 0, invisible, to 32, opaque.
+#define _GFX_LEVEL(inAlpha) (((inAlpha) + 4) >> 3)
+
+// Each component becomes inDest + ((inSrc - inDest) * inLevel / 32), rounded down.
+static inline uint32_t _gfx_mix(uint32_t inSrc, uint32_t inDest, uint32_t inLevel) {
+	uint32_t tempSrcA  = (inSrc & _GFX_MASK_A);
+	uint32_t tempSrcB  = ((inSrc >> _GFX_SHIFT) & _GFX_MASK_B);
+	uint32_t tempDestA = (inDest & _GFX_MASK_A);
+	uint32_t tempDestB = ((inDest >> _GFX_SHIFT) & _GFX_MASK_B);
+	tempDestA += (((tempSrcA - tempDestA) * inLevel) >> 5);
+	tempDestB += (((tempSrcB - tempDestB) * inLevel) >> 5);
+	return ((tempDestA & _GFX_MASK_A) | ((tempDestB & _GFX_MASK_B) << _GFX_SHIFT));
+}
+
+// Same for level 16.
+static inline uint32_t _gfx_mix_half(uint32_t inSrc, uint32_t inDest) {
+	return ((inSrc & inDest) + (((inSrc ^ inDest) & _GFX_HALF) >> 1));
+}
+
+// Blends inCount pixels that follow each other with the ones of outDest.
+void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uint32_t inLevel) {
+	if(inCount <= 0)
+		return;
+
+	#ifndef SML_COLOR_32BIT
+	if((uintptr_t)outDest & 2) {
+		*outDest = _gfx_mix(*(inSrc++), *outDest, inLevel);
+		outDest++;
+		inCount--;
+	}
+	#endif
+
+	_gfx_word_t*       tempDest  = (_gfx_word_t*)outDest;
+	const _gfx_word_t* tempSrc   = (const _gfx_word_t*)inSrc; // This one may not be aligned.
+	int32_t            tempCount = ((inCount * sizeof(gfx_color)) >> 2);
+	uint32_t           a, b, c, d;
+	while(tempCount >= 2) {
+		int32_t tempBlock = (tempCount & ~1);
+		if(tempCount >= _GFX_FETCH_MIN) {
+			tempBlock = _GFX_LINE_WORDS;
+			__dcache_line_fetch(tempDest + _GFX_LINE_WORDS);
+			__dcache_line_fetch(tempSrc + _GFX_LINE_WORDS);
+		}
+		tempCount -= tempBlock;
+		if(inLevel == 16) {
+			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2, tempSrc += 2) {
+				__read_2_words(tempSrc, a, b);
+				c = tempDest[0];
+				d = tempDest[1];
+				tempDest[0] = _gfx_mix_half(a, c);
+				tempDest[1] = _gfx_mix_half(b, d);
+			}
+		} else {
+			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2, tempSrc += 2) {
+				__read_2_words(tempSrc, a, b);
+				c = tempDest[0];
+				d = tempDest[1];
+				tempDest[0] = _gfx_mix(a, c, inLevel);
+				tempDest[1] = _gfx_mix(b, d, inLevel);
+			}
+		}
+	}
+	if(tempCount != 0) {
+		*tempDest = _gfx_mix(__word_anywhere(tempSrc, 0), *tempDest, inLevel);
+		tempDest++;
+		tempSrc++;
+	}
+
+	#ifndef SML_COLOR_32BIT
+	if(inCount & 1)
+		*(gfx_color*)tempDest = _gfx_mix(*(const gfx_color*)tempSrc, *(gfx_color*)tempDest, inLevel);
+	#endif
+}
+
+// Same with a single color.
+static void _gfx_blend_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount, uint32_t inLevel) {
+	if(inCount <= 0)
+		return;
+
+	#ifdef SML_COLOR_32BIT
+	uint32_t tempColor = inColor;
+	#else
+	uint32_t tempColor = (((uint32_t)inColor << 16) | inColor);
+	if((uintptr_t)outDest & 2) {
+		*outDest = _gfx_mix(inColor, *outDest, inLevel);
+		outDest++;
+		inCount--;
+	}
+	#endif
+
+	_gfx_word_t* tempDest  = (_gfx_word_t*)outDest;
+	int32_t      tempCount = ((inCount * sizeof(gfx_color)) >> 2);
+	uint32_t     tempAddA  = ((tempColor & _GFX_MASK_A) * inLevel);
+	uint32_t     tempAddB  = (((tempColor >> _GFX_SHIFT) & _GFX_MASK_B) * inLevel);
+	uint32_t     tempKeep  = (32 - inLevel);
+	uint32_t     a, b, c, d;
+	while(tempCount >= 2) {
+		int32_t tempBlock = (tempCount & ~1);
+		if(tempCount >= _GFX_FETCH_MIN) {
+			tempBlock = _GFX_LINE_WORDS;
+			__dcache_line_fetch(tempDest + _GFX_LINE_WORDS);
+		}
+		tempCount -= tempBlock;
+		if(inLevel == 16) {
+			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2) {
+				a = tempDest[0];
+				b = tempDest[1];
+				tempDest[0] = _gfx_mix_half(tempColor, a);
+				tempDest[1] = _gfx_mix_half(tempColor, b);
+			}
+		} else {
+			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2) {
+				a = tempDest[0];
+				c = tempDest[1];
+				b = (((((a >> _GFX_SHIFT) & _GFX_MASK_B) * tempKeep) + tempAddB) >> 5);
+				d = (((((c >> _GFX_SHIFT) & _GFX_MASK_B) * tempKeep) + tempAddB) >> 5);
+				a = ((((a & _GFX_MASK_A) * tempKeep) + tempAddA) >> 5);
+				c = ((((c & _GFX_MASK_A) * tempKeep) + tempAddA) >> 5);
+				tempDest[0] = ((a & _GFX_MASK_A) | ((b & _GFX_MASK_B) << _GFX_SHIFT));
+				tempDest[1] = ((c & _GFX_MASK_A) | ((d & _GFX_MASK_B) << _GFX_SHIFT));
+			}
+		}
+	}
+	if(tempCount != 0) {
+		*tempDest = _gfx_mix(tempColor, *tempDest, inLevel);
+		tempDest++;
+	}
+
+	#ifndef SML_COLOR_32BIT
+	if(inCount & 1)
+		*(gfx_color*)tempDest = _gfx_mix(inColor, *(gfx_color*)tempDest, inLevel);
+	#endif
+}
+
 
 
 gfx_texture  gfx_frame_buffer = { NULL, 0, 0 };
@@ -554,6 +719,37 @@ void gfx_rect_fill_draw(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHei
 		_gfx_fill(tempLine, inColor, tempWidth);
 }
 
+// The part of an image that is on the screen. Returns false if there is none.
+typedef struct {
+	int32_t left, top, width, height;
+} _gfx_area;
+
+static bool _gfx_area_get(_gfx_area* outArea, int32_t inX, int32_t inY, int32_t inWidth, int32_t inHeight) {
+	outArea->left   = MAX(-inX, 0);
+	outArea->top    = MAX(-inY, 0);
+	outArea->width  = (MIN(inWidth, (gfx_render_target->width - inX)) - outArea->left);
+	outArea->height = (MIN(inHeight, (gfx_render_target->height - inY)) - outArea->top);
+	return ((outArea->width > 0) && (outArea->height > 0));
+}
+
+void gfx_rect_fill_draw_alpha(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_color inColor, uint8_t inAlpha) {
+	uint32_t tempLevel = _GFX_LEVEL(inAlpha);
+	if(tempLevel == 32) {
+		gfx_rect_fill_draw(inX, inY, inWidth, inHeight, inColor);
+		return;
+	}
+
+	int32_t   tempX = MIN(inX, (inX + inWidth));
+	int32_t   tempY = MIN(inY, (inY + inHeight));
+	_gfx_area tempArea;
+	if((tempLevel == 0) || !_gfx_area_get(&tempArea, tempX, tempY, ABS(inWidth), ABS(inHeight)))
+		return;
+
+	gfx_color* tempLine = &((gfx_color*)gfx_render_target->address)[((tempY + tempArea.top) * gfx_render_target->width) + (tempX + tempArea.left)];
+	for(; tempArea.height != 0; tempArea.height--, tempLine += gfx_render_target->width)
+		_gfx_blend_fill(tempLine, inColor, tempArea.width, tempLevel);
+}
+
 
 
 void gfx_tri_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor) {
@@ -632,6 +828,41 @@ void gfx_tri_fill_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, i
 
 
 
+// Returns how far a circle goes on each side of its center, inY lines away from it. inWidth is the same for the line before. The
+// pixels of the circle are at most (inRadius + 0.5) away from its center.
+static inline int32_t _gfx_circle_width(int32_t inRadius, int32_t inY, int32_t inWidth) {
+	int32_t tempMax = ((inRadius * (inRadius + 1)) - (inY * inY));
+	while((inWidth >= 0) && ((inWidth * inWidth) > tempMax))
+		inWidth--;
+	return inWidth;
+}
+
+void gfx_circle_draw(int16_t inX, int16_t inY, int16_t inRadius, gfx_color inColor) {
+	int32_t tempY, tempNext;
+	int32_t tempWidth = inRadius;
+	for(tempY = 0; tempY <= inRadius; tempY++, tempWidth = tempNext) {
+		// The edge is made of the end of the line, and of the pixels that go past the end of the next one.
+		tempNext = _gfx_circle_width(inRadius, (tempY + 1), tempWidth);
+		int32_t tempStart = MIN((tempNext + 1), tempWidth);
+		_gfx_line_draw_h((inX - tempWidth), (inX - tempStart + 1), (inY - tempY), inColor);
+		_gfx_line_draw_h((inX + tempStart), (inX + tempWidth + 1), (inY - tempY), inColor);
+		_gfx_line_draw_h((inX - tempWidth), (inX - tempStart + 1), (inY + tempY), inColor);
+		_gfx_line_draw_h((inX + tempStart), (inX + tempWidth + 1), (inY + tempY), inColor);
+	}
+}
+
+void gfx_circle_fill_draw(int16_t inX, int16_t inY, int16_t inRadius, gfx_color inColor) {
+	int32_t tempY;
+	int32_t tempWidth = inRadius;
+	for(tempY = 0; tempY <= inRadius; tempY++) {
+		tempWidth = _gfx_circle_width(inRadius, tempY, tempWidth);
+		_gfx_line_draw_h((inX - tempWidth), (inX + tempWidth + 1), (inY - tempY), inColor);
+		_gfx_line_draw_h((inX - tempWidth), (inX + tempWidth + 1), (inY + tempY), inColor);
+	}
+}
+
+
+
 void gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture) {
 	if(inTexture == NULL)
 		return;
@@ -657,6 +888,100 @@ void gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture) {
 	int32_t tempSrcStride  = inTexture->width;
 	for(; tempHeight != 0; tempHeight--, tempDest += tempDestStride, tempSrc += tempSrcStride)
 		_gfx_copy(tempDest, tempSrc, tempWidth);
+}
+
+void gfx_tex_draw_flip(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t inFlip) {
+	_gfx_area tempArea;
+	if((inTexture == NULL) || !_gfx_area_get(&tempArea, inX, inY, inTexture->width, inTexture->height))
+		return;
+
+	gfx_color* tempDest      = &((gfx_color*)gfx_render_target->address)[((inY + tempArea.top) * gfx_render_target->width) + (inX + tempArea.left)];
+	int32_t    tempSrcStride = inTexture->width;
+	if(inFlip & GFX_FLIP_X)
+		tempArea.left = (inTexture->width - (tempArea.left + tempArea.width));
+	if(inFlip & GFX_FLIP_Y) {
+		tempArea.top  = (inTexture->height - 1 - tempArea.top);
+		tempSrcStride = -tempSrcStride;
+	}
+
+	gfx_color* tempSrc = &((gfx_color*)inTexture->address)[(tempArea.top * inTexture->width) + tempArea.left];
+	for(; tempArea.height != 0; tempArea.height--, tempDest += gfx_render_target->width, tempSrc += tempSrcStride) {
+		if(inFlip & GFX_FLIP_X)
+			_gfx_copy_reverse(tempDest, tempSrc, tempArea.width);
+		else
+			_gfx_copy(tempDest, tempSrc, tempArea.width);
+	}
+}
+
+void gfx_tex_draw_scaled(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_texture* inTexture) {
+	int32_t   tempX      = MIN(inX, (inX + inWidth));
+	int32_t   tempY      = MIN(inY, (inY + inHeight));
+	int32_t   tempWidth  = ABS(inWidth);
+	int32_t   tempHeight = ABS(inHeight);
+	_gfx_area tempArea;
+	if((inTexture == NULL) || !_gfx_area_get(&tempArea, tempX, tempY, tempWidth, tempHeight))
+		return;
+
+	// Steps in the texture from a pixel of the screen to the next one, as 16.16 fixed point, and position of the first one. Each
+	// pixel takes the color that is at its middle.
+	uint32_t tempStepX = (((uint32_t)inTexture->width << 16) / tempWidth);
+	uint32_t tempStepY = (((uint32_t)inTexture->height << 16) / tempHeight);
+	uint32_t tempPosX  = (((inWidth < 0 ? (tempWidth - 1 - tempArea.left) : tempArea.left) * tempStepX) + (tempStepX >> 1));
+	uint32_t tempPosY  = (((inHeight < 0 ? (tempHeight - 1 - tempArea.top) : tempArea.top) * tempStepY) + (tempStepY >> 1));
+	if(inWidth < 0)
+		tempStepX = -tempStepX;
+	if(inHeight < 0)
+		tempStepY = -tempStepY;
+
+	int32_t    tempLast   = -1;
+	int32_t    tempStride = gfx_render_target->width;
+	gfx_color* tempDest   = &((gfx_color*)gfx_render_target->address)[((tempY + tempArea.top) * tempStride) + (tempX + tempArea.left)];
+	for(; tempArea.height != 0; tempArea.height--, tempDest += tempStride, tempPosY += tempStepY) {
+		int32_t tempLine = (tempPosY >> 16);
+		if(tempLine == tempLast) { // Same line of the texture as the one above.
+			_gfx_copy(tempDest, (tempDest - tempStride), tempArea.width);
+			continue;
+		}
+		tempLast = tempLine;
+
+		const gfx_color* tempSrc = &((gfx_color*)inTexture->address)[tempLine * inTexture->width];
+		gfx_color*       tempPtr = tempDest;
+		gfx_color*       tempEnd = &tempDest[tempArea.width];
+		uint32_t         tempPos = tempPosX;
+		for(; (tempEnd - tempPtr) >= 4; tempPtr += 4) {
+			gfx_color a = tempSrc[tempPos >> 16];
+			tempPos += tempStepX;
+			gfx_color b = tempSrc[tempPos >> 16];
+			tempPos += tempStepX;
+			gfx_color c = tempSrc[tempPos >> 16];
+			tempPos += tempStepX;
+			gfx_color d = tempSrc[tempPos >> 16];
+			tempPos += tempStepX;
+			tempPtr[0] = a;
+			tempPtr[1] = b;
+			tempPtr[2] = c;
+			tempPtr[3] = d;
+		}
+		for(; tempPtr != tempEnd; tempPos += tempStepX)
+			*(tempPtr++) = tempSrc[tempPos >> 16];
+	}
+}
+
+void gfx_tex_draw_alpha(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t inAlpha) {
+	uint32_t tempLevel = _GFX_LEVEL(inAlpha);
+	if(tempLevel == 32) {
+		gfx_tex_draw(inX, inY, inTexture);
+		return;
+	}
+
+	_gfx_area tempArea;
+	if((tempLevel == 0) || (inTexture == NULL) || !_gfx_area_get(&tempArea, inX, inY, inTexture->width, inTexture->height))
+		return;
+
+	gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((inY + tempArea.top) * gfx_render_target->width) + (inX + tempArea.left)];
+	gfx_color* tempSrc  = &((gfx_color*)inTexture->address)[(tempArea.top * inTexture->width) + tempArea.left];
+	for(; tempArea.height != 0; tempArea.height--, tempDest += gfx_render_target->width, tempSrc += inTexture->width)
+		_gfx_blend(tempDest, tempSrc, tempArea.width, tempLevel);
 }
 
 

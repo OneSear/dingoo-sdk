@@ -32,6 +32,7 @@ CORE_SAMPLES = \
 	sml_audio_demo\
 	sml_mixer_demo\
 	sml_overclock\
+	sml_resource_demo\
 	sml_sprite_demo\
 	smlgui_keyboard\
 	tga_viewer_sim\
