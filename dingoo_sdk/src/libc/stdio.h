@@ -41,6 +41,7 @@ extern void perror(const char* prefix);
 //#define printf(...) fprintf(stdout, __VA_ARGS__)
 //#define eprintf(...) fprintf(stderr, __VA_ARGS__)
 
+// "res:name" opens a file stored in the application by elf2app, to read it. The whole file is then in memory until fclose().
 extern FILE* fopen(const char* filename, const char* mode);
 extern int  fclose(FILE* stream);
 extern FILE *fdopen(int fd, const char *mode);

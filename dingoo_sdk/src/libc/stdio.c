@@ -9,6 +9,9 @@
 #include <locale.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#ifdef MPU_JZ4740
+#include <dingoo/dl.h>
+#endif
 
 
 
@@ -128,9 +131,52 @@ char* _file_path(const char* inPath) {
 
 
 
+#ifdef MPU_JZ4740
+// Opens a file stored in the application. It is read at once, and kept in memory until fclose().
+static FILE* _file_open_resource(const char* inName, const char* inMode) {
+	if((inMode[0] != 'r') || (strchr(inMode, '+') != NULL))
+		return NULL; // These files can only be read.
+
+	// elf2app stores the names without their folder, and in lower case.
+	uintptr_t i, j;
+	for(i = 0, j = 0; inName[i] != '\0'; i++) {
+		if((inName[i] == '/') || (inName[i] == '\\'))
+			j = (i + 1);
+	}
+	char* tempName = (char*)malloc((i - j) + 1);
+	if(tempName == NULL)
+		return NULL;
+	for(i = 0; inName[j + i] != '\0'; i++)
+		tempName[i] = tolower(inName[j + i]);
+	tempName[i] = '\0';
+
+	void* tempResource = dl_res_open(get_dl_handle(), 0, tempName, 0);
+	free(tempName);
+	if(tempResource == NULL)
+		return NULL;
+
+	_file_t* tempFile = NULL;
+	int      tempSize = dl_res_get_size(tempResource);
+	if(tempSize >= 0)
+		tempFile = (_file_t*)fmemopen(NULL, (tempSize + 1), "r"); // The file may be empty.
+	if(tempFile != NULL) {
+		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
+		tempFileMem->size = tempSize;
+		if(tempSize != 0)
+			dl_res_get_data(tempResource, tempFileMem->base, 1, tempSize);
+	}
+	dl_res_close(tempResource);
+	return (FILE*)tempFile;
+}
+#endif
+
 FILE* fopen(const char* filename, const char* mode) {
 	if(strcmp(filename, "COM0") == 0)
 		return _serial;
+#ifdef MPU_JZ4740
+	if(strncmp(filename, "res:", 4) == 0)
+		return _file_open_resource(&filename[4], mode);
+#endif
 
 	_file_t* tempFile = (_file_t*)malloc(sizeof(_file_t));
 	if(tempFile == NULL) {

@@ -16,14 +16,22 @@ typedef struct {
 } app_export_entry;
 
 typedef struct {
-	uint32_t           import_count;
-	app_import_entry** import_data;
-	uint32_t           export_count;
-	app_export_entry** export_data;
-	uint32_t           bin_size;
-	void*              bin_data;
-	uint32_t           bin_entry;
-	uint32_t           bin_bss;
+	uint32_t size;
+	uint8_t* data;
+	char*    name;
+} app_resource_entry;
+
+typedef struct {
+	uint32_t             import_count;
+	app_import_entry**   import_data;
+	uint32_t             export_count;
+	app_export_entry**   export_data;
+	uint32_t             resource_count;
+	app_resource_entry** resource_data;
+	uint32_t             bin_size;
+	void*                bin_data;
+	uint32_t             bin_entry;
+	uint32_t             bin_bss;
 } app;
 
 
@@ -33,6 +41,9 @@ extern void app_delete(app* inApp);
 
 extern bool app_import_add(app* inApp, const char* inName, uint32_t inOffset);
 extern bool app_export_add(app* inApp, const char* inName, uint32_t inOffset);
+
+// The data is then freed by app_delete(). Fails if the name is too long, or already used.
+extern bool app_resource_add(app* inApp, const char* inName, uint8_t* inData, uint32_t inSize);
 
 extern bool app_save(app* inApp, const char* inPath);
 

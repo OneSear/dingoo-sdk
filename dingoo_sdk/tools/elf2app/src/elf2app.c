@@ -38,6 +38,43 @@ void _export(const char* inName) {
 	app_export_add(_app, inName, tempOffset);
 }
 
+// Stores a file in the application, under its name without its folder.
+bool _resource(const char* inPath) {
+	const char* tempName = inPath;
+	uintptr_t i;
+	for(i = 0; inPath[i] != '\0'; i++) {
+		if((inPath[i] == '\\') || (inPath[i] == '/'))
+			tempName = &inPath[i + 1];
+	}
+
+	FILE* tempFile = fopen(inPath, "rb");
+	if(tempFile == NULL) {
+		printf("Error: Couldn't open \"%s\".\n", inPath);
+		return false;
+	}
+	fseek(tempFile, 0, SEEK_END);
+	long tempSize = ftell(tempFile);
+	fseek(tempFile, 0, SEEK_SET);
+
+	uint8_t* tempData = NULL;
+	if((tempSize >= 0) && (tempSize < 0x7FFFFFFF)) // This is what a folder has on some systems.
+		tempData = (uint8_t*)malloc(tempSize + 1); // The file may be empty.
+	bool tempOk = ((tempData != NULL) && (fread(tempData, 1, tempSize, tempFile) == (size_t)tempSize));
+	fclose(tempFile);
+	if(!tempOk) {
+		printf("Error: Couldn't read \"%s\".\n", inPath);
+		free(tempData);
+		return false;
+	}
+
+	if(!app_resource_add(_app, tempName, tempData, tempSize)) {
+		printf("Error: Couldn't add \"%s\", its name is too long or already used.\n", inPath);
+		free(tempData);
+		return false;
+	}
+	return true;
+}
+
 
 
 char* app_path = NULL;
@@ -66,8 +103,8 @@ int main(int argc, char** argv) {
 		return EXIT_FAILURE;
 	}
 
-	if(argc != 2) {
-		printf("USAGE: %s <basename>\n", app_name);
+	if(argc < 2) {
+		printf("USAGE: %s <basename> [files to store in the application]\n", app_name);
 		return EXIT_FAILURE;
 	}
 
@@ -140,6 +177,15 @@ int main(int argc, char** argv) {
 	}
 
 	elf_symbol_table_delete(_sym);
+
+	//printf("Status: Reading resources.\n");
+	int i;
+	for(i = 2; i < argc; i++) {
+		if(!_resource(argv[i])) {
+			app_delete(_app);
+			return EXIT_FAILURE;
+		}
+	}
 
 	//printf("Status: Writing app file.\n");
 	sprintf(tempPath, "%s.app", argv[1]);

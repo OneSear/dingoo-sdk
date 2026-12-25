@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 
 
 
@@ -100,6 +101,29 @@ _app_rawd _app_rawd_default = {
 
 
 typedef struct {
+	char     ident[4];
+	uint32_t unknown;
+	uint32_t offset;
+	uint32_t size;
+	uint8_t  padding[16];
+} __attribute__((__packed__)) _app_erpt;
+
+_app_erpt _app_erpt_default = {
+	{ 'E', 'R', 'P', 'T' },
+	0x00000007,
+	0,
+	0,
+	{
+		0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00
+	}
+};
+
+
+
+typedef struct {
 	uint32_t str_offset;
 	uint32_t unknown[2];
 	uint32_t offset;
@@ -123,6 +147,16 @@ _app_expt_entry _app_expt_entry_default = {
 
 
 
+typedef struct {
+	char     name[500];
+	uint32_t size;
+	uint32_t offset; // From the start of the resource table.
+} __attribute__((__packed__)) _app_erpt_entry;
+
+#define _APP_ERPT_KEY 0x40 // Each byte of the resources is stored xored with this.
+
+
+
 
 uintptr_t _app_strlen(const char* inString) {
 	uintptr_t tempLen = strlen(inString);
@@ -140,6 +174,9 @@ app* app_create(void* inData, uint32_t inSize, uint32_t inEntry, uint32_t inBSS)
 
 	tempApp->export_count = 0;
 	tempApp->export_data  = NULL;
+
+	tempApp->resource_count = 0;
+	tempApp->resource_data  = NULL;
 
 	tempApp->bin_size  = inSize;
 	tempApp->bin_data  = inData;
@@ -166,6 +203,14 @@ void app_delete(app* inApp) {
 		for(i = 0; i < inApp->export_count; i++)
 			free(inApp->export_data[i]);
 		free(inApp->export_data);
+	}
+
+	if(inApp->resource_data != NULL) {
+		for(i = 0; i < inApp->resource_count; i++) {
+			free(inApp->resource_data[i]->data);
+			free(inApp->resource_data[i]);
+		}
+		free(inApp->resource_data);
 	}
 
 	if(inApp->bin_data != NULL)
@@ -224,6 +269,46 @@ bool app_export_add(app* inApp, const char* inName, uint32_t inOffset) {
 	return true;
 }
 
+bool app_resource_add(app* inApp, const char* inName, uint8_t* inData, uint32_t inSize) {
+	if((inApp == NULL) || (inName == NULL) || (inData == NULL))
+		return false;
+
+	uintptr_t tempLen = strlen(inName);
+	if((tempLen == 0) || (tempLen >= sizeof(((_app_erpt_entry*)NULL)->name)))
+		return false;
+
+	app_resource_entry* tempEntry = (app_resource_entry*)malloc(sizeof(app_resource_entry) + tempLen + 1);
+	if(tempEntry == NULL)
+		return false;
+	tempEntry->size = inSize;
+	tempEntry->data = inData;
+	tempEntry->name = (char*)((uintptr_t)tempEntry + sizeof(app_resource_entry));
+
+	// The official applications only have names in lower case.
+	uintptr_t i;
+	for(i = 0; i <= tempLen; i++)
+		tempEntry->name[i] = tolower((unsigned char)inName[i]);
+
+	for(i = 0; i < inApp->resource_count; i++) {
+		if(strcmp(inApp->resource_data[i]->name, tempEntry->name) == 0) {
+			free(tempEntry);
+			return false;
+		}
+	}
+
+	app_resource_entry** tempRealloc = (app_resource_entry**)realloc(inApp->resource_data, (sizeof(app_resource_entry*) * (inApp->resource_count + 1)));
+	if(tempRealloc == NULL) {
+		free(tempEntry);
+		return false;
+	}
+
+	inApp->resource_data = tempRealloc;
+	inApp->resource_data[inApp->resource_count] = tempEntry;
+	inApp->resource_count++;
+
+	return true;
+}
+
 
 
 void _fprint_string(const char* inString, FILE* inStream) {
@@ -238,16 +323,19 @@ bool app_save(app* inApp, const char* inPath) {
 	if((inApp == NULL) || (inPath == NULL))
 		return false;
 
-	uintptr_t i;
+	uintptr_t i, j;
 
 	_app_ccdl tempCCDL = _app_ccdl_default;
 	_app_impt tempIMPT = _app_impt_default;
 	_app_expt tempEXPT = _app_expt_default;
 	_app_rawd tempRAWD = _app_rawd_default;
+	_app_erpt tempERPT = _app_erpt_default;
 
 	uint32_t tempPadding[4] = { 0, 0, 0, 0 };
 
 	tempIMPT.offset = sizeof(_app_ccdl) + sizeof(_app_impt) + sizeof(_app_expt) + sizeof(_app_rawd);
+	if(inApp->resource_count != 0)
+		tempIMPT.offset += sizeof(_app_erpt);
 
 	tempIMPT.size = (sizeof(_app_impt_entry) * (inApp->import_count + 1));
 	for(i = 0; i < inApp->import_count; i++)
@@ -269,6 +357,13 @@ bool app_save(app* inApp, const char* inPath) {
 	tempRAWD.entry  = inApp->bin_entry;
 	tempRAWD.prog_size = tempRAWD.size + inApp->bin_bss;
 
+	// The resources come last: their table, then their data.
+	tempERPT.offset = tempRAWD.offset + tempRAWD.size;
+	uint32_t tempTableSize = (sizeof(uint32_t) + (inApp->resource_count * sizeof(_app_erpt_entry)));
+	tempERPT.size = tempTableSize;
+	for(i = 0; i < inApp->resource_count; i++)
+		tempERPT.size += inApp->resource_data[i]->size;
+
 	FILE* tempFile = fopen(inPath, "wb");
 	if(tempFile == NULL)
 		return false;
@@ -277,7 +372,8 @@ bool app_save(app* inApp, const char* inPath) {
 	fwrite(&tempIMPT, sizeof(_app_impt), 1, tempFile);
 	fwrite(&tempEXPT, sizeof(_app_expt), 1, tempFile);
 	fwrite(&tempRAWD, sizeof(_app_rawd), 1, tempFile);
-	// TODO - Consider extra field.
+	if(inApp->resource_count != 0)
+		fwrite(&tempERPT, sizeof(_app_erpt), 1, tempFile);
 
 
 
@@ -323,8 +419,31 @@ bool app_save(app* inApp, const char* inPath) {
 	fwrite(inApp->bin_data, 1, inApp->bin_size, tempFile);
 	fwrite(tempPadding, 1, ((16 - (inApp->bin_size & 15)) & 15), tempFile);
 
-	// TODO - Append res data.
+	if(inApp->resource_count != 0) {
+		// Write Resource Table
+		fwrite(&inApp->resource_count, sizeof(uint32_t), 1, tempFile);
+		_app_erpt_entry tempREntry;
+		tempREntry.offset = tempTableSize;
+		for(i = 0; i < inApp->resource_count; i++) {
+			memset(tempREntry.name, 0, sizeof(tempREntry.name));
+			strcpy(tempREntry.name, inApp->resource_data[i]->name);
+			tempREntry.size = inApp->resource_data[i]->size;
+			fwrite(&tempREntry, sizeof(_app_erpt_entry), 1, tempFile);
+			tempREntry.offset += tempREntry.size;
+		}
 
-	fclose(tempFile);
-	return true;
+		// Write Resource Data
+		for(i = 0; i < inApp->resource_count; i++) {
+			for(j = 0; j < inApp->resource_data[i]->size; j++)
+				fputc((inApp->resource_data[i]->data[j] ^ _APP_ERPT_KEY), tempFile);
+		}
+
+		// Write Resource Whitespace
+		fwrite(tempPadding, 1, ((16 - (tempERPT.size & 15)) & 15), tempFile);
+	}
+
+	bool tempOk = (ferror(tempFile) == 0);
+	if(fclose(tempFile) != 0) // The disk may be full.
+		tempOk = false;
+	return tempOk;
 }
