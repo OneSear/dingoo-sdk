@@ -13,7 +13,7 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 
 La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent environ deux minutes avec quatre cœurs.
 
-Chaque test est lancé deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
+Chaque test est lancé deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Chacun est compilé avec les options de ses propres Makefiles. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
 
 Le SDK du dépôt est monté en lecture seule : les tests ne peuvent pas le modifier. Les résultats vont dans `build/out/`, que Git ignore.
 
@@ -43,12 +43,16 @@ Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt r
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
 | `opt_*` | Image type avec d'autres options de compilation ou GCC 12 | 5 et A.5 |
 | `float`, `float2`, `float_ieee` | Nombres flottants, comparés à la norme IEEE 754 | 3.3 |
+| `libm`, `float_all` | Fonctions `float` de libm : durée, puis précision sur 70 millions de valeurs | |
 | `tga`, `stdio` | Images TGA et lecture de fichiers | 3.4, 4 et 6.1 |
 | `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 4, 6.1 et A.3 |
 | `fixmath`, `fixmath2`, `trig` | Virgule fixe | 3.7, 6.1 et A.4 |
 | `fix_all` | Virgule fixe : toutes les racines carrées possibles, tous les angles d'un tour | 2.1 et 3.7 |
 | `sound`, `play`, `wav`, `bugs_mixer` | Mixeur, sortie audio et fichiers WAV | 4, 6.1 et A.3 |
 | `sdl`, `slcd` | SDL : copies, horloge et pilote vidéo | 3.1, 4, 6.1 et A.6 |
+| `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | |
+| `sdlgame`, `sdlgame_rle` | Image de jeu dessinée avec SDL, sans et avec l'option `SDL_RLEACCEL` | |
+| `printf`, `printf_linux` | Textes de `sprintf`, comparés à ceux de Linux | |
 | `misc`, `malloc` | `malloc` et `sprintf` | 5, 6.1 et A.6 |
 | `time` | Heure, date et durées | 6.1 |
 | `hw` | Fréquence du processeur, réglage de la mémoire vive et DMA | 6.1 et 8 |
@@ -62,7 +66,7 @@ Le suffixe `_nopref30` désigne le SDK compilé sans l'instruction `pref 30`, et
 - `src/` : les programmes de test (`t_*.c`) et ce qui remplace le firmware (`stubs*.c`, `fsys.h`).
 - `src/model.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle.
 - `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
-- `pcmdiff.c`, `ieee.c` et `fixall.c` : des outils qui vérifient les sons, les nombres flottants et la virgule fixe. Ils tournent directement sur l'ordinateur, sans le simulateur.
+- `pcmdiff.c`, `ieee.c`, `fixall.c` et `floatall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG.
 - `reference/` : les résultats de l'analyse.
 - `crt/`, `patches/`, `src/fast_*` et `src/old_memcpy.inc` : les premiers essais. Leur contenu est passé dans le SDK et le banc ne s'en sert plus.

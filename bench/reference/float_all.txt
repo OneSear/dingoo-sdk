@@ -1,0 +1,11 @@
+sinf   : ecart maximal 0.52
+cosf   : ecart maximal 0.53
+tanf   : ecart maximal 1.94
+sqrtf  : ecart maximal 0.50
+atanf  : ecart maximal 0.56
+asinf  : ecart maximal 1.72
+acosf  : ecart maximal 1.41
+floorf : ecart maximal 0.00
+ceilf  : ecart maximal 0.00
+fabsf  : ecart maximal 0.00
+atan2f : ecart maximal 0.58

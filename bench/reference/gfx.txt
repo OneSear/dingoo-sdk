@@ -5,14 +5,14 @@ sprite_draw        400 dessins, ecarts=0
 avant : gfx_font_print     200 dessins, ecarts=8
 apres : gfx_font_print     200 dessins, ecarts=0
 gfx_tri_fill_draw  400 dessins, ecarts=0
-ROW|gfx_tex_draw fond 320x240|3236068|463010|6.99
-ROW|gfx_tex_draw tuile 32x32|38969|3565|10.93
-ROW|sprite_draw disque 32x32|45032|6864|6.56
-ROW|gfx_rect_fill_draw 100x50|86028|6305|13.64
-ROW|gfx_rect_draw 100x50|5021|1302|3.86
-ROW|gfx_font_print 13 car. 8x8|33751|9745|3.46
-ROW|gfx_line_draw (10,10)-(200,100)|3060|3067|1.00
-ROW|gfx_tri_fill_draw, triangle de 100x100|21290|10938|1.95
-ROW|gfx_render_target_clear|354873|161610|2.20
-ROW|display_flip par copie|605502|472485|1.28
-ROW|display_flip direct|605461|3046|198.77
+ROW|gfx_tex_draw fond 320x240|3236068|357256|9.06
+ROW|gfx_tex_draw tuile 32x32|38969|2838|13.73
+ROW|sprite_draw disque 32x32|45032|4017|11.21
+ROW|gfx_rect_fill_draw 100x50|86028|6564|13.11
+ROW|gfx_rect_draw 100x50|5021|1340|3.75
+ROW|gfx_font_print 13 car. 8x8|33751|8471|3.98
+ROW|gfx_line_draw (10,10)-(200,100)|3060|3108|0.98
+ROW|gfx_tri_fill_draw, triangle de 100x100|21290|11303|1.88
+ROW|gfx_render_target_clear|354873|161647|2.20
+ROW|display_flip par copie|605502|366768|1.65
+ROW|display_flip direct|605461|2892|209.36

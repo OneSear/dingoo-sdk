@@ -88,5 +88,5 @@ avant :    blocs a cheval : 153
 apres :    blocs a cheval : 0
 avant :    bus monopolise (mode bloc) : 599
 apres :    bus monopolise (mode bloc) : 0
-ROW|Lancer une copie de 4 096 octets|3087|2418|1.28
-ROW|Lancer une copie de 153 600 octets|3087|5411|0.57
+ROW|Lancer une copie de 4 096 octets|3087|2441|1.26
+ROW|Lancer une copie de 153 600 octets|3087|5454|0.57

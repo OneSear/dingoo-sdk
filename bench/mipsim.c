@@ -6,6 +6,7 @@
  *   -m N   cycles avant de pouvoir lire le résultat d'une multiplication (4 par défaut)
  *   -n N   arrête le programme après N instructions
  *   -c     sépare le contenu du cache de données de celui de la mémoire vive, pour tester les programmes qui s'en occupent
+ *   -d     ignore pref, sauf pref 30
  *   -p     affiche à la fin le temps passé dans chaque fonction
  *
  * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
@@ -36,6 +37,7 @@ static u64 cyc, icount, rdy[32], mdu, bus_free;
 static u32 T_FILL = 40, T_WB = 36, MDU_LAT = 4;
 static uint8_t* ram; /* contenu de la mémoire vive avec l'option -c, mem étant alors ce que voit le processeur */
 static u32 bad_width;
+static int no_prefetch; /* option -d */
 static struct {
 	u32 a, v;
 	u64 when;
@@ -47,6 +49,7 @@ typedef struct {
 	u32 tag[128][4];
 	uint8_t valid[128][4], dirty[128][4];
 	u64 lru[128][4];
+	u64 ready[128][4]; /* moment où une ligne chargée en avance par pref devient utilisable */
 } cache_t;
 static cache_t D, I;
 static u64 tick;
@@ -119,9 +122,31 @@ static inline void dacc(u32 a, int wr) {
 		D.dirty[set][w] = 0;
 		D.tag[set][w] = a >> 12;
 		D.lru[set][w] = ++tick;
+		D.ready[set][w] = 0;
 	}
+	if(D.ready[set][w] > cyc)
+		cyc = D.ready[set][w];
 	if(wr)
 		D.dirty[set][w] = 1;
+}
+/* pref, sauf 30 : charge une ligne en avance, sans bloquer le processeur. Une seule à la fois. */
+static void prefetch(u32 a) {
+	static u64 last;
+	int w, d;
+	u32 set = (a >> 5) & 127;
+	if(!no_prefetch && a >> 29 != 5 && !look(&D, a, &w)) {
+		if(last > cyc)
+			cyc = last;
+		d = D.valid[set][w] && D.dirty[set][w];
+		last = (bus_free > cyc ? bus_free : cyc) + T_FILL;
+		bus_free = last + (d ? T_WB : 0);
+		leave(set, w);
+		D.valid[set][w] = 1;
+		D.dirty[set][w] = 0;
+		D.tag[set][w] = a >> 12;
+		D.lru[set][w] = ++tick;
+		D.ready[set][w] = last;
+	}
 }
 /* pref 30 : réserve la ligne sans la lire en mémoire, son contenu passe à zéro */
 static void pref30(u32 a) {
@@ -138,6 +163,7 @@ static void pref30(u32 a) {
 		D.dirty[set][w] = 1;
 		D.tag[set][w] = a >> 12;
 		D.lru[set][w] = ++tick;
+		D.ready[set][w] = 0;
 		memset(mem + (a & MASK & ~31u), 0, 32);
 	}
 }
@@ -355,6 +381,7 @@ int main(int ac, char** av) {
 		case 'f': T_FILL = atoi(av[++i]); break;
 		case 'w': T_WB = atoi(av[++i]); break;
 		case 'm': MDU_LAT = atoi(av[++i]); break;
+		case 'd': no_prefetch = 1; break;
 		case 'p': profile = 25; break;
 		case 'c': ram = calloc(1, MASK + 1 + 64); break;
 		case 'n': budget = strtoull(av[++i], 0, 10); break;
@@ -925,6 +952,8 @@ int main(int ac, char** av) {
 			ISSUE();
 			if(rt == 30)
 				pref30(R[rs] + im);
+			else
+				prefetch(R[rs] + im);
 			break;
 		default: die("opcode", op);
 		}

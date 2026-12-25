@@ -1,0 +1,6 @@
+8 bits, transparente : 0 images differentes sur 40, ecart maximal de 0 niveaux
+16 bits, transparente : 0 images differentes sur 40, ecart maximal de 0 niveaux
+avant : 16 bits, transparente et alpha 100 : 40 images differentes sur 40, ecart maximal de 2 niveaux
+apres : 16 bits, transparente et alpha 100 : 0 images differentes sur 40, ecart maximal de 0 niveaux
+16 bits, transparente et alpha 128 : 0 images differentes sur 40, ecart maximal de 0 niveaux
+32 bits, alpha par pixel : 0 images differentes sur 40, ecart maximal de 0 niveaux

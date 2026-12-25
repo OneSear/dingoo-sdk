@@ -12,16 +12,17 @@ avant
   0.0%           42 cyc            2 insn  _start
   0.0%            5 cyc            2 insn  _lcd_set_frame
 apres
--- profile (1687714 cycles)
- 84.1%      1420143 cyc       405202 insn  _memcpy
-  8.7%       147628 cyc        92400 insn  sprite_draw
-  3.0%        50874 cyc        23636 insn  gfx_font_print
-  1.9%        31554 cyc        21760 insn  gfx_tex_draw
-  1.2%        19767 cyc         5382 insn  gfx_rect_fill_draw
-  0.5%         9239 cyc            8 insn  __dcache_writeback_all
-  0.2%         3807 cyc         3764 insn  memcpy
-  0.2%         3752 cyc         2307 insn  main
-  0.1%          857 cyc           67 insn  display_flip
+-- profile (1319048 cycles)
+ 55.2%       727684 cyc       220864 insn  _memcpy
+ 23.2%       305418 cyc       114515 insn  gfx_tex_draw
+ 15.6%       205864 cyc        92550 insn  sprite_draw
+  3.5%        45989 cyc        25320 insn  gfx_font_print
+  1.4%        18385 cyc         4608 insn  _gfx_fill
+  0.7%         9239 cyc            8 insn  __dcache_writeback_all
+  0.3%         3528 cyc         2334 insn  main
+  0.1%         1891 cyc         1080 insn  gfx_rect_fill_draw
+  0.1%          907 cyc           67 insn  display_flip
+  0.0%           50 cyc            4 insn  memcpy
   0.0%           46 cyc            3 insn  _lcd_get_frame
   0.0%           42 cyc            2 insn  _start
   0.0%            5 cyc            2 insn  _lcd_set_frame

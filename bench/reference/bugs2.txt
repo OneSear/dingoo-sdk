@@ -21,7 +21,7 @@ apres : memset(p, 0x100, 8) : renvoie p, premier octet = 0 (attendu 0)
 avant : memset(p, -200, 8)  : renvoie NULL, premier octet = 7 (attendu 56)
 apres : memset(p, -200, 8)  : renvoie p, premier octet = 56 (attendu 56)
 avant : memalign(32,100) = 0x0000001f ; free() de ce bloc : 1 adresse jamais allouee transmise au firmware, situee dans la table interne, 0 bloc rendu
-apres : memalign(32,100) = 0x00828340 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, ailleurs, 1 bloc rendu
+apres : memalign(32,100) = 0x00824f40 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, ailleurs, 1 bloc rendu
 avant : police : 2 blocs alloues au chargement, 1 encore occupe(s) apres gfx_font_delete
 apres : police : 2 blocs alloues au chargement, 0 encore occupe(s) apres gfx_font_delete
 avant : texte : caractere entier = 64 pixels ; decale d'une ligne au-dessus de l'ecran = 0 (attendu 56)

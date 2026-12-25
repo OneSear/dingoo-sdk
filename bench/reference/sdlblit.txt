@@ -1,0 +1,30 @@
+8 bits, opaque : 1500c7df, ecart maximal de 0 centiemes de niveau
+8 bits, transparente : 8ef6a321, ecart maximal de 0 centiemes de niveau
+8 bits, alpha : df2d70d4, ecart maximal de 109 centiemes de niveau
+8 bits, transparente et alpha : 9aa0c634, ecart maximal de 98 centiemes de niveau
+16 bits, opaque : d6e91db9, ecart maximal de 0 centiemes de niveau
+16 bits, transparente : 4dbe0482, ecart maximal de 0 centiemes de niveau
+16 bits, transparente, RLE : f1b1cc47, ecart maximal de 0 centiemes de niveau
+16 bits, alpha : 3c5bb6bf, ecart maximal de 245 centiemes de niveau
+avant : 16 bits, transparente et alpha : 1affe72f, ecart maximal de 93 centiemes de niveau
+apres : 16 bits, transparente et alpha : ace0f66e, ecart maximal de 238 centiemes de niveau
+16 bits, transparente et alpha, RLE : 007ef35e, ecart maximal de 262 centiemes de niveau
+32 bits, opaque : 5af8cd92, ecart maximal de 0 centiemes de niveau
+32 bits, transparente : 278fe9dc, ecart maximal de 0 centiemes de niveau
+32 bits, alpha par pixel : 5a19e435, ecart maximal de 240 centiemes de niveau
+avant : 32 bits, alpha par pixel, RLE : f0754b6e, ecart maximal de 248 centiemes de niveau
+apres : 32 bits, alpha par pixel, RLE : eac45856, ecart maximal de 248 centiemes de niveau
+ROW|8 bits, opaque|13615|6970|1.95
+ROW|8 bits, transparente|15208|8794|1.73
+ROW|8 bits, alpha|80738|80748|1.00
+ROW|8 bits, transparente et alpha|68412|68255|1.00
+ROW|16 bits, opaque|13353|3778|3.53
+ROW|16 bits, transparente|12222|5094|2.40
+ROW|16 bits, transparente, RLE|12003|4583|2.62
+ROW|16 bits, alpha|23944|15323|1.56
+ROW|16 bits, transparente et alpha|106595|18732|5.69
+ROW|16 bits, transparente et alpha, RLE|21397|13627|1.57
+ROW|32 bits, opaque|15619|12389|1.26
+ROW|32 bits, transparente|57341|57323|1.00
+ROW|32 bits, alpha par pixel|25918|19559|1.33
+ROW|32 bits, alpha par pixel, RLE|22455|18930|1.19

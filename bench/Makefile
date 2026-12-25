@@ -14,11 +14,14 @@ CC12    := mipsel-linux-gnu-gcc
 LD12    := mipsel-linux-gnu-ld --no-warn-mismatch
 LDFLAGS := -T bench.ld --warn-unresolved-symbols
 
-# Options des Makefiles du SDK. ARCH12 en est l'équivalent pour GCC 12, avec de quoi accepter ce vieux code.
+# Options des Makefiles du SDK, d'origine puis actuelles. ARCH12 en est l'équivalent pour GCC 12, avec de quoi accepter ce
+# vieux code.
 ARCH   := -G0 -mips32 -mno-abicalls -fno-pic -fomit-frame-pointer -msoft-float -fno-exceptions -DMPU_JZ4740
 ARCH12 := -std=gnu89 -G0 -march=mips32 -mabi=32 -mno-abicalls -fno-pic -fomit-frame-pointer -msoft-float \
           -fno-exceptions -fno-builtin -fno-tree-loop-distribute-patterns -fno-stack-protector -fcommon -DMPU_JZ4740
-SDKOPT := $(ARCH) -O3 -finline-functions -fno-builtin -D_DEBUG -DHAVE_LONG_LONG
+OPT_avant := -O3 -finline-functions
+OPT_apres := -O2
+SDKOPT = $(ARCH) $(OPT_$1) -fno-builtin -D_DEBUG -DHAVE_LONG_LONG
 EXTRA  := -w -MMD -MP
 
 .DELETE_ON_ERROR:
@@ -69,9 +72,12 @@ $(LIBGCC_apres): $(wildcard $(SDK_apres)/src/libgcc/*) | $(HEADERS_apres)
 define object_rules
 $B/o/$1/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
-	@$(CC412) $(SDKOPT) $(INC_$1) $$(OPTIONS) $(EXTRA) -c $$< -o $$@
+	@$(CC412) $(call SDKOPT,$1) $(INC_$1) $$(OPTIONS) $(EXTRA) -c $$< -o $$@
 endef
 $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call object_rules,$v,$d))))
+# Fichiers que les Makefiles du SDK compilent avec d'autres options. t_snd.c contient sound.c.
+$B/o/apres/string.o: OPTIONS := -O3
+$(patsubst %,$B/o/apres/%.o,sound t_snd fixmath): OPTIONS := -O3 -finline-functions
 
 # $(call asm_rules,version)
 define asm_rules
@@ -89,16 +95,17 @@ variant = $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,$1,$2,$3)))
 define variant_rules
 $B/o/$1/$2.o: $3 Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
-	@$(CC412) $(SDKOPT) $(INC_$1) $4 $(EXTRA) -c $$< -o $$@
+	@$(CC412) $(call SDKOPT,$1) $(INC_$1) $4 $(EXTRA) -c $$< -o $$@
 endef
 
 # $(call sdl_rules,version) : programmes qui utilisent SDL
+SDL_TESTS := sdl sdlblit sdlrle sdlmix sdlgame sdlgame_rle
 define sdl_rules
-$B/o/$1/t_sdl.o $B/o/$1/t_slcd.o: $(LIBSDL_$1)
-$B/o/$1/t_sdl.o: OPTIONS := -I$(OUT_$1)/include/SDL
+$(patsubst %,$B/o/$1/t_%.o,$(SDL_TESTS) slcd): $(LIBSDL_$1)
+$(SDL_TESTS:%=$B/o/$1/t_%.o): OPTIONS := -I$(OUT_$1)/include/SDL
 $B/o/$1/t_slcd.o: OPTIONS := -DNDEBUG -I$(OUT_$1)/include/SDL -I$(SDK_$1)/src/SDL/src/video/slcd \
 	-I$(SDK_$1)/samples/sdl_hello_world
-$B/bin/$1/sdl $B/bin/$1/slcd: $(LIBSDL_$1)
+$(patsubst %,$B/bin/$1/%,$(SDL_TESTS) slcd): $(LIBSDL_$1)
 endef
 $(foreach v,$(VERSIONS),$(eval $(call sdl_rules,$v)))
 
@@ -128,7 +135,7 @@ $B/out/$1/$2.out: $B/bin/$1/$2 $B/mipsim Makefile
 endef
 
 # $(call result_rules,nom,versions) : réunit les résultats d'un test, sauf la sortie 1 si elle n'est pas du texte
-BINARY := mad% ogg% float2
+BINARY := mad% ogg% float2 printf
 define result_rules
 TESTS += $1
 $B/out/$1.txt: $(2:%=$B/out/%/$1.out) merge.awk
@@ -146,7 +153,7 @@ $(call test,string,start t_string $(LIBC))
 $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
-$(call test,display,start t_display display stubs_nolcd $(LIBC))
+$(call test,display,start t_display display stubs_nolcd $(LIBC),-n 4000000000)
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
@@ -158,7 +165,7 @@ $(call test,frame_mem80,$(FRAME),-f 80 -w 60)
 
 # Sans l'instruction pref 30
 NOPREF = $(patsubst graphics,graphics_nopref30,$(1:string=string_nopref30))
-$(eval $(call variant_rules,apres,string_nopref30,$(SDK_apres)/src/libc/string.c,-DNO_PREF30))
+$(eval $(call variant_rules,apres,string_nopref30,$(SDK_apres)/src/libc/string.c,-O3 -DNO_PREF30))
 $(eval $(call variant_rules,apres,graphics_nopref30,$(SDK_apres)/src/sml/graphics.c,-DNO_PREF30))
 $(call test,string_nopref30,start t_string $(call NOPREF,$(LIBC)),,,apres)
 $(call test,gfx_nopref30,start t_gfx $(call NOPREF,$(DRAW)),,,apres)
@@ -169,6 +176,9 @@ $(foreach o,src/t_gfx src/t_edges $(addprefix $(SDK_apres)/src/sml/,graphics spr
 	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,-DSML_COLOR_32BIT)))
 $(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
 $(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
+
+# Options propres à libm dans son Makefile
+LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
 
 # Son, virgule fixe, TGA, SDL, allocation, nombres flottants
 $(call test,sound,start t_snd fixmath stubs $(LIBC))
@@ -181,9 +191,17 @@ $(call test,trig,start t_trig fixmath string stubs_strict,-n 100000000)
 $(call test,tga,start stdio_names t_tga graphics sprite fixmath display stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
 $(call test,sdl,start t_sdl stubs $(LIBC))
+$(call test,sdlblit,start t_sdlblit stubs $(LIBC))
+$(call test,sdlrle,start t_sdlrle stubs $(LIBC))
+$(call test,sdlmix,start t_sdlmix stubs $(LIBC))
+$(call test,sdlgame,start t_sdlgame stubs $(LIBC))
+# La même image avec l'option SDL_RLEACCEL et un fond décalé d'un pixel
+$(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,t_sdlgame_rle,src/t_sdlgame.c,-DRLE -DSHIFT=1 $$(OPTIONS))))
+$(call test,sdlgame_rle,start t_sdlgame_rle stubs $(LIBC))
 $(call test,slcd,start t_slcd control timer time malloc snprintf stubs_strict $(LIBC))
 $(call test,misc,start t_misc malloc snprintf stubs_libc string)
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
+$(call test,printf,start t_printf malloc snprintf stubs_libc string)
 $(call test,float,start t_float string)
 $(call test,float2,start t_float2 string)
 
@@ -192,6 +210,38 @@ TESTS += float_ieee
 $B/out/float_ieee.txt: $B/ieee $(VERSIONS:%=$B/out/%/float2.out)
 	@cd $B/out && ../ieee $(VERSIONS:%=%/float2.out) > $(@F)
 	@echo "  float_ieee"
+
+# Textes de sprintf(), comparés à ceux de la bibliothèque C de Linux
+TESTS += printf_linux
+$B/printf_host: src/t_printf.c
+	@mkdir -p $(@D)
+	@gcc -O2 -w -DHOST $< -o $@
+$B/out/printf_linux.txt: $B/printf_host $(VERSIONS:%=$B/out/%/printf.out)
+	@$B/printf_host > $B/out/printf_host.out
+	@for v in $(VERSIONS); do \
+		paste -d '\n' $B/out/printf_host.out $B/out/$$v/printf.out | awk -v v=$$v 'NR % 2 { s = $$0; next } \
+			s != $$0 { n++ } END { print v " : " n + 0 " textes faux sur " NR / 2 }'; \
+	done > $@
+	@echo "  printf_linux"
+
+# Fonctions float de libm : durée dans le simulateur, puis précision sur l'ordinateur
+LIBM := e_atan2 e_rem_pio2 e_sqrt f_asin f_atan2 f_round f_sqrt f_trig k_cos k_rem_pio2 k_sin k_standard s_atan \
+        s_copysign s_fabs s_finite s_floor s_isnan s_lib_version s_matherr s_rint s_scalbn s_sin w_atan2 w_sqrt
+$(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libm_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT))))
+$(call test,libm,start t_libm $(LIBM:%=libm_%) stubs $(LIBC),,,apres)
+FLOATS := sinf cosf tanf sqrtf atanf atan2f asinf acosf floorf ceilf fabsf expf logf log10f powf fmodf
+TESTS  += float_all
+$B/floatall: floatall.c $(wildcard $(SDK_apres)/src/libm/f_*) $(SDK_apres)/src/libm/math.h Makefile
+	@mkdir -p $B/o/host
+	@for f in $(SDK_apres)/src/libm/f_*.c; do \
+		gcc -O2 -w -fno-builtin -fno-strict-aliasing $(foreach f,$(FLOATS),-D$f=sdk_$f) -c $$f \
+			-o $B/o/host/$$(basename $$f .c).o || exit 1; \
+	done
+	@gcc -O2 -Wall -fopenmp $< $B/o/host/f_*.o -lm -o $@
+$B/out/float_all.txt: $B/floatall
+	@mkdir -p $(@D)
+	@$< > $@
+	@echo "  float_all"
 
 # Virgule fixe sur toutes les valeurs, sans passer par le simulateur
 define fixall_rules
@@ -282,32 +332,34 @@ codec = $(foreach v,$(or $7,$(VERSIONS)),$(foreach d,src $(SDK_$v)/src/$2,$(eval
 define codec_rules
 $B/o/$1/$2/%.o: $5/%.c Makefile $(SDK_$1)/src/$3/Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
-	@$4 $(filter-out $(if $(findstring OPT_SPEED,$4),-DOPT_ACCURACY),$($3_$1)) -I$(SDK_$1)/src/$3 $(INC_$1) \
+	@$(subst @OPT@,$(OPT_$1),$4) \
+		$(filter-out $(if $(findstring OPT_SPEED,$4),-DOPT_ACCURACY),$($3_$1)) -I$(SDK_$1)/src/$3 $(INC_$1) \
 		$(EXTRA) -c $$< -o $$@
 endef
-CODEC := $(CC412) $(ARCH) -finline-functions -fno-builtin -D_DEBUG
+# @OPT@ devient les options de chaque SDK
+CODEC := $(CC412) $(ARCH) -fno-builtin -D_DEBUG
 # Options de décodage, lues dans les Makefiles de libmad et de Tremor
 $(foreach v,$(VERSIONS),$(eval libmad_$v := $(shell sed -n 's/\r//; s/^MAD_OPTS *= *//p' $(SDK_$v)/src/libmad/Makefile)))
 $(foreach v,$(VERSIONS),$(eval tremor_$v := -DHAVE_ALLOCA_H))
 MAD := bit fixed frame huffman layer12 layer3 stream synth t_mad timer
 OGG := bitwise block codebook floor0 floor1 framing info mapping0 mdct registry res012 sharedbook synthesis \
        t_ogg vorbisbuffer vorbisfile window
-$(call codec,mad,libmad,$(MAD),media_mp3,$(CODEC) -O3)
-$(call codec,mad_O2,libmad,$(MAD),media_mp3,$(CODEC) -O2,,apres)
-$(call codec,mad_speed,libmad,$(MAD),media_mp3,$(CODEC) -O3 -DOPT_SPEED,,apres)
+$(call codec,mad,libmad,$(MAD),media_mp3,$(CODEC) @OPT@)
+$(call codec,mad_O3,libmad,$(MAD),media_mp3,$(CODEC) -O3 -finline-functions,,apres)
+$(call codec,mad_speed,libmad,$(MAD),media_mp3,$(CODEC) @OPT@ -DOPT_SPEED,,apres)
 $(call codec,mad_gcc12_O2,libmad,$(MAD),media_mp3,$(CC12) $(ARCH12) -O2,$(LD12),apres)
-$(call codec,mad_profile,libmad,$(MAD),media_mp3,$(CODEC) -O3,,,-p)
-$(call codec,ogg,tremor,$(OGG),media_ogg,$(CODEC) -O3)
-$(call codec,ogg_O2,tremor,$(OGG),media_ogg,$(CODEC) -O2,,apres)
+$(call codec,mad_profile,libmad,$(MAD),media_mp3,$(CODEC) @OPT@,,,-p)
+$(call codec,ogg,tremor,$(OGG),media_ogg,$(CODEC) @OPT@)
+$(call codec,ogg_O3,tremor,$(OGG),media_ogg,$(CODEC) -O3 -finline-functions,,apres)
 $(call codec,ogg_gcc12_O2,tremor,$(OGG),media_ogg,$(CC12) $(ARCH12) -O2,$(LD12),apres)
 $(call codec,ogg_gcc12_O3,tremor,$(OGG),media_ogg,$(CC12) $(ARCH12) -O3,$(LD12),apres)
-$(call codec,ogg_profile,tremor,$(OGG),media_ogg,$(CODEC) -O3,,,-p)
+$(call codec,ogg_profile,tremor,$(OGG),media_ogg,$(CODEC) @OPT@,,,-p)
 # Source qui ne permet pas de revenir en arrière
-$(call codec,ogg_stream,tremor,$(OGG),media_ogg,$(CODEC) -O3 -DSTREAM)
+$(call codec,ogg_stream,tremor,$(OGG),media_ogg,$(CODEC) @OPT@ -DSTREAM)
 
 # Écarts entre les sons décodés
 TESTS += mad_diff
-MAD_SOUNDS := avant/mad.out $(addprefix apres/,mad.out mad_O2.out mad_speed.out mad_gcc12_O2.out)
+MAD_SOUNDS := avant/mad.out $(addprefix apres/,mad.out mad_O3.out mad_speed.out mad_gcc12_O2.out)
 $B/out/mad_diff.txt: $B/pcmdiff $(MAD_SOUNDS:%=$B/out/%)
 	@cd $B/out && ../pcmdiff $(MAD_SOUNDS) > $(@F)
 	@echo "  mad_diff"
@@ -349,7 +401,7 @@ sdk: $B/mipsim
 	@echo "SDK compilé, avec ses $(words $(SAMPLES)) exemples. Application de test :"
 	@$(MAKE) -C $(DINGOO_SDK)/test CC='$(CC412) -w -Dmain=app_main' main.o > $B/log/app.txt 2>&1
 	@for f in $(TESTAPP); do \
-		name=$${f%% *}; $(CC412) $(SDKOPT) -w -I$(DINGOO_SDK)/include -Isrc -c src/$$f -o $B/o/app/$${name%.*}.o || exit 1; \
+		name=$${f%% *}; $(CC412) $(call SDKOPT,apres) -w -I$(DINGOO_SDK)/include -Isrc -c src/$$f -o $B/o/app/$${name%.*}.o || exit 1; \
 	done
 	@$(LD412) $(LDFLAGS) $(foreach f,printf fprintf sprintf abort,--defsym $f=_$f) -o $B/app $B/o/app/*.o \
 		$(DINGOO_SDK)/test/main.o -L$(DINGOO_SDK)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt

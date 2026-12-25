@@ -1,4 +1,4 @@
 apres/mad.out : ecart maximal 1, ecart moyen 0.001 sur 32767 (179712 valeurs)
-apres/mad_O2.out : ecart maximal 1, ecart moyen 0.001 sur 32767 (179712 valeurs)
+apres/mad_O3.out : ecart maximal 1, ecart moyen 0.001 sur 32767 (179712 valeurs)
 apres/mad_speed.out : ecart maximal 2, ecart moyen 0.314 sur 32767 (179712 valeurs)
 apres/mad_gcc12_O2.out : ecart maximal 1, ecart moyen 0.001 sur 32767 (179712 valeurs)

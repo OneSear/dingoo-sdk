@@ -1,0 +1,9 @@
+avant : crc=dd4c23b9
+apres : crc=0f607389
+ROW|fond 320x240|1312564|378821|3.46
+ROW|40 tuiles 16x16|209206|111442|1.88
+ROW|30 sprites 32x32 transparents|544051|345486|1.57
+ROW|10 sprites 32x32 translucides|1123281|252420|4.45
+ROW|8 images 32x32, 32 bits|273542|212134|1.29
+ROW|24 lettres 8x8, 8 bits|53256|46960|1.13
+ROW|image complete|3515901|1347265|2.61

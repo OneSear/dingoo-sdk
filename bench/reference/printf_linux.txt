@@ -1,0 +1,2 @@
+avant : 4830 textes faux sur 18734
+apres : 0 textes faux sur 18734
