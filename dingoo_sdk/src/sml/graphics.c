@@ -1,5 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <dingoo/cache.h>
 #include <sml/graphics.h>
 #include <sml/display.h>
 #include <sml/fixmath.h>
@@ -26,6 +28,82 @@ inline gfx_color gfx_color_rgb(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
 
 inline gfx_color gfx_color_rand(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
 	return gfx_color_rgb((inRed + (rand() % (256 - inRed))), (inGreen + (rand() % (256 - inGreen))), (inBlue + (rand() % (256 - inBlue))));
+}
+
+
+
+// A word that holds one or two pixels.
+typedef uint32_t __attribute__((may_alias)) _gfx_word_t;
+
+// Writes the same color to inCount pixels that follow each other.
+static void _gfx_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount) {
+	if(inCount <= 0)
+		return;
+
+	#ifdef SML_COLOR_32BIT
+	uint32_t tempColor = inColor;
+	#else
+	uint32_t tempColor = (((uint32_t)inColor << 16) | inColor);
+	if((uintptr_t)outDest & 2) {
+		*(outDest++) = inColor;
+		inCount--;
+	}
+	#endif
+
+	_gfx_word_t* tempDest  = (_gfx_word_t*)outDest;
+	int32_t      tempCount = ((inCount * sizeof(gfx_color)) >> 2);
+	if(tempCount >= (DCACHE_PREPARE_MIN >> 2)) {
+		for(; (uintptr_t)tempDest & (DCACHE_LINE_SIZE - 1); tempCount--)
+			*(tempDest++) = tempColor;
+		for(; tempCount >= 8; tempCount -= 8, tempDest += 8) {
+			__dcache_line_prepare(tempDest);
+			tempDest[0] = tempColor;
+			tempDest[1] = tempColor;
+			tempDest[2] = tempColor;
+			tempDest[3] = tempColor;
+			tempDest[4] = tempColor;
+			tempDest[5] = tempColor;
+			tempDest[6] = tempColor;
+			tempDest[7] = tempColor;
+		}
+	}
+	for(; tempCount >= 8; tempCount -= 8, tempDest += 8) {
+		tempDest[0] = tempColor;
+		tempDest[1] = tempColor;
+		tempDest[2] = tempColor;
+		tempDest[3] = tempColor;
+		tempDest[4] = tempColor;
+		tempDest[5] = tempColor;
+		tempDest[6] = tempColor;
+		tempDest[7] = tempColor;
+	}
+	for(; tempCount > 0; tempCount--)
+		*(tempDest++) = tempColor;
+
+	#ifndef SML_COLOR_32BIT
+	if(inCount & 1)
+		*(gfx_color*)tempDest = inColor;
+	#endif
+}
+
+// Copies inCount pixels that follow each other.
+static inline void _gfx_copy(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount) {
+	if(inCount >= 24) {
+		memcpy(outDest, inSrc, (inCount * sizeof(gfx_color)));
+		return;
+	}
+	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
+		uint32_t a = inSrc[0];
+		uint32_t b = inSrc[1];
+		uint32_t c = inSrc[2];
+		uint32_t d = inSrc[3];
+		outDest[0] = a;
+		outDest[1] = b;
+		outDest[2] = c;
+		outDest[3] = d;
+	}
+	for(; inCount > 0; inCount--)
+		*(outDest++) = *(inSrc++);
 }
 
 
@@ -62,27 +140,15 @@ bool gfx_render_target_set(gfx_texture* inTexture) {
 }
 
 void gfx_render_target_clear(gfx_color inColor) {
-	#ifdef SML_COLOR_32BIT
-	uint32_t tempPixelColor = inColor;
-	#else
-	uint32_t tempPixelColor = (inColor << 16) | inColor;
-	#endif
-
-	uint32_t* tempLineStart = (uint32_t*)gfx_render_target->address;
-	uint32_t* tempBlockEnd;
-	tempBlockEnd = (uint32_t*)((uintptr_t)gfx_render_target->address + (gfx_render_target->width * gfx_render_target->height * sizeof(gfx_color)));
-	while(tempLineStart < tempBlockEnd) {
-		*(tempLineStart++) = tempPixelColor;
-		*(tempLineStart++) = tempPixelColor;
-		*(tempLineStart++) = tempPixelColor;
-		*(tempLineStart++) = tempPixelColor;
-	}
+	_gfx_fill(gfx_render_target->address, inColor, (gfx_render_target->width * gfx_render_target->height));
 }
 
 void gfx_render_target_swap() {
 	if(gfx_render_target != &gfx_frame_buffer)
 		return;
-	gfx_frame_buffer.address = display_flip(_gfx_display);
+	void* tempBuffer = display_flip(_gfx_display);
+	if(tempBuffer != NULL)
+		gfx_frame_buffer.address = tempBuffer;
 }
 
 
@@ -99,62 +165,92 @@ gfx_texture* gfx_tex_allocate(uint32_t width, uint32_t height) {
 	return tempTexture;
 }
 
+// Reads a TGA file with 16, 24 or 32 bits per pixel, compressed or not.
+static gfx_texture* _gfx_tga_read(FILE* inFile) {
+	uint8_t tempHeader[18];
+	if(fread(tempHeader, 18, 1, inFile) != 1)
+		return NULL;
+
+	uint32_t tempWidth     = (tempHeader[12] | (tempHeader[13] << 8));
+	uint32_t tempHeight    = (tempHeader[14] | (tempHeader[15] << 8));
+	uint32_t tempPixelSize = ((tempHeader[16] + 7) >> 3);
+	bool     tempPacked    = (tempHeader[2] == 10);
+	if(((tempHeader[2] != 2) && !tempPacked) || (tempPixelSize < 2) || (tempPixelSize > 4))
+		return NULL;
+
+	// The identification field and the palette, if there are any, come before the pixels.
+	uint32_t tempSkip = tempHeader[0];
+	if(tempHeader[1] != 0)
+		tempSkip += ((tempHeader[5] | (tempHeader[6] << 8)) * ((tempHeader[7] + 7) >> 3));
+	if(tempSkip != 0)
+		fseek(inFile, tempSkip, SEEK_CUR);
+
+	gfx_texture* tempTexture = gfx_tex_allocate(tempWidth, tempHeight);
+	if(tempTexture == NULL)
+		return NULL;
+
+	// The lines are stored from bottom to top, unless this bit is set.
+	gfx_color* tempLine   = (gfx_color*)tempTexture->address;
+	int32_t    tempStride = tempWidth;
+	if((tempHeader[17] & 0x20) == 0) {
+		tempLine  += ((tempHeight - 1) * tempWidth);
+		tempStride = -tempStride;
+	}
+
+	uint8_t   tempPacket[128 * 4]; // A packet holds at most 128 pixels, and may run on to the next line.
+	uint32_t  tempLeft = (tempWidth * tempHeight);
+	uint32_t  tempX    = 0;
+	while(tempLeft != 0) {
+		uint32_t tempCount  = 128;
+		bool     tempRepeat = false; // The packet is made of a single pixel, to be repeated.
+		if(tempPacked) {
+			uint8_t tempPacketHeader = 0;
+			fread(&tempPacketHeader, 1, 1, inFile);
+			tempCount  = ((tempPacketHeader & 0x7F) + 1);
+			tempRepeat = ((tempPacketHeader & 0x80) != 0);
+		}
+		if(tempCount > tempLeft)
+			tempCount = tempLeft;
+		tempLeft -= tempCount;
+
+		// The pixels missing from a truncated file are black.
+		uint32_t tempSize = ((tempRepeat ? 1 : tempCount) * tempPixelSize);
+		uint32_t tempRead = fread(tempPacket, 1, tempSize, inFile);
+		if(tempRead != tempSize)
+			memset(&tempPacket[tempRead], 0, (tempSize - tempRead));
+
+		uint8_t*  tempPtr   = tempPacket;
+		gfx_color tempColor = 0;
+		for(; tempCount != 0; tempCount--) {
+			if(tempPtr != &tempPacket[tempSize]) {
+				if(tempPixelSize == 2) {
+					uint32_t tempValue = (tempPtr[0] | (tempPtr[1] << 8));
+					uint8_t  tempRed   = ((tempValue >> 7) & 0xF8);
+					uint8_t  tempGreen = ((tempValue >> 2) & 0xF8);
+					uint8_t  tempBlue  = ((tempValue << 3) & 0xF8);
+					tempColor = gfx_color_rgb((tempRed | (tempRed >> 5)), (tempGreen | (tempGreen >> 5)), (tempBlue | (tempBlue >> 5)));
+				} else {
+					tempColor = gfx_color_rgb(tempPtr[2], tempPtr[1], tempPtr[0]);
+				}
+				tempPtr += tempPixelSize;
+			}
+			tempLine[tempX++] = tempColor;
+			if(tempX == tempWidth) {
+				tempX     = 0;
+				tempLine += tempStride;
+			}
+		}
+	}
+
+	return tempTexture;
+}
+
 gfx_texture* _gfx_tex_load_tga(FILE* tempFile) {
 	if(tempFile == NULL)
 		return NULL;
 
-	uint8_t  tga_ident_size;
-	uint8_t  tga_color_map_type;
-	uint8_t  tga_image_type;
-	uint16_t tga_color_map_start;
-	uint16_t tga_color_map_length;
-	uint8_t  tga_color_map_bpp;
-	uint16_t tga_origin_x;
-	uint16_t tga_origin_y;
-	uint16_t tga_width;
-	uint16_t tga_height;
-	uint8_t  tga_bpp;
-	uint8_t  tga_descriptor;
-
-	fread(&tga_ident_size, 1, 1, tempFile);
-	fread(&tga_color_map_type, 1, 1, tempFile);
-	fread(&tga_image_type, 1, 1, tempFile);
-	fread(&tga_color_map_start, 2, 1, tempFile);
-	fread(&tga_color_map_length, 2, 1, tempFile);
-	fread(&tga_color_map_bpp, 1, 1, tempFile);
-	fread(&tga_origin_x, 2, 1, tempFile);
-	fread(&tga_origin_y, 2, 1, tempFile);
-	fread(&tga_width, 2, 1, tempFile);
-	fread(&tga_height, 2, 1, tempFile);
-	fread(&tga_bpp, 1, 1, tempFile);
-	fread(&tga_descriptor, 1, 1, tempFile);
-
-	bool upside_down = ((tga_descriptor & 0x20) == 0);
-
-	gfx_texture* tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + (tga_width * tga_height * sizeof(gfx_color)));
-	if(tempTexture == NULL) {
-		fclose(tempFile);
-		return NULL;
-	}
-	tempTexture->address = (void*)((uintptr_t)tempTexture + sizeof(gfx_texture));
-	tempTexture->width   = tga_width;
-	tempTexture->height  = tga_height;
-
-	uintptr_t i, j, k;
-	uint8_t tempColor[3];
-	gfx_color* tempTexPtr = tempTexture->address;
-	for(j = 0; j < tga_height; j++) {
-		k  = (upside_down ? (tga_height - (j + 1)) : j);
-		k *= tga_width;
-		for(i = 0; i < tga_width; i++) {
-			fread(&tempColor[2], 1, 1, tempFile);
-			fread(&tempColor[1], 1, 1, tempFile);
-			fread(&tempColor[0], 1, 1, tempFile);
-			tempTexPtr[k + i] = gfx_color_rgb(tempColor[0], tempColor[1], tempColor[2]);
-		}
-	}
+	gfx_texture* tempTexture = _gfx_tga_read(tempFile);
 	fclose(tempFile);
-
 	return tempTexture;
 }
 
@@ -178,80 +274,56 @@ bool gfx_tex_save_tga(const char* inPath, gfx_texture* inTexture) {
 	if((inPath == NULL) || (inTexture == NULL) || (inTexture->address == NULL))
 		return false;
 
-	bool useBuffer = false;
-	FILE* tempFile = NULL;
-	int bufSize = 18 + inTexture->width * inTexture->height * 3;
-	uint8_t* tempBuf = (uint8_t*)malloc(bufSize);
-	if (tempBuf == NULL) {
-		tempFile = fopen(inPath, "wb");
-		if(tempFile == NULL)
+	// The whole image is written at once if there is enough memory, otherwise one line at a time.
+	uint32_t tempLines    = inTexture->height;
+	uint32_t tempLineSize = (inTexture->width * 3);
+	uint8_t* tempBuffer   = (uint8_t*)malloc(tempLines * tempLineSize);
+	if(tempBuffer == NULL) {
+		tempLines  = 1;
+		tempBuffer = (uint8_t*)malloc(tempLineSize);
+		if(tempBuffer == NULL)
 			return false;
 	}
-	else {
-		tempFile = fmemopen(tempBuf, bufSize, "wb");
-		useBuffer = true;
+
+	FILE* tempFile = fopen(inPath, "wb");
+	if(tempFile == NULL) {
+		free(tempBuffer);
+		return false;
 	}
 
-	uint8_t  tga_ident_size = 0;
-	uint8_t  tga_color_map_type = 0;
-	uint8_t  tga_image_type = 2;
-	uint16_t tga_color_map_start = 0;
-	uint16_t tga_color_map_length = 0;
-	uint8_t  tga_color_map_bpp = 0;
-	uint16_t tga_origin_x = 0;
-	uint16_t tga_origin_y = 0;
-	int16_t  tga_width = inTexture->width;
-	int16_t  tga_height = inTexture->height;
-	uint8_t  tga_bpp = 24;
-	uint8_t  tga_descriptor = 0x20;
+	uint8_t tempHeader[18] = { 0 };
+	tempHeader[2]  = 2; // True color, not compressed.
+	tempHeader[12] = inTexture->width;
+	tempHeader[13] = (inTexture->width >> 8);
+	tempHeader[14] = inTexture->height;
+	tempHeader[15] = (inTexture->height >> 8);
+	tempHeader[16] = 24;
+	tempHeader[17] = 0x20; // From top to bottom.
+	fwrite(tempHeader, 18, 1, tempFile);
 
-	fwrite(&tga_ident_size, 1, 1, tempFile);
-	fwrite(&tga_color_map_type, 1, 1, tempFile);
-	fwrite(&tga_image_type, 1, 1, tempFile);
-	fwrite(&tga_color_map_start, 2, 1, tempFile);
-	fwrite(&tga_color_map_length, 2, 1, tempFile);
-	fwrite(&tga_color_map_bpp, 1, 1, tempFile);
-	fwrite(&tga_origin_x, 2, 1, tempFile);
-	fwrite(&tga_origin_y, 2, 1, tempFile);
-	fwrite(&tga_width, 2, 1, tempFile);
-	fwrite(&tga_height, 2, 1, tempFile);
-	fwrite(&tga_bpp, 1, 1, tempFile);
-	fwrite(&tga_descriptor, 1, 1, tempFile);
-
-	uintptr_t i;
-	uint8_t tempColor[3];
+	uint32_t   i, j;
 	gfx_color* tempTexPtr = inTexture->address;
-	for(i = 0; i < (tga_width * tga_height); i++) {
-		#ifdef SML_COLOR_32BIT
-		tempColor[0]  = (tempTexPtr[i] >> 16);
-		tempColor[1]  = (tempTexPtr[i] >> 8);
-		tempColor[2]  = (tempTexPtr[i]);
-		#else
-		tempColor[0]  = ((tempTexPtr[i] >> 8) & 0xF8);
-		tempColor[0] |= (tempColor[0] >> 5);
-		tempColor[1]  = ((tempTexPtr[i] >> 3) & 0xFC);
-		tempColor[1] |= (tempColor[1] >> 6);
-		tempColor[2]  = ((tempTexPtr[i] << 3) & 0xF8);
-		tempColor[2] |= (tempColor[2] >> 5);
-		#endif
-		fwrite(&tempColor[2], 1, 1, tempFile);
-		fwrite(&tempColor[1], 1, 1, tempFile);
-		fwrite(&tempColor[0], 1, 1, tempFile);
-	}
-
-	if (useBuffer) {
-		fclose(tempFile);
-		tempFile = fopen(inPath, "wb");
-		if(tempFile == NULL) {
-			free(tempBuf);
-			return false;
+	for(j = 0; j < inTexture->height; j += tempLines) {
+		uint8_t* tempPtr = tempBuffer;
+		for(i = (tempLines * inTexture->width); i != 0; i--, tempTexPtr++, tempPtr += 3) {
+			#ifdef SML_COLOR_32BIT
+			tempPtr[0]  = (*tempTexPtr);
+			tempPtr[1]  = (*tempTexPtr >> 8);
+			tempPtr[2]  = (*tempTexPtr >> 16);
+			#else
+			tempPtr[0]  = ((*tempTexPtr << 3) & 0xF8);
+			tempPtr[0] |= (tempPtr[0] >> 5);
+			tempPtr[1]  = ((*tempTexPtr >> 3) & 0xFC);
+			tempPtr[1] |= (tempPtr[1] >> 6);
+			tempPtr[2]  = ((*tempTexPtr >> 8) & 0xF8);
+			tempPtr[2] |= (tempPtr[2] >> 5);
+			#endif
 		}
-
-		fwrite(tempBuf, bufSize, 1, tempFile);
-		free(tempBuf);
+		fwrite(tempBuffer, tempLineSize, tempLines, tempFile);
 	}
 
 	fclose(tempFile);
+	free(tempBuffer);
 
 	return true;
 }
@@ -274,75 +346,27 @@ inline void gfx_point_draw(int16_t inX, int16_t inY, gfx_color inColor) {
 
 
 
-void _gfx_line_draw_h(int16_t inX0, int16_t inX1, int16_t inY, gfx_color inColor) {
+void _gfx_line_draw_h(int32_t inX0, int32_t inX1, int32_t inY, gfx_color inColor) {
 	if((inY < 0) || (inY >= gfx_render_target->height))
 		return;
-	if(inX0 == inX1)
-		return;
 
-	if(inX0 > inX1) {
-		inX0 = inX0 ^ inX1;
-		inX1 = inX0 ^ inX1;
-		inX0 = inX0 ^ inX1;
-	}
+	int32_t tempStart = MAX(MIN(inX0, inX1), 0);
+	int32_t tempEnd   = MIN(MAX(inX0, inX1), gfx_render_target->width);
 
-	if(inX0 >= gfx_render_target->width)
-		return;
-	if(inX1 < 0)
-		return;
-
-	if(inX0 < 0)
-		inX0 = 0;
-	if(inX1 > gfx_render_target->width)
-		inX1 = gfx_render_target->width;
-	inX1 -= inX0;
-
-	#ifndef SML_COLOR_32BIT
-	if(((inX0 | inX1) & 1) == 0) {
-		uint32_t* tempStart32 = (uint32_t*)((uintptr_t)gfx_render_target->address + (((inY * gfx_render_target->width) + inX0) * sizeof(gfx_color)));
-		uint32_t* tempEnd32   = (uint32_t*)((uintptr_t)tempStart32 + (inX1 * sizeof(gfx_color)));
-		uint32_t  tempColor32 = (inColor << 16) | inColor;
-		while(tempStart32 < tempEnd32)
-			*(tempStart32++) = tempColor32;
-		return;
-	}
-	#endif
-
-	gfx_color* tempStart = (gfx_color*)((uintptr_t)gfx_render_target->address + (((inY * gfx_render_target->width) + inX0) * sizeof(gfx_color)));
-	gfx_color* tempEnd   = (gfx_color*)((uintptr_t)tempStart + (inX1 * sizeof(gfx_color)));
-	while(tempStart < tempEnd)
-		*(tempStart++) = inColor;
+	gfx_color* tempLine = &((gfx_color*)gfx_render_target->address)[inY * gfx_render_target->width];
+	_gfx_fill(&tempLine[tempStart], inColor, (tempEnd - tempStart));
 }
 
-void _gfx_line_draw_v(int16_t inX, int16_t inY0, int16_t inY1, gfx_color inColor) {
+void _gfx_line_draw_v(int32_t inX, int32_t inY0, int32_t inY1, gfx_color inColor) {
 	if((inX < 0) || (inX >= gfx_render_target->width))
 		return;
-	if(inY0 == inY1)
-		return;
 
-	if(inY0 > inY1) {
-		inY0 = inY0 ^ inY1;
-		inY1 = inY0 ^ inY1;
-		inY0 = inY0 ^ inY1;
-	}
+	int32_t tempY   = MAX(MIN(inY0, inY1), 0);
+	int32_t tempEnd = MIN(MAX(inY0, inY1), gfx_render_target->height);
 
-	if(inY0 >= gfx_render_target->height)
-		return;
-	if(inY1 < 0)
-		return;
-
-	if(inY0 < 0)
-		inY0 = 0;
-	if(inY1 > gfx_render_target->height)
-		inY1 = gfx_render_target->height;
-	inY1 -= inY0;
-
-	gfx_color* tempStart = (gfx_color*)((uintptr_t)gfx_render_target->address + (((inY0 * gfx_render_target->width) + inX) * sizeof(gfx_color)));
-	gfx_color* tempEnd   = (gfx_color*)((uintptr_t)tempStart + ((inY1 * gfx_render_target->width) * sizeof(gfx_color)));
-	while(tempStart < tempEnd) {
-		*tempStart = inColor;
-		tempStart += gfx_render_target->width;
-	}
+	gfx_color* tempPtr = &((gfx_color*)gfx_render_target->address)[(tempY * gfx_render_target->width) + inX];
+	for(; tempY < tempEnd; tempY++, tempPtr += gfx_render_target->width)
+		*tempPtr = inColor;
 }
 
 void _gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_color inColor) {
@@ -464,20 +488,20 @@ void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t in
 uint8_t _gfx_line_clip(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1) {
 	if((inX0 < 0) && (inX1 < 0))
 		return _GFX_CLIP_ALL;
-	if((inX0 >= gfx_render_target->width) && (inX1 > gfx_render_target->width))
+	if((inX0 >= gfx_render_target->width) && (inX1 >= gfx_render_target->width))
 		return _GFX_CLIP_ALL;
 	if((inY0 < 0) && (inY1 < 0))
 		return _GFX_CLIP_ALL;
-	if((inY0 >= gfx_render_target->height) && (inY1 > gfx_render_target->height))
+	if((inY0 >= gfx_render_target->height) && (inY1 >= gfx_render_target->height))
 		return _GFX_CLIP_ALL;
 
 	if((inX0 < 0) || (inX1 < 0))
 		return _GFX_CLIP_PART;
-	if((inX0 >= gfx_render_target->width) || (inX1 > gfx_render_target->width))
+	if((inX0 >= gfx_render_target->width) || (inX1 >= gfx_render_target->width))
 		return _GFX_CLIP_PART;
 	if((inY0 < 0) || (inY1 < 0))
 		return _GFX_CLIP_PART;
-	if((inY0 >= gfx_render_target->height) || (inY1 > gfx_render_target->height))
+	if((inY0 >= gfx_render_target->height) || (inY1 >= gfx_render_target->height))
 		return _GFX_CLIP_PART;
 
 	return _GFX_CLIP_NONE;
@@ -485,13 +509,11 @@ uint8_t _gfx_line_clip(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1) {
 
 void gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_color inColor) {
 	if(inY0 == inY1) {
-		if((inY0 >= 0) && (inY0 < gfx_render_target->height))
-			_gfx_line_draw_h(inX0, inX1, inY0, inColor);
+		_gfx_line_draw_h(inX0, inX1, inY0, inColor);
 		return;
 	}
 	if(inX0 == inX1) {
-		if((inX0 >= 0) && (inX0 < gfx_render_target->width))
-			_gfx_line_draw_v(inX0, inY0, inY1, inColor);
+		_gfx_line_draw_v(inX0, inY0, inY1, inColor);
 		return;
 	}
 	switch(_gfx_line_clip(inX0, inY0, inX1, inY1)) {
@@ -508,94 +530,34 @@ void gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_c
 
 
 
+// A negative size goes to the left or to the top of inX, inY.
 void gfx_rect_draw(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_color inColor) {
-	if(((inX + inWidth) <= 0) || (inX >= gfx_render_target->width))
-		return;
-	if(((inY + inHeight) <= 0) || (inY >= gfx_render_target->height))
+	if((inWidth == 0) || (inHeight == 0))
 		return;
 
-	if(inWidth < 0) {
-		inX += inWidth;
-		inWidth = -inWidth;
-	}
-	if(inHeight < 0) {
-		inY += inHeight;
-		inHeight = -inHeight;
-	}
+	int32_t tempX0 = MIN(inX, (inX + inWidth));
+	int32_t tempX1 = MAX(inX, (inX + inWidth));
+	int32_t tempY0 = MIN(inY, (inY + inHeight));
+	int32_t tempY1 = MAX(inY, (inY + inHeight));
 
-	gfx_color* tempBuffer = (gfx_color*)gfx_render_target->address;
-	uintptr_t i, j;
-	j = 0;
-	for(j = inY, i = (inX > 0 ? inX : 0); (i < gfx_render_target->width) && (i < (inX + inWidth)); i++)
-		tempBuffer[(j * gfx_render_target->width) + i] = inColor;
-	for(j = (inY + 1); (j < gfx_render_target->height) && (j < (inY + inHeight - 1)); j++) {
-		if(inX >= 0)
-			tempBuffer[(j * gfx_render_target->width) + inX] = inColor;
-		if((inX + inWidth - 1) < gfx_render_target->width)
-			tempBuffer[(j * gfx_render_target->width) + (inX + inWidth - 1)] = inColor;
-	}
-	for(j = (inY + inHeight - 1), i = (inX > 0 ? inX : 0); (i < gfx_render_target->width) && (i < (inX + inWidth)); i++)
-		tempBuffer[(j * gfx_render_target->width) + i] = inColor;
+	_gfx_line_draw_h(tempX0, tempX1, tempY0, inColor);
+	_gfx_line_draw_h(tempX0, tempX1, (tempY1 - 1), inColor);
+	_gfx_line_draw_v(tempX0, tempY0, tempY1, inColor);
+	_gfx_line_draw_v((tempX1 - 1), tempY0, tempY1, inColor);
 }
 
 void gfx_rect_fill_draw(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, gfx_color inColor) {
-	if(((inX + inWidth) <= 0) || (inX >= gfx_render_target->width))
-		return;
-	if(((inY + inHeight) <= 0) || (inY >= gfx_render_target->height))
-		return;
+	int32_t tempX   = MAX(MIN(inX, (inX + inWidth)), 0);
+	int32_t tempY   = MAX(MIN(inY, (inY + inHeight)), 0);
+	int32_t tempEnd = MIN(MAX(inY, (inY + inHeight)), gfx_render_target->height);
+	int32_t tempWidth = (MIN(MAX(inX, (inX + inWidth)), gfx_render_target->width) - tempX);
 
-	if(inWidth < 0) {
-		inX += inWidth;
-		inWidth = -inWidth;
-	}
-	if(inHeight < 0) {
-		inY += inHeight;
-		inHeight = -inHeight;
-	}
-	if(inX < 0) {
-		inWidth += inX;
-		inX = 0;
-	}
-	if((inX + inWidth) > gfx_render_target->width)
-		inWidth = (gfx_render_target->width - inX);
-	if(inY < 0) {
-		inHeight += inY;
-		inY = 0;
-	}
-	if((inY + inHeight) > gfx_render_target->height)
-		inHeight = (gfx_render_target->height - inY);
-
-	gfx_color* tempBuffer = (gfx_color*)gfx_render_target->address;
-	uintptr_t i, j;
-	for(j = inY; (j < gfx_render_target->height) && (j < (inY + inHeight)); j++) {
-		for(i = inX; (i < gfx_render_target->width) && (i < (inX + inWidth)); i++) {
-			tempBuffer[(j * gfx_render_target->width) + i] = inColor;
-		}
-	}
+	gfx_color* tempLine = &((gfx_color*)gfx_render_target->address)[(tempY * gfx_render_target->width) + tempX];
+	for(; tempY < tempEnd; tempY++, tempLine += gfx_render_target->width)
+		_gfx_fill(tempLine, inColor, tempWidth);
 }
 
 
-
-inline uint8_t _gfx_tri_clip(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2) {
-	bool tempClipX[3];
-	bool tempClipY[3];
-	tempClipX[0] = ((inX0 < 0) || (inX0 > gfx_render_target->width));
-	tempClipX[1] = ((inX1 < 0) || (inX1 > gfx_render_target->width));
-	tempClipX[2] = ((inX2 < 0) || (inX2 > gfx_render_target->width));
-	tempClipY[0] = ((inY0 < 0) || (inY0 > gfx_render_target->height));
-	tempClipY[1] = ((inY1 < 0) || (inY1 > gfx_render_target->height));
-	tempClipY[2] = ((inY2 < 0) || (inY2 > gfx_render_target->height));
-
-	if(tempClipX[0] && tempClipX[1] && tempClipX[2])
-		return _GFX_CLIP_ALL;
-	if(tempClipY[0] && tempClipY[1] && tempClipY[2])
-		return _GFX_CLIP_ALL;
-	if(tempClipX[0] || tempClipX[1] || tempClipX[2])
-		return _GFX_CLIP_PART;
-	if(tempClipY[0] || tempClipY[1] || tempClipY[2])
-		return _GFX_CLIP_PART;
-	return _GFX_CLIP_NONE;
-}
 
 void gfx_tri_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor) {
 	gfx_line_draw(inX0, inY0, inX1, inY1, inColor);
@@ -603,202 +565,99 @@ void gfx_tri_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_
 	gfx_line_draw(inX2, inY2, inX0, inY0, inColor);
 }
 
-void _gfx_tri_fill_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor) {
-	int32_t tempX[3] = { inX0, inX1, inX2 };
-	int32_t i;
-	for(i = 0; i < 3; i++) {
-		tempX[i] <<= 16;
-		tempX[i] += 0x00008000;
+// Fills the lines from inY to inEndY, between two sides given as 16.16 fixed point.
+static void _gfx_tri_fill_lines(int32_t inY, int32_t inEndY, int32_t inX0, int32_t inDx0, int32_t inX1, int32_t inDx1, gfx_color inColor) {
+	if(inY < 0) {
+		inX0 -= (inY * inDx0);
+		inX1 -= (inY * inDx1);
+		inY = 0;
 	}
+	if(inEndY > gfx_render_target->height)
+		inEndY = gfx_render_target->height;
 
-	if(inY0 > inY1) {
-		tempX[0] = tempX[0] ^ tempX[1];
-		tempX[1] = tempX[0] ^ tempX[1];
-		tempX[0] = tempX[0] ^ tempX[1];
-		inY0 = inY0 ^ inY1;
-		inY1 = inY0 ^ inY1;
-		inY0 = inY0 ^ inY1;
-	}
-	if(inY0 > inY2) {
-		tempX[0] = tempX[0] ^ tempX[2];
-		tempX[2] = tempX[0] ^ tempX[2];
-		tempX[0] = tempX[0] ^ tempX[2];
-		inY0 = inY0 ^ inY2;
-		inY2 = inY0 ^ inY2;
-		inY0 = inY0 ^ inY2;
-	}
-	if(inY1 > inY2) {
-		tempX[1] = tempX[1] ^ tempX[2];
-		tempX[2] = tempX[1] ^ tempX[2];
-		tempX[1] = tempX[1] ^ tempX[2];
-		inY1 = inY1 ^ inY2;
-		inY2 = inY1 ^ inY2;
-		inY1 = inY1 ^ inY2;
-	}
-
-	int32_t tempDx[3];
-	if((inY1 - inY0) > 0)
-		tempDx[0] = (tempX[1] - tempX[0]) / (inY1 - inY0);
-	else
-		tempDx[0] = tempX[1] - tempX[0];
-	if((inY2 - inY0) > 0)
-		tempDx[1] = (tempX[2] - tempX[0]) / (inY2 - inY0);
-	else
-		tempDx[1] = 0;
-	if((inY2 - inY1) > 0)
-		tempDx[2] = (tempX[2] - tempX[1]) / (inY2 - inY1);
-	else
-		tempDx[2] = 0;
-
-	int32_t tempStartX = tempX[0];
-	int32_t tempStartY = inY0;
-	int32_t tempEndX   = tempX[0];
-	gfx_color* tempBuffer = (gfx_color*)(gfx_render_target->address);
-	tempBuffer = &tempBuffer[inY0 * gfx_render_target->width];
-	if(tempDx[0] > tempDx[1]) {
-		for(; tempStartY < inY1; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[1], tempEndX += tempDx[0]) {
-			if((tempStartY < 0) || (tempStartY >= gfx_render_target->height))
-				continue;
-			for(i = MAX(0, (tempStartX >> 16)); i < MIN(gfx_render_target->width, (tempEndX >> 16)); i++)
-				tempBuffer[i] = inColor;
-		}
-		tempEndX = tempX[1];
-		for(; tempStartY < inY2; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[1], tempEndX += tempDx[2]) {
-			if((tempStartY < 0) || (tempStartY >= gfx_render_target->height))
-				continue;
-			for(i = MAX(0, (tempStartX >> 16)); i < MIN(gfx_render_target->width, (tempEndX >> 16)); i++)
-				tempBuffer[i] = inColor;
-		}
-	} else {
-		for(; tempStartY < inY1; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[0], tempEndX += tempDx[1]) {
-			if((tempStartY < 0) || (tempStartY >= gfx_render_target->height))
-				continue;
-			for(i = MAX(0, (tempStartX >> 16)); i < MIN(gfx_render_target->width, (tempEndX >> 16)); i++)
-				tempBuffer[i] = inColor;
-		}
-		tempStartX = tempX[1];
-		tempStartY = inY1;
-		tempBuffer = (gfx_color*)(gfx_render_target->address);
-		tempBuffer = &tempBuffer[inY1 * gfx_render_target->width];
-		for(; tempStartY < inY2; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[2], tempEndX += tempDx[1]) {
-			if((tempStartY < 0) || (tempStartY >= gfx_render_target->height))
-				continue;
-			for(i = MAX(0, (tempStartX >> 16)); i < MIN(gfx_render_target->width, (tempEndX >> 16)); i++)
-				tempBuffer[i] = inColor;
-		}
+	gfx_color* tempLine = &((gfx_color*)gfx_render_target->address)[inY * gfx_render_target->width];
+	for(; inY < inEndY; inY++, tempLine += gfx_render_target->width, inX0 += inDx0, inX1 += inDx1) {
+		int32_t tempStart = MAX((inX0 >> 16), 0);
+		int32_t tempEnd   = MIN((inX1 >> 16), gfx_render_target->width);
+		_gfx_fill(&tempLine[tempStart], inColor, (tempEnd - tempStart));
 	}
 }
 
-void _gfx_tri_fill_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor) {
-	int32_t tempX[3] = { inX0, inX1, inX2 };
-
-	int32_t i;
-	for(i = 0; i < 3; i++) {
-		tempX[i] <<= 16;
-		tempX[i] += 0x00008000;
-	}
-
-	if(inY0 > inY1) {
-		tempX[0] = tempX[0] ^ tempX[1];
-		tempX[1] = tempX[0] ^ tempX[1];
-		tempX[0] = tempX[0] ^ tempX[1];
-		inY0 = inY0 ^ inY1;
-		inY1 = inY0 ^ inY1;
-		inY0 = inY0 ^ inY1;
-	}
-	if(inY0 > inY2) {
-		tempX[0] = tempX[0] ^ tempX[2];
-		tempX[2] = tempX[0] ^ tempX[2];
-		tempX[0] = tempX[0] ^ tempX[2];
-		inY0 = inY0 ^ inY2;
-		inY2 = inY0 ^ inY2;
-		inY0 = inY0 ^ inY2;
-	}
-	if(inY1 > inY2) {
-		tempX[1] = tempX[1] ^ tempX[2];
-		tempX[2] = tempX[1] ^ tempX[2];
-		tempX[1] = tempX[1] ^ tempX[2];
-		inY1 = inY1 ^ inY2;
-		inY2 = inY1 ^ inY2;
-		inY1 = inY1 ^ inY2;
-	}
-
-	int32_t tempDx[3];
-	if((inY1 - inY0) > 0)
-		tempDx[0] = (tempX[1] - tempX[0]) / (inY1 - inY0);
-	else
-		tempDx[0] = tempX[1] - tempX[0];
-	if((inY2 - inY0) > 0)
-		tempDx[1] = (tempX[2] - tempX[0]) / (inY2 - inY0);
-	else
-		tempDx[1] = 0;
-	if((inY2 - inY1) > 0)
-		tempDx[2] = (tempX[2] - tempX[1]) / (inY2 - inY1);
-	else
-		tempDx[2] = 0;
-
-	int32_t tempStartX = tempX[0];
-	int32_t tempStartY = inY0;
-	int32_t tempEndX   = tempX[0];
-	gfx_color* tempBuffer = (gfx_color*)(gfx_render_target->address);
-	tempBuffer = &tempBuffer[inY0 * gfx_render_target->width];
-	if(tempDx[0] > tempDx[1]) {
-		for(; tempStartY < inY1; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[1], tempEndX += tempDx[0]) {
-			for(i = (tempStartX >> 16); i < (tempEndX >> 16); i++)
-				tempBuffer[i] = inColor;
-		}
-		tempEndX = tempX[1];
-		for(; tempStartY < inY2; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[1], tempEndX += tempDx[2]) {
-			for(i = (tempStartX >> 16); i < (tempEndX >> 16); i++)
-				tempBuffer[i] = inColor;
-		}
-	} else {
-		for(; tempStartY < inY1; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[0], tempEndX += tempDx[1]) {
-			for(i = (tempStartX >> 16); i < (tempEndX >> 16); i++)
-				tempBuffer[i] = inColor;
-		}
-		tempStartX = tempX[1];
-		tempStartY = inY1;
-		tempBuffer = (gfx_color*)(gfx_render_target->address);
-		tempBuffer = &tempBuffer[inY1 * gfx_render_target->width];
-		for(; tempStartY < inY2; tempStartY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempStartX += tempDx[2], tempEndX += tempDx[1]) {
-			for(i = (tempStartX >> 16); i < (tempEndX >> 16); i++)
-				tempBuffer[i] = inColor;
-		}
-	}
+static inline void _gfx_swap(int32_t* inA, int32_t* inB) {
+	int32_t tempA = *inA;
+	*inA = *inB;
+	*inB = tempA;
 }
 
 void gfx_tri_fill_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, int16_t inX2, int16_t inY2, gfx_color inColor) {
-	switch(_gfx_tri_clip(inX0, inY0, inX1, inY1, inX2, inY2)) {
-		case _GFX_CLIP_NONE:
-			_gfx_tri_fill_draw(inX0, inY0, inX1, inY1, inX2, inY2, inColor);
-			break;
-		case _GFX_CLIP_PART:
-			_gfx_tri_fill_draw_clipped(inX0, inY0, inX1, inY1, inX2, inY2, inColor);
-			break;
-		case _GFX_CLIP_ALL:
-			break;
+	if((inX0 < 0) && (inX1 < 0) && (inX2 < 0))
+		return;
+	if((inX0 >= gfx_render_target->width) && (inX1 >= gfx_render_target->width) && (inX2 >= gfx_render_target->width))
+		return;
+
+	// Sort the corners from top to bottom.
+	int32_t tempX[3] = { inX0, inX1, inX2 };
+	int32_t tempY[3] = { inY0, inY1, inY2 };
+	if(tempY[0] > tempY[1]) {
+		_gfx_swap(&tempX[0], &tempX[1]);
+		_gfx_swap(&tempY[0], &tempY[1]);
+	}
+	if(tempY[0] > tempY[2]) {
+		_gfx_swap(&tempX[0], &tempX[2]);
+		_gfx_swap(&tempY[0], &tempY[2]);
+	}
+	if(tempY[1] > tempY[2]) {
+		_gfx_swap(&tempX[1], &tempX[2]);
+		_gfx_swap(&tempY[1], &tempY[2]);
+	}
+
+	// The longest side goes from top to bottom. Is the corner in the middle on its right?
+	int32_t tempHeight0 = (tempY[1] - tempY[0]);
+	int32_t tempHeight1 = (tempY[2] - tempY[1]);
+	int32_t tempHeight  = (tempY[2] - tempY[0]);
+	bool    tempRight   = (((int64_t)(tempX[1] - tempX[0]) * tempHeight) > ((int64_t)(tempX[2] - tempX[0]) * tempHeight0));
+
+	int32_t tempDx0 = (tempHeight0 > 0 ? (((tempX[1] - tempX[0]) << 16) / tempHeight0) : 0);
+	int32_t tempDx1 = (tempHeight1 > 0 ? (((tempX[2] - tempX[1]) << 16) / tempHeight1) : 0);
+	int32_t tempDx  = (tempHeight > 0 ? (((tempX[2] - tempX[0]) << 16) / tempHeight) : 0);
+
+	int32_t tempTop    = ((tempX[0] << 16) + 0x00008000);
+	int32_t tempMiddle = ((tempX[1] << 16) + 0x00008000);
+	int32_t tempLong   = (tempTop + (tempHeight0 * tempDx));
+	if(tempRight) {
+		_gfx_tri_fill_lines(tempY[0], tempY[1], tempTop, tempDx, tempTop, tempDx0, inColor);
+		_gfx_tri_fill_lines(tempY[1], tempY[2], tempLong, tempDx, tempMiddle, tempDx1, inColor);
+	} else {
+		_gfx_tri_fill_lines(tempY[0], tempY[1], tempTop, tempDx0, tempTop, tempDx, inColor);
+		_gfx_tri_fill_lines(tempY[1], tempY[2], tempMiddle, tempDx1, tempLong, tempDx, inColor);
 	}
 }
+
 
 
 void gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture) {
 	if(inTexture == NULL)
 		return;
 
-	gfx_color* tempBuffer = gfx_render_target->address;
-	gfx_color* tempTexture = inTexture->address;
+	// Part of the texture that is on the screen.
+	int32_t tempLeft   = (inX < 0 ? -inX : 0);
+	int32_t tempTop    = (inY < 0 ? -inY : 0);
+	int32_t tempWidth  = (MIN(inTexture->width, (gfx_render_target->width - inX)) - tempLeft);
+	int32_t tempHeight = (MIN(inTexture->height, (gfx_render_target->height - inY)) - tempTop);
+	if((tempWidth <= 0) || (tempHeight <= 0))
+		return;
 
-	int16_t x, y, i, j;
-	for(j = 0, y = inY; (j < inTexture->height) && (y < gfx_render_target->height); j++, y++) {
-		if (y < 0)
-			continue;
-		for(i = 0, x = inX; (i < inTexture->width) && (x < gfx_render_target->width); i++, x++) {
-			if (x < 0)
-				continue;
-			tempBuffer[(y * gfx_render_target->width) + x] = tempTexture[(j * inTexture->width) + i];
-		}
+	gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((inY + tempTop) * gfx_render_target->width) + (inX + tempLeft)];
+	gfx_color* tempSrc  = &((gfx_color*)inTexture->address)[(tempTop * inTexture->width) + tempLeft];
+
+	// The lines follow each other in memory when both widths are the same.
+	if((tempWidth == inTexture->width) && (tempWidth == gfx_render_target->width)) {
+		tempWidth *= tempHeight;
+		tempHeight = 1;
 	}
+
+	for(; tempHeight != 0; tempHeight--, tempDest += gfx_render_target->width, tempSrc += inTexture->width)
+		_gfx_copy(tempDest, tempSrc, tempWidth);
 }
 
 
@@ -843,7 +702,7 @@ void gfx_font_delete(gfx_font* inFont) {
 	if(inFont == NULL)
 		return;
 
-	if(inFont->texture == NULL)
+	if(inFont->texture != NULL)
 		free(inFont->texture);
 
 	free(inFont);
@@ -895,20 +754,20 @@ void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) 
 	if((inFont == NULL) || (inString == NULL) || (inFont->texture == NULL))
 		return;
 
-	gfx_color* tempBuffer = gfx_render_target->address;
-	gfx_color* tempFont = inFont->texture->address;
-	uint8_t*  tempChar;
-	int16_t   tempX = inX;
-	int16_t   tempY = inY;
-	uintptr_t i, j, x, y;
+	int32_t  tempStride = inFont->texture->width;
+	int32_t  tempWidth  = (inFont->texture->width >> 4);
+	int32_t  tempHeight = (inFont->texture->height >> 4);
+	int32_t  tempX      = inX;
+	int32_t  tempY      = inY;
+	uint8_t* tempChar;
 
 	for(tempChar = (uint8_t*)inString; *tempChar != '\0'; tempChar++) {
 		if(*tempChar == ' ') {
-			tempX += (inFont->texture->width >> 4);
+			tempX += tempWidth;
 			continue;
 		}
 		if(*tempChar == '\t') {
-			tempX += ((inFont->texture->width >> 4) << 2);
+			tempX += (tempWidth << 2);
 			continue;
 		}
 		if(*tempChar == '\r') {
@@ -917,28 +776,36 @@ void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) 
 		}
 		if(*tempChar == '\n') {
 			tempX = inX;
-			tempY += (inFont->texture->height >> 4);
+			tempY += tempHeight;
 			continue;
 		}
 
-		if (inFont->colorize) {
-			for(j = ((*tempChar >> 4) * (inFont->texture->height >> 4)), y = tempY; (j < (((*tempChar >> 4) + 1) * (inFont->texture->height >> 4))) && (y < gfx_render_target->height); j++, y++) {
-				for(i = ((*tempChar & 0x0F) * (inFont->texture->width >> 4)), x = tempX; (i < (((*tempChar & 0x0F) + 1) * (inFont->texture->width >> 4))) && (x < gfx_render_target->width); i++, x++) {
-					if (tempFont[(j * inFont->texture->width) + i] != inFont->colorKey) {
-						tempBuffer[(y * gfx_render_target->width) + x] = ~(tempFont[(j * inFont->texture->width) + i]) | inFont->fontColor;
+		// Part of the character that is on the screen.
+		int32_t tempLeft  = MAX(-tempX, 0);
+		int32_t tempTop   = MAX(-tempY, 0);
+		int32_t tempCols  = (MIN(tempWidth, (gfx_render_target->width - tempX)) - tempLeft);
+		int32_t tempLines = (MIN(tempHeight, (gfx_render_target->height - tempY)) - tempTop);
+		if((tempCols > 0) && (tempLines > 0)) {
+			gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((tempY + tempTop) * gfx_render_target->width) + (tempX + tempLeft)];
+			gfx_color* tempSrc  = &((gfx_color*)inFont->texture->address)[((((*tempChar >> 4) * tempHeight) + tempTop) * tempStride) + ((*tempChar & 0x0F) * tempWidth) + tempLeft];
+			gfx_color  tempKey  = inFont->colorKey;
+			for(; tempLines != 0; tempLines--, tempDest += (gfx_render_target->width - tempCols), tempSrc += (tempStride - tempCols)) {
+				gfx_color* tempEnd = &tempSrc[tempCols];
+				if(inFont->colorize) {
+					gfx_color tempColor = inFont->fontColor;
+					for(; tempSrc != tempEnd; tempSrc++, tempDest++) {
+						if(*tempSrc != tempKey)
+							*tempDest = (~(*tempSrc) | tempColor);
 					}
-				}
-			}
-		} else {
-			for(j = ((*tempChar >> 4) * (inFont->texture->height >> 4)), y = tempY; (j < (((*tempChar >> 4) + 1) * (inFont->texture->height >> 4))) && (y < gfx_render_target->height); j++, y++) {
-				for(i = ((*tempChar & 0x0F) * (inFont->texture->width >> 4)), x = tempX; (i < (((*tempChar & 0x0F) + 1) * (inFont->texture->width >> 4))) && (x < gfx_render_target->width); i++, x++) {
-					if (tempFont[(j * inFont->texture->width) + i] != inFont->colorKey) {
-						tempBuffer[(y * gfx_render_target->width) + x] = tempFont[(j * inFont->texture->width) + i];
+				} else {
+					for(; tempSrc != tempEnd; tempSrc++, tempDest++) {
+						if(*tempSrc != tempKey)
+							*tempDest = *tempSrc;
 					}
 				}
 			}
 		}
-		tempX += (inFont->texture->width >> 4);
+		tempX += tempWidth;
 	}
 }
 

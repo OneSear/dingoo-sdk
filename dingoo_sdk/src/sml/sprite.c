@@ -150,7 +150,7 @@ sprite* _sprite_load(FILE* tempFile) {
 			fclose(tempFile);
 			return NULL;
 		}
-		if(fread(tempFrame, 2, tempFrameLen, tempFile) != (int)tempFrameLen) {
+		if(fread(tempFrame, 2, tempFrameLen, tempFile) != tempFrameLen) {
 			free(tempFrame);
 			sprite_delete(tempSprite);
 			fclose(tempFile);
@@ -255,40 +255,76 @@ sprite* sprite_load_from_tga_buffer(uint8_t* tgaFileData, size_t bufferSize, gfx
 
 
 
+// Draws opaque pixels that follow each other.
+static inline void _sprite_copy(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount) {
+	#ifndef SML_COLOR_32BIT
+	if(inCount >= 24) {
+		memcpy(outDest, inSrc, (inCount << 1));
+		return;
+	}
+	#endif
+	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
+		uint32_t a = inSrc[0];
+		uint32_t b = inSrc[1];
+		uint32_t c = inSrc[2];
+		uint32_t d = inSrc[3];
+		outDest[0] = a;
+		outDest[1] = b;
+		outDest[2] = c;
+		outDest[3] = d;
+	}
+	for(; inCount > 0; inCount--)
+		*(outDest++) = *(inSrc++);
+}
+
 void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 	if(inSprite == NULL)
 		return;
 	if(inFrame >= inSprite->frame_count)
 		return;
 
-	if((inX >= gfx_render_target->width) || (inY >= gfx_render_target->height))
+	int32_t tempWidth      = inSprite->width;
+	int32_t tempHeight     = inSprite->height;
+	int32_t tempDestWidth  = gfx_render_target->width;
+	int32_t tempDestHeight = gfx_render_target->height;
+	if((inX >= tempDestWidth) || (inY >= tempDestHeight))
 		return;
-	if(((inX + inSprite->width) < 0) || ((inY + inSprite->height) < 0))
+	if(((inX + tempWidth) <= 0) || ((inY + tempHeight) <= 0))
 		return;
 
-	uint16_t* tempPtr = inSprite->frame_data[inFrame];
-	uint16_t tempX, tempY;
-	uintptr_t i, tempLen, tempChunkSize;
-	for(tempLen = 0, tempX = 0, tempY = 0; tempY < inSprite->height;) {
-		tempChunkSize = (tempPtr[tempLen] & 0x7FFF);
-		if((tempPtr[tempLen] & 0x8000) != 0) {
-			tempLen++;
-			for(i = 0; i < tempChunkSize; i++) {
-				gfx_point_draw((inX + tempX), (inY + tempY), (gfx_color)tempPtr[tempLen]);
-				tempLen++;
-				tempX++;
-				if(tempX >= inSprite->width) {
-					tempX = 0;
-					tempY++;
-				}
+	const uint16_t* tempPtr  = inSprite->frame_data[inFrame];
+	gfx_color*      tempLine = &((gfx_color*)gfx_render_target->address)[inY * tempDestWidth];
+	int32_t         tempX    = inX;
+	int32_t         tempY    = inY;
+	int32_t         tempEndX = (inX + tempWidth);
+	int32_t         tempEndY = (inY + tempHeight);
+	if(tempEndY > tempDestHeight)
+		tempEndY = tempDestHeight;
+
+	while(tempY < tempEndY) {
+		// A chunk of transparent pixels, or of opaque ones that follow it. It may run on to the next lines.
+		int32_t tempChunk = (*tempPtr & 0x7FFF);
+		bool    tempSolid = ((*(tempPtr++) & 0x8000) != 0);
+		do {
+			int32_t tempCount = (tempEndX - tempX);
+			if(tempCount > tempChunk)
+				tempCount = tempChunk;
+			if(tempSolid) {
+				int32_t tempLeft  = (tempX < 0 ? -tempX : 0);
+				int32_t tempRight = (tempDestWidth - tempX);
+				if(tempRight > tempCount)
+					tempRight = tempCount;
+				if((tempY >= 0) && (tempY < tempEndY))
+					_sprite_copy(&tempLine[tempX + tempLeft], &tempPtr[tempLeft], (tempRight - tempLeft));
+				tempPtr += tempCount;
 			}
-			continue;
-		}
-		tempLen++;
-		tempX += tempChunkSize;
-		while(tempX >= inSprite->width) {
-			tempX -= inSprite->width;
-			tempY++;
-		}
+			tempX     += tempCount;
+			tempChunk -= tempCount;
+			if(tempX == tempEndX) {
+				tempX     = inX;
+				tempY++;
+				tempLine += tempDestWidth;
+			}
+		} while(tempChunk != 0);
 	}
 }

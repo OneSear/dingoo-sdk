@@ -20,7 +20,7 @@ extern "C"
 #define DISPLAY_FORMAT_CLUT8    4 /*!< 8-bit color look-up table */
 #define DISPLAY_FORMAT_RGB332   5 /*!< 8 bpp, 3 in red, 3 in green, and 2 in blue */
 #define DISPLAY_FORMAT_RGB565   6 /*!< 16 bpp, 5 in red, 6 in green, and 5 in blue */
-#define DISPLAY_FORMAT_RGB888   7 /*!< 32 bpp, 8 in red, 8 in green, and 8 in blue */
+#define DISPLAY_FORMAT_RGB888   7 /*!< 24 bpp, 8 in red, 8 in green, and 8 in blue */
 #define DISPLAY_FORMAT_RGBA2222 8 /*!< 8 bpp, 2 in red, 2 in green, and 2 in blue, ignore 2 bits */
 #define DISPLAY_FORMAT_RGBA5551 9 /*!< 16 bpp, 5 in red, 5 in green, and 5 in blue, ignore one bit */
 #define DISPLAY_FORMAT_RGBA4444 10 /*!< 16 bpp, 4 in red, 4 in green, and 4 in blue, ignore 4 bits */ 
@@ -29,19 +29,20 @@ extern "C"
 
 #define DISPLAY_HFLIP          (1 << 4) /*!< Flip the display horizontally */
 #define DISPLAY_VFLIP          (1 << 5) /*!< Flip the display vertically */
-#define DISPLAY_ROTATE         (1 << 6) /*!< Rotate the display */
-#define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display */
+#define DISPLAY_ROTATE         (1 << 6) /*!< Rotate the display by 90 degrees clockwise, before it is flipped. The image is then up to 240 pixels wide and 320 pixels high */
+#define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen. Without this flag, a smaller display is centered on a black screen */
 #define DISPLAY_FILTER_NEAREST (0 << 8) /*!< Resize the display using nearest-neighbor algorithm (usually ugly but fast) */
 #define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower) */
 #define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< Use a preallocated buffer, so it won't be freed from memory when the display is freed */
 #define DISPLAY_PALETTE_STATIC (1 << 10) /*!< Use a preallocated palette, so it won't be freed from memory when the display is freed */
+#define DISPLAY_DIRECT         (1 << 11) /*!< Draw straight into the memory of the screen, which spares display_flip() a copy. Each call to display_flip() changes the address of the buffer (gfx_render_target_swap() takes care of it) and leaves an older image there: draw the whole screen again for each frame. Only for a 320x240 RGB565 display that is not flipped nor rotated, without a buffer of your own */
 
 /*! Stores information about the display.
 */
 typedef struct {
 	uint16_t width; /*!< width of the display */
 	uint16_t height; /*!< height of the display */
-	uint16_t stride; /*!< the byte offset between one scan line and the next scan line in that block of memory */
+	uint16_t stride; /*!< the number of pixels between one scan line and the next scan line in that block of memory */
 	uint32_t flags; /*!< formatting flags to apply to this display */
 	void*    buffer; /*!< the location of the display buffer */
 	void*    palette; /*!< the location of the palette buffer */
@@ -50,7 +51,7 @@ typedef struct {
 /*! Creates a display with the specified attributes.
 	\param inWidth the width of the display
 	\param inHeight the height of the dislpay
-	\param inStride holds the byte offset between one scan line and the next scan line in that block of memory
+	\param inStride the number of pixels between one scan line and the next scan line in that block of memory, 0 for the width
 	\param inFlags flags to apply to the display
 	\param inBuffer the address of the dislpay buffer to use
 	\param inPalette the address of the pallete to use
@@ -75,6 +76,7 @@ extern void     display_clear(display* inDisplay);
 
 /*! Prints the specified display to the LCD for viewing.
 	\param inDisplay the display to display
+	\return the address of the buffer for the next image, or NULL if nothing could be displayed
 */
 extern void*    display_flip(display* inDisplay);
 
