@@ -107,7 +107,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <sys/types.h>
-#include <ctype.h>
+#include <stdint.h>
 
 #undef HAVE_SNPRINTF
 #undef HAVE_VSNPRINTF
@@ -152,17 +152,10 @@
 
 /*
  * dopr(): poor man's version of doprintf
+ *
+ * Everything is written while the format is read, and no memory is allocated. Arguments that are given by position
+ * ("%2$s") are first put in a table.
  */
-
-/* format read states */
-#define DP_S_DEFAULT 0
-#define DP_S_FLAGS   1
-#define DP_S_MIN     2
-#define DP_S_DOT     3
-#define DP_S_MAX     4
-#define DP_S_MOD     5
-#define DP_S_CONV    6
-#define DP_S_DONE    7
 
 /* format flags - Bits */
 #define DP_F_MINUS 	(1 << 0)
@@ -171,7 +164,10 @@
 #define DP_F_NUM   	(1 << 3)
 #define DP_F_ZERO  	(1 << 4)
 #define DP_F_UP    	(1 << 5)
-#define DP_F_UNSIGNED 	(1 << 6)
+
+/* What comes before a signed number */
+#define DP_SIGN(negative, flags) \
+	((negative) ? "-" : ((flags) & DP_F_PLUS) ? "+" : ((flags) & DP_F_SPACE) ? " " : "")
 
 /* Conversion Flags */
 #define DP_C_CHAR    1
@@ -181,788 +177,438 @@
 #define DP_C_LLONG   5
 #define DP_C_SIZET   6
 
-/* Chunk types */
-#define CNK_FMT_STR 0
-#define CNK_INT     1
-#define CNK_OCTAL   2
-#define CNK_UINT    3
-#define CNK_HEX     4
-#define CNK_FLOAT   5
-#define CNK_CHAR    6
-#define CNK_STRING  7
-#define CNK_PTR     8
-#define CNK_NUM     9
-#define CNK_PRCNT   10
+#define DP_MAX_ARGS  32 /* for arguments given by position */
 
-#define char_to_int(p) ((p)- '0')
-#ifndef MAX
-#define MAX(p,q) (((p) >= (q)) ? (p) : (q))
-#endif
+#define is_digit(c) ((unsigned int)(c) - '0' < 10)
 
-struct pr_chunk {
-	int type; /* chunk type */
-	int num; /* parameter number */
-	int min; 
-	int max;
+/* Applications should stay small, and inlining these functions would not save much time */
+#define DP_FUNCTION  static __attribute__((noinline))
+
+/* What follows a '%' */
+struct dp_spec {
+	char type; /* one of "duoxfcsn%", or 0 at the end of the format */
+	char cflags;
 	int flags;
-	int cflags;
-	int start;
-	int len;
+	int min; /* width */
+	int max; /* precision, -1 if there is none */
+	int num; /* position of the argument, 0 for the next one */
+	int min_num; /* same thing for the width and the precision, -1 if they are not arguments */
+	int max_num;
+};
+
+union dp_arg {
 	LLONG value;
 	LDOUBLE fvalue;
-	char *strvalue;
+	const char *strvalue;
 	void *pnum;
-	struct pr_chunk *min_star;
-	struct pr_chunk *max_star;
-	struct pr_chunk *next;
 };
 
-struct pr_chunk_x {
-	struct pr_chunk **chunks;
-	int num;
+struct dp_args {
+	va_list ap;
+	union dp_arg table[DP_MAX_ARGS];
 };
 
-static int dopr(char *buffer, size_t maxlen, const char *format, 
-		   va_list args_in);
-static void fmtstr(char *buffer, size_t *currlen, size_t maxlen,
-		    char *value, int flags, int min, int max);
-static void fmtint(char *buffer, size_t *currlen, size_t maxlen,
-		    LLONG value, int base, int min, int max, int flags);
-static void fmtfp(char *buffer, size_t *currlen, size_t maxlen,
-		   LDOUBLE fvalue, int min, int max, int flags);
-static void dopr_outch(char *buffer, size_t *currlen, size_t maxlen, char c);
-static struct pr_chunk *new_chunk(void);
-static int add_cnk_list_entry(struct pr_chunk_x **list,
-				int max_num, struct pr_chunk *chunk);
-
-static int dopr(char *buffer, size_t maxlen, const char *format, va_list args_in)
-{
-	char ch;
-	int state;
-	int pflag;
-	int pnum;
-	int pfirst;
+struct dp_out {
+	char *buffer;
 	size_t currlen;
-	va_list args;
-	const char *base;
-	struct pr_chunk *chunks = NULL;
-	struct pr_chunk *cnk = NULL;
-	struct pr_chunk_x *clist = NULL;
-	int max_pos;
-	int ret = -1;
+	size_t maxlen;
+};
 
-	VA_COPY(args, args_in);
+DP_FUNCTION void dopr_text(struct dp_out *out, const char *text, size_t len)
+{
+	size_t room = (out->currlen < out->maxlen) ? (out->maxlen - out->currlen) : 0;
+	char *dest = out->buffer + out->currlen;
 
-	state = DP_S_DEFAULT;
-	pfirst = 1;
-	pflag = 0;
-	pnum = 0;
-
-	max_pos = 0;
-	base = format;
-	ch = *format++;
-	
-	/* retrieve the string structure as chunks */
-	while (state != DP_S_DONE) {
-		if (ch == '\0') 
-			state = DP_S_DONE;
-
-		switch(state) {
-		case DP_S_DEFAULT:
-			
-			if (cnk) {
-				cnk->next = new_chunk();
-				cnk = cnk->next;
-			} else {
-				cnk = new_chunk();
-			}
-			if (!cnk) goto done;
-			if (!chunks) chunks = cnk;
-			
-			if (ch == '%') {
-				state = DP_S_FLAGS;
-				ch = *format++;
-			} else {
-				cnk->type = CNK_FMT_STR;
-				cnk->start = format - base -1;
-				while ((ch != '\0') && (ch != '%')) ch = *format++;
-				cnk->len = format - base - cnk->start -1;
-			}
-			break;
-		case DP_S_FLAGS:
-			switch (ch) {
-			case '-':
-				cnk->flags |= DP_F_MINUS;
-				ch = *format++;
-				break;
-			case '+':
-				cnk->flags |= DP_F_PLUS;
-				ch = *format++;
-				break;
-			case ' ':
-				cnk->flags |= DP_F_SPACE;
-				ch = *format++;
-				break;
-			case '#':
-				cnk->flags |= DP_F_NUM;
-				ch = *format++;
-				break;
-			case '0':
-				cnk->flags |= DP_F_ZERO;
-				ch = *format++;
-				break;
-			case 'I':
-				/* internationalization not supported yet */
-				ch = *format++;
-				break;
-			default:
-				state = DP_S_MIN;
-				break;
-			}
-			break;
-		case DP_S_MIN:
-			if (isdigit((unsigned char)ch)) {
-				cnk->min = 10 * cnk->min + char_to_int (ch);
-				ch = *format++;
-			} else if (ch == '$') {
-				if (!pfirst && !pflag) {
-					/* parameters must be all positioned or none */
-					goto done;
-				}
-				if (pfirst) {
-					pfirst = 0;
-					pflag = 1;
-				}
-				if (cnk->min == 0) /* what ?? */
-					goto done;
-				cnk->num = cnk->min;
-				cnk->min = 0;
-				ch = *format++;
-			} else if (ch == '*') {
-				if (pfirst) pfirst = 0;
-				cnk->min_star = new_chunk();
-				if (!cnk->min_star) /* out of memory :-( */
-					goto done;
-				cnk->min_star->type = CNK_INT;
-				if (pflag) {
-					int num;
-					ch = *format++;
-					if (!isdigit((unsigned char)ch)) {
-						/* parameters must be all positioned or none */
-						goto done;
-					}
-					for (num = 0; isdigit((unsigned char)ch); ch = *format++) {
-						num = 10 * num + char_to_int(ch);
-					}
-					cnk->min_star->num = num;
-					if (ch != '$') /* what ?? */
-						goto done;
-				} else {
-					cnk->min_star->num = ++pnum;
-				}
-				max_pos = add_cnk_list_entry(&clist, max_pos, cnk->min_star);
-				if (max_pos == 0) /* out of memory :-( */
-					goto done;
-				ch = *format++;
-				state = DP_S_DOT;
-			} else {
-				if (pfirst) pfirst = 0;
-				state = DP_S_DOT;
-			}
-			break;
-		case DP_S_DOT:
-			if (ch == '.') {
-				state = DP_S_MAX;
-				ch = *format++;
-			} else { 
-				state = DP_S_MOD;
-			}
-			break;
-		case DP_S_MAX:
-			if (isdigit((unsigned char)ch)) {
-				if (cnk->max < 0)
-					cnk->max = 0;
-				cnk->max = 10 * cnk->max + char_to_int (ch);
-				ch = *format++;
-			} else if (ch == '$') {
-				if (!pfirst && !pflag) {
-					/* parameters must be all positioned or none */
-					goto done;
-				}
-				if (cnk->max <= 0) /* what ?? */
-					goto done;
-				cnk->num = cnk->max;
-				cnk->max = -1;
-				ch = *format++;
-			} else if (ch == '*') {
-				cnk->max_star = new_chunk();
-				if (!cnk->max_star) /* out of memory :-( */
-					goto done;
-				cnk->max_star->type = CNK_INT;
-				if (pflag) {
-					int num;
-					ch = *format++;
-					if (!isdigit((unsigned char)ch)) {
-						/* parameters must be all positioned or none */
-						goto done;
-					}
-					for (num = 0; isdigit((unsigned char)ch); ch = *format++) {
-						num = 10 * num + char_to_int(ch);
-					}
-					cnk->max_star->num = num;
-					if (ch != '$') /* what ?? */
-						goto done;
-				} else {
-					cnk->max_star->num = ++pnum;
-				}
-				max_pos = add_cnk_list_entry(&clist, max_pos, cnk->max_star);
-				if (max_pos == 0) /* out of memory :-( */
-					goto done;
-
-				ch = *format++;
-				state = DP_S_MOD;
-			} else {
-				state = DP_S_MOD;
-			}
-			break;
-		case DP_S_MOD:
-			switch (ch) {
-			case 'h':
-				cnk->cflags = DP_C_SHORT;
-				ch = *format++;
-				if (ch == 'h') {
-					cnk->cflags = DP_C_CHAR;
-					ch = *format++;
-				}
-				break;
-			case 'l':
-				cnk->cflags = DP_C_LONG;
-				ch = *format++;
-				if (ch == 'l') {	/* It's a long long */
-					cnk->cflags = DP_C_LLONG;
-					ch = *format++;
-				}
-				break;
-			case 'L':
-				cnk->cflags = DP_C_LDOUBLE;
-				ch = *format++;
-				break;
-			case 'z':
-				cnk->cflags = DP_C_SIZET;
-				ch = *format++;
-				break;
-			default:
-				break;
-			}
-			state = DP_S_CONV;
-			break;
-		case DP_S_CONV:
-			if (cnk->num == 0) cnk->num = ++pnum;
-			max_pos = add_cnk_list_entry(&clist, max_pos, cnk);
-			if (max_pos == 0) /* out of memory :-( */
-				goto done;
-			
-			switch (ch) {
-			case 'd':
-			case 'i':
-				cnk->type = CNK_INT;
-				break;
-			case 'o':
-				cnk->type = CNK_OCTAL;
-				cnk->flags |= DP_F_UNSIGNED;
-				break;
-			case 'u':
-				cnk->type = CNK_UINT;
-				cnk->flags |= DP_F_UNSIGNED;
-				break;
-			case 'X':
-				cnk->flags |= DP_F_UP;
-			case 'x':
-				cnk->type = CNK_HEX;
-				cnk->flags |= DP_F_UNSIGNED;
-				break;
-			case 'A':
-				/* hex float not supported yet */
-			case 'E':
-			case 'G':
-			case 'F':
-				cnk->flags |= DP_F_UP;
-			case 'a':
-				/* hex float not supported yet */
-			case 'e':
-			case 'f':
-			case 'g':
-				cnk->type = CNK_FLOAT;
-				break;
-			case 'c':
-				cnk->type = CNK_CHAR;
-				break;
-			case 's':
-				cnk->type = CNK_STRING;
-				break;
-			case 'p':
-				cnk->type = CNK_PTR;
-				cnk->flags |= DP_F_UNSIGNED;
-				break;
-			case 'n':
-				cnk->type = CNK_NUM;
-				break;
-			case '%':
-				cnk->type = CNK_PRCNT;
-				break;
-			default:
-				/* Unknown, bail out*/
-				goto done;
-			}
-			ch = *format++;
-			state = DP_S_DEFAULT;
-			break;
-		case DP_S_DONE:
-			break;
-		default:
-			/* hmm? */
-			break; /* some picky compilers need this */
-		}
-	}
-
-	/* retrieve the format arguments */
-	for (pnum = 0; pnum < max_pos; pnum++) {
-		int i;
-
-		if (clist[pnum].num == 0) {
-			/* ignoring a parameter should not be permitted
-			 * all parameters must be matched at least once
-			 * BUT seem some system ignore this rule ...
-			 * at least my glibc based system does --SSS
-			 */
-#ifdef DEBUG_SNPRINTF
-			printf("parameter at position %d not used\n", pnum+1);
-#endif
-			/* eat the parameter */
-			va_arg (args, int);
-			continue;
-		}
-		for (i = 1; i < clist[pnum].num; i++) {
-			if (clist[pnum].chunks[0]->type != clist[pnum].chunks[i]->type) {
-				/* nooo noo no!
-				 * all the references to a parameter
-				 * must be of the same type
-				 */
-				goto done;
-			}
-		}
-		cnk = clist[pnum].chunks[0];
-		switch (cnk->type) {
-		case CNK_INT:
-			if (cnk->cflags == DP_C_SHORT) 
-				cnk->value = va_arg (args, int);
-			else if (cnk->cflags == DP_C_LONG)
-				cnk->value = va_arg (args, long int);
-			else if (cnk->cflags == DP_C_LLONG)
-				cnk->value = va_arg (args, LLONG);
-			else if (cnk->cflags == DP_C_SIZET)
-				cnk->value = va_arg (args, ssize_t);
-			else
-				cnk->value = va_arg (args, int);
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->value = cnk->value;
-			}
-			break;
-
-		case CNK_OCTAL:
-		case CNK_UINT:
-		case CNK_HEX:
-			if (cnk->cflags == DP_C_SHORT)
-				cnk->value = va_arg (args, unsigned int);
-			else if (cnk->cflags == DP_C_LONG)
-				cnk->value = (unsigned long int)va_arg (args, unsigned long int);
-			else if (cnk->cflags == DP_C_LLONG)
-				cnk->value = (LLONG)va_arg (args, unsigned LLONG);
-			else if (cnk->cflags == DP_C_SIZET)
-				cnk->value = (size_t)va_arg (args, size_t);
-			else
-				cnk->value = (unsigned int)va_arg (args, unsigned int);
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->value = cnk->value;
-			}
-			break;
-
-		case CNK_FLOAT:
-			if (cnk->cflags == DP_C_LDOUBLE)
-				cnk->fvalue = va_arg (args, LDOUBLE);
-			else
-				cnk->fvalue = va_arg (args, double);
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->fvalue = cnk->fvalue;
-			}
-			break;
-
-		case CNK_CHAR:
-			cnk->value = va_arg (args, int);
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->value = cnk->value;
-			}
-			break;
-
-		case CNK_STRING:
-			cnk->strvalue = va_arg (args, char *);
-			if (!cnk->strvalue) cnk->strvalue = "(NULL)";
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->strvalue = cnk->strvalue;
-			}
-			break;
-
-		case CNK_PTR:
-			cnk->strvalue = va_arg (args, void *);
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->strvalue = cnk->strvalue;
-			}
-			break;
-
-		case CNK_NUM:
-			if (cnk->cflags == DP_C_CHAR)
-				cnk->pnum = va_arg (args, char *);
-			else if (cnk->cflags == DP_C_SHORT)
-				cnk->pnum = va_arg (args, short int *);
-			else if (cnk->cflags == DP_C_LONG)
-				cnk->pnum = va_arg (args, long int *);
-			else if (cnk->cflags == DP_C_LLONG)
-				cnk->pnum = va_arg (args, LLONG *);
-			else if (cnk->cflags == DP_C_SIZET)
-				cnk->pnum = va_arg (args, ssize_t *);
-			else
-				cnk->pnum = va_arg (args, int *);
-
-			for (i = 1; i < clist[pnum].num; i++) {
-				clist[pnum].chunks[i]->pnum = cnk->pnum;
-			}
-			break;
-
-		case CNK_PRCNT:
-			break;
-
-		default:
-			/* what ?? */
-			goto done;
-		}
-	}
-	/* print out the actual string from chunks */
-	currlen = 0;
-	cnk = chunks;
-	while (cnk) {
-		int len, min, max;
-
-		if (cnk->min_star) min = cnk->min_star->value;
-		else min = cnk->min;
-		if (cnk->max_star) max = cnk->max_star->value;
-		else max = cnk->max;
-
-		switch (cnk->type) {
-
-		case CNK_FMT_STR:
-			if (maxlen != 0 && maxlen > currlen) {
-				if (maxlen > (currlen + cnk->len)) len = cnk->len;
-				else len = maxlen - currlen;
-
-				memcpy(&(buffer[currlen]), &(base[cnk->start]), len);
-			}
-			currlen += cnk->len;
-				
-			break;
-
-		case CNK_INT:
-		case CNK_UINT:
-			fmtint (buffer, &currlen, maxlen, cnk->value, 10, min, max, cnk->flags);
-			break;
-
-		case CNK_OCTAL:
-			fmtint (buffer, &currlen, maxlen, cnk->value, 8, min, max, cnk->flags);
-			break;
-
-		case CNK_HEX:
-			fmtint (buffer, &currlen, maxlen, cnk->value, 16, min, max, cnk->flags);
-			break;
-
-		case CNK_FLOAT:
-			fmtfp (buffer, &currlen, maxlen, cnk->fvalue, min, max, cnk->flags);
-			break;
-
-		case CNK_CHAR:
-			dopr_outch (buffer, &currlen, maxlen, cnk->value);
-			break;
-
-		case CNK_STRING:
-			if (max == -1) {
-				max = strlen(cnk->strvalue);
-			}
-			fmtstr (buffer, &currlen, maxlen, cnk->strvalue, cnk->flags, min, max);
-			break;
-
-		case CNK_PTR:
-			fmtint (buffer, &currlen, maxlen, (long)(cnk->strvalue), 16, min, max, cnk->flags);
-			break;
-
-		case CNK_NUM:
-			if (cnk->cflags == DP_C_CHAR)
-				*((char *)(cnk->pnum)) = (char)currlen;
-			else if (cnk->cflags == DP_C_SHORT)
-				*((short int *)(cnk->pnum)) = (short int)currlen;
-			else if (cnk->cflags == DP_C_LONG)
-				*((long int *)(cnk->pnum)) = (long int)currlen;
-			else if (cnk->cflags == DP_C_LLONG)
-				*((LLONG *)(cnk->pnum)) = (LLONG)currlen;
-			else if (cnk->cflags == DP_C_SIZET)
-				*((ssize_t *)(cnk->pnum)) = (ssize_t)currlen;
-			else
-				*((int *)(cnk->pnum)) = (int)currlen;
-			break;
-
-		case CNK_PRCNT:
-			dopr_outch (buffer, &currlen, maxlen, '%');
-			break;
-
-		default:
-			/* what ?? */
-			goto done;
-		}
-		cnk = cnk->next;
-	}
-	if (maxlen != 0) {
-		if (currlen < maxlen - 1) 
-			buffer[currlen] = '\0';
-		else if (maxlen > 0) 
-			buffer[maxlen - 1] = '\0';
-	}
-	ret = currlen;
-
-done:
-	va_end(args);
-
-	while (chunks) {
-		cnk = chunks->next;
-		free(chunks);
-		chunks = cnk;
-	}
-	if (clist) {
-		for (pnum = 0; pnum < max_pos; pnum++) {
-			if (clist[pnum].chunks) free(clist[pnum].chunks);
-		}
-		free(clist);
-	}
-	return ret;
+	out->currlen += len;
+	if (len > room)
+		len = room;
+	if (len)
+		memcpy(dest, text, len);
 }
 
-static void fmtstr(char *buffer, size_t *currlen, size_t maxlen,
-		    char *value, int flags, int min, int max)
+DP_FUNCTION void dopr_pad(struct dp_out *out, char c, int len)
 {
-	int padlen, strln;     /* amount to pad */
-	int cnt = 0;
-
-#ifdef DEBUG_SNPRINTF
-	printf("fmtstr min=%d max=%d s=[%s]\n", min, max, value);
-#endif
-	if (value == 0) {
-		value = "<NULL>";
-	}
-
-	for (strln = 0; strln < max && value[strln]; ++strln); /* strlen */
-	padlen = min - strln;
-	if (padlen < 0) 
-		padlen = 0;
-	if (flags & DP_F_MINUS) 
-		padlen = -padlen; /* Left Justify */
-	
-	while (padlen > 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		--padlen;
-	}
-	while (*value && (cnt < max)) {
-		dopr_outch (buffer, currlen, maxlen, *value++);
-		++cnt;
-	}
-	while (padlen < 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		++padlen;
+	for ( ; len > 0; len--) {
+		if (out->currlen < out->maxlen)
+			out->buffer[out->currlen] = c;
+		out->currlen++;
 	}
 }
 
-/* Have to handle DP_F_NUM (ie 0x and 0 alternates) */
-
-static void fmtint(char *buffer, size_t *currlen, size_t maxlen,
-		    LLONG value, int base, int min, int max, int flags)
+static int dopr_number(const char **format)
 {
-	int signvalue = 0;
-	unsigned LLONG uvalue;
-	char convert[20];
-	int place = 0;
-	int spadlen = 0; /* amount to space pad */
-	int zpadlen = 0; /* amount to zero pad */
-	int caps = 0;
-	
-	if (max < 0)
-		max = 0;
-	
-	uvalue = value;
-	
-	if(!(flags & DP_F_UNSIGNED)) {
-		if( value < 0 ) {
-			signvalue = '-';
-			uvalue = -value;
-		} else {
-			if (flags & DP_F_PLUS)  /* Do a sign (+/i) */
-				signvalue = '+';
-			else if (flags & DP_F_SPACE)
-				signvalue = ' ';
+	const char *p = *format;
+	int num = 0;
+
+	while (is_digit(*p))
+		num = 10 * num + (*p++ - '0');
+	*format = p;
+	return num;
+}
+
+static const char *dopr_flags(const char *format, int *flags)
+{
+	for ( ; ; format++) {
+		switch (*format) {
+		case '-': *flags |= DP_F_MINUS; break;
+		case '+': *flags |= DP_F_PLUS; break;
+		case ' ': *flags |= DP_F_SPACE; break;
+		case '#': *flags |= DP_F_NUM; break;
+		case '0': *flags |= DP_F_ZERO; break;
+		case 'I': break; /* internationalization not supported yet */
+		default: return format;
 		}
 	}
-  
-	if (flags & DP_F_UP) caps = 1; /* Should characters be upper case? */
+}
 
-	do {
-		convert[place++] =
-			(caps? "0123456789ABCDEF":"0123456789abcdef")
-			[uvalue % (unsigned)base  ];
-		uvalue = (uvalue / (unsigned)base );
-	} while(uvalue && (place < 20));
-	if (place == 20) place--;
-	convert[place] = 0;
-
-	zpadlen = max - place;
-	spadlen = min - MAX (max, place) - (signvalue ? 1 : 0);
-	if (zpadlen < 0) zpadlen = 0;
-	if (spadlen < 0) spadlen = 0;
-	if (flags & DP_F_ZERO) {
-		zpadlen = MAX(zpadlen, spadlen);
-		spadlen = 0;
+/* Reads "*" or "*2$", returns NULL if something is wrong */
+DP_FUNCTION const char *dopr_star(const char *format, int *num)
+{
+	format++;
+	*num = 0;
+	if (is_digit(*format)) {
+		*num = dopr_number(&format);
+		if (*format++ != '$' || *num == 0)
+			return NULL;
 	}
-	if (flags & DP_F_MINUS) 
-		spadlen = -spadlen; /* Left Justifty */
+	return format;
+}
 
-#ifdef DEBUG_SNPRINTF
-	printf("zpad: %d, spad: %d, min: %d, max: %d, place: %d\n",
-	       zpadlen, spadlen, min, max, place);
-#endif
+/* Reads what follows a '%', returns NULL if it is not supported */
+static const char *dopr_spec(const char *format, struct dp_spec *spec)
+{
+	spec->cflags = 0;
+	spec->flags = 0;
+	spec->max = -1;
+	spec->num = 0;
+	spec->min_num = -1;
+	spec->max_num = -1;
 
-	/* Spaces */
-	while (spadlen > 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		--spadlen;
+	format = dopr_flags(format, &spec->flags);
+	spec->min = dopr_number(&format);
+	if (*format == '$') {
+		spec->num = spec->min;
+		if (spec->num == 0) /* what ?? */
+			return NULL;
+		format = dopr_flags(format + 1, &spec->flags);
+		spec->min = dopr_number(&format);
+	}
+	if (*format == '*') {
+		format = dopr_star(format, &spec->min_num);
+		if (!format)
+			return NULL;
+	}
+	if (*format == '.') {
+		format++;
+		if (*format == '*') {
+			format = dopr_star(format, &spec->max_num);
+			if (!format)
+				return NULL;
+		} else
+			spec->max = dopr_number(&format);
 	}
 
-	/* Sign */
-	if (signvalue) 
-		dopr_outch (buffer, currlen, maxlen, signvalue);
-
-	/* Zeros */
-	if (zpadlen > 0) {
-		while (zpadlen > 0) {
-			dopr_outch (buffer, currlen, maxlen, '0');
-			--zpadlen;
+	switch (*format) {
+	case 'h':
+		spec->cflags = DP_C_SHORT;
+		if (*++format == 'h') {
+			spec->cflags = DP_C_CHAR;
+			format++;
 		}
+		break;
+	case 'l':
+		spec->cflags = DP_C_LONG;
+		if (*++format == 'l') {	/* It's a long long */
+			spec->cflags = DP_C_LLONG;
+			format++;
+		}
+		break;
+	case 'L':
+		spec->cflags = DP_C_LDOUBLE;
+		format++;
+		break;
+	case 'z':
+		spec->cflags = DP_C_SIZET;
+		format++;
+		break;
 	}
 
-	/* Digits */
-	while (place > 0) 
-		dopr_outch (buffer, currlen, maxlen, convert[--place]);
-  
-	/* Left Justified spaces */
-	while (spadlen < 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		++spadlen;
+	spec->type = *format;
+	switch (*format) {
+	case '\0': /* the end of the format */
+		return format;
+	case 'd':
+	case 'u':
+	case 'o':
+	case 'x':
+	case 'f':
+	case 'c':
+	case 's':
+	case 'n':
+	case '%':
+		break;
+	case 'i':
+		spec->type = 'd';
+		break;
+	case 'X':
+		spec->type = 'x';
+		spec->flags |= DP_F_UP;
+		break;
+	case 'p':
+		spec->type = 'x';
+		spec->cflags = DP_C_LONG;
+		break;
+	case 'A':
+	case 'E':
+	case 'G':
+	case 'F':
+	case 'a':
+	case 'e':
+	case 'g':
+		/* hex and scientific notations not supported yet */
+		spec->type = 'f';
+		break;
+	default:
+		/* Unknown, bail out*/
+		return NULL;
+	}
+	return format + 1;
+}
+
+/* Gets the next argument */
+DP_FUNCTION void dopr_next(struct dp_args *args, union dp_arg *arg, int type, int cflags)
+{
+	switch (type) {
+	case 'd':
+	case 'c':
+		if (cflags == DP_C_LLONG)
+			arg->value = va_arg (args->ap, LLONG);
+		else if (cflags == DP_C_LONG)
+			arg->value = va_arg (args->ap, long int);
+		else if (cflags == DP_C_SIZET)
+			arg->value = va_arg (args->ap, ssize_t);
+		else {
+			int value = va_arg (args->ap, int);
+			if (cflags == DP_C_SHORT)
+				value = (short int)value;
+			else if (cflags == DP_C_CHAR)
+				value = (signed char)value;
+			arg->value = value;
+		}
+		break;
+
+	case 'u':
+	case 'o':
+	case 'x':
+		if (cflags == DP_C_LLONG)
+			arg->value = va_arg (args->ap, unsigned LLONG);
+		else if (cflags == DP_C_LONG)
+			arg->value = va_arg (args->ap, unsigned long int);
+		else if (cflags == DP_C_SIZET)
+			arg->value = va_arg (args->ap, size_t);
+		else {
+			unsigned int value = va_arg (args->ap, unsigned int);
+			if (cflags == DP_C_SHORT)
+				value = (unsigned short int)value;
+			else if (cflags == DP_C_CHAR)
+				value = (unsigned char)value;
+			arg->value = value;
+		}
+		break;
+
+	case 'f':
+		if (cflags == DP_C_LDOUBLE)
+			arg->fvalue = va_arg (args->ap, LDOUBLE);
+		else
+			arg->fvalue = va_arg (args->ap, double);
+		break;
+
+	case 's':
+		arg->strvalue = va_arg (args->ap, char *);
+		break;
+
+	case 'n':
+		arg->pnum = va_arg (args->ap, void *);
+		break;
 	}
 }
 
-static LDOUBLE abs_val(LDOUBLE value)
+/* Gets the argument at the given position, or the next one */
+static void dopr_arg(struct dp_args *args, union dp_arg *arg, int num, int type, int cflags)
 {
-	LDOUBLE result = value;
-
-	if (value < 0)
-		result = -value;
-	
-	return result;
+	if (num > 0)
+		*arg = args->table[num - 1];
+	else
+		dopr_next(args, arg, type, cflags);
 }
 
-static LDOUBLE POW10(int exp)
+/* Reads the arguments of a format where they are given by position. All of them must be. */
+DP_FUNCTION int dopr_table(struct dp_args *args, const char *format)
 {
-	LDOUBLE result = 1;
-	
-	while (exp) {
-		result *= 10;
-		exp--;
-	}
-  
-	return result;
-}
-
-static LLONG ROUND(LDOUBLE value)
-{
-	LLONG intpart;
-
-	intpart = (LLONG)value;
-	value = value - intpart;
-	if (value >= 0.5) intpart++;
-	
-	return intpart;
-}
-
-/* a replacement for modf that doesn't need the math library. Should
-   be portable, but slow */
-static double my_modf(double x0, double *iptr)
-{
+	struct {
+		char type;
+		char cflags;
+	} table[DP_MAX_ARGS];
+	struct dp_spec spec;
+	int max_pos = 0;
 	int i;
-	LLONG l=0;
-	double x = x0;
-	double f = 1.0;
 
-	for (i=0;i<100;i++) {
-		l = (long)x;
-		if (l <= (x+1) && l >= (x-1)) break;
-		x *= 0.1;
-		f *= 10.0;
+	memset(table, 0, sizeof(table));
+	while ((format = strchr(format, '%')) != NULL) {
+		format = dopr_spec(format + 1, &spec);
+		if (!format)
+			return 0;
+		if (spec.type == '%' || spec.type == '\0')
+			continue;
+		for (i = 0; i < 3; i++) {
+			int num = (i == 0) ? spec.num : (i == 1) ? spec.min_num : spec.max_num;
+			char type = (i == 0) ? spec.type : 'd';
+
+			if (num < 0)
+				continue;
+			if (num == 0 || num > DP_MAX_ARGS)
+				return 0;
+			if (table[num - 1].type == 0) {
+				table[num - 1].type = type;
+				table[num - 1].cflags = (i == 0) ? spec.cflags : 0;
+			} else if (table[num - 1].type != type) {
+				/* all the references to a parameter must be of the same type */
+				return 0;
+			}
+			if (num > max_pos)
+				max_pos = num;
+		}
 	}
-
-	if (i == 100) {
-		/* yikes! the number is beyond what we can handle. What do we do? */
-		(*iptr) = 0;
-		return 0;
-	}
-
-	if (i != 0) {
-		double i2;
-		double ret;
-
-		ret = my_modf(x0-l*f, &i2);
-		(*iptr) = l*f + i2;
-		return ret;
-	} 
-
-	(*iptr) = l;
-	return x - (*iptr);
+	/* parameters that are not used are taken for integers */
+	for (i = 0; i < max_pos; i++)
+		dopr_next(args, &args->table[i], table[i].type ? table[i].type : 'd', table[i].cflags);
+	return 1;
 }
 
-
-static void fmtfp (char *buffer, size_t *currlen, size_t maxlen,
-		   LDOUBLE fvalue, int min, int max, int flags)
+/* Writes the digits of a number before end, returns the first of them */
+DP_FUNCTION char *dopr_digits(char *end, unsigned LLONG value, int type, int flags)
 {
-	int signvalue = 0;
-	double ufvalue;
-	char iconvert[311];
-	char fconvert[311];
-	int iplace = 0;
-	int fplace = 0;
-	int padlen = 0; /* amount to pad */
-	int zpadlen = 0; 
-	int caps = 0;
-	int idx;
-	double intpart;
-	double fracpart;
-	double temp;
-  
+	uint32_t low;
+
+	if (type != 'u') {
+		const char *digits = (flags & DP_F_UP) ? "0123456789ABCDEF" : "0123456789abcdef";
+		int shift = (type == 'x') ? 4 : 3;
+
+		do {
+			*--end = digits[(uint32_t)value & ((1 << shift) - 1)];
+			value >>= shift;
+		} while (value);
+		return end;
+	}
+
+	/* A 64-bit division is slow: get nine digits from each of them */
+	while (value >> 32) {
+		unsigned LLONG high = value / 1000000000;
+		char *start = end - 9;
+
+		low = (uint32_t)(value - high * 1000000000);
+		value = high;
+		while (end > start) {
+			*--end = '0' + low % 10;
+			low /= 10;
+		}
+	}
+	low = (uint32_t)value;
+	do {
+		*--end = '0' + low % 10;
+		low /= 10;
+	} while (low);
+	return end;
+}
+
+/*
+ * Writes what comes before the len characters of a number: spaces, sign (or prefix) and zeros. Returns the number of
+ * spaces to write after it.
+ */
+DP_FUNCTION int dopr_sign(struct dp_out *out, const char *sign, int len, int min, int flags)
+{
+	int signlen = strlen(sign);
+	int padlen = min - len - signlen;
+
+	if (!(flags & (DP_F_MINUS | DP_F_ZERO)))
+		dopr_pad(out, ' ', padlen);
+	dopr_text(out, sign, signlen);
+	if (flags & DP_F_MINUS)
+		return padlen; /* Left Justify */
+	if (flags & DP_F_ZERO)
+		dopr_pad(out, '0', padlen);
+	return 0;
+}
+
+DP_FUNCTION void fmtstr(struct dp_out *out, const char *value, int len, int min, int flags)
+{
+	if (!(flags & DP_F_MINUS))
+		dopr_pad(out, ' ', min - len);
+	dopr_text(out, value, len);
+	if (flags & DP_F_MINUS)
+		dopr_pad(out, ' ', min - len); /* Left Justify */
+}
+
+static void fmtint(struct dp_out *out, unsigned LLONG value, int type, int min, int max, int flags)
+{
+	char convert[24]; /* 22 octal digits for 64 bits */
+	char *digits;
+	const char *sign = "";
+	int place, zpadlen, spadlen;
+
+	if (type == 'd') {
+		int negative = ((LLONG)value < 0);
+
+		sign = DP_SIGN(negative, flags);
+		if (negative)
+			value = -value;
+		type = 'u';
+	} else if ((flags & DP_F_NUM) && type == 'x' && value != 0)
+		sign = (flags & DP_F_UP) ? "0X" : "0x";
+
+	digits = dopr_digits(convert + sizeof(convert), value, type, flags);
+	place = convert + sizeof(convert) - digits;
+	if (max == 0 && value == 0)
+		place = 0; /* no digit at all */
+	if ((flags & DP_F_NUM) && type == 'o' && max <= place && (value != 0 || place == 0))
+		sign = "0";
+	zpadlen = (max > place) ? (max - place) : 0;
+	if (max >= 0)
+		flags &= ~DP_F_ZERO;
+	spadlen = dopr_sign(out, sign, zpadlen + place, min, flags);
+	dopr_pad(out, '0', zpadlen);
+	dopr_text(out, digits, place);
+	dopr_pad(out, ' ', spadlen);
+}
+
+/* This only uses integers, since floating point numbers are slow */
+static void fmtfp(struct dp_out *out, double fvalue, int min, int max, int flags)
+{
+	char convert[20 + 1 + 9];
+	char *end = convert + sizeof(convert);
+	char *point, *digits;
+	union {
+		double d;
+		unsigned LLONG u;
+	} bits;
+	unsigned LLONG intpart, fracpart;
+	uint32_t power = 1, decimals;
+	int exponent, negative, spadlen, i;
+	int zeros = 0;
+
+	bits.d = fvalue;
+	negative = ((LLONG)bits.u < 0) && (bits.u << 1);
+	bits.u = bits.u << 1 >> 1;
+	exponent = (int)(bits.u >> 52) - 1023;
+
+	if (exponent == 1024) {
+		flags &= ~DP_F_ZERO;
+		spadlen = dopr_sign(out, DP_SIGN(negative, flags), 3, min, flags);
+		dopr_text(out, (bits.u << 12) ? "nan" : "inf", 3);
+		dopr_pad(out, ' ', spadlen);
+		return;
+	}
+
 	/* 
 	 * AIX manpage says the default is 0, but Solaris says the default
 	 * is 6, and sprintf on AIX defaults to 6
@@ -970,219 +616,167 @@ static void fmtfp (char *buffer, size_t *currlen, size_t maxlen,
 	if (max < 0)
 		max = 6;
 
-	ufvalue = abs_val (fvalue);
-
-	if (fvalue < 0) {
-		signvalue = '-';
-	} else {
-		if (flags & DP_F_PLUS) { /* Do a sign (+/i) */
-			signvalue = '+';
-		} else {
-			if (flags & DP_F_SPACE)
-				signvalue = ' ';
-		}
-	}
-
-#if 0
-	if (flags & DP_F_UP) caps = 1; /* Should characters be upper case? */
-#endif
-
-#if 0
-	 if (max == 0) ufvalue += 0.5; /* if max = 0 we must round */
-#endif
-
-	/* 
-	 * Sorry, we only support 9 digits past the decimal because of our 
-	 * conversion method
-	 */
+	/* Sorry, we only support 9 digits past the decimal */
 	if (max > 9)
 		max = 9;
+
+	/* Numbers that take more than 64 bits: only the first digits are known anyway */
+	while (exponent >= 64) {
+		bits.d *= 0.1;
+		zeros++;
+		exponent = (int)(bits.u >> 52) - 1023;
+	}
+
+	/* The fractional part takes 64 bits */
+	fracpart = (bits.u << 12 >> 12) | ((unsigned LLONG)1 << 52);
+	if (exponent >= 52) {
+		intpart = fracpart << (exponent - 52);
+		fracpart = 0;
+	} else if (exponent >= 0) {
+		intpart = fracpart >> (52 - exponent);
+		fracpart <<= 12 + exponent;
+	} else {
+		intpart = 0;
+		fracpart = (exponent >= -64) ? (fracpart << 11 >> (-1 - exponent)) : 0;
+	}
 
 	/* We "cheat" by converting the fractional part to integer by
 	 * multiplying by a factor of 10
 	 */
-
-	temp = ufvalue;
-	my_modf(temp, &intpart);
-
-	fracpart = ROUND((POW10(max)) * (ufvalue - intpart));
-	
-	if (fracpart >= POW10(max)) {
+	for (i = 0; i < max; i++)
+		power *= 10;
+	fracpart = (unsigned LLONG)(uint32_t)(fracpart >> 32) * power +
+		((unsigned LLONG)(uint32_t)fracpart * power >> 32);
+	decimals = (uint32_t)(fracpart >> 32) + ((uint32_t)fracpart >> 31);
+	if (decimals >= power) {
+		decimals -= power;
 		intpart++;
-		fracpart -= POW10(max);
 	}
 
-
-	/* Convert integer part */
-	do {
-		temp = intpart*0.1;
-		my_modf(temp, &intpart);
-		idx = (int) ((temp -intpart +0.05)* 10.0);
-		/* idx = (int) (((double)(temp*0.1) -intpart +0.05) *10.0); */
-		/* printf ("%llf, %f, %x\n", temp, intpart, idx); */
-		iconvert[iplace++] =
-			(caps? "0123456789ABCDEF":"0123456789abcdef")[idx];
-	} while (intpart && (iplace < 311));
-	if (iplace == 311) iplace--;
-	iconvert[iplace] = 0;
-
-	/* Convert fractional part */
-	if (fracpart)
-	{
-		do {
-			temp = fracpart*0.1;
-			my_modf(temp, &fracpart);
-			idx = (int) ((temp -fracpart +0.05)* 10.0);
-			/* idx = (int) ((((temp/10) -fracpart) +0.05) *10); */
-			/* printf ("%lf, %lf, %ld\n", temp, fracpart, idx ); */
-			fconvert[fplace++] =
-			(caps? "0123456789ABCDEF":"0123456789abcdef")[idx];
-		} while(fracpart && (fplace < 311));
-		if (fplace == 311) fplace--;
+	point = end;
+	for (i = 0; i < max; i++) {
+		*--point = '0' + decimals % 10;
+		decimals /= 10;
 	}
-	fconvert[fplace] = 0;
-  
-	/* -1 for decimal point, another -1 if we are printing a sign */
-	padlen = min - iplace - max - 1 - ((signvalue) ? 1 : 0); 
-	zpadlen = max - fplace;
-	if (zpadlen < 0) zpadlen = 0;
-	if (padlen < 0) 
-		padlen = 0;
-	if (flags & DP_F_MINUS) 
-		padlen = -padlen; /* Left Justifty */
-	
-	if ((flags & DP_F_ZERO) && (padlen > 0)) {
-		if (signvalue) {
-			dopr_outch (buffer, currlen, maxlen, signvalue);
-			--padlen;
-			signvalue = 0;
-		}
-		while (padlen > 0) {
-			dopr_outch (buffer, currlen, maxlen, '0');
-			--padlen;
-		}
-	}
-	while (padlen > 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		--padlen;
-	}
-	if (signvalue) 
-		dopr_outch (buffer, currlen, maxlen, signvalue);
-	
-	while (iplace > 0) 
-		dopr_outch (buffer, currlen, maxlen, iconvert[--iplace]);
+	if (max > 0 || (flags & DP_F_NUM))
+		*--point = '.';
+	digits = dopr_digits(point, intpart, 'u', 0);
 
-#ifdef DEBUG_SNPRINTF
-	printf("fmtfp: fplace=%d zpadlen=%d\n", fplace, zpadlen);
-#endif
-
-	/*
-	 * Decimal point.  This should probably use locale to find the correct
-	 * char to print out.
-	 */
-	if (max > 0) {
-		dopr_outch (buffer, currlen, maxlen, '.');
-		
-		while (zpadlen > 0) {
-			dopr_outch (buffer, currlen, maxlen, '0');
-			--zpadlen;
-		}
-
-		while (fplace > 0) 
-			dopr_outch (buffer, currlen, maxlen, fconvert[--fplace]);
-	}
-
-	while (padlen < 0) {
-		dopr_outch (buffer, currlen, maxlen, ' ');
-		++padlen;
-	}
+	spadlen = dopr_sign(out, DP_SIGN(negative, flags), end - digits + zeros, min, flags);
+	dopr_text(out, digits, point - digits);
+	dopr_pad(out, '0', zeros);
+	dopr_text(out, point, end - point);
+	dopr_pad(out, ' ', spadlen);
 }
 
-static void dopr_outch(char *buffer, size_t *currlen, size_t maxlen, char c)
+static int dopr(char *buffer, size_t maxlen, const char *format, va_list args_in)
 {
-	if (*currlen < maxlen) {
-		buffer[(*currlen)] = c;
-	}
-	(*currlen)++;
-}
+	const char *base = format;
+	struct dp_args args;
+	struct dp_out out;
+	struct dp_spec spec;
+	union dp_arg arg;
+	char character;
+	int len;
+	int pfirst = 1; /* no argument yet */
+	int pflag = 0; /* they are given by position */
+	int ret = -1;
 
-static struct pr_chunk *new_chunk(void) {
-	struct pr_chunk *new_c = (struct pr_chunk *)malloc(sizeof(struct pr_chunk));
+	VA_COPY(args.ap, args_in);
+	out.buffer = buffer;
+	out.currlen = 0;
+	out.maxlen = maxlen;
 
-	if (!new_c)
-		return NULL;
+	for ( ; ; ) {
+		const char *text = format;
 
-	new_c->type = 0;
-	new_c->num = 0;
-	new_c->min = 0;
-	new_c->min_star = NULL;
-	new_c->max = -1;
-	new_c->max_star = NULL;
-	new_c->flags = 0;
-	new_c->cflags = 0;
-	new_c->start = 0;
-	new_c->len = 0;
-	new_c->value = 0;
-	new_c->fvalue = 0;
-	new_c->strvalue = NULL;
-	new_c->pnum = NULL;
-	new_c->next = NULL;
+		while (*format != '\0' && *format != '%')
+			format++;
+		dopr_text(&out, text, format - text);
+		if (*format == '\0')
+			break;
 
-	return new_c;
-}
-
-static int add_cnk_list_entry(struct pr_chunk_x **list,
-				int max_num, struct pr_chunk *chunk) {
-	struct pr_chunk_x *l;
-	struct pr_chunk **c;
-	int max;
-	int cnum;
-	int i, pos;
-
-	if (chunk->num > max_num) {
-		max = chunk->num;
-	
-		if (*list == NULL) {
-			l = (struct pr_chunk_x *)malloc(sizeof(struct pr_chunk_x) * max);
-			pos = 0;
-		} else {
-			l = (struct pr_chunk_x *)realloc(*list, sizeof(struct pr_chunk_x) * max);
-			pos = max_num;
+		format = dopr_spec(format + 1, &spec);
+		if (!format)
+			goto done;
+		if (spec.type == '%') {
+			dopr_text(&out, "%", 1);
+			continue;
 		}
-		if (l == NULL) {
-			for (i = 0; i < max; i++) {
-				if ((*list)[i].chunks) free((*list)[i].chunks);
+		if (spec.type == '\0')
+			break;
+
+		if (pfirst) {
+			pfirst = 0;
+			pflag = (spec.num > 0);
+			if (pflag && !dopr_table(&args, base))
+				goto done;
+		}
+		if (pflag != (spec.num > 0) || (!pflag && (spec.min_num > 0 || spec.max_num > 0))) {
+			/* parameters must be all positioned or none */
+			goto done;
+		}
+
+		if (spec.min_num >= 0) {
+			dopr_arg(&args, &arg, spec.min_num, 'd', 0);
+			spec.min = (int)arg.value;
+			if (spec.min < 0) {
+				spec.min = -spec.min;
+				spec.flags |= DP_F_MINUS;
 			}
-			return 0;
 		}
-		for (i = pos; i < max; i++) {
-			l[i].chunks = NULL;
-			l[i].num = 0;
+		if (spec.max_num >= 0) {
+			dopr_arg(&args, &arg, spec.max_num, 'd', 0);
+			spec.max = (int)arg.value;
+			if (spec.max < 0)
+				spec.max = -1;
 		}
-	} else {
-		l = *list;
-		max = max_num;
-	}
+		dopr_arg(&args, &arg, spec.num, spec.type, spec.cflags);
 
-	i = chunk->num - 1;
-	cnum = l[i].num + 1;
-	if (l[i].chunks == NULL) {
-		c = (struct pr_chunk **)malloc(sizeof(struct pr_chunk *) * cnum); 
-	} else {
-		c = (struct pr_chunk **)realloc(l[i].chunks, sizeof(struct pr_chunk *) * cnum);
-	}
-	if (c == NULL) {
-		for (i = 0; i < max; i++) {
-			if (l[i].chunks) free(l[i].chunks);
-		}
-		return 0;
-	}
-	c[l[i].num] = chunk;
-	l[i].chunks = c;
-	l[i].num = cnum;
+		switch (spec.type) {
+		case 'f':
+			fmtfp(&out, arg.fvalue, spec.min, spec.max, spec.flags);
+			break;
 
-	*list = l;
-	return max;
+		case 'c':
+			character = (char)arg.value;
+			fmtstr(&out, &character, 1, spec.min, spec.flags);
+			break;
+
+		case 's':
+			if (!arg.strvalue)
+				arg.strvalue = "(NULL)";
+			for (len = 0; len != spec.max && arg.strvalue[len]; len++);
+			fmtstr(&out, arg.strvalue, len, spec.min, spec.flags);
+			break;
+
+		case 'n':
+			if (spec.cflags == DP_C_CHAR)
+				*((char *)(arg.pnum)) = (char)out.currlen;
+			else if (spec.cflags == DP_C_SHORT)
+				*((short int *)(arg.pnum)) = (short int)out.currlen;
+			else if (spec.cflags == DP_C_LONG)
+				*((long int *)(arg.pnum)) = (long int)out.currlen;
+			else if (spec.cflags == DP_C_LLONG)
+				*((LLONG *)(arg.pnum)) = (LLONG)out.currlen;
+			else if (spec.cflags == DP_C_SIZET)
+				*((ssize_t *)(arg.pnum)) = (ssize_t)out.currlen;
+			else
+				*((int *)(arg.pnum)) = (int)out.currlen;
+			break;
+
+		default:
+			fmtint(&out, arg.value, spec.type, spec.min, spec.max, spec.flags);
+			break;
+		}
+	}
+	ret = out.currlen;
+
+done:
+	va_end(args.ap);
+	if (maxlen != 0)
+		out.buffer[(out.currlen < maxlen) ? out.currlen : (maxlen - 1)] = '\0';
+	return ret;
 }
 
  int vsnprintf (char *str, size_t count, const char *fmt, va_list args)
@@ -1192,11 +786,27 @@ static int add_cnk_list_entry(struct pr_chunk_x **list,
 
 int vfprintf(FILE *stream, const char *format, va_list ap)
 {
-    static char buf[4096];
-    int size;
+	char buf[256];
+	char *s = buf;
+	va_list ap2;
+	int ret;
 
-    size = vsnprintf(buf, sizeof(buf), format, ap);
-    return fwrite(buf, size, 1, stream);
+	VA_COPY(ap2, ap);
+	ret = vsnprintf(buf, sizeof(buf), format, ap2);
+	va_end(ap2);
+
+	if (ret >= (int)sizeof(buf)) {
+		s = (char *)malloc(ret + 1);
+		if (!s) return -1;
+		VA_COPY(ap2, ap);
+		vsnprintf(s, ret + 1, format, ap2);
+		va_end(ap2);
+	}
+	if (ret > 0)
+		fwrite(s, 1, ret, stream);
+	if (s != buf)
+		free(s);
+	return ret;
 }
 
 #endif
@@ -1230,12 +840,7 @@ int sprintf(char *str,const char *fmt,...)
 	int ret;
     
 	va_start(ap, fmt);
-	ret = vsnprintf(NULL, 0, fmt, ap);
-	va_end(ap);
-	if (ret < 0) return ret;
-
-	va_start(ap, fmt);
-	ret = vsnprintf(str, ret+1, fmt, ap);
+	ret = vsnprintf(str, 0x7fffffff, fmt, ap);
 	va_end(ap);
 
 	return ret;
@@ -1246,17 +851,10 @@ int _printf(const char *fmt, ...)
 {
 	va_list ap;
 	int ret;
-	char *s;
 
-	s = NULL;
 	va_start(ap, fmt);
-	ret = vasprintf(&s, fmt, ap);
+	ret = vfprintf(stdout, fmt, ap);
 	va_end(ap);
-
-	if (s) {
-		fwrite(s, 1, strlen(s), stdout);
-	}
-	free(s);
 
 	return ret;
 }
@@ -1271,17 +869,10 @@ int fprintf(FILE *stream, const char *fmt, ...)
 {
 	va_list ap;
 	int ret;
-	char *s;
 
-	s = NULL;
 	va_start(ap, fmt);
-	ret = vasprintf(&s, fmt, ap);
+	ret = vfprintf(stream, fmt, ap);
 	va_end(ap);
-
-	if (s) {
-		fwrite(s, 1, strlen(s), stream);
-	}
-	free(s);
 
 	return ret;
 }
