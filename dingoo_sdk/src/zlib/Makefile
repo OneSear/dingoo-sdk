@@ -32,9 +32,9 @@ ifeq ($(platform),CC1800)
 	LIB_PATH  = $(DINGOO_SDK)/lib/cc1800
 else
 	_DEFINES  = -D_DEBUG -DMPU_JZ4740 $(DEFINES)
-	W_OPTS    = -Wall -Wextra -mips32 -mno-abicalls -fno-pic -finline-functions -fomit-frame-pointer -msoft-float -fno-builtin
-	CPP_OPTS  = -c -G0 -O3 -fno-exceptions -fno-rtti $(INCLUDE) $(W_OPTS) $(_DEFINES)
-	CC_OPTS   = -c -G0 -O3 $(INCLUDE) $(W_OPTS) $(_DEFINES)
+	W_OPTS    = -Wall -Wextra -mips32 -mno-abicalls -fno-pic -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin
+	CPP_OPTS  = -c -G0 -O2 -fno-exceptions -fno-rtti $(INCLUDE) $(W_OPTS) $(_DEFINES)
+	CC_OPTS   = -c -G0 -O2 $(INCLUDE) $(W_OPTS) $(_DEFINES)
 	CC_OPTS_A = $(CC_OPTS) -D_ASSEMBLER_
 
 	LIB_PATH  = $(DINGOO_SDK)/lib

@@ -645,7 +645,7 @@ char* gets(char* s) {
 
 
 
-int fgetc(FILE* stream) {
+static inline int _file_getc(FILE* stream) {
 	if(!_file_reserved(stream)) {
 		_file_t* tempFile = (_file_t*)stream;
 		if((tempFile->type == _file_type_file) && (tempFile->buffer_pos != tempFile->buffer_len))
@@ -658,6 +658,10 @@ int fgetc(FILE* stream) {
 		return EOF;
 
 	return (int)c;
+}
+
+int fgetc(FILE* stream) {
+	return _file_getc(stream);
 }
 
 int fputc(int c, FILE* stream) {
@@ -682,7 +686,7 @@ char* fgets(char* s, int n, FILE* stream) {
 	int c;
 	int i;
 	for(i = 0; i < (n - 1); i++) {
-		c = fgetc(stream);
+		c = _file_getc(stream);
 		if(c == EOF) {
 			if (i == 0)
 				return NULL;

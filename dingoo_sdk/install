@@ -32,7 +32,7 @@ SECTIONS
 {
     .dingoo 0x80A00000 :
     {
-        dingoo.o (.text)
+        KEEP(dingoo.o (.text))
         *(.text*)
         *(.rodata*)
         *(.data*)

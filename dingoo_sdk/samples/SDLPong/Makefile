@@ -14,7 +14,7 @@ SOURCE    = .
 
 INCLUDE   = -I$(DINGOO_SDK)/include -I$(DINGOO_SDK)/include/SDL -I$(DINGOO_SDK)/include/stlport
 
-STD_OPTS  = -G0 -O3 $(INCLUDE) -Wall -Wextra -finline-functions -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions -mips32 -mno-abicalls -fno-pic -DMPU_JZ4740 -DNDEBUG -D_DINGOO
+STD_OPTS  = -G0 -O2 $(INCLUDE) -Wall -Wextra -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions -mips32 -mno-abicalls -fno-pic -DMPU_JZ4740 -DNDEBUG -D_DINGOO
 CPP_OPTS  = -c $(STD_OPTS) -fno-rtti -fno-threadsafe-statics
 CC_OPTS   = -c $(STD_OPTS)
 CC_OPTS_A = $(CC_OPTS) -D_ASSEMBLER_
@@ -24,7 +24,7 @@ LIB_PATH  = $(DINGOO_SDK)/lib
 LIBS      = -lSDL -ltremor -lmikmod -lfreetype -lpng -lz -lm -lsml -lc -ljz4740 -lgcc -lstdc++
 
 LD_SCRIPT = $(DINGOO_SDK)/lib/dingoo.xn
-LD_OPTS   = -nodefaultlibs --script $(LD_SCRIPT) -L$(LIB_PATH) $(LIBS) -o $(APP_NAME).elf
+LD_OPTS   = -nodefaultlibs --gc-sections --script $(LD_SCRIPT) -L$(LIB_PATH) $(LIBS) -o $(APP_NAME).elf
 
 
 

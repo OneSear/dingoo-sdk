@@ -14,7 +14,7 @@
 
 #define TASK_START_PRIO       5
 #define TASK_STK_SIZE_PLAY    1024   // Size of the Play task's stack (# of WORDs)
-#define TASK_STK_SIZE_UPDATE  32768  // Size of the Update task's stack (# of WORDs)
+#define TASK_STK_SIZE_UPDATE  16384  // Size of the Update task's stack (# of WORDs). OGG decoding takes about 6000 of them
 #define NO_TASKS              2      // Number of tasks 
 
 #define VOLUME_MAX 30
