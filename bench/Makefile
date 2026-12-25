@@ -29,7 +29,7 @@ vpath %.c src $(SDK)/src/sml $(SDK)/src/libc $(SDK)/src/jz4740
 
 .DELETE_ON_ERROR:
 .SECONDARY:
-.PHONY: test qemu sdk clean
+.PHONY: test qemu sdk gcc12 clean
 test:
 
 # ---------------------------------------------------------------- En-têtes et bibliothèques du SDK
@@ -62,6 +62,14 @@ $B/pcmdiff: pcmdiff.c
 	@mkdir -p $(@D)
 	@gcc -O2 -Wall $< -o $@
 
+$B/ieee: ieee.c src/float_ops.h
+	@mkdir -p $(@D)
+	@gcc -O2 -Wall $< -o $@
+
+$B/fixall: fixall.c src/fast_fix.h $(SDK)/src/sml/fixmath.c $(SDK)/src/sml/fixmath.h
+	@mkdir -p $(@D)
+	@gcc -O2 -fopenmp -I$(SDK)/src/sml $< -o $@ -lm
+
 # ---------------------------------------------------------------- Objets
 
 $B/o/%.o: %.c | $(HEADERS)
@@ -93,6 +101,8 @@ $(eval $(call variant,stubs_bugs,src/stubs.c,-DREAL_LIBC -DNO_LCD))
 $(eval $(call variant,t_frame,src/t_gfx.c,-DFLIP_COPY))
 $(eval $(call variant,t_profile,src/t_gfx.c,-DFLIP_COPY -DPROFILE_ONLY))
 $(eval $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG))
+$(eval $(call variant,t_mixbug_fast,src/t_mixbug.c,-DFAST))
+$(eval $(call variant,t_assert_ndebug,src/t_assert.c,-DNDEBUG))
 $(eval $(call variant,t_sdl,src/t_sdl.c,-I$(OUT)/include/SDL))
 $B/o/media_mp3.o: media/t.mp3
 $B/o/media_ogg.o: media/t.ogg
@@ -111,7 +121,7 @@ $B/bin/$1: $(patsubst %,$B/o/%.o,$2) $($1_LIBS) bench.ld
 $B/out/$1.txt: $B/bin/$1 $B/mipsim
 	@mkdir -p $$(@D)
 	@timeout 600 $B/mipsim $3 $$< > $B/out/$1.out 2> $B/out/$1.err; echo "rc=$$$$?" >> $B/out/$1.err
-	@cat $(if $(filter mad_% ogg_%,$1),,$B/out/$1.out) $B/out/$1.err > $$@
+	@cat $(if $(filter mad_% ogg_% float2%,$1),,$B/out/$1.out) $B/out/$1.err > $$@
 	$(if $(filter opt_%,$1),@mipsel-linux-size $B/o/$1/graphics.o \
 		| awk 'NR == 2 { print "graphics.o : " $$$$1 " octets" }' >> $$@)
 	@echo "  $1"
@@ -141,8 +151,31 @@ sdl_fast_LIBS := $(LIBSDL)
 $(eval $(call test,sdl,start t_sdl stubs $(LIBC)))
 $(eval $(call test,sdl_fast,start_fast t_sdl stubs fast_string uclibc_memcmp))
 $(eval $(call test,misc,start t_misc malloc snprintf stubs_libc string))
+CRT := $(patsubst %.c,%,$(sort $(wildcard crt/*.c)))
 $(eval $(call test,float,start t_float string))
-$(eval $(call test,float_crt,start t_float string $(patsubst %.c,%,$(sort $(wildcard crt/*.c)))))
+$(eval $(call test,float_crt,start t_float string $(CRT)))
+
+# Fonctions réécrites et routines flottantes dans les cas extrêmes
+$(eval $(call test,sizes,start t_sizes $(LIBC) fast_string))
+$(eval $(call test,sizes_pref30,start t_sizes $(LIBC) fast_string_pref30))
+$(eval $(call test,edges,start t_edges $(DRAW) fast_string))
+$(eval $(call test,edges_pref30,start t_edges $(DRAW) fast_string_pref30))
+$(eval $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC)))
+$(eval $(call test,float2,start t_float2 string))
+$(eval $(call test,float2_crt,start t_float2 string $(CRT)))
+
+# Les calculs de float2 et de float2_crt suivent-ils la norme IEEE 754 ?
+TESTS += float_ieee
+$B/out/float_ieee.txt: $B/ieee $B/out/float2.txt $B/out/float2_crt.txt
+	@cd $B/out && ../ieee float2.out float2_crt.out > $(@F)
+	@echo "  float_ieee"
+
+# Virgule fixe sur toutes les valeurs, sans passer par le simulateur
+TESTS += fix_all
+$B/out/fix_all.txt: $B/fixall
+	@mkdir -p $(@D)
+	@$< > $@
+	@echo "  fix_all"
 
 # Bugs
 BUGS := display fixmath malloc uclibc_memcmp string stubs_bugs
@@ -150,10 +183,27 @@ $(eval $(call test,bugs,start t_bugs $(BUGS)))
 $(eval $(call test,bugs_sqrt,start t_bugs_neg $(BUGS),-n 60000000))
 $(eval $(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath sound wav mtaudio malloc stdio string \
 	sys_time uclibc_memcmp emc stubs_strict))
+$(eval $(call test,bugs3,start t_bugs3 display graphics sprite fixmath malloc time $(LIBC) stubs_strict))
+$(eval $(call test,bugs_mixer,start t_mixbug stubs $(LIBC) fast_string,-n 300000000))
+$(eval $(call test,bugs_mixer_fast,start t_mixbug_fast stubs $(LIBC) fast_string,-n 300000000))
 $(eval $(call test,trig,start t_trig fixmath string stubs_strict))
 $(eval $(call test,clip,start t_clip graphics sprite display fixmath stubs $(LIBC)))
 $(eval $(call test,exit,start t_exit malloc string stubs_strict))
 $(eval $(call test,old_memcpy,start t_old memcpy string))
+
+# assert() dans une application : édition de liens sans NDEBUG, puis avec
+TESTS  += assert
+ASSERT := $B/o/start.o $B/o/assert.o $B/o/string.o
+$B/out/assert.txt: $B/o/t_assert.o $B/o/t_assert_ndebug.o $(ASSERT) bench.ld
+	@mkdir -p $(@D) $B/bin $B/log
+	@for t in t_assert t_assert_ndebug; do \
+		if $(LD412) -T bench.ld -o $B/bin/$$t $B/o/$$t.o $(ASSERT) $(LIBGCC) 2> $B/log/$$t.txt; then \
+			echo "$$t : edition de liens reussie"; \
+		else \
+			echo "$$t : edition de liens impossible"; grep -o 'undefined reference.*' $B/log/$$t.txt | sort -u; \
+		fi; \
+	done > $@
+	@echo "  assert"
 
 # $(call option,nom,compilateur et options,éditeur de liens) : dessin compilé avec d'autres options
 define option
@@ -222,8 +272,9 @@ $(TESTS): %: $B/out/%.txt
 	@cat $<
 
 # QEMU exécute les mêmes programmes : les résultats des calculs doivent être identiques.
-# Tests exclus : ceux qui n'écrivent rien sur stdout, qui touchent au matériel ou qui ne se terminent pas.
-QEMU_TESTS := $(filter-out misc bugs2 bugs_sqrt mad_diff ogg_stream,$(TESTS))
+# Tests exclus : ceux qui n'écrivent rien sur stdout, qui touchent au matériel, qui ne se terminent pas ou qui se
+# passent du simulateur.
+QEMU_TESTS := $(filter-out misc bugs2 bugs_sqrt bugs_mixer% ogg_stream mad_diff float_ieee fix_all assert,$(TESTS))
 qemu: $(QEMU_TESTS:%=$B/qemu/%.ok)
 	@echo "$(words $^) programmes donnent les mêmes résultats dans QEMU."
 $B/qemu/%.ok: $B/bin/% $B/out/%.txt
@@ -238,6 +289,28 @@ sdk:
 	@cd $(DINGOO_SDK) && bash ./install > ../log_sdk.txt 2>&1 && $(MAKE) -C samples/sml_sprite_demo >> ../log_sdk.txt 2>&1 \
 		|| { tail -n 30 ../log_sdk.txt; false; }
 	@ls -l $(DINGOO_SDK)/samples/sml_sprite_demo/*.app
+
+# Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
+# Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.
+CLIBS := jz4740 libc sml smlgui libm modplay zlib libpng freetype tremor libmikmod/dingoo libmad SDL
+gcc12: export DINGOO_SDK := $(abspath $B/sdk_gcc12)
+gcc12: $(HEADERS)
+	@rm -rf $(DINGOO_SDK) && mkdir -p $(DINGOO_SDK)/bin $(DINGOO_SDK)/lib $B/log
+	@cp -R $(SDK)/src $(OUT)/include $(DINGOO_SDK) && find $(DINGOO_SDK)/src -name '*.o' -delete
+	@printf '#!/bin/sh\nexec $(CC12) -w -isystem $(MIPSTOOLS)/mipsel-linux/include "$$@"\n' \
+		> $(DINGOO_SDK)/bin/mipsel-linux-gcc
+	@chmod +x $(DINGOO_SDK)/bin/mipsel-linux-gcc
+	@for lib in $(CLIBS); do \
+		PATH=$(DINGOO_SDK)/bin:$$PATH $(MAKE) -k -C $(DINGOO_SDK)/src/$$lib; \
+	done > $B/log/gcc12.txt 2>&1; true
+	@echo "$$(find $(DINGOO_SDK)/src -name '*.o' | wc -l) fichiers C compilés, erreurs :"
+	@grep -oE '[^ /]*:[0-9]*:[0-9]*: (fatal )?error: .*' $B/log/gcc12.txt | sort | uniq -c
+	@echo "Boucles de string.c remplacées par un appel à memset :"
+	@for o in -fno-builtin -fbuiltin; do \
+		$(CC12) $(ARCH) -O3 $$o -w -S -o - $(SDK)/src/libc/string.c \
+			| awk -v o=$$o -F: '/^[a-z_]+:/ { f = $$1 } /\tmemset$$/ { n = n " " f "()" } \
+				END { print "  " o " :" (n ? n : " aucune") }'; \
+	done
 
 clean:
 	@rm -rf $B/*

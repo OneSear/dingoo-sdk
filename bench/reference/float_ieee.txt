@@ -1,0 +1,34 @@
+float2.out
+  float  a+b            4156 calculs, faux=0
+  float  a-b            4156 calculs, faux=0
+  float  a*b            4156 calculs, faux=4, dont resultats minuscules=4 ; premier : 007fffff et 3f7fffff donnent 007ffffe au lieu de 007fffff
+  float  a/b            4156 calculs, faux=0
+  float  comparaisons   4156 calculs, faux=0
+  double a+b            4296 calculs, faux=0
+  double a-b            4296 calculs, faux=0
+  double a*b            4296 calculs, faux=2, dont resultats minuscules=2 ; premier : 000fffffffffffff et 3fefffffffffffff donnent 000ffffffffffffe au lieu de 000fffffffffffff
+  double a/b            4296 calculs, faux=0
+  double comparaisons   4296 calculs, faux=0
+  (int)float            3034 calculs, faux=0, sans resultat defini=657
+  (double)float         3034 calculs, faux=0
+  (int)double           3036 calculs, faux=0, sans resultat defini=1281
+  (float)double         3036 calculs, faux=0
+  (float)int            3064 calculs, faux=0
+  (double)int           3064 calculs, faux=0
+float2_crt.out
+  float  a+b            4156 calculs, faux=0
+  float  a-b            4156 calculs, faux=0
+  float  a*b            4156 calculs, faux=0
+  float  a/b            4156 calculs, faux=128, dont resultats minuscules=128 ; premier : 00000001 et 34000000 donnent 00000000 au lieu de 00800000
+  float  comparaisons   4156 calculs, faux=0
+  double a+b            4296 calculs, faux=0
+  double a-b            4296 calculs, faux=0
+  double a*b            4296 calculs, faux=0
+  double a/b            4296 calculs, faux=74, dont resultats minuscules=74 ; premier : 0000000000000001 et 3cb0000000000000 donnent 0000000000000000 au lieu de 0010000000000000
+  double comparaisons   4296 calculs, faux=0
+  (int)float            3034 calculs, faux=0, sans resultat defini=657
+  (double)float         3034 calculs, faux=0
+  (int)double           3036 calculs, faux=0, sans resultat defini=1281
+  (float)double         3036 calculs, faux=0
+  (float)int            3064 calculs, faux=0
+  (double)int           3064 calculs, faux=0

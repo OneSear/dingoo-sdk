@@ -1,0 +1,6 @@
+sqrt reecrite : 2147483648 valeurs, ecarts=139482, tous de -1/65536 sauf 0, a partir de 16513.25 (0x40814000)
+sqrt du SDK   : 16909321 valeurs, ecarts=0
+div           : 209715200 tirages, ecarts=0
+sin, de -pi a pi        : 411775 angles, erreur max SDK=409 table=2
+sin, de -10 a 10 tours  : 8235481 angles, erreur max SDK=418 table=2
+sin, toutes les valeurs : 4307891 angles, erreur max SDK=4746 table=251

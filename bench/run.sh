@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lance le banc de mesure dans un conteneur Docker (voir README.md).
-# Usage : ./run.sh [test | nom d'un ou de plusieurs tests | qemu | sdk | clean]
+# Usage : ./run.sh [test | nom d'un ou de plusieurs tests | qemu | sdk | gcc12 | clean]
 set -eu
 cd "$(dirname "$0")"
 repo=$(cd .. && pwd)

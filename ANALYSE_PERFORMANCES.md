@@ -1,6 +1,6 @@
 # Analyse des performances du SDK Dingoo A320
 
-*Analyse du 24 décembre 2026, branche `master`, commit `74c3184`. Les chemins de fichiers partent de `dingoo_sdk/`.*
+*Analyse du 24 décembre 2026, branche `master`, commit `74c3184`. Les chemins de fichiers partent de `dingoo_sdk/`. Vérifiée et corrigée le 25 décembre 2026, sur la branche `v2`.*
 
 Ce document rassemble tout ce que l'analyse a révélé, des points majeurs aux simples détails. À cette date, le code du SDK n'a pas été modifié.
 
@@ -47,11 +47,11 @@ Sept améliorations sont prioritaires :
 | 3.6 | Afficher sans recopier l'image | 1,8 ms par image | à valider sur console |
 | 3.7 | Réécrire `fix16_sqrt()` et `fix16_sin()` | ×3,5 et ×6,3 | faible |
 
-L'analyse a aussi révélé plus de trente bugs, détaillés dans la [partie 6](#6-bugs). Les plus gênants :
+L'analyse a aussi révélé plus de quarante bugs, détaillés dans la [partie 6](#6-bugs). Les plus gênants :
 
 - `fix16_atan()`, `fix16_asin()`, `fix16_acos()` et `fix16_atan2()` donnent des résultats faux ;
-- un son WAV stéréo s'arrête à la moitié ;
-- `display_flip()` et `gfx_rect_draw()` écrivent parfois hors du framebuffer ;
+- un son WAV stéréo s'arrête à la moitié et peut bloquer le mixeur pour de bon ;
+- `display_flip()`, `gfx_rect_draw()`, `gfx_line_draw()` et `gfx_tri_draw()` écrivent parfois hors du framebuffer ;
 - `memalign()` peut renvoyer un pointeur invalide ;
 - à la fermeture de chaque application, le SDK libère 256 pointeurs jamais initialisés.
 
@@ -65,12 +65,13 @@ L'analyse a aussi révélé plus de trente bugs, détaillés dans la [partie 6](
 - Il a ensuite tourné dans `mipsim`, un simulateur écrit pour cette analyse et conservé dans le dossier [`bench/`](bench/README.md). Celui-ci compte les cycles d'après le manuel du JZ4740 : durée des instructions, caches, prédiction de branchement.
 - Les résultats produits (pixels, sons, textes) sont identiques à ceux de QEMU sur tous les programmes comparés. Cela valide les calculs, pas les durées.
 - Les durées en millisecondes supposent un processeur à 336 MHz, sa fréquence au démarrage.
-- Les fonctions réécrites pour ces essais ont été comparées à celles du SDK, sans aucun écart :
-  - 1 500 essais aléatoires pour chacune des quatre familles de fonctions mémoire ;
-  - 1 400 dessins, dont certains débordent de l'écran ;
-  - 60 mixages audio ;
-  - 2 048 calculs flottants, 1 024 divisions et 1 024 racines carrées en virgule fixe ;
-  - une seule image TGA.
+- Les fonctions réécrites pour ces essais ont été comparées à celles du SDK, ou à un résultat exact. Il n'y a aucun écart, sauf dans de rares cas pour les nombres flottants (voir [3.3](#33-accélérer-les-nombres-flottants)) et la racine carrée (voir [3.7](#37-réécrire-fix16_sqrt-et-fix16_sin)) :
+  - mémoire : 1 500 essais aléatoires pour chacune des quatre familles de fonctions, puis 78 592 essais sur les petites tailles et tous les alignements ;
+  - dessin : 1 400 dessins aléatoires, dont certains débordent de l'écran, puis 38 088 autour des bords exacts d'une petite image ;
+  - son : 60 mixages ;
+  - virgule fixe : plus de 200 millions de divisions et toutes les racines carrées possibles ;
+  - nombres flottants : 2 048 calculs, puis 60 528 autres comparés à la norme IEEE 754 ;
+  - images TGA : une seule image.
 
 ### 2.2 Niveaux de preuve
 
@@ -83,7 +84,7 @@ L'analyse a aussi révélé plus de trente bugs, détaillés dans la [partie 6](
 
 ### 2.3 Limites
 
-- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain total sur l'image type va de ×3,9 à ×6,9, affichage sans recopie compris.
+- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain total sur l'image type va de ×2,6 à ×4,7, ou de ×3,9 à ×6,9 sans la recopie finale.
 - **Image type.** Elle est artificielle. Le gain porte sur le dessin, pas sur la logique du jeu.
 - **Fréquence.** Les sources ne s'accordent pas sur la fréquence nominale du processeur : 336, 360 ou 400 MHz.
 - **Audio.** Les décodeurs ont été mesurés sur deux secondes de son stéréo à 44,1 kHz.
@@ -113,7 +114,7 @@ SDL est touchée elle aussi, car `SDL_memcpy` n'est qu'un autre nom de `memcpy`.
 **Points de vigilance.**
 
 - Pour 8 octets, la nouvelle version est un peu plus lente : 138 cycles contre 119. Les très petites copies méritent un traitement à part.
-- L'instruction `pref 30` réserve une ligne de cache sans la lire en mémoire. Elle accélère les gros blocs (remplissage d'une image : ×5,0 au lieu de ×2,3), mais ralentit les petits (tuile de 32×32 : 5 020 cycles au lieu de 2 928). Comme certains processeurs MIPS lui donnent un autre sens, il faut la valider sur console. Elle est aussi à proscrire quand les deux zones se chevauchent à moins de 32 octets d'écart.
+- L'instruction `pref 30` réserve une ligne de cache sans la lire en mémoire. Elle accélère les gros blocs (remplissage d'une image : ×5,0 au lieu de ×2,3), mais ralentit les petits (tuile de 32×32 : 5 020 cycles au lieu de 2 928). Elle est à proscrire quand les deux zones se chevauchent à moins de 32 octets d'écart. Enfin, comme certains processeurs MIPS lui donnent un autre sens, il faut la valider sur console. Un indice est favorable : sur l'A320, le noyau OpenDingux s'en sert déjà pour effacer et copier ses pages de mémoire.
 
 ### 3.2 Dessiner par lignes
 
@@ -152,6 +153,11 @@ Sur l'image type, le temps se répartit ainsi : `gfx_tex_draw()` 68,7 %, `gfx_
 | `double` : multiplication | 418 | 220 | ×1,9 |
 | `double` : addition | 325 | 185 | ×1,8 |
 
+**Points de vigilance.** Les 60 528 calculs comparés à la norme IEEE 754 comprennent les valeurs extrêmes : zéros signés, infinis, NaN, nombres minuscules. Deux différences sont apparues.
+
+- **Résultats minuscules**, sous 10⁻³⁸ environ en `float` et 10⁻³⁰⁸ en `double`. La division de compiler-rt renvoie 0 au lieu du bon résultat. À l'inverse, sa multiplication est exacte, alors que celle de GCC 4.1.2 se trompe parfois sur le dernier bit.
+- **Conversion en `int` de NaN ou d'un nombre trop grand.** Le C ne définit pas ce cas, et les deux bibliothèques ne renvoient pas toujours la même valeur. Une application qui en dépend changerait de comportement.
+
 La virgule fixe garde l'avantage dans les boucles critiques. Une multiplication `float` coûte aujourd'hui près de dix fois plus cher qu'un appel à `fix16_mul()` (environ 23 cycles). Après correction, elle resterait près de trois fois plus chère.
 
 ### 3.4 Lire les images TGA ligne par ligne
@@ -181,6 +187,8 @@ Le dépôt contient un précédent. Le commit `88bcc55` a regroupé les écritur
 
 Ces écarts sont inaudibles. La dernière ligne remplace `-DOPT_ACCURACY` par `-DOPT_SPEED`.
 
+**Portée.** Seules les applications qui appellent libmad directement en profiteront. SDL_mixer est compilé sans le MP3 (`src/SDL/Makefile:50`), et aucun exemple du SDK n'utilise libmad.
+
 ### 3.6 Afficher sans recopier l'image
 
 **Constat.** À chaque affichage, `display_flip()` recopie les 153 600 octets de l'image dans le framebuffer (`src/sml/display.c:377`). Cette recopie prend 1,8 ms, soit 10,8 % du processeur à 60 images par seconde.
@@ -202,15 +210,17 @@ Ces écarts sont inaudibles. La dernière ligne remplace `-DOPT_ACCURACY` par `-
 
 | Fonction | Gain | Précision |
 |---|---:|---|
-| `fix16_sqrt()` | ×3,5 | résultats identiques |
-| `fix16_sin()`, nouveaux angles | ×6,3 | erreur maximale ramenée de 408 à 2 (en 1/65 536) |
+| `fix16_sqrt()` | ×3,5 | résultats identiques, sauf 0,0065 % des valeurs |
+| `fix16_sin()`, nouveaux angles | ×6,3 | erreur maximale ramenée de 409 à 2 (en 1/65 536), sur tous les angles de −π à π |
 | `fix16_sin()`, angles déjà calculés | ×1,9 | idem |
+
+**Point de vigilance.** La nouvelle racine carrée a été comparée au résultat exact pour chaque valeur possible. Sur 2 147 483 648, 139 482 donnent 1/65 536 de moins, toutes au-dessus de 16 513. L'erreur vient d'une constante de `n_sqrt()`, dans `bench/src/fast_fix.h` : avec `0x4000` au lieu de `0x8000` dans la soustraction, tous les résultats deviennent exacts (essayé), sans rien changer à la durée.
 
 ## 4. Gains secondaires
 
 | Sujet | Constat et correction | Effet | Preuve |
 |---|---|---|---|
-| Mixeur audio, `src/sml/sound.c:66` | Relit ses variables globales à chaque valeur traitée. Il suffit de les garder dans des variables locales. | 8 voies stéréo : 2,5 % du processeur au lieu de 5,1 % | mesuré |
+| Mixeur audio, `src/sml/sound.c:66` | Relit ses variables globales à chaque valeur traitée. Il suffit de les garder dans des variables locales. Corriger d'abord les bugs du mixeur (voir [6.1](#61-confirmés-par-lexécution)), car la nouvelle version les reprend. | 8 voies stéréo : 2,5 % du processeur au lieu de 5,1 % | mesuré |
 | Décodage OGG (Tremor), `src/tremor/misc.h:53` | `MULT32` passe par une union de 64 bits. Deux instructions assembleur suffisent : `mult` et `mfhi`. | −19 %, son identique au bit près | mesuré |
 | `memmove`, `memcmp` et `strlen` | Octet par octet, comme `memcpy`. À traiter par mots. | ×9,5, ×3,9 et ×2,2 | mesuré |
 | `fix16_div()` | Division en 64 bits. Mieux vaut s'appuyer sur l'instruction `divu`. | ×1,5, résultats identiques | mesuré |
@@ -221,7 +231,6 @@ Ces écarts sont inaudibles. La dernière ligne remplace `-DOPT_ACCURACY` par `-
 | Étirement filtré, `src/sml/display.c:89` | Table de 64 Ko, soit quatre fois le cache de données. Elle n'est libérée qu'à la fermeture de l'application. | non chiffré | déduit |
 | Latence du mixeur, `src/sml/sound.c:26` | Trois buffers de 43 ms : un son peut sortir avec plus d'un dixième de seconde de retard. Des buffers plus courts réduiraient ce délai. | meilleure réactivité | déduit |
 | Pilote vidéo de SDL | Avant chaque affichage, il attend la fin du transfert précédent sans rendre la main. Si l'application ne met à jour qu'une partie de l'écran, il recopie en plus les pixels un par un. Mieux vaut donc toujours mettre à jour l'écran entier. | non chiffré | lu |
-| `assert()` dans une application | Actif par défaut, car seuls deux exemples définissent `NDEBUG`. Il appelle une fonction à six arguments même quand la condition est vraie. | non chiffré | lu |
 | `dma_wait()`, `src/jz4740/dma.c:24` | Attend par pas de 10 ms : c'est trop long pour une copie courte. Plus rien ne s'en sert aujourd'hui dans le SDK. | non chiffré | lu |
 
 ## 5. Ce qui ne sert à rien
@@ -239,11 +248,10 @@ Ces pistes semblaient prometteuses, mais les mesures les ont écartées :
 | Remplacer la boucle de `display_flip()` par un `memcpy` rapide | aucun gain, car c'est la mémoire vive qui limite (×1,3 avec `pref 30`) |
 | Retirer `-D_DEBUG` | aucun effet, car rien dans le SDK n'en dépend (lu) |
 
-**Changer de compilateur** rapporte un peu, mais bien moins que la réécriture des boucles. Avec GCC 12, le temps baisse de 11 % sur l'image type et d'environ 25 % sur le décodage OGG. Une fois le dessin réécrit, le gain sur l'image tombe à 2 %. Il faut en plus contourner plusieurs pièges :
+**Changer de compilateur** rapporte un peu, mais bien moins que la réécriture des boucles. Avec GCC 12, le temps baisse de 11 % sur l'image type et d'environ 25 % sur le décodage OGG. Une fois le dessin réécrit, le gain sur l'image tombe à 2 %. Les bibliothèques C du SDK se compilent sans option supplémentaire, à deux réserves près (vérifié avec `bench/run.sh gcc12`) :
 
-- ajouter `-std=gnu89` et `-fcommon`, car le code repose sur d'anciennes règles du C ;
-- ajouter `-fno-tree-loop-distribute-patterns`, sans quoi `memcpy` peut finir par s'appeler elle-même ;
-- réécrire l'assembleur de libmad, dont la syntaxe n'est plus acceptée.
+- garder `-fno-builtin`, déjà présente dans les Makefiles. Sans elle, GCC 12 remplace la boucle de `memset` par un appel à `memset`, qui s'appelle alors elle-même sans fin ;
+- réécrire l'assembleur de libmad (`src/libmad/fixed.h:307`), dont la syntaxe n'est plus acceptée.
 
 **À l'inverse, plusieurs parties sont déjà bien écrites** et n'ont pas besoin de retouche :
 
@@ -274,19 +282,30 @@ Ces pistes semblaient prometteuses, mais les mesures les ont écartées :
 | `display_flip()`, `display.c:377` | Ne remplit que la moitié de l'écran en CLUT8, le quart en CLUT4. GRAY8, RGB332, RGBA2222 et GRAY4 passent par le même code. | Fin de l'écran calculée d'après la taille de l'image source |
 | `display_flip()`, `display.c:377` | Écrit hors du framebuffer : 76 800 octets en RGB888, 153 600 en RGBA8888, 460 800 lors d'une réduction filtrée de 640×480. | Même cause |
 | Tables RGBA2222 et RGBA4444, `display.c:158` et `:196` | Leurs valeurs sont fausses et atterrissent dans la table d'un autre format. Si ce format n'est pas utilisé, l'écriture commence à l'adresse 0. | Mauvais indices, accolades oubliées |
-| `DISPLAY_HFLIP`, `DISPLAY_VFLIP` et `DISPLAY_ROTATE` | `display_create()` les accepte, mais `display_flip()` n'affiche rien et renvoie `NULL`. Il en va de même pour une image d'une autre taille que l'écran, sauf en RGB565 avec `DISPLAY_STRETCH`. | Modes prévus, mais jamais codés |
-| `gfx_rect_draw()`, `graphics.c:511` | Écrit hors du framebuffer si le rectangle dépasse en haut ou en bas : 27 appels sur 300 lors d'un essai aléatoire. Les autres fonctions de dessin n'ont montré aucun débordement. | Bords haut et bas non vérifiés |
+| `DISPLAY_HFLIP`, `DISPLAY_VFLIP` et `DISPLAY_ROTATE` | `display_create()` les accepte, mais `display_flip()` n'affiche rien et renvoie `NULL`. Il en va de même pour une image d'une autre taille que l'écran, sauf en RGB565 avec `DISPLAY_STRETCH`. Combinés à ce dernier, les trois modes sont ignorés : l'image s'affiche sans être retournée ni tournée. | Modes prévus, mais jamais codés |
+| `gfx_rect_draw()`, `graphics.c:511` | Écrit hors du framebuffer si le rectangle dépasse en haut ou en bas : 27 appels sur 300 lors d'un essai aléatoire. | Bords haut et bas non vérifiés |
+| `gfx_line_draw()` et `gfx_tri_draw()`, `graphics.c:476` et `:480` | Écrivent sous le framebuffer quand une ligne finit exactement à y = 240 : 159 pixels pour une ligne de (0, 239) à (319, 240). Quand elle finit à x = 320, quelques pixels réapparaissent sur le bord gauche de l'écran. | Seconde extrémité comparée avec `>` au lieu de `>=` |
+| `gfx_tri_fill_draw()`, `graphics.c:589` | Ne dessine rien si les trois sommets sortent de l'écran en largeur, ou tous les trois en hauteur, même quand le triangle recouvre l'écran. C'est le cas de (−10, −10), (700, −10) et (−10, 500). | Le côté par lequel chaque sommet sort n'est pas pris en compte |
+| `gfx_rect_draw()`, `graphics.c:531` | Perd ses deux côtés verticaux quand y vaut −2 ou moins. | Numéro de ligne non signé |
+| `gfx_rect_draw()` et `gfx_rect_fill_draw()`, `graphics.c:512` et `:542` | Un rectangle de largeur ou de hauteur négative peut disparaître alors qu'il est en partie visible. | Bords de l'écran vérifiés avant de redresser le rectangle |
+| `gfx_render_target_swap()`, `graphics.c:85` | Après une image refusée par `display_flip()` (modes ci-dessus), les dessins suivants commencent à l'adresse 0. | `NULL` non vérifié |
 | `gfx_font_delete()`, `graphics.c:842` | Ne libère jamais l'image de la police (fuite de mémoire). | Condition inversée |
 | `gfx_font_print()`, `graphics.c:894` | Un caractère qui dépasse en haut ou à gauche disparaît entièrement au lieu d'être coupé. | Coordonnées négatives converties en entiers non signés |
 | Chargement TGA, `graphics.c:102` | Image fausse si le fichier contient un champ d'identification ou des pixels de 32 bits. | Champs lus, puis ignorés. La compression n'est pas vérifiée non plus. |
+
+Les autres fonctions de dessin (textures, sprites, texte, rectangles et triangles pleins) n'ont montré aucun débordement, même aux bords exacts de l'écran.
 
 **Son**
 
 | Fonction | Problème | Cause |
 |---|---|---|
 | Mixeur, `src/sml/sound.c:73` | Un WAV stéréo s'arrête à la moitié. L'exemple `sml_mixer_demo` est concerné. | `wav_load()` compte des paires gauche-droite, le mixeur des valeurs isolées |
+| Mixeur, `src/sml/sound.c:77` | Boucle sans fin quand un son stéréo, avec un nombre impair de paires gauche-droite, se termine pendant qu'un son mono joue sur une voie suivante. `sound_play()` et `sound_stop()` se bloquent ensuite à leur tour (déduit). Le fichier `test.wav` de `sml_mixer_demo` compte justement 62 399 paires. | Il reste une seule place dans le buffer, alors que chaque valeur mono en demande deux |
+| Mixeur, `src/sml/sound.c:89` | Joué en boucle, un tel son échange la gauche et la droite à chaque tour. | Même confusion entre paires et valeurs |
 | `mtaudio_init()`, `src/sml/mtaudio.c:56` | Si l'on ouvre la sortie à 44 100 Hz, puis que l'on envoie un buffer à 48 000 Hz, elle reste à 44 100 Hz : le son est ralenti. | Fréquence demandée jamais mémorisée |
 | Tremor en flux, `src/tremor/vorbisfile.c:960` | `ov_read()` renvoie 0 dès le premier appel quand la source ne permet pas de revenir en arrière. | `_ov_open2()` ne passe pas à l'état `STREAMSET`. Une variable `ret` déclarée deux fois (ligne 874) masque ensuite l'erreur. Ces deux points corrigés, le décodage est parfait. |
+
+Une seule ligne corrige les trois bugs du mixeur (essayé) : dans `sound_play()`, multiplier `sample_count` par le nombre de canaux (`src/sml/sound.c:249`).
 
 **Mémoire et système**
 
@@ -296,7 +315,10 @@ Ces pistes semblaient prometteuses, mais les mesures les ont écartées :
 | `free()` après `memalign()`, `malloc.c:217` | Transmet au firmware l'adresse d'une table interne au lieu de celle du bloc. | `tempAlign` utilisé à la place de `tempAlign->real` |
 | Fermeture de toute application, `malloc.c:158` | Transmet au firmware 256 pointeurs jamais initialisés, avec un risque de plantage (déduit). | Champ `real` oublié dans `_align_block_create()` |
 | `memset()`, `src/libc/string.c:337` | Ne fait rien et renvoie `NULL` si la valeur sort de l'intervalle −128 à 255. | La norme C demande de la convertir en `unsigned char` |
-| `memcmp()`, `src/libc/uclibc_memcmp.c:10` | Se trompe de signe dès qu'un octet dépasse 127. | Comparaison en `char` signé |
+| `memcmp()`, `src/libc/uclibc_memcmp.c:10` | Se trompe de signe quand un seul des deux octets comparés dépasse 127. | Comparaison en `char` signé |
+| `strstr()`, `src/libc/string.c:57` | Quand le texte cherché est vide, renvoie la fin de la chaîne au lieu de son début. | Longueur de la chaîne ajoutée à tort |
+| `assert()`, `src/libc/assert.h:12` | Une application qui l'utilise sans définir `NDEBUG` échoue à l'édition de liens. | `_app_name` déclarée, mais définie nulle part |
+| `clock()`, `src/libc/time.c:4` | Repasse à zéro toutes les 71 min 35 s. `timer_total()` a la même limite, mais pas `timer_delta()` (lu). | Dépassement de capacité sur 32 bits |
 | `gettimeofday()`, `src/libc/sys_time.c:5` | Microsecondes fausses, parfois négatives, dès que l'horloge système dépasse 35 min 47 s. | Dépassement de capacité sur 32 bits |
 | `emc_sdram_refresh_set()`, `src/jz4740/emc.c:32` | Programme toujours le diviseur 0 qui, d'après le manuel, coupe l'horloge de rafraîchissement de la mémoire. L'effet réel reste inconnu : selon un commentaire du même fichier, un registre voisin refuse les écritures. | Diviseur calculé, mais jamais utilisé |
 
@@ -318,9 +340,8 @@ Ces points n'ont pas été vérifiés par l'exécution.
 - **`sound_play()`** se contente de renvoyer 0 pour tout son qui n'est pas en 48 kHz et 16 bits (`src/sml/sound.c:237`).
 - **`wav_load()`** refuse les fichiers qui contiennent, avant les données, un autre bloc que `fact`, par exemple `LIST` (`src/sml/wav.c:95`).
 - **`time()`** renvoie toujours −1, donc `srand(time(NULL))` donne toujours la même suite. `localtime()` et `mktime()` ne calculent rien non plus (`src/libc/time.c`).
-- **`dma_copy()`** ne vérifie pas l'alignement des adresses et n'invalide pas le cache après le transfert (`src/jz4740/dma.c:36`).
+- **`dma_copy()`** n'invalide pas le cache après le transfert. Elle choisit aussi la taille des blocs d'après la seule longueur de la copie, sans regarder l'alignement des adresses (`src/jz4740/dma.c:36`).
 - **L'étirement filtré et la réduction filtrée de 640×480** supposent que le `stride` de l'image est égal à sa largeur. Quand les deux diffèrent, l'image est déformée (`src/sml/display.c:592` et `:584`).
-- **`gfx_rect_draw()` et `gfx_rect_fill_draw()`** vérifient les bords de l'écran avant de redresser une largeur ou une hauteur négative. Un rectangle défini ainsi peut donc disparaître alors qu'il est en partie visible (`src/sml/graphics.c:512` et `:542`).
 - **`setbuf()`** est une fonction vide (`src/libc/stdio.c:188`).
 - **`strlen()`, `fread()` et `fwrite()`** sont déclarées avec le type de retour `int` au lieu de `size_t`.
 - **Des échecs d'allocation** passent inaperçus dans `timer_create()` et dans les tables de couleurs de `display_create()`.
@@ -339,11 +360,13 @@ Les auteurs avaient écrit une version rapide dès avril 2010, puis l'ont désac
 | 14 avril | `6905f4d` | Mise en commentaire de toutes les optimisations, en attendant de comprendre pourquoi elles échouent |
 | 17 avril | `55230fb` | Ajout de `_memcpy_fast()`, version en assembleur non testée |
 | 17 avril | `e610319` | Vidage des caches après la redirection, pour corriger les dysfonctionnements des fonctions redirigées |
+| 22 avril | `1e669cf` | `_memcpy_fast()` remplace `ld`, une instruction que ce processeur n'a pas, par `lw` |
+| 17 mai | `dd4f59d` | Un commentaire signale que `_memcpy_fast()` ne marche pas encore. Elle n'a jamais été corrigée depuis. |
 
-Deux causes se superposaient sans doute :
+Une cause est certaine, une autre possible :
 
 1. **Un vrai bug dans les copies 16 bits**, démontré par l'exécution (voir [6.1](#61-confirmés-par-lexécution)).
-2. **L'absence de vidage des caches** entre le 13 et le 17 avril. Le processeur pouvait exécuter d'anciennes instructions après la redirection. Ce lien est déduit de l'historique, pas démontré.
+2. **L'absence de vidage des caches** entre le 13 et le 17 avril. Le processeur pouvait exécuter d'anciennes instructions après la redirection. Ce lien est déduit de l'historique, et il est fragile : ces anciennes instructions auraient seulement appelé le `memcpy` du firmware, qui fonctionne.
 
 Le second problème a été corrigé trois jours après la mise en commentaire, mais personne n'a réactivé la version rapide. Rien ne s'oppose donc plus à son retour, à condition de la réécrire proprement.
 
@@ -353,15 +376,15 @@ Le second problème a été corrigé trois jours après la mise en commentaire, 
 - **DMA en arrière-plan.** Les grosses copies pourraient se faire pendant que le processeur calcule autre chose.
 - **Horloge plus fine.** Toutes les horloges du SDK avancent par pas de 10 ms : `clock()`, `timer_delta()`, `gettimeofday()` et `SDL_GetTicks()`. C'est trop grossier pour tenir une cadence régulière de 60 images par seconde. Un compteur matériel (TCU) ferait mieux.
 - **Triangles pleins et contours de rectangles.** Ils sont encore tracés pixel par pixel. Un tracé par lignes les accélérerait.
-- **Overclocking.** `cpu_clock_set()` change la fréquence du processeur, et l'exemple `sml_overclock` propose 336, 360, 400 et 430 MHz. Ce choix joue sur la stabilité et l'autonomie, il doit donc revenir à l'utilisateur. La mémoire ne suit pas forcément, car sa fréquence est un sous-multiple de celle du processeur.
+- **Overclocking.** `cpu_clock_set()` change la fréquence du processeur, et l'exemple `sml_overclock` propose 336, 360, 400 et 430 MHz. Ce choix joue sur la stabilité et l'autonomie, il doit donc revenir à l'utilisateur. La mémoire suit : avec ces quatre réglages, elle tourne au tiers de la fréquence du processeur, soit de 112 à 143 MHz (lu).
 - **Taille des fichiers `.app`.** L'option `--gc-sections` de l'éditeur de liens retirerait les fonctions inutilisées, à condition de compiler avec `-ffunction-sections`. Elle réduirait la taille, pas le temps de calcul. Il faudrait protéger les points d'entrée et `dingoo.o` avec `KEEP`.
-- **Retrait de `-fno-builtin`.** GCC pourrait alors remplacer les petits appels à `memcpy` ou `strlen` par quelques instructions. Il faut d'abord corriger les prototypes cités en [6.2](#62-relevés-à-la-lecture).
+- **Retrait de `-fno-builtin`.** GCC pourrait alors remplacer les petits appels à `memcpy` ou `strlen` par quelques instructions. Il faut d'abord corriger les prototypes cités en [6.2](#62-relevés-à-la-lecture) et, avec un GCC récent, garder l'option pour `src/libc/` (voir [partie 5](#5-ce-qui-ne-sert-à-rien)).
 - **IPU.** Cette unité matérielle redimensionne les images, mais n'accepte que du YUV en entrée et ne peut pas agrandir plus de deux fois. Elle servirait à la vidéo, pas aux jeux.
 
 ## 9. Ordre conseillé
 
 1. Réécrire les fonctions mémoire et le dessin, puis ajouter l'option de libmad (3.1, 3.2 et 3.5). L'essentiel du gain est là, sans changer le comportement des applications.
-2. Corriger les bugs les plus gênants : trigonométrie, WAV stéréo, écritures hors du framebuffer, `memalign()` et fermeture des applications.
+2. Corriger les bugs les plus gênants : trigonométrie, mixeur, écritures hors du framebuffer, `memalign()` et fermeture des applications.
 3. Traiter les nombres flottants, le chargement TGA et les fonctions `fix16` (3.3, 3.4 et 3.7).
 4. Essayer le tout sur une console. En profiter pour valider `pref 30` et observer `_lcd_get_frame()`.
 5. Proposer ensuite l'affichage sans recopie, en option (3.6).
@@ -401,12 +424,12 @@ Sauf mention contraire, les valeurs sont en cycles.
 
 Le gain dépend de la vitesse supposée de la mémoire vive :
 
-| Chargement et réécriture d'une ligne de cache | SDK actuel | Réécrit, sans recopie finale | Gain |
-|---|---:|---:|---:|
-| 25 et 20 cycles | 6 802 545 | 982 595 | ×6,9 |
-| 40 et 36 cycles (hypothèse retenue) | 7 194 777 | 1 320 679 | ×5,4 |
-| 60 et 50 cycles | 7 761 844 | 1 742 482 | ×4,5 |
-| 80 et 60 cycles | 8 326 412 | 2 142 119 | ×3,9 |
+| Chargement et réécriture d'une ligne de cache | SDK actuel | Réécrit | Gain | Réécrit, sans recopie finale | Gain |
+|---|---:|---:|---:|---:|---:|
+| 25 et 20 cycles | 6 802 545 | 1 434 574 | ×4,7 | 982 595 | ×6,9 |
+| 40 et 36 cycles (hypothèse retenue) | 7 194 777 | 1 917 865 | ×3,8 | 1 320 679 | ×5,4 |
+| 60 et 50 cycles | 7 761 844 | 2 580 223 | ×3,0 | 1 742 482 | ×4,5 |
+| 80 et 60 cycles | 8 326 412 | 3 220 174 | ×2,6 | 2 142 119 | ×3,9 |
 
 ### A.3 Son
 
@@ -484,12 +507,14 @@ Elle prépare les compilateurs, lance tous les tests, puis compare les résultat
 
 Pour compiler le SDK complet avec la toolchain officielle, la commande est `bench/run.sh sdk`. La compilation se termine sans erreur, en un peu plus de quatre minutes de temps processeur. L'exemple `sml_sprite_demo` produit bien son fichier `.app` (86 352 octets).
 
+La commande `bench/run.sh gcc12` compile les bibliothèques C du SDK avec GCC 12 et affiche ce qui bloque.
+
 Le simulateur utilise les paramètres suivants :
 
 | Paramètre | Valeur |
 |---|---|
 | Résultat d'une lecture en cache ou d'un `mul` | disponible après 4 cycles |
-| Résultat d'un `div` | disponible après 4 à 35 cycles |
+| Résultat d'un `div` | disponible après 2 à 34 cycles |
 | Branchement mal prédit | 3 cycles de plus |
 | Prédiction de branchement | 64 entrées |
 | Caches d'instructions et de données | 16 Ko chacun, 4 voies, lignes de 32 octets |
@@ -511,6 +536,7 @@ Le simulateur utilise les paramètres suivants :
 - Documentation du JZ4740 fournie avec le SDK, dans `doc/jz4740/` : caches, mémoire, DMA, IPU.
 - [README du noyau OpenDingux pour l'A320](https://github.com/uli/opendingux-kernel/blob/jz-2.6.34/README-A320) : fréquence de 336 MHz au démarrage.
 - [Caractéristiques du JZ4740 dans le noyau Linux 3.2](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/arch/mips/include/asm/mach-jz4740/cpu-feature-overrides.h?h=v3.2) : MIPS32 R1, instruction `pref`, absence de compteur de cycles.
+- [Gestion des pages dans le noyau OpenDingux](https://github.com/uli/opendingux-kernel/blob/jz-2.6.34/arch/mips/mm/page.c) : `pref 30` (`Pref_PrepareForStore`) y sert à effacer et à copier les pages.
 - [Discussion NetBSD de 2002](https://mail-index.netbsd.org/port-mips/2002/10/01/0005.html) : `pref 30` n'a pas le même sens sur tous les processeurs MIPS.
 - [Discussion sur l'overclocking](https://pyra-handheld.com/boards/threads/new-improved-overclocker-application.49581) : rapport entre fréquence du processeur et fréquence de la mémoire.
 - [compiler-rt, version 3.9](https://github.com/llvm-mirror/compiler-rt/tree/release_39/lib/builtins) : routines flottantes de remplacement.
