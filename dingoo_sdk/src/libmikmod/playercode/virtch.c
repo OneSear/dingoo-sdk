@@ -688,7 +688,8 @@ static void AddChannel(SLONG* ptr,NATIVE todo)
 
 		/* if the sample is not blocked, or left by a step longer than its
 		   loop (16 samples follow its end)... */
-		if((end==vnf->current)||(!vnf->increment)||(vnf->current<0)||
+		if(((end==vnf->current)&&!(vnf->flags&SF_REVERSE))||
+		   (!vnf->increment)||(vnf->current<0)||
 		   (vnf->current>idxsize+((SLONGLONG)16<<FRACBITS)))
 			done=0;
 		else {
