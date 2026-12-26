@@ -1,8 +1,8 @@
 /* float sqrtf(float x) */
 #include "f_bits.h"
 
-/* 2^16 / sqrt(m), m being in the middle of each of the 64 parts of [2, 4), then of [1, 2) */
-static const uint16_t inverse_root[128] = {
+/* 2^16 / sqrt(m), m being in the middle of each of the 64 parts of [2, 4), then of [1, 2). e_sqrt.c also uses it. */
+const uint16_t _inverse_root[128] = {
 	0xb450, 0xb2ef, 0xb195, 0xb043, 0xaef8, 0xadb5, 0xac79, 0xab43, 0xaa13, 0xa8ea, 0xa7c7, 0xa6a9,
 	0xa592, 0xa47f, 0xa372, 0xa26a, 0xa167, 0xa069, 0x9f6f, 0x9e7a, 0x9d89, 0x9c9d, 0x9bb4, 0x9ad0,
 	0x99ef, 0x9913, 0x983a, 0x9764, 0x9692, 0x95c3, 0x94f8, 0x9430, 0x936b, 0x92a9, 0x91e9, 0x912d,
@@ -39,7 +39,7 @@ float sqrtf(float x)
 	exponent = ((ix >> 1) + (F_ONE >> 1)) & F_INF;
 
 	/* r gets close to 1 / sqrt(m), and s to sqrt(m) */
-	r = (uint32_t)inverse_root[(ix >> 17) & 127] << 16;
+	r = (uint32_t)_inverse_root[(ix >> 17) & 127] << 16;
 	s = f_mul_high(m, r);
 	d = f_mul_high(s, r);
 	u = 0xc0000000u - d;

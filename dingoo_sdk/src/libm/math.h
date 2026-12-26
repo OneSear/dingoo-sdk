@@ -24,6 +24,10 @@ extern "C"
 #define HUGE		MAXFLOAT
 #define X_TLOSS	1.41484755040568800000e+16
 
+#define HUGE_VAL	(__builtin_huge_val())
+#define INFINITY	(__builtin_inff())
+#define NAN			(__builtin_nanf(""))
+
 extern double acos(double);
 extern double asin(double);
 extern double atan(double);
@@ -69,10 +73,16 @@ extern double acosh(double);
 extern double asinh(double);
 extern double atanh(double);
 extern double cbrt(double);
+extern double copysign(double, double);
+extern double expm1(double);
+extern int ilogb(double);
+extern double log1p(double);
 extern double logb(double);
 extern double nextafter(double, double);
 extern double remainder(double, double);
+extern double rint(double);
 extern double scalb(double, double);
+extern double scalbn(double, int);
 
 extern int signgam;
 
@@ -100,6 +110,13 @@ extern float fmodf(float, float);
 extern float logf(float);
 extern float log10f(float);
 extern float powf(float, float);
+
+extern float coshf(float);
+extern float frexpf(float, int *);
+extern float ldexpf(float, int);
+extern float modff(float, float *);
+extern float sinhf(float);
+extern float tanhf(float);
 
 #ifdef __cplusplus
 }
