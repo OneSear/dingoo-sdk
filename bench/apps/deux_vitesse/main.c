@@ -97,7 +97,9 @@ static void model_items(int w, int h, int how, int level) {
 			for(x = 0; x < w; x++) {
 				int X = item[i].x + x, Y = item[i].y + y, from = (item[i].from_y + y) * 256 + item[i].from_x + x;
 				u16* d = &model[Y * 320 + X];
-				if(X < 0 || Y < 0 || X >= 320 || Y >= 240 || (how == KEYED && color16[from] == KEY))
+				if(X < 0 || Y < 0 || X >= 320 || Y >= 240)
+					continue;
+				if((how == KEYED || (how == ALPHA8 && level >= 0)) && color16[from] == KEY)
 					continue;
 				if(how == ALPHA) {
 					level = argb[from] >> 27;
@@ -193,6 +195,8 @@ static void sdl_images(void) {
 	SDL_Surface* third = sheet(color16, 16, 0xF800, 0x07E0, 0x1F, 0, 1);
 	SDL_Surface* s8 = sheet(index8, 8, 0, 0, 0, 0, 0);
 	SDL_Surface* k8 = sheet(index8, 8, 0, 0, 0, 0, 1);
+	SDL_Surface* veil = sheet(color16, 16, 0xF800, 0x07E0, 0x1F, 0, 0);
+	SDL_Surface* third8 = sheet(index8, 8, 0, 0, 0, 0, 1);
 	SDL_Surface* s32 = sheet(argb, 32, 0xFF0000, 0xFF00, 0xFF, 0, 0);
 	SDL_Surface* k32 = sheet(argb, 32, 0xFF0000, 0xFF00, 0xFF, 0, 1);
 	SDL_Surface* a32 = sheet(argb, 32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000, 0);
@@ -200,6 +204,8 @@ static void sdl_images(void) {
 	int f, i;
 	SDL_SetAlpha(half, SDL_SRCALPHA, 128);
 	SDL_SetAlpha(third, SDL_SRCALPHA, 100);
+	SDL_SetAlpha(third8, SDL_SRCALPHA, 100);
+	SDL_SetAlpha(veil, SDL_SRCALPHA, 160);
 	shown = screen->pixels;
 	for(f = 0; f <= FRAMES; f++) {
 		if(f == 1) /* la première image prépare les surfaces */
@@ -232,6 +238,12 @@ static void sdl_images(void) {
 		scatter(4, 32, GHOSTS, 32);
 		sdl_items("SDL, 4 images 32x32, alpha par point, rouge et bleu echanges", b32, 32, 32);
 		model_items(32, 32, ALPHA8, -1);
+		items = 1;
+		item[0].x = 61;
+		item[0].y = 160;
+		item[0].from_x = item[0].from_y = 0;
+		sdl_items("SDL, panneau translucide 200x60", veil, 200, 60);
+		model_items(200, 60, OPAQUE, 20);
 		for(i = 0; i < 4; i++) { /* barres de vie : contour, fond, niveau */
 			sdl_rect("SDL, 24 barres et lignes", 10 + i * 76, 8, 62, 8, 0xFFFF);
 			sdl_rect("SDL, 24 barres et lignes", 11 + i * 76, 9, 60, 6, 0);
@@ -257,6 +269,9 @@ static void sdl_images(void) {
 		scatter(12, 32, BIG, 64);
 		sdl_items("SDL, 12 images 32x32, 8 bits transparent", k8, 32, 32);
 		model_items(32, 32, KEYED, 32);
+		scatter(4, 32, GHOSTS, 32);
+		sdl_items("SDL, 4 images 32x32, 8 bits, alpha 100", third8, 32, 32);
+		model_items(32, 32, ALPHA8, 100);
 		compare("SDL, image avec des surfaces de 8 bits");
 
 		ground(f * 5 & 15, f * 3 & 15);
