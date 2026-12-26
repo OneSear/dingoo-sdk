@@ -551,58 +551,71 @@ void sprite_draw_alpha(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFr
 
 
 
-// Draws inCount pixels, inStep apart in inSrc. inPos is the position of the first one. Both are 16.16 fixed point.
-static inline void _sprite_copy_scaled(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inPos, uint32_t inStep) {
-	for(; inCount >= 4; inCount -= 4, outDest += 4) {
-		uint32_t a = inSrc[inPos >> 16];
-		inPos += inStep;
-		uint32_t b = inSrc[inPos >> 16];
-		inPos += inStep;
-		uint32_t c = inSrc[inPos >> 16];
-		inPos += inStep;
-		uint32_t d = inSrc[inPos >> 16];
-		inPos += inStep;
-		outDest[0] = a;
-		outDest[1] = b;
-		outDest[2] = c;
-		outDest[3] = d;
+// All the lines of a scaled sprite read the same columns: they are looked up once, in two tables. outOffset has the offset in a
+// line of the sprite, in bytes, of each of the inCount pixels to draw, from left to right. outEdge has the first pixel of each
+// column of the sprite, and the one after the last column. inPos is the position of the first pixel, and inStep the distance to
+// the next one, in 16.16 fixed point. If inFlip is set, the pixels go from right to left.
+static void _sprite_scale(uint32_t* outOffset, uint16_t* outEdge, int32_t inWidth, int32_t inCount, uint32_t inPos, uint32_t inStep, bool inFlip) {
+	int32_t tempPixel = (inFlip ? inCount : 0);
+	int32_t tempEnd   = (inCount - tempPixel);
+	int32_t tempNext  = (inFlip ? -1 : 1);
+	int32_t tempFound = 0; // Columns whose first pixel is known.
+	for(; tempPixel != tempEnd; tempPixel += tempNext, inPos += inStep) {
+		int32_t tempColumn = (inPos >> 16);
+		for(; tempFound <= tempColumn; tempFound++)
+			outEdge[tempFound] = tempPixel;
+		outOffset[inFlip ? (tempPixel - 1) : tempPixel] = (tempColumn * sizeof(uint16_t));
 	}
-	for(; inCount > 0; inCount--, inPos += inStep)
-		*(outDest++) = inSrc[inPos >> 16];
+	for(; tempFound <= inWidth; tempFound++)
+		outEdge[tempFound] = tempEnd;
 }
 
-// Draws inCount pixels of a line of the sprite, to the left of outDest if it is flipped. inPos is the position of the first one.
-static void _sprite_draw_line_scaled(_sprite_reader inReader, int32_t inWidth, gfx_color* outDest, bool inFlip, int32_t inCount, uint32_t inPos, uint32_t inStep) {
-	int32_t tempX, tempCount;
-	for(tempX = 0; (tempX < inWidth) && (inCount != 0); tempX += tempCount) {
-		tempCount = _sprite_read(&inReader, (inWidth - tempX));
-
-		// How many pixels this group gives. The last one gives all those that are left.
-		int32_t  tempDraw = inCount;
-		uint32_t tempEnd  = ((uint32_t)(tempX + tempCount) << 16);
-		if((tempX + tempCount) != inWidth)
-			tempDraw = (inPos < tempEnd ? _min((((tempEnd - 1 - inPos) / inStep) + 1), (uint32_t)inCount) : 0);
-
-		uint32_t tempNext = (inPos + (tempDraw * inStep));
-		if(inFlip)
-			outDest -= tempDraw;
-		if(inReader.solid) {
-			const uint16_t* tempSrc = (inReader.ptr - tempX);
-			if(inFlip)
-				_sprite_copy_scaled(outDest, tempSrc, tempDraw, (tempNext - inStep), -inStep);
-			else
-				_sprite_copy_scaled(outDest, tempSrc, tempDraw, inPos, inStep);
+// Goes past a line of the sprite, and draws it if outDest is not NULL. inNext goes to the line of the screen that comes next, if
+// there is one: it is read from memory meanwhile.
+static __attribute__((noinline)) void _sprite_draw_line_scaled(_sprite_reader* ioReader, int32_t inWidth, gfx_color* outDest, const uint32_t* inOffset, const uint16_t* inEdge, int32_t inNext) {
+	_sprite_reader tempReader = *ioReader;
+	int32_t        tempColumn = 0;
+	int32_t        tempEdge   = inEdge[0];
+	while(tempColumn != inWidth) {
+		int32_t tempCount = _sprite_read(&tempReader, (inWidth - tempColumn));
+		int32_t tempStart = tempEdge;
+		tempEdge = inEdge[tempColumn + tempCount];
+		if(tempReader.solid && (outDest != NULL)) {
+			int32_t tempLeft = (tempEdge - tempStart);
+			if(tempLeft < 0) {
+				tempStart = tempEdge;
+				tempLeft  = -tempLeft;
+			}
+			const uint8_t*  tempSrc    = (const uint8_t*)(tempReader.ptr - tempColumn); // As if the group started the line.
+			const uint32_t* tempOffset = &inOffset[tempStart];
+			gfx_color*      tempDest   = &outDest[tempStart];
+			for(; tempLeft >= 4; tempLeft -= 4, tempOffset += 4, tempDest += 4) {
+				uint32_t a = tempOffset[0];
+				uint32_t b = tempOffset[1];
+				uint32_t c = tempOffset[2];
+				uint32_t d = tempOffset[3];
+				__asm__("" : "+r"(a), "+r"(b), "+r"(c), "+r"(d)); // GCC 4.1.2 would read one of them too late.
+				a = *(const uint16_t*)(tempSrc + a);
+				b = *(const uint16_t*)(tempSrc + b);
+				c = *(const uint16_t*)(tempSrc + c);
+				d = *(const uint16_t*)(tempSrc + d);
+				__dcache_line_fetch(tempDest + inNext);
+				tempDest[0] = a;
+				tempDest[1] = b;
+				tempDest[2] = c;
+				tempDest[3] = d;
+			}
+			for(; tempLeft > 0; tempLeft--)
+				*(tempDest++) = *(const uint16_t*)(tempSrc + *(tempOffset++));
 		}
-		if(!inFlip)
-			outDest += tempDraw;
-		inPos    = tempNext;
-		inCount -= tempDraw;
-		_sprite_skip(&inReader, tempCount);
+		_sprite_skip(&tempReader, tempCount);
+		tempColumn += tempCount;
 	}
+	*ioReader = tempReader;
 }
 
 void sprite_draw_scaled(sprite* inSprite, int16_t inX, int16_t inY, int16_t inWidth, int16_t inHeight, uint16_t inFrame) {
-	if((inSprite == NULL) || (inFrame >= inSprite->frame_count) || (inWidth == 0) || (inHeight == 0))
+	if((inSprite == NULL) || (inFrame >= inSprite->frame_count) || (inSprite->width == 0) || (inSprite->height == 0) || (inWidth == 0) || (inHeight == 0))
 		return;
 
 	// The sprite is always read from its first pixel to its last one: a flipped one is drawn from right to left, or from bottom
@@ -626,26 +639,51 @@ void sprite_draw_scaled(sprite* inSprite, int16_t inX, int16_t inY, int16_t inWi
 		tempStart = 0;
 	if(tempEnd > tempWidth)
 		tempEnd = tempWidth;
-	if(tempStart >= tempEnd)
-		return;
-	int32_t tempX = (tempFlip ? (inX - tempStart) : (inX + tempStart));
 
+	// The lines past the end of the screen, but not those that come before it.
+	uint32_t tempDestHeight = gfx_render_target->height;
+	int32_t  tempLines      = (inHeight < 0 ? (tempY + 1) : ((int32_t)tempDestHeight - tempY));
+	if(tempHeight > tempLines)
+		tempHeight = tempLines;
+	if((tempStart >= tempEnd) || (tempHeight <= 0))
+		return;
+
+	// Tables of the usual sizes fit here. Both are in the same block.
+	int32_t   tempCount = (tempEnd - tempStart);
+	uint32_t  tempSmall[256];
+	uint32_t* tempOffset = tempSmall;
+	uint32_t  tempSize   = ((tempCount * sizeof(uint32_t)) + ((inSprite->width + 1) * sizeof(uint16_t)));
+	if(tempSize > sizeof(tempSmall)) {
+		tempOffset = (uint32_t*)malloc(tempSize);
+		if(tempOffset == NULL)
+			return;
+	}
+	uint16_t* tempEdge = (uint16_t*)&tempOffset[tempCount];
+	_sprite_scale(tempOffset, tempEdge, inSprite->width, tempCount, ((tempStart * tempStepX) + (tempStepX >> 1)), tempStepX, tempFlip);
+
+	gfx_color*     tempDest   = &((gfx_color*)gfx_render_target->address)[(tempY * tempDestWidth) + (tempFlip ? (inX - tempEnd) : (inX + tempStart))];
+	int32_t        tempNext   = (tempNextY * tempDestWidth); // To the next line of the screen.
 	_sprite_reader tempReader = { inSprite->frame_data[inFrame], 0, false };
 	uint32_t       tempLine;
-	for(tempLine = 0; (tempLine < inSprite->height) && (tempHeight != 0); tempLine++) {
-		// Draws this line of the sprite as many times as needed.
-		for(; ((tempPosY >> 16) == tempLine) && (tempHeight != 0); tempHeight--, tempY += tempNextY, tempPosY += tempStepY) {
-			if((tempY >= 0) && (tempY < gfx_render_target->height)) {
-				gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[(tempY * tempDestWidth) + tempX];
-				_sprite_draw_line_scaled(tempReader, inSprite->width, tempDest, tempFlip, (tempEnd - tempStart), ((tempStart * tempStepX) + (tempStepX >> 1)), tempStepX);
-			}
+	for(tempLine = 0; tempHeight != 0; tempLine++) {
+		if((tempPosY >> 16) != tempLine) { // This line of the sprite is not drawn.
+			_sprite_draw_line_scaled(&tempReader, inSprite->width, NULL, tempOffset, tempEdge, 0);
+			continue;
 		}
 
-		// Goes to the next one.
-		int32_t tempLeft, tempCount;
-		for(tempLeft = inSprite->width; tempLeft != 0; tempLeft -= tempCount) {
-			tempCount = _sprite_read(&tempReader, tempLeft);
-			_sprite_skip(&tempReader, tempCount);
-		}
+		// Draws it as many times as needed.
+		_sprite_reader tempFirst = tempReader;
+		do {
+			tempReader = tempFirst;
+			if(--tempHeight == 0)
+				tempNext = 0;
+			_sprite_draw_line_scaled(&tempReader, inSprite->width, ((uint32_t)tempY < tempDestHeight ? tempDest : NULL), tempOffset, tempEdge, tempNext);
+			tempDest += tempNext;
+			tempY    += tempNextY;
+			tempPosY += tempStepY;
+		} while(((tempPosY >> 16) == tempLine) && (tempHeight != 0));
 	}
+
+	if(tempOffset != tempSmall)
+		free(tempOffset);
 }
