@@ -378,10 +378,10 @@ void SDLCALL SDL_ConvertStereo(SDL_AudioCVT *cvt, Uint16 format)
 		src = (Uint16 *)(cvt->buf+cvt->len_cvt);
 		dst = (Uint16 *)(cvt->buf+cvt->len_cvt*2);
 		for ( i=cvt->len_cvt/2; i; --i ) {
+			Uint16 sample = *--src;
 			dst -= 2;
-			src -= 1;
-			dst[0] = src[0];
-			dst[1] = src[0];
+			dst[0] = sample;
+			dst[1] = sample;
 		}
 	} else {
 		Uint8 *src, *dst;
@@ -917,7 +917,19 @@ void SDLCALL SDL_RateMUL2_c2(SDL_AudioCVT *cvt, Uint16 format)
 			}
 			break;
 		case 16:
-			for ( i=cvt->len_cvt/4; i; --i ) {
+			i = cvt->len_cvt/4;
+			if ( (((uintptr_t)src | (uintptr_t)dst) & 3) == 0 ) {
+				/* a pair of samples at a time */
+				Uint32 *pair = (Uint32 *)src;
+				Uint32 *twice = (Uint32 *)dst;
+				for ( ; i; --i ) {
+					Uint32 samples = *--pair;
+					twice -= 2;
+					twice[0] = samples;
+					twice[1] = samples;
+				}
+			}
+			for ( ; i; --i ) {
 				src -= 4;
 				dst -= 8;
 				dst[0] = src[0];
