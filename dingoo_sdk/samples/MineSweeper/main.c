@@ -86,6 +86,11 @@ void gameDialog(char* inMessage) {
 	control_lock(timer_resolution / 2);
 
 	while(gameRunning) {
+		if(_sys_judge_event(NULL) < 0) {
+			gameRunning = false;
+			break;
+		}
+		OSTimeDly(1);
 
 		gridDraw();
 		hudDraw();

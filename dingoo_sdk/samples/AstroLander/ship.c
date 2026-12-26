@@ -196,13 +196,13 @@ bool shipDamage(ship* inShip, int32_t inVelocity) {
 
 		uintptr_t i;
 		for(i = 0; i < (uint32_t)fix16_mul(1024, tempMagnitude); i++) {
-			fix16_t tempAngle = fix16_mul((rand() & 0xFFFF), (1 << fix16_pi));
+			fix16_t tempAngle = fix16_mul((rand() & 0xFFFF), (fix16_pi << 1));
 			fix16_t tempVel   = fix16_mul((rand() & 0xFFFF), tempMagnitude);
 
 			fix16_t tempVelX = fix16_mul(tempVel, fix16_sin(tempAngle));
 			fix16_t tempVelY = fix16_mul(tempVel, fix16_cos(tempAngle));
 
-			particle_system_add(inShip->partsys, particle_create(0xFFFF, inShip->x, inShip->y, tempVelX, tempVelY));
+			particle_system_add(inShip->partsys, particle_create(0, inShip->x, inShip->y, tempVelX, tempVelY));
 		}
 
 		inShip->exploding = true;

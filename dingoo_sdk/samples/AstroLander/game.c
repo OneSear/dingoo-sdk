@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#include <dingoo/entry.h>
+#include <dingoo/ucos2.h>
+
 #include <sml/fixmath.h>
 #include <sml/timer.h>
 #include <sml/control.h>
@@ -85,6 +88,11 @@ void gameDialog(char* inMessage) {
 	control_lock(timer_resolution / 2);
 
 	while(gameRunning) {
+		if(_sys_judge_event(NULL) < 0) {
+			gameRunning = false;
+			break;
+		}
+		OSTimeDly(1);
 		gfx_rect_fill_draw(tempX, tempY, tempWidth, tempHeight, gfx_color_rgb(0x7F, 0x7F, 0x7F));
 		gfx_rect_draw(tempX, tempY, tempWidth, tempHeight, gfx_color_rgb(0xFF, 0xFF, 0xFF));
 

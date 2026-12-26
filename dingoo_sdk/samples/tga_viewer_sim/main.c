@@ -62,6 +62,7 @@ void unloadCurrentImage() {
 
 void loadImage(char* path) {
 	unloadCurrentImage();
+	error = false;
 
 	appImage = gfx_tex_load_tga(path);
 	if (appImage == NULL) {
@@ -94,7 +95,7 @@ void switchImage(uint8_t direction) {
 	}
 
 	char firstFile[256];
-	char prevFile[256];
+	char prevFile[256] = "";
 	sprintf(firstFile, "%s", fData.name);
 	// Special case, if the current image is the first one, and user wants to go to the previous,
 	// use the last in the folder.

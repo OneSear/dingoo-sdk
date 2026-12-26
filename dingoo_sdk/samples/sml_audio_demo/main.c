@@ -71,6 +71,7 @@ int main(int argc, char** argv) {
 			ref = sysref;
 			break;
 		}
+		OSTimeDly(1);
 
 		control_poll();
 		if(control_check(CONTROL_BUTTON_START).pressed)

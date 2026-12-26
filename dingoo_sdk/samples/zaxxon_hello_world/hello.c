@@ -2,6 +2,7 @@
 #include <dingoo/slcd.h>
 #include <dingoo/cache.h>
 #include <dingoo/keyboard.h>
+#include <dingoo/ucos2.h>
 
 #include "FontWhite.h"
 
@@ -36,6 +37,7 @@ int main(int argc, char** argv) {
 	__dcache_writeback_all();
 	_lcd_set_frame();
 	do {
+		OSTimeDly(1);
 		_kbd_get_status(&KS);
 	} while((KS.status & CONTROL_BUTTON_SELECT) == 0);
 	return EXIT_SUCCESS;

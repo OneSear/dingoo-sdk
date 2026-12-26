@@ -46,6 +46,7 @@ void scoreListDelete(score_list* inList) {
 	uint32_t i;
 	for(i = 0; i < inList->count; i++)
 		scoreDelete(inList->scores[i]);
+	free(inList->scores);
 	free(inList);
 }
 
@@ -90,13 +91,9 @@ score_list* scoreListLoad(const char* inPath) {
 	uint32_t tempDifficulty;
 	uint32_t tempLevel;
 	char     tempName[16];
-	while(!feof(tempFile)) {
-		fread(&tempTotal, 4, 1, tempFile);
-		fread(&tempDifficulty, 4, 1, tempFile);
-		fread(&tempLevel, 4, 1, tempFile);
-		fread(tempName, 4, 4, tempFile);
+	while((fread(&tempTotal, 4, 1, tempFile) == 1) && (fread(&tempDifficulty, 4, 1, tempFile) == 1)
+		&& (fread(&tempLevel, 4, 1, tempFile) == 1) && (fread(tempName, 4, 4, tempFile) == 4))
 		scoreListAdd(tempList, scoreCreate(tempTotal, tempLevel, tempDifficulty, tempName));
-	}
 	fclose(tempFile);
 	return tempList;
 }

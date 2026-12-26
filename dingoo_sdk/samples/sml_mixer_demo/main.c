@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
 			ref = sysref;
 			break;
 		}
+		OSTimeDly(1);
 
 		control_poll();
 		if(control_just_pressed(CONTROL_BUTTON_A))

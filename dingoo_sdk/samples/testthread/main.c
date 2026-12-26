@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
 			}
 			if(control_just_pressed(CONTROL_BUTTON_A)) {
 				threadExit = 0;
-				threadReturnVal = OSTaskCreate(_thread, (void *) 0, (void *)&TaskStartStk[TASK_STK_SIZE - 1], TASK_PRIO);
+				threadReturnVal = OSTaskCreate(_thread, (void *) 0, (void *)((uintptr_t)&TaskStartStk[TASK_STK_SIZE - 1] & ~7), TASK_PRIO);
 			}
 
 			if(control_just_pressed(CONTROL_BUTTON_B)) {
@@ -146,10 +146,9 @@ int main(int argc, char** argv) {
 	}
 
 	// Exit thread if it's running
-	if (threadRunning == 1)
-		threadExit = 1;
-
-	while (threadExit == 1); // Wait for thread to exit
+	threadExit = 1;
+	while (threadRunning == 1) // Wait for thread to exit
+		OSTimeDly(1);
 
 
 	timer_delete(gameTimer);

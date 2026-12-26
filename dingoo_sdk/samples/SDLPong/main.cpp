@@ -181,7 +181,10 @@ int main( int argc, char* argv[] )
 
 		// DRAW
 		if (shouldDraw)
+		{
 			game.draw();
+			shouldDraw = false;
+		}
 		else
 			SDL_Delay(1);
 
