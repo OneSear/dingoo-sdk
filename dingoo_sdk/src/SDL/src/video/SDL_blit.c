@@ -319,13 +319,6 @@ static void SDL_CopyLines16(Uint8 *dst, const Uint8 *src, int w, int h,
 	}
 }
 
-/* Do these blocks of memory have nothing in common? */
-static __inline__ int SDL_Apart(const Uint8 *a, int a_size, const Uint8 *b, int b_size)
-{
-	return (uintptr_t)(b - a) >= (uintptr_t)a_size &&
-	       (uintptr_t)(a - b) >= (uintptr_t)b_size;
-}
-
 static void SDL_BlitCopy(SDL_BlitInfo *info)
 {
 	Uint8 *src, *dst;

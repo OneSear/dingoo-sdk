@@ -100,14 +100,24 @@ static void Blit1to2(SDL_BlitInfo *info)
 	Uint16 *dst = (Uint16 *)info->d_pixels;
 	int dstskip = info->d_skip / 2;
 	const Uint16 *map = (Uint16 *)info->table;
+	/* Read the next row from memory while one is converted, if there is one */
+	int srcnext = width + srcskip;
+	int dstnext = width + dstskip;
+	int apart = SDL_Apart(src, height * srcnext, dst, height * dstnext * 2);
 
 	while ( height-- ) {
 		int n = width;
-		if ( n * 2 >= DCACHE_PREPARE_MIN ) {
+		int head = (-(uintptr_t)dst & (DCACHE_LINE_SIZE - 1)) / 2;
+		if ( !height )
+			srcnext = dstnext = 0;
+		if ( apart && n - head >= 16 ) {
 			/* Whole cache lines: no need to read what they hold */
-			for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --n )
+			for ( n -= head; head >= 4; head -= 4, src += 4, dst += 4 )
+				BLIT_1TO2_FOUR(dst, src, map);
+			for ( ; head > 0; --head )
 				*dst++ = map[*src++];
 			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
+				__dcache_line_fetch(src + srcnext);
 				__dcache_line_prepare(dst);
 				BLIT_1TO2_FOUR(dst, src, map);
 				BLIT_1TO2_FOUR(dst + 4, src + 4, map);
@@ -115,9 +125,19 @@ static void Blit1to2(SDL_BlitInfo *info)
 				BLIT_1TO2_FOUR(dst + 12, src + 12, map);
 			}
 		}
+		if ( n )
+			__dcache_line_fetch(dst + dstnext);
 		for ( ; n >= 8; n -= 8, src += 8, dst += 8 ) {
+			__dcache_line_fetch(src + srcnext + 7);
 			BLIT_1TO2_FOUR(dst, src, map);
+			__dcache_line_fetch(dst + dstnext + 7);
 			BLIT_1TO2_FOUR(dst + 4, src + 4, map);
+		}
+		if ( apart && n >= 4 ) {
+			BLIT_1TO2_FOUR(dst, src, map);
+			n -= 4;
+			src += 4;
+			dst += 4;
 		}
 		for ( ; n > 0; --n )
 			*dst++ = map[*src++];

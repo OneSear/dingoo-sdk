@@ -82,6 +82,14 @@ extern SDL_loblit SDL_CalculateBlit1(SDL_Surface *surface, int complex);
 extern SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int complex);
 extern SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int complex);
 
+/* Do these blocks of memory have nothing in common?  The cache lines that an
+   image covers may then be reserved, instead of being read. */
+static __inline__ int SDL_Apart(const void *a, int a_size, const void *b, int b_size)
+{
+	return (uintptr_t)b - (uintptr_t)a >= (uintptr_t)a_size &&
+	       (uintptr_t)a - (uintptr_t)b >= (uintptr_t)b_size;
+}
+
 /*
  * Useful macros for blitting routines
  */

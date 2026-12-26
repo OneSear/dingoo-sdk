@@ -1113,23 +1113,37 @@ static void Blit_RGB888_RGB565(SDL_BlitInfo *info)
 	int srcskip = info->s_skip / 4;
 	Uint16 *dst = (Uint16 *)info->d_pixels;
 	int dstskip = info->d_skip / 2;
+	/* Read the next row from memory while one is converted, if there is one */
+	int srcnext = width + srcskip;
+	int dstnext = width + dstskip;
+	int apart = SDL_Apart(src, height * srcnext * 4, dst, height * dstnext * 2);
 
 	while ( height-- ) {
 		int n = width;
-		if ( n * 2 >= DCACHE_PREPARE_MIN ) {
+		int head = (-(uintptr_t)dst & (DCACHE_LINE_SIZE - 1)) / 2;
+		if ( !height )
+			srcnext = dstnext = 0;
+		if ( apart && n - head >= 16 ) {
 			/* Whole cache lines: no need to read what they hold */
-			for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --n, ++src, ++dst )
+			for ( n -= head; head > 0; --head, ++src, ++dst )
 				RGB888_RGB565(dst, src);
 			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
+				__dcache_line_fetch(src + srcnext);
 				__dcache_line_prepare(dst);
 				RGB888_RGB565_FOUR(dst, src);
 				RGB888_RGB565_FOUR(dst + 4, src + 4);
+				__dcache_line_fetch(src + srcnext + 8);
 				RGB888_RGB565_FOUR(dst + 8, src + 8);
 				RGB888_RGB565_FOUR(dst + 12, src + 12);
 			}
 		}
-		for ( ; n >= 4; n -= 4, src += 4, dst += 4 )
+		if ( n )
+			__dcache_line_fetch(dst + dstnext);
+		for ( ; n >= 4; n -= 4, src += 4, dst += 4 ) {
+			__dcache_line_fetch(src + srcnext + 3);
 			RGB888_RGB565_FOUR(dst, src);
+			__dcache_line_fetch(dst + dstnext + 3);
+		}
 		for ( ; n > 0; --n, ++src, ++dst )
 			RGB888_RGB565(dst, src);
 		src += srcskip;
