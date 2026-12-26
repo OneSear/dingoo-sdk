@@ -57,9 +57,14 @@
                 (((w)&0xff00)<<8)+(((w)&0xff)<<24))
    local unsigned long crc32_little OF((unsigned long,
                         const unsigned char FAR *, unsigned));
+   /* always little-endian: crc32_big() and its four tables are not needed */
+#  if (defined(__MIPSEL__) || defined(__ARMEL__)) && !defined(DYNAMIC_CRC_TABLE)
+#    define TBLS 4
+#  else
    local unsigned long crc32_big OF((unsigned long,
                         const unsigned char FAR *, unsigned));
-#  define TBLS 8
+#    define TBLS 8
+#  endif
 #else
 #  define TBLS 1
 #endif /* BYFOUR */
@@ -232,6 +237,9 @@ unsigned long ZEXPORT crc32(crc, buf, len)
 
 #ifdef BYFOUR
     if (sizeof(void *) == sizeof(ptrdiff_t)) {
+#if TBLS == 4
+        return crc32_little(crc, buf, len);
+#else
         u4 endian;
 
         endian = 1;
@@ -239,6 +247,7 @@ unsigned long ZEXPORT crc32(crc, buf, len)
             return crc32_little(crc, buf, len);
         else
             return crc32_big(crc, buf, len);
+#endif
     }
 #endif /* BYFOUR */
     crc = crc ^ 0xffffffffUL;
@@ -294,6 +303,8 @@ local unsigned long crc32_little(crc, buf, len)
     return (unsigned long)c;
 }
 
+#if TBLS == 8
+
 /* ========================================================================= */
 #define DOBIG4 c ^= *++buf4; \
         c = crc_table[4][c & 0xff] ^ crc_table[5][(c >> 8) & 0xff] ^ \
@@ -336,6 +347,7 @@ local unsigned long crc32_big(crc, buf, len)
     return (unsigned long)(REV(c));
 }
 
+#endif /* TBLS == 8 */
 #endif /* BYFOUR */
 
 #define GF2_DIM 32      /* dimension of GF(2) vectors (length of CRC) */

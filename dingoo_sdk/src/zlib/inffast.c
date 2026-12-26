@@ -29,6 +29,40 @@
 #  define PUP(a) *++(a)
 #endif
 
+/* Four bytes, at any address */
+typedef struct { unsigned v; } __attribute__((packed, may_alias)) word4;
+#define WORD(a) (((word4 *)(a))->v)
+
+/* Copy len bytes, len > 0, and return the end of the copy.  When the two areas
+   overlap, from is at least four bytes before out, or after it if window is
+   true: inflateBack() writes in its window. */
+static __inline__ unsigned char *copy_words(out, from, len, window)
+unsigned char *out;
+unsigned char *from;
+unsigned len;
+int window;
+{
+    unsigned char *end = out + len;
+
+    if (len >= 4) {
+        unsigned char *tail = from + len - 4;
+        unsigned last = window ? WORD(tail) : 0;
+        while (out < end - 4) {
+            WORD(out) = WORD(from);
+            out += 4;
+            from += 4;
+        }
+        WORD(end - 4) = window ? last : WORD(tail); /* may write some again */
+    }
+    else {
+        unsigned char a = from[0], b = from[len >> 1], c = from[len - 1];
+        out[0] = a;
+        out[len >> 1] = b;
+        out[len - 1] = c;
+    }
+    return end;
+}
+
 /*
    Decode literal, length, and distance codes and write out the resulting
    literal and match bytes until either not enough input or output is
@@ -41,13 +75,14 @@
 
         state->mode == LEN
         strm->avail_in >= 6
-        strm->avail_out >= 258
+        strm->avail_out > 0
         start >= strm->avail_out
         state->bits < 8
 
    On return, state->mode is one of:
 
-        LEN -- ran out of enough output space or enough available input
+        LEN -- ran out of output space or enough available input
+        MATCH -- not enough output space for a match, left to the caller
         TYPE -- reached end of block code, inflate() to interpret next block
         BAD -- error in block data
 
@@ -59,10 +94,10 @@
       Therefore if strm->avail_in >= 6, then there is enough input to avoid
       checking for available input while decoding.
 
-    - The maximum bytes that a single length/distance pair can output is 258
-      bytes, which is the maximum length that can be coded.  inflate_fast()
-      requires strm->avail_out >= 258 for each loop to avoid checking for
-      output space.
+    - A length/distance pair can output up to 258 bytes.  inflate_fast() does
+      not write a match that does not fit: it stores it in the state.  This
+      lets a caller that asks for a few bytes at a time, such as libpng with
+      its rows, get all of them from here.
  */
 void ZLIB_INTERNAL inflate_fast(strm, start)
 z_streamp strm;
@@ -93,6 +128,8 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
     unsigned len;               /* match length, unused bytes */
     unsigned dist;              /* match distance */
     unsigned char FAR *from;    /* where to copy match from */
+    unsigned char FAR *mark;    /* in and bits before the length code, */
+    unsigned mbits;             /*  for inflateMark() */
 
     /* copy state to local variables */
     state = (struct inflate_state FAR *)strm->state;
@@ -100,7 +137,7 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
     last = in + (strm->avail_in - 5);
     out = strm->next_out - OFF;
     beg = out - (start - strm->avail_out);
-    end = out + (strm->avail_out - 257);
+    end = out + strm->avail_out;
 #ifdef INFLATE_STRICT
     dmax = state->dmax;
 #endif
@@ -125,10 +162,10 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
             bits += 8;
         }
         here = lcode[hold & lmask];
-      dolen:
         op = (unsigned)(here.bits);
         hold >>= op;
         bits -= op;
+      dropped:
         op = (unsigned)(here.op);
         if (op == 0) {                          /* literal */
             Tracevv((stderr, here.val >= 0x20 && here.val < 0x7f ?
@@ -138,6 +175,8 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
         }
         else if (op & 16) {                     /* length base */
             len = (unsigned)(here.val);
+            mark = in;
+            mbits = bits + (unsigned)(here.bits);
             op &= 15;                           /* number of extra bits */
             if (op) {
                 if (bits < op) {
@@ -183,6 +222,14 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                 hold >>= op;
                 bits -= op;
                 Tracevv((stderr, "inflate:         distance %u\n", dist));
+                if (len > (unsigned)(end - out)) {
+                    /* no room for the whole match: the caller copies it */
+                    state->length = state->was = len;
+                    state->back = mbits + ((in - mark) << 3) - bits;
+                    state->offset = dist;
+                    state->mode = MATCH;
+                    break;
+                }
                 op = (unsigned)(out - beg);     /* max distance in output */
                 if (dist > op) {                /* see if copy from window */
                     op = dist - op;             /* distance back in window */
@@ -213,71 +260,46 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                         }
 #endif
                     }
-                    from = window - OFF;
+                    from = window;
                     if (wnext == 0) {           /* very common case */
                         from += wsize - op;
-                        if (op < len) {         /* some from window */
-                            len -= op;
-                            do {
-                                PUP(out) = PUP(from);
-                            } while (--op);
-                            from = out - dist;  /* rest from output */
-                        }
                     }
                     else if (wnext < op) {      /* wrap around window */
                         from += wsize + wnext - op;
                         op -= wnext;
                         if (op < len) {         /* some from end of window */
                             len -= op;
-                            do {
-                                PUP(out) = PUP(from);
-                            } while (--op);
-                            from = window - OFF;
-                            if (wnext < len) {  /* some from start of window */
-                                op = wnext;
-                                len -= op;
-                                do {
-                                    PUP(out) = PUP(from);
-                                } while (--op);
-                                from = out - dist;      /* rest from output */
-                            }
+                            out = copy_words(out + OFF, from, op, 1) - OFF;
+                            from = window;
+                            op = wnext;         /* some from start of window */
                         }
                     }
-                    else {                      /* contiguous in window */
+                    else                        /* contiguous in window */
                         from += wnext - op;
-                        if (op < len) {         /* some from window */
-                            len -= op;
-                            do {
-                                PUP(out) = PUP(from);
-                            } while (--op);
-                            from = out - dist;  /* rest from output */
-                        }
+                    if (op < len) {             /* rest from output */
+                        len -= op;
+                        out = copy_words(out + OFF, from, op, 1) - OFF;
                     }
-                    while (len > 2) {
-                        PUP(out) = PUP(from);
-                        PUP(out) = PUP(from);
-                        PUP(out) = PUP(from);
-                        len -= 3;
-                    }
-                    if (len) {
-                        PUP(out) = PUP(from);
-                        if (len > 1)
-                            PUP(out) = PUP(from);
+                    else {
+                        out = copy_words(out + OFF, from, len, 1) - OFF;
+                        continue;
                     }
                 }
+                if (dist >= 4)
+                    out = copy_words(out + OFF, out + OFF - dist, len, 0) - OFF;
+                else if (dist == 1 && len >= 8) {
+                    op = out[OFF - 1] * 0x01010101U;    /* same byte again */
+                    from = out + len;
+                    for (; out < from - 4; out += 4)
+                        WORD(out + OFF) = op;
+                    out = from;
+                    WORD(out + OFF - 4) = op;
+                }
                 else {
-                    from = out - dist;          /* copy direct from output */
-                    do {                        /* minimum length is three */
+                    from = out - dist;
+                    do {
                         PUP(out) = PUP(from);
-                        PUP(out) = PUP(from);
-                        PUP(out) = PUP(from);
-                        len -= 3;
-                    } while (len > 2);
-                    if (len) {
-                        PUP(out) = PUP(from);
-                        if (len > 1)
-                            PUP(out) = PUP(from);
-                    }
+                    } while (--len);
                 }
             }
             else if ((op & 64) == 0) {          /* 2nd level distance code */
@@ -292,7 +314,11 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
         }
         else if ((op & 64) == 0) {              /* 2nd level length code */
             here = lcode[here.val + (hold & ((1U << op) - 1))];
-            goto dolen;
+            op = (unsigned)(here.bits);
+            hold >>= op;
+            bits -= op;
+            here.bits += state->lenbits;        /* length of the whole code */
+            goto dropped;
         }
         else if (op & 32) {                     /* end-of-block */
             Tracevv((stderr, "inflate:         end of block\n"));
@@ -316,8 +342,7 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
     strm->next_in = in + OFF;
     strm->next_out = out + OFF;
     strm->avail_in = (unsigned)(in < last ? 5 + (last - in) : 5 - (in - last));
-    strm->avail_out = (unsigned)(out < end ?
-                                 257 + (end - out) : 257 - (out - end));
+    strm->avail_out = (unsigned)(end - out);
     state->hold = hold;
     state->bits = bits;
     return;

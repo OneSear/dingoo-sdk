@@ -566,6 +566,11 @@ void FAR *out_desc;
                 state->offset += BITS(state->extra);
                 DROPBITS(state->extra);
             }
+
+        case MATCH:
+            /* also set by inflate_fast(), for a match that goes past the end
+               of the window */
+            state->mode = LEN;
             if (state->offset > state->wsize - (state->whave < state->wsize ?
                                                 left : 0)) {
                 strm->msg = (char *)"invalid distance too far back";

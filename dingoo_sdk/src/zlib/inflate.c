@@ -1004,7 +1004,7 @@ int flush;
         case LEN_:
             state->mode = LEN;
         case LEN:
-            if (have >= 6 && left >= 258) {
+            if (have >= 6 && left) {
                 RESTORE();
                 inflate_fast(strm, out);
                 LOAD();

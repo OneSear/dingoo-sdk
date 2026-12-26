@@ -2915,122 +2915,153 @@ png_do_read_interlace(png_structp png_ptr)
 }
 #endif /* PNG_READ_INTERLACING_SUPPORTED */
 
+/* Four bytes at a time: the words may be unaligned, and no byte carries into
+ * the next one.
+ */
+typedef struct { png_uint_32 v; } __attribute__((packed, may_alias)) png_word;
+#define PNG_LOAD4(p) (((PNG_CONST png_word *)(p))->v)
+#define PNG_STORE4(p, x) (((png_word *)(p))->v = (x))
+#define PNG_ADD4(x, y) ((((x) & 0x7f7f7f7fUL) + ((y) & 0x7f7f7f7fUL)) ^ \
+   (((x) ^ (y)) & 0x80808080UL))
+
+/* One byte of each filter: a is the byte on the left, c the one above it. */
+#define PNG_SUB1(k, a) { a += rp[k]; rp[k] = (png_byte)a; }
+#define PNG_AVG1(k, a) \
+   { a = (rp[k] + ((a + pp[k]) >> 1)) & 0xff; rp[k] = (png_byte)a; }
+/* Same result as the comparison of the three distances: with
+ * t = 3 * c - a - b, t <= min(a, b) selects max(a, b), t >= max(a, b)
+ * selects min(a, b), and c is selected in the other cases.
+ */
+#define PNG_PAETH1(k, a, c) \
+{ \
+   int b = pp[k], x = rp[k], t = 3 * c - a - b; \
+   int lo = a < b ? a : b, hi = a < b ? b : a; \
+   if (hi <= t) c = lo; \
+   if (t <= lo) c = hi; \
+   a = (x + c) & 0xff; \
+   rp[k] = (png_byte)a; \
+   c = b; \
+}
+
 void /* PRIVATE */
 png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
    png_bytep prev_row, int filter)
 {
+   png_uint_32 bpp = (row_info->pixel_depth + 7) >> 3;
+   png_bytep end = row + row_info->rowbytes;
+   png_bytep rp = row, pp = prev_row;
+   unsigned int k;
+   int a0 = 0, a1 = 0, a2 = 0, a3 = 0, c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+
    png_debug(1, "in png_read_filter_row");
    png_debug2(2, "row = %lu, filter = %d", png_ptr->row_number, filter);
    switch (filter)
    {
       case PNG_FILTER_VALUE_NONE:
          break;
+
       case PNG_FILTER_VALUE_SUB:
-      {
-         png_uint_32 i;
-         png_uint_32 istop = row_info->rowbytes;
-         png_uint_32 bpp = (row_info->pixel_depth + 7) >> 3;
-         png_bytep rp = row + bpp;
-         png_bytep lp = row;
-
-         for (i = bpp; i < istop; i++)
+         if (bpp == 4)
          {
-            *rp = (png_byte)(((int)(*rp) + (int)(*lp++)) & 0xff);
-            rp++;
+            png_uint_32 a = 0;
+
+            for (; rp < end; rp += 4)
+            {
+               png_uint_32 x = PNG_LOAD4(rp);
+
+               a = PNG_ADD4(x, a);
+               PNG_STORE4(rp, a);
+            }
+         }
+         else if (bpp == 3)
+         {
+            for (; rp < end; rp += 3)
+            {
+               PNG_SUB1(0, a0)
+               PNG_SUB1(1, a1)
+               PNG_SUB1(2, a2)
+            }
+         }
+         else
+         {
+            for (k = 0; k < bpp; k++)
+               for (rp = row + k, a0 = 0; rp < end; rp += bpp)
+                  PNG_SUB1(0, a0)
          }
          break;
-      }
+
       case PNG_FILTER_VALUE_UP:
-      {
-         png_uint_32 i;
-         png_uint_32 istop = row_info->rowbytes;
-         png_bytep rp = row;
-         png_bytep pp = prev_row;
-
-         for (i = 0; i < istop; i++)
+         for (; rp + 4 <= end; rp += 4, pp += 4)
          {
-            *rp = (png_byte)(((int)(*rp) + (int)(*pp++)) & 0xff);
-            rp++;
+            png_uint_32 x = PNG_LOAD4(rp), y = PNG_LOAD4(pp);
+
+            PNG_STORE4(rp, PNG_ADD4(x, y));
          }
+         for (; rp < end; rp++, pp++)
+            *rp = (png_byte)(*rp + *pp);
          break;
-      }
+
       case PNG_FILTER_VALUE_AVG:
-      {
-         png_uint_32 i;
-         png_bytep rp = row;
-         png_bytep pp = prev_row;
-         png_bytep lp = row;
-         png_uint_32 bpp = (row_info->pixel_depth + 7) >> 3;
-         png_uint_32 istop = row_info->rowbytes - bpp;
-
-         for (i = 0; i < bpp; i++)
+         if (bpp == 4)
          {
-            *rp = (png_byte)(((int)(*rp) +
-               ((int)(*pp++) / 2 )) & 0xff);
-            rp++;
+            png_uint_32 a = 0;
+
+            for (; rp < end; rp += 4, pp += 4)
+            {
+               png_uint_32 x = PNG_LOAD4(rp), y = PNG_LOAD4(pp);
+
+               a = (a & y) + (((a ^ y) & 0xfefefefeUL) >> 1);
+               a = PNG_ADD4(x, a);
+               PNG_STORE4(rp, a);
+            }
          }
-
-         for (i = 0; i < istop; i++)
+         else if (bpp == 3)
          {
-            *rp = (png_byte)(((int)(*rp) +
-               (int)(*pp++ + *lp++) / 2 ) & 0xff);
-            rp++;
+            for (; rp < end; rp += 3, pp += 3)
+            {
+               PNG_AVG1(0, a0)
+               PNG_AVG1(1, a1)
+               PNG_AVG1(2, a2)
+            }
+         }
+         else
+         {
+            for (k = 0; k < bpp; k++)
+               for (rp = row + k, pp = prev_row + k, a0 = 0; rp < end;
+                  rp += bpp, pp += bpp)
+                  PNG_AVG1(0, a0)
          }
          break;
-      }
+
       case PNG_FILTER_VALUE_PAETH:
-      {
-         png_uint_32 i;
-         png_bytep rp = row;
-         png_bytep pp = prev_row;
-         png_bytep lp = row;
-         png_bytep cp = prev_row;
-         png_uint_32 bpp = (row_info->pixel_depth + 7) >> 3;
-         png_uint_32 istop=row_info->rowbytes - bpp;
-
-         for (i = 0; i < bpp; i++)
+         if (bpp == 4)
          {
-            *rp = (png_byte)(((int)(*rp) + (int)(*pp++)) & 0xff);
-            rp++;
+            for (; rp < end; rp += 4, pp += 4)
+            {
+               PNG_PAETH1(0, a0, c0)
+               PNG_PAETH1(1, a1, c1)
+               PNG_PAETH1(2, a2, c2)
+               PNG_PAETH1(3, a3, c3)
+            }
          }
-
-         for (i = 0; i < istop; i++)   /* Use leftover rp,pp */
+         else if (bpp == 3)
          {
-            int a, b, c, pa, pb, pc, p;
-
-            a = *lp++;
-            b = *pp++;
-            c = *cp++;
-
-            p = b - c;
-            pc = a - c;
-
-#ifdef PNG_USE_ABS
-            pa = abs(p);
-            pb = abs(pc);
-            pc = abs(p + pc);
-#else
-            pa = p < 0 ? -p : p;
-            pb = pc < 0 ? -pc : pc;
-            pc = (p + pc) < 0 ? -(p + pc) : p + pc;
-#endif
-
-            /*
-               if (pa <= pb && pa <= pc)
-                  p = a;
-               else if (pb <= pc)
-                  p = b;
-               else
-                  p = c;
-             */
-
-            p = (pa <= pb && pa <= pc) ? a : (pb <= pc) ? b : c;
-
-            *rp = (png_byte)(((int)(*rp) + p) & 0xff);
-            rp++;
+            for (; rp < end; rp += 3, pp += 3)
+            {
+               PNG_PAETH1(0, a0, c0)
+               PNG_PAETH1(1, a1, c1)
+               PNG_PAETH1(2, a2, c2)
+            }
+         }
+         else
+         {
+            for (k = 0; k < bpp; k++)
+               for (rp = row + k, pp = prev_row + k, a0 = c0 = 0; rp < end;
+                  rp += bpp, pp += bpp)
+                  PNG_PAETH1(0, a0, c0)
          }
          break;
-      }
+
       default:
          png_warning(png_ptr, "Ignoring bad adaptive filter type");
          *row = 0;
