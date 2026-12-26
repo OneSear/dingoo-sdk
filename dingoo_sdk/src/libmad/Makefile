@@ -12,7 +12,9 @@ SOURCE    = .
 
 INCLUDE   = -I. -I$(DINGOO_SDK)/include
 
-MAD_OPTS  = -DOPT_ACCURACY -DFPM_MIPS -DHAVE_MADD_ASM
+# The scheduling that comes before the choice of the registers makes GCC keep most
+# values of the long calculations in memory.
+MAD_OPTS  = -DOPT_ACCURACY -DFPM_MIPS -DHAVE_MADD_ASM -fno-schedule-insns
 W_OPTS    = -Wall -Wextra -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions $(MAD_OPTS)
 CPP_OPTS  = -G0 -O2 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
 CC_OPTS   = -G0 -O2 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c

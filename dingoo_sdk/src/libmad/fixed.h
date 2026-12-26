@@ -353,6 +353,21 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
 #  define MAD_F_SCALEBITS  MAD_F_FRACBITS
 # endif
 
+# if defined(OPT_ACCURACY)
+/*
+ * The same result as mad_f_mul() for a constant y, without the lower half of
+ * the product: 32 * y is a multiple of 2^32 (at most 4, for y < 2.0) plus a
+ * signed 32-bit number.
+ */
+#  define mad_f_mulc(x, y)  \
+    ({ mad_fixed_t __x = (x);  \
+       mad_fixed_t __hi = ((long long) __x *  \
+			   (mad_fixed_t) ((unsigned long) (y) << 5)) >> 32;  \
+       (mad_fixed_t) (__hi + 1 + (((y) + (1L << 26)) >> 27) *  \
+		      (unsigned long) __x) >> 1;  \
+    })
+# endif
+
 /* --- SPARC --------------------------------------------------------------- */
 
 # elif defined(FPM_SPARC)
@@ -473,6 +488,10 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
        MAD_F_MLX(__hi, __lo, (x), (y));  \
        mad_f_scale64(__hi, __lo);  \
     })
+# endif
+
+# if !defined(mad_f_mulc)
+#  define mad_f_mulc(x, y)		mad_f_mul((x), (y))
 # endif
 
 # if !defined(MAD_F_MLA)
