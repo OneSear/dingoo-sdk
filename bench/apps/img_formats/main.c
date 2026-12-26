@@ -103,6 +103,19 @@ static void check_int(const char* what, int got, int expected) {
 
 static SDL_Surface* load(void) { return IMG_Load_RW(SDL_RWFromMem(file, size), 1); }
 
+/* Fichier en mémoire : compte les lectures qui dépassent la fin */
+static int late_reads;
+static int SDLCALL counted_read(SDL_RWops* rw, void* p, int length, int n) {
+	int left = rw->hidden.mem.stop - rw->hidden.mem.here;
+	if(length * n > left) {
+		late_reads++;
+		return 0;
+	}
+	memcpy(p, rw->hidden.mem.here, length * n);
+	rw->hidden.mem.here += length * n;
+	return n;
+}
+
 /* Charge l'image et dessine ses deux premiers pixels sur un fond bleu (001f) */
 static void draw(const char* what, const char* expected) {
 	char got[40] = "refus";
@@ -136,6 +149,7 @@ int main(int argc, char** argv) {
 	static SDL_Surface* (SDLCALL* const absent[9])(SDL_RWops*) = {IMG_LoadGIF_RW, IMG_LoadJPG_RW, IMG_LoadLBM_RW, IMG_LoadPCX_RW, IMG_LoadPNM_RW,
 		IMG_LoadTIF_RW, IMG_LoadXCF_RW, IMG_LoadXPM_RW, IMG_LoadXV_RW};
 	SDL_Surface *s, *converted;
+	SDL_RWops* rw;
 	SDL_Rect r = {0, 0, 0, 0};
 	char t[100];
 	u32 c, sum[2];
@@ -209,6 +223,15 @@ int main(int argc, char** argv) {
 	}
 	size /= 2;
 	draw("PNG coupe", "refus");
+	/* Fichier qui s'arrête au début d'un bloc de 256 Ko, inconnu de libpng */
+	size = 33;
+	be(0x40000, 4);
+	bytes("teSt", 4);
+	rw = SDL_RWFromMem(file, size);
+	rw->read = counted_read;
+	check_int("PNG coupe avant un grand bloc : image", IMG_LoadPNG_RW(rw) != NULL, 0);
+	check_int("  lectures apres la fin du fichier", late_reads, 1);
+	SDL_FreeRW(rw);
 
 	for(i = k = 0; i < 9; i++) {
 		SDL_RWops* rw = SDL_RWFromMem(file, size);

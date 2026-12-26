@@ -304,7 +304,10 @@ static void png_read_data(png_structp ctx, png_bytep area, png_size_t size)
 	SDL_RWops *src;
 
 	src = (SDL_RWops *)lib.png_get_io_ptr(ctx);
-	SDL_RWread(src, area, size, 1);
+	if ( size > 0 && SDL_RWread(src, area, size, 1) != 1 ) {
+		/* the file is cut: libpng would go on with what "area" contains */
+		longjmp(ctx->jmpbuf, 1);
+	}
 }
 SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 {
