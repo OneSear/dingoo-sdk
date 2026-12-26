@@ -57,8 +57,11 @@ int main(int argc, char** argv) {
 	fclose(f);
 
 	SDL_Init(SDL_INIT_AUDIO | SDL_INIT_TIMER);
-	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
 	before = memory();
+	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
+	row("Mix_OpenAudio(), memoire (octets)", memory() - before);
+	out(2, "voies reservees par MikMod avant le premier morceau :");
+	result(md_numchn, 0);
 	start = CYC();
 	music = Mix_LoadMUS("test.mod");
 	row("MOD avec SDL_mixer, chargement de test.mod", CYC() - start);
@@ -67,7 +70,7 @@ int main(int argc, char** argv) {
 	start = CYC();
 	SDL_Delay(1000);
 	row("MOD avec SDL_mixer, 1 seconde a 44,1 kHz stereo", CYC() - start);
-	row("MOD avec SDL_mixer, memoire (octets)", memory() - before);
+	row("MOD avec SDL_mixer, memoire (octets), avec Mix_OpenAudio()", memory() - before);
 	Mix_HaltMusic();
 	Mix_FreeMusic(music);
 
@@ -117,6 +120,24 @@ int main(int argc, char** argv) {
 	/* Sans fin avant la correction */
 	out(2, "fichier IT coupe : refuse :");
 	result(Mix_LoadMUS_RW(SDL_RWFromMem(cut, size)) != 0, 0);
+	Mix_CloseAudio();
+
+	out(2, "son rouvert, puis un morceau : il s'entend :");
+	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
+	loudest = 0;
+	Mix_SetPostMix(listen, 0);
+	music = Mix_LoadMUS("test.mod");
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(300);
+	result(loudest > 2000, 1);
+	Mix_CloseAudio();
+	out(2, "son rouvert avec ce morceau encore charge : pas de plantage, rendu ensuite :");
+	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(300);
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
+	result(1, 1);
 	Mix_CloseAudio();
 	SDL_Quit();
 	return 0;

@@ -46,6 +46,24 @@ static Uint16 current_output_format;
 static int music_swap8;
 static int music_swap16;
 
+/* MikMod takes about 39 KB as soon as it is initialized, and most of the
+   programs do not play any MOD: this only happens with their first song */
+static int mikmod_started = 0;
+
+static int MOD_start(void)
+{
+	if ( !mikmod_started ) {
+		/* All the voices are allocated here: a change of their number
+		   while loading a song would cut the one being played */
+		if ( mikmod.MikMod_Init(NULL) || mikmod.MikMod_SetNumVoices(64, 0) ) {
+			Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
+			return -1;
+		}
+		mikmod_started = 1;
+	}
+	return 0;
+}
+
 /* Initialize the MOD player, with the given mixer settings
    This function returns 0, or -1 if there was an error.
  */
@@ -120,21 +138,15 @@ int MOD_init(SDL_AudioSpec *mixerfmt)
 	else
 	  mikmod.MikMod_RegisterAllLoaders();
 
-	/* All the voices are allocated here: a change of their number
-	   while loading a song would cut the one being played */
-	if ( mikmod.MikMod_Init(NULL) || mikmod.MikMod_SetNumVoices(64, 0) ) {
-		Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
-		return -1;
-	}
-
 	return 0;
 }
 
 /* Uninitialize the music players */
 void MOD_exit(void)
 {
-	if (mikmod.MikMod_Exit) {
+	if ( mikmod_started ) {
 		mikmod.MikMod_Exit();
+		mikmod_started = 0;
 	}
 }
 
@@ -226,7 +238,7 @@ MODULE *MOD_new_RW(SDL_RWops *rw)
 	MODULE *module;
 
 	/* Make sure the mikmod library is loaded */
-	if ( !Mix_Init(MIX_INIT_MOD) ) {
+	if ( !Mix_Init(MIX_INIT_MOD) || MOD_start() < 0 ) {
 		return NULL;
 	}
 
@@ -251,7 +263,10 @@ to query the status of the song or set trigger actions.  Hum. */
 /* Start playback of a given MOD stream */
 void MOD_play(MODULE *music)
 {
-	mikmod.Player_Start(music);
+	/* The song may be older than the last call to Mix_OpenAudio() */
+	if ( MOD_start() == 0 ) {
+		mikmod.Player_Start(music);
+	}
 }
 
 /* Return non-zero if a stream is currently playing */

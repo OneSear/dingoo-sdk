@@ -53,7 +53,6 @@ static BOOL NS_IsThere(void)
 
 static BOOL NS_Init(void)
 {
-	zerobuf=(SBYTE*)_mm_malloc(ZEROLEN);
 	return VC_Init();
 }
 
@@ -65,6 +64,9 @@ static void NS_Exit(void)
 
 static void NS_Update(void)
 {
+	/* SDL_mixer never calls MikMod_Update(): this memory is not for it */
+	if (!zerobuf)
+		zerobuf=(SBYTE*)_mm_malloc(ZEROLEN);
 	if (zerobuf)
 		VC_WriteBytes(zerobuf,ZEROLEN);
 }
