@@ -231,6 +231,10 @@ static void _Mix_channel_done_playing(int channel)
 }
 
 
+/* the samples of a channel with effects: kept until the audio is closed */
+static void *effects_buffer = NULL;
+static int effects_buffer_len = 0;
+
 static void *Mix_DoEffects(int chan, void *snd, int len)
 {
 	int posteffect = (chan == MIX_CHANNEL_POST);
@@ -240,11 +244,21 @@ static void *Mix_DoEffects(int chan, void *snd, int len)
 	if (e != NULL) {    /* are there any registered effects? */
 		/* if this is the postmix, we can just overwrite the original. */
 		if (!posteffect) {
-			buf = malloc(len);
-			if (buf == NULL) {
-				return(snd);
+			if (len > effects_buffer_len) {
+				free(effects_buffer);
+				effects_buffer = malloc(len);
+				effects_buffer_len = (effects_buffer != NULL) ? len : 0;
+				if (effects_buffer == NULL) {
+					return(snd);
+				}
 			}
-		    memcpy(buf, snd, len);
+			buf = effects_buffer;
+			if (e->callback == _Eff_position_s16lsb && ((uintptr_t) snd & 1) == 0) {
+				_Eff_position_copy_s16lsb(buf, snd, len, e->udata);
+				e = e->next;
+			} else {
+				memcpy(buf, snd, len);
+			}
 		}
 
 		for (; e != NULL; e = e->next) {
@@ -254,7 +268,6 @@ static void *Mix_DoEffects(int chan, void *snd, int len)
 		}
 	}
 
-	/* be sure to free() the return value if != snd ... */
 	return(buf);
 }
 
@@ -322,8 +335,6 @@ static void mix_channels(void *udata, Uint8 *stream, int len)
 
 					mix_input = Mix_DoEffects(i, mix_channel[i].samples, mixable);
 					SDL_MixAudio(stream+index,mix_input,mixable,volume);
-					if (mix_input != mix_channel[i].samples)
-						free(mix_input);
 
 					mix_channel[i].samples += mixable;
 					mix_channel[i].playing -= mixable;
@@ -346,8 +357,6 @@ static void mix_channels(void *udata, Uint8 *stream, int len)
 
 					mix_input = Mix_DoEffects(i, mix_channel[i].chunk->abuf, remaining);
 					SDL_MixAudio(stream+index, mix_input, remaining, volume);
-					if (mix_input != mix_channel[i].chunk->abuf)
-						free(mix_input);
 
 					--mix_channel[i].looping;
 					mix_channel[i].samples = mix_channel[i].chunk->abuf + remaining;
@@ -1118,6 +1127,9 @@ void Mix_CloseAudio(void)
 			SDL_CloseAudio();
 			free(mix_channel);
 			mix_channel = NULL;
+			free(effects_buffer);
+			effects_buffer = NULL;
+			effects_buffer_len = 0;
 
 			/* rcg06042009 report available decoders at runtime. */
 			free(chunk_decoders);

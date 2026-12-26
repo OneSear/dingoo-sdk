@@ -35,6 +35,8 @@
 #define __MIX_INTERNAL_EFFECT__
 #include "effects_internal.h"
 
+#include <dingoo/cache.h>
+
 /* profile code:
     #include <sys/time.h>
     #include <unistd.h>
@@ -737,29 +739,82 @@ static void _Eff_position_u16lsb_c6(int chan, void *stream, int len, void *udata
     }
 }
 
-static void _Eff_position_s16lsb(int chan, void *stream, int len, void *udata)
+/* A sample of 16 bits * volume / 65536, rounded towards zero: ROUNDING is what
+   to add before the division, as the upper half of a negative sample is 65535.
+   SCALE_NEXT starts p = s * volume, and ends the previous product (p0, r0).
+   On MIPS, these are the 4 cycles before the multiplier can start again. */
+#define ROUNDING(s) ((int) ((Uint32) (s) >> 16))
+#if defined(__mips__) && defined(__GNUC__)
+#define SCALE_NEXT(p, s, volume, p0, r0)                       \
+    __asm__ __volatile__(                                      \
+        "mul    %0, %1, %3\n\t"                                \
+        "srl    %1, %1, 16\n\t"                                \
+        "addu   %2, %2, %4\n\t"                                \
+        "sra    %2, %2, 16"                                    \
+        : "=&r" (p), "+r" (s), "+r" (p0)                       \
+        : "r" (volume), "r" (r0) : "hi", "lo")
+#else
+#define SCALE_NEXT(p, s, volume, p0, r0)                       \
+    ((p) = (s) * (volume), (s) = ROUNDING(s), (p0) = ((p0) + (r0)) >> 16)
+#endif
+
+void _Eff_position_copy_s16lsb(void *dst, const void *src, int len, void *udata)
 {
     /* 16 signed bits (lsb) * 2 channels, or 1. This is the format of the
        console, which has no floating point unit: 65536 stands for 1.0. */
     volatile position_args *args = (volatile position_args *) udata;
-    Sint16 *ptr = (Sint16 *) stream;
+    const Sint16 *in = (const Sint16 *) src;
     int left = (args->left_u8 * args->distance_u8 * 65536u + 65024) / 65025;
     int right = (args->right_u8 * args->distance_u8 * 65536u + 65024) / 65025;
     int swap = (args->room_angle == 180);
-    int i;
+    Sint16 *outl = (Sint16 *) dst + swap;
+    Sint16 *outr = (Sint16 *) dst + !swap;
+    int l0, r0, l1, r1, p0, p1, p2, p3;
 
-    for (i = len / (sizeof (Sint16) * 2); i > 0; i--) {
-        int swapl = (Sint16) SDL_SwapLE16(ptr[0]) * left / 65536;
-        int swapr = (Sint16) SDL_SwapLE16(ptr[1]) * right / 65536;
-        ptr[swap] = (Sint16) SDL_SwapLE16(swapl);
-        ptr[!swap] = (Sint16) SDL_SwapLE16(swapr);
-        ptr += 2;
+    for (; len >= 8; len -= 8) {
+        if (len >= 72) {
+            __dcache_line_fetch(&in[32]);
+        }
+        l0 = (Sint16) SDL_SwapLE16(in[0]);
+        r0 = (Sint16) SDL_SwapLE16(in[1]);
+        l1 = (Sint16) SDL_SwapLE16(in[2]);
+        r1 = (Sint16) SDL_SwapLE16(in[3]);
+        in += 4;
+        p0 = l0 * left;
+        l0 = ROUNDING(l0);
+        SCALE_NEXT(p1, r0, right, p0, l0);
+        SCALE_NEXT(p2, l1, left, p1, r0);
+        SCALE_NEXT(p3, r1, right, p2, l1);
+        p3 = (p3 + r1) >> 16;
+        outl[0] = (Sint16) SDL_SwapLE16(p0);
+        outr[0] = (Sint16) SDL_SwapLE16(p1);
+        outl[2] = (Sint16) SDL_SwapLE16(p2);
+        outr[2] = (Sint16) SDL_SwapLE16(p3);
+        outl += 4;
+        outr += 4;
     }
 
-    /* last sample of a mono sound */
-    if (len & sizeof (Sint16)) {
-        *ptr = (Sint16) SDL_SwapLE16((Sint16) SDL_SwapLE16(*ptr) * left / 65536);
+    /* the end: a pair of samples, the last one of a mono sound, half of one */
+    if (len & 4) {
+        l0 = (Sint16) SDL_SwapLE16(in[0]);
+        r0 = (Sint16) SDL_SwapLE16(in[1]);
+        in += 2;
+        *outl = (Sint16) SDL_SwapLE16(l0 * left / 65536);
+        *outr = (Sint16) SDL_SwapLE16(r0 * right / 65536);
+        outl += 2;
+        outr += 2;
     }
+    outl -= swap;
+    if (len & 2) {
+        *outl++ = (Sint16) SDL_SwapLE16((Sint16) SDL_SwapLE16(*in++) * left / 65536);
+    }
+    if (len & 1) {
+        *(Uint8 *) outl = *(const Uint8 *) in;
+    }
+}
+void _Eff_position_s16lsb(int chan, void *stream, int len, void *udata)
+{
+    _Eff_position_copy_s16lsb(stream, stream, len, udata);
 }
 static void _Eff_position_s16lsb_c4(int chan, void *stream, int len, void *udata)
 {

@@ -45,6 +45,11 @@ void _Mix_InitEffects(void);
 void _Mix_DeinitEffects(void);
 void _Eff_PositionDeinit(void);
 
+/* the effect of Mix_SetPanning() and Mix_SetPosition() on AUDIO_S16LSB
+   samples, and the same one from a buffer to another */
+void _Eff_position_s16lsb(int chan, void *stream, int len, void *udata);
+void _Eff_position_copy_s16lsb(void *dst, const void *src, int len, void *udata);
+
 int _Mix_RegisterEffect_locked(int channel, Mix_EffectFunc_t f,
                                Mix_EffectDone_t d, void *arg);
 int _Mix_UnregisterEffect_locked(int channel, Mix_EffectFunc_t f);
