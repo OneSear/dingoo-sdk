@@ -22,7 +22,4 @@ fi
 
 make install || exit 1
 
-make -C $DINGOO_SDK/src/libgcc clean
-make -C $DINGOO_SDK/src/libgcc || exit 1
-
 echo "Dingoo SDK installed."

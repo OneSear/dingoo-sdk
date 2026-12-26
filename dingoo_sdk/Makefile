@@ -4,6 +4,7 @@ CORE_LIBS = \
 	dingoo\
 	jz4740\
 	libc\
+	libgcc\
 	libstdc++\
 	sml\
 	smlgui\

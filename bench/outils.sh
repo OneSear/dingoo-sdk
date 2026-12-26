@@ -16,11 +16,13 @@ essaie() {
 echo "--- Makefile et install"
 # Un petit SDK : les vrais outils, Makefile et install, mais des bibliothèques vides, dont une qui ne se compile pas
 cp -R "$sdk/tools" "$sdk/Makefile" "$sdk/install" mini
-for m in $(cd "$sdk/src" && find . -maxdepth 3 -name Makefile); do
-	mkdir -p "mini/src/${m%/*}" && printf 'all clean headers:\n' > "mini/src/$m"
+bibliotheques=$(cd "$sdk/src" && find * -maxdepth 2 -name Makefile | sed 's,/Makefile$,,' | sort)
+for b in $bibliotheques; do
+	mkdir -p mini/src/$b && printf "all:\n\t@echo $b >> $w/compilees\nclean headers:\n" > mini/src/$b/Makefile
 done
 cp "$sdk/src/Doxyfile" mini/src
 essaie "bibliothèques, toutes correctes" make -C mini install
+echo "bibliothèques oubliées :" $(for b in $bibliotheques; do grep -qx $b compilees || echo $b; done)
 printf 'all:\n\tfalse\nclean headers:\n' > mini/src/sml/Makefile
 essaie "bibliothèques, avec une erreur dans sml" make -C mini install
 essaie "install, avec une erreur dans sml" sh -c 'cd mini && bash ./install'

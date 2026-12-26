@@ -97,9 +97,10 @@ The dingoo SDK is now installed.
 
 To update your current SDK, download the newest version and overwrite your current install,
 then type:
-	make install
+	sh ./install
 
 This can take a while, if you only want to install core libraries or just ignore samples then the following options are quicker.
+They do not compile the tools again: on Linux, type "make tools" first.
 	make install_core_libs # Just installs the core libraries
 	make install_core      # Just installs the core libraries and samples
 
