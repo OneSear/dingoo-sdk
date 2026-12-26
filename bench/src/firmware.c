@@ -58,7 +58,9 @@ static u32 heap_end, in_use, peak, blocks;
 static void* fw_malloc(u32 n) {
 	u32* head = (u32*)(HEAP + heap_end);
 	u32 size = (n + 32 + 8 + 31) & ~31u;
-	if(size < n || heap_end + size > HEAP_SIZE) {
+	if(n > HEAP_SIZE) /* plus que la mémoire de la console : c'est à l'application de le voir */
+		return 0;
+	if(heap_end + size > HEAP_SIZE) {
 		check(false, "memoire pleine");
 		return 0;
 	}
@@ -103,7 +105,9 @@ static void* fw_realloc(void* p, u32 n) {
 #define TASKS   64
 typedef struct {
 	u32 count;
+	bool used;
 } sem_t;
+static sem_t sems[16];
 static u32 now; /* µs */
 static struct {
 	u32* sp; /* sa pile, 0 si la tâche n'existe pas */
@@ -219,20 +223,26 @@ static u32 fw_tick_count(void) {
 static void fw_delay_ms(u32 ms) { spend(ms * 1000); }
 static void fw_delay_us(u32 us) { spend(us); }
 static sem_t* fw_sem_create(u16 count) {
-	static sem_t sems[16];
-	static u32 n;
-	check(n < 16, "trop de semaphores");
-	sems[n & 15].count = count;
-	return &sems[n++ & 15];
+	u32 i;
+	for(i = 0; i < 16; i++)
+		if(!sems[i].used) {
+			sems[i].used = true;
+			sems[i].count = count;
+			return &sems[i];
+		}
+	check(false, "trop de semaphores");
+	return 0;
 }
 static void* fw_sem_del(sem_t* sem, u8 option, u8* error) {
-	(void)sem;
 	(void)option;
+	check(sem != 0 && sem->used, "OSSemDel() d'un semaphore inconnu");
+	if(sem)
+		sem->used = false;
 	*error = 0;
 	return 0;
 }
 static void fw_sem_pend(sem_t* sem, u16 timeout, u8* error) {
-	check(sem != 0, "semaphore nul");
+	check(sem != 0 && sem->used, "semaphore nul ou supprime");
 	*error = 0;
 	if(sem->count) {
 		sem->count--;
@@ -246,7 +256,7 @@ static void fw_sem_pend(sem_t* sem, u16 timeout, u8* error) {
 }
 static int fw_sem_post(sem_t* sem) {
 	u32 i;
-	check(sem != 0, "semaphore nul");
+	check(sem != 0 && sem->used, "semaphore nul ou supprime");
 	for(i = 0; i < TASKS && !(task[i].sp && task[i].waits == sem); i++) {
 	}
 	if(i == TASKS) {
@@ -749,6 +759,8 @@ int main(void) {
 	for(i = 0; i < 16; i++)
 		check(!handle[i].data, "un fichier est reste ouvert");
 	check(!searches, "une recherche de fichiers est restee ouverte");
+	for(i = 0; i < 16; i++)
+		check(!sems[i].used, "un semaphore n'est pas supprime");
 	load(0, 1);
 	check(!blocks, "memoire non liberee");
 	finish(0);
