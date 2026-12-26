@@ -122,6 +122,17 @@ int main(int argc, char** argv) {
 		check_sum(t, sum, expected[k]);
 	}
 
+	/* Un texte en UTF-8 ne dépend pas de l'ordre des octets choisi pour les textes en UNICODE */
+	font = open_font(16);
+	for(k = n = 0; k < 3; k++) {
+		sum = ten_lines(font, k, menu, 0);
+		TTF_ByteSwappedUNICODE(1);
+		n += ten_lines(font, k, menu, 0) == sum;
+		TTF_ByteSwappedUNICODE(0);
+	}
+	check("trois modes avec et sans TTF_ByteSwappedUNICODE(1) : images egales", n, 3, 3);
+	TTF_CloseFont(font);
+
 	/* Lectures de la police */
 	font = open_font(16);
 	reads = 0;
