@@ -957,11 +957,17 @@ void gfx_tex_draw_flip(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t
 	}
 
 	gfx_color* tempSrc = &((gfx_color*)inTexture->address)[(tempArea.top * inTexture->width) + tempArea.left];
-	for(; tempArea.height != 0; tempArea.height--, tempDest += gfx_render_target->width, tempSrc += tempSrcStride) {
+	int32_t    tempStride = gfx_render_target->width;
+	for(; tempArea.height != 0; tempArea.height--, tempDest += tempStride, tempSrc += tempSrcStride) {
+		if(tempArea.height == 1)
+			tempStride = tempSrcStride = 0;
+		__dcache_line_fetch(&tempSrc[tempSrcStride]);
+		__dcache_line_fetch(&tempDest[tempStride]);
 		if(inFlip & GFX_FLIP_X)
 			_gfx_copy_reverse(tempDest, tempSrc, tempArea.width);
 		else
 			_gfx_copy(tempDest, tempSrc, tempArea.width);
+		__dcache_line_fetch(&tempDest[tempStride + tempArea.width - 1]);
 	}
 }
 
@@ -1000,6 +1006,7 @@ void gfx_tex_draw_scaled(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHe
 		gfx_color*       tempPtr = tempDest;
 		gfx_color*       tempEnd = &tempDest[tempArea.width];
 		uint32_t         tempPos = tempPosX;
+		int32_t          tempNext = (tempArea.height > 1 ? tempStride : 0);
 		for(; (tempEnd - tempPtr) >= 4; tempPtr += 4) {
 			gfx_color a = tempSrc[tempPos >> 16];
 			tempPos += tempStepX;
@@ -1009,6 +1016,7 @@ void gfx_tex_draw_scaled(int16_t inX, int16_t inY, int16_t inWidth, int16_t inHe
 			tempPos += tempStepX;
 			gfx_color d = tempSrc[tempPos >> 16];
 			tempPos += tempStepX;
+			__dcache_line_fetch(&tempPtr[tempNext]);
 			tempPtr[0] = a;
 			tempPtr[1] = b;
 			tempPtr[2] = c;
