@@ -310,6 +310,7 @@ void VC1_VoicePlay(UBYTE voice,SWORD handle,ULONG start,ULONG size,ULONG reppos,
 	vinf[voice].reppos   = reppos;
 	vinf[voice].repend   = repend;
 	vinf[voice].kick     = 1;
+	if(voice>=vc_used) vc_used=voice+1;
 }
 
 void VC1_VoiceStop(UBYTE voice)

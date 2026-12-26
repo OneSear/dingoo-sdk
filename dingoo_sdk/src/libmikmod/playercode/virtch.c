@@ -104,6 +104,7 @@ static	SWORD **Samples;
 static	VINFO *vinf=NULL,*vnf;
 static	long tickleft,samplesthatfit,vc_memory=0;
 static	int vc_softchn;
+static	int vc_used;                 /* voices that have been played so far */
 static	SLONGLONG idxsize,idxlpos,idxlend;
 static	SLONG *vc_tickbuf=NULL;
 static	UWORD vc_mode;
@@ -595,7 +596,7 @@ static void MixReverb_Stereo(SLONG* srce,NATIVE count)
 #define CHECK_SAMPLE(var,bound) var=(var>=bound)?bound-1:(var<-bound)?-bound:var
 #define PUT_SAMPLE(var) *dste++=var
 
-static void Mix32To16(SWORD* dste,SLONG* srce,NATIVE count)
+static void ClipTo16(SWORD* dste,SLONG* srce,NATIVE count)
 {
 	SLONG x1,x2,x3,x4;
 	int	remain;
@@ -615,6 +616,28 @@ static void Mix32To16(SWORD* dste,SLONG* srce,NATIVE count)
 		CHECK_SAMPLE(x1,32768);
 		PUT_SAMPLE(x1);
 	}
+}
+
+static void Mix32To16(SWORD* dste,SLONG* srce,NATIVE count)
+{
+	const ULONG bias=32768L<<BITSHIFT;
+
+	for(;count>=8;count-=8,srce+=8,dste+=8) {
+		SLONG x1=srce[0],x2=srce[1],x3=srce[2],x4=srce[3];
+		SLONG x5=srce[4],x6=srce[5],x7=srce[6],x8=srce[7];
+
+		/* most of the time, there is nothing to clip */
+		if(((x1+bias)|(x2+bias)|(x3+bias)|(x4+bias)|
+		    (x5+bias)|(x6+bias)|(x7+bias)|(x8+bias))>>(BITSHIFT+16))
+			ClipTo16(dste,srce,8);
+		else {
+			dste[0]=x1>>BITSHIFT; dste[1]=x2>>BITSHIFT;
+			dste[2]=x3>>BITSHIFT; dste[3]=x4>>BITSHIFT;
+			dste[4]=x5>>BITSHIFT; dste[5]=x6>>BITSHIFT;
+			dste[6]=x7>>BITSHIFT; dste[7]=x8>>BITSHIFT;
+		}
+	}
+	ClipTo16(dste,srce,count);
 }
 
 static void Mix32To8(SBYTE* dste,SLONG* srce,NATIVE count)
@@ -638,6 +661,14 @@ static void Mix32To8(SBYTE* dste,SLONG* srce,NATIVE count)
 		CHECK_SAMPLE(x1,128);
 		PUT_SAMPLE(x1+128);
 	}
+}
+
+/* A division of 32 bit numbers is much faster, and enough most of the time */
+static SLONGLONG Quotient(SLONGLONG a,SLONGLONG b)
+{
+	if((a==(SLONG)a)&&(b==(SLONG)b)&&(b!=-1))
+		return (SLONG)a/(SLONG)b;
+	return a/b;
 }
 
 static void AddChannel(SLONG* ptr,NATIVE todo)
@@ -713,7 +744,7 @@ static void AddChannel(SLONG* ptr,NATIVE todo)
 		   (vnf->current>idxsize+((SLONGLONG)16<<FRACBITS)))
 			done=0;
 		else {
-			done=MIN((end-vnf->current)/vnf->increment+1,todo);
+			done=MIN(Quotient(end-vnf->current,vnf->increment)+1,todo);
 			if(done<0) done=0;
 		}
 
@@ -835,7 +866,7 @@ void VC1_WriteSamples(SBYTE* buf,ULONG todo)
 			portion = MIN(left, samplesthatfit);
 			count   = (vc_mode & DMODE_STEREO)?(portion<<1):portion;
 			memset(vc_tickbuf, 0, count<<2);
-			for(t=0;t<vc_softchn;t++) {
+			for(t=0;t<vc_used;t++) {
 				vnf = &vinf[t];
 
 				if(vnf->kick) {
@@ -847,7 +878,7 @@ void VC1_WriteSamples(SBYTE* buf,ULONG todo)
 				if(!vnf->frq) vnf->active = 0;
 
 				if(vnf->active) {
-					vnf->increment=((SLONGLONG)(vnf->frq<<FRACBITS))/md_mixfreq;
+					vnf->increment=(vnf->frq<<FRACBITS)/md_mixfreq;
 					if(vnf->flags&SF_REVERSE) vnf->increment=-vnf->increment;
 					vol = vnf->vol;  pan = vnf->pan;
 
@@ -959,6 +990,7 @@ BOOL VC1_SetNumVoices(void)
 
 	if(vinf) free(vinf);
 	if(!(vinf= _mm_calloc(sizeof(VINFO),vc_softchn))) return 1;
+	vc_used=0;
 
 	for(t=0;t<vc_softchn;t++) {
 		vinf[t].frq=10000;

@@ -124,6 +124,7 @@ static	SWORD **Samples;
 static	VINFO *vinf=NULL,*vnf;
 static	long tickleft,samplesthatfit,vc_memory=0;
 static	int vc_softchn;
+static	int vc_used;                 /* voices that have been played so far */
 static	SLONGLONG idxsize,idxlpos,idxlend;
 static	SLONG *vc_tickbuf=NULL;
 static	UWORD vc_mode;
@@ -749,7 +750,7 @@ void VC2_WriteSamples(SBYTE* buf,ULONG todo)
 		while(left) {
 			portion = MIN(left, samplesthatfit);
 			memset(vc_tickbuf,0,portion<<((vc_mode&DMODE_STEREO)?3:2));
-			for(t=0;t<vc_softchn;t++) {
+			for(t=0;t<vc_used;t++) {
 				vnf = &vinf[t];
 
 				if(vnf->kick) {
@@ -891,6 +892,7 @@ BOOL VC2_SetNumVoices(void)
 
 	if(vinf) free(vinf);
 	if(!(vinf=_mm_calloc(sizeof(VINFO),vc_softchn))) return 1;
+	vc_used=0;
 
 	for(t=0;t<vc_softchn;t++) {
 		vinf[t].frq=10000;
