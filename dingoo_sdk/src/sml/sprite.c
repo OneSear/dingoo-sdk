@@ -285,12 +285,64 @@ static inline void _sprite_copy(gfx_color* outDest, const uint16_t* inSrc, int32
 	#endif
 }
 
-// Same, while the end of these pixels and those of the screen that are inNext further are read from memory.
-static inline void _sprite_copy_ahead(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, int32_t inNext) {
+// Same, in the opposite order.
+static inline void _sprite_copy_reverse(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount) {
+	#ifdef SML_COLOR_32BIT
+	for(outDest += inCount; inCount > 0; inCount--)
+		*(--outDest) = *(inSrc++);
+	#else
+	__copy_16bit_reverse(outDest, inSrc, inCount);
+	#endif
+}
+
+// Same as one or the other, while the end of these pixels and those of the screen that are inNext further are read from memory.
+static inline void _sprite_copy_ahead(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, int32_t inNext, bool inReverse) {
 	__dcache_line_fetch(&inSrc[inCount - 1]);
 	__dcache_line_fetch(&outDest[inNext]);
-	_sprite_copy(outDest, inSrc, inCount);
+	if(inReverse)
+		_sprite_copy_reverse(outDest, inSrc, inCount);
+	else
+		_sprite_copy(outDest, inSrc, inCount);
 	__dcache_line_fetch(&outDest[inNext + inCount - 1]);
+}
+
+// Draws a sprite that is wholly on the screen, from outDest to the right, or to the left if inReverse. Its lines are inStride apart.
+static inline void _sprite_draw_whole(gfx_color* outDest, const uint16_t* inPtr, int32_t inWidth, int32_t inHeight, int32_t inStride, bool inReverse) {
+	int32_t tempSkip = (inReverse ? (inStride + inWidth) : (inStride - inWidth));
+	int32_t tempLeft = inWidth; // Pixels left on this line.
+	int32_t tempNext = (inHeight > 1 ? inStride : 0); // From this line to the next one, if there is one.
+	while(inHeight != 0) {
+		int32_t tempChunk = *(inPtr++);
+		if((tempChunk & 0x8000) == 0) {
+			outDest  += (inReverse ? -tempChunk : tempChunk);
+			tempLeft -= tempChunk;
+		} else {
+			tempChunk &= 0x7FFF;
+			while(tempChunk > tempLeft) {
+				_sprite_copy_ahead((inReverse ? (outDest - tempLeft) : outDest), inPtr, tempLeft, tempNext, inReverse);
+				inPtr     += tempLeft;
+				outDest   += ((inReverse ? -tempLeft : tempLeft) + tempSkip);
+				tempChunk -= tempLeft;
+				tempLeft   = inWidth;
+				if(--inHeight == 0)
+					return;
+				if(inHeight == 1)
+					tempNext = 0;
+			}
+			_sprite_copy_ahead((inReverse ? (outDest - tempChunk) : outDest), inPtr, tempChunk, tempNext, inReverse);
+			inPtr    += tempChunk;
+			outDest  += (inReverse ? -tempChunk : tempChunk);
+			tempLeft -= tempChunk;
+		}
+		while(tempLeft <= 0) {
+			tempLeft += inWidth;
+			outDest  += tempSkip;
+			if(--inHeight == 0)
+				return;
+			if(inHeight == 1)
+				tempNext = 0;
+		}
+	}
 }
 
 void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
@@ -319,42 +371,7 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 
 	// The whole sprite is on the screen, which is by far the most common case.
 	if((inX >= 0) && (inY >= 0) && (tempEndX <= tempDestWidth) && ((inY + tempHeight) <= tempDestHeight)) {
-		gfx_color* tempDest = &tempLine[inX];
-		int32_t    tempSkip = (tempDestWidth - tempWidth);
-		int32_t    tempLeft = tempWidth; // Pixels left on this line.
-		int32_t    tempNext = (tempHeight > 1 ? tempDestWidth : 0); // From this line to the next one, if there is one.
-		while(tempHeight != 0) {
-			int32_t tempChunk = *(tempPtr++);
-			if((tempChunk & 0x8000) == 0) {
-				tempDest += tempChunk;
-				tempLeft -= tempChunk;
-			} else {
-				tempChunk &= 0x7FFF;
-				while(tempChunk > tempLeft) {
-					_sprite_copy_ahead(tempDest, tempPtr, tempLeft, tempNext);
-					tempPtr   += tempLeft;
-					tempDest  += (tempLeft + tempSkip);
-					tempChunk -= tempLeft;
-					tempLeft   = tempWidth;
-					if(--tempHeight == 0)
-						return;
-					if(tempHeight == 1)
-						tempNext = 0;
-				}
-				_sprite_copy_ahead(tempDest, tempPtr, tempChunk, tempNext);
-				tempPtr  += tempChunk;
-				tempDest += tempChunk;
-				tempLeft -= tempChunk;
-			}
-			while(tempLeft <= 0) {
-				tempLeft += tempWidth;
-				tempDest += tempSkip;
-				if(--tempHeight == 0)
-					return;
-				if(tempHeight == 1)
-					tempNext = 0;
-			}
-		}
+		_sprite_draw_whole(&tempLine[inX], tempPtr, tempWidth, tempHeight, tempDestWidth, false);
 		return;
 	}
 
@@ -387,16 +404,6 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 }
 
 
-
-// Same as _sprite_copy(), in the opposite order.
-static inline void _sprite_copy_reverse(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount) {
-	#ifdef SML_COLOR_32BIT
-	for(outDest += inCount; inCount > 0; inCount--)
-		*(--outDest) = *(inSrc++);
-	#else
-	__copy_16bit_reverse(outDest, inSrc, inCount);
-	#endif
-}
 
 // Same as _sprite_copy_ahead(), with a level from 0, invisible, to 32, opaque.
 static inline void _sprite_blend(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, int32_t inNext) {
@@ -450,6 +457,13 @@ void sprite_draw_flip(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFra
 	if(inFlip & GFX_FLIP_Y) {
 		tempY    += (inSprite->height - 1);
 		tempNextY = -1;
+	}
+
+	// The most common case.
+	if((inFlip & GFX_FLIP_X) && (tempWidth > 0) && (inX >= 0) && (inY >= 0) && ((inX + tempWidth) <= tempDestWidth) && ((inY + inSprite->height) <= gfx_render_target->height)) {
+		gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[(tempY * tempDestWidth) + (inX + tempWidth)];
+		_sprite_draw_whole(tempDest, inSprite->frame_data[inFrame], tempWidth, inSprite->height, (tempNextY * tempDestWidth), true);
+		return;
 	}
 
 	_sprite_reader tempReader = { inSprite->frame_data[inFrame], 0, false };
