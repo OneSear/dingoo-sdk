@@ -530,7 +530,37 @@ int SDL_UpperBlit (SDL_Surface *src, SDL_Rect *srcrect,
 	}
 
 	if(w > 0 && h > 0) {
+		SDL_BlitMap *map = src->map;
 	        SDL_Rect sr;
+
+		/* What SDL_LowerBlit() and SDL_SoftBlit() do, when there is
+		   nothing to prepare nor to lock: this is most of the time
+		   that a small image takes. */
+		if ( map->dst == dst && map->format_version == dst->format_version &&
+		     map->sw_blit == SDL_SoftBlit &&
+		     !((src->flags | dst->flags) & (SDL_HWSURFACE|SDL_ASYNCBLIT|SDL_HWACCEL|SDL_RLEACCEL)) &&
+		     !(src->offset | dst->offset) ) {
+			SDL_BlitInfo info;
+			int s_bpp = src->format->BytesPerPixel;
+			int d_bpp = dst->format->BytesPerPixel;
+
+			info.s_pixels = (Uint8 *)src->pixels +
+					srcy*src->pitch + srcx*s_bpp;
+			info.d_pixels = (Uint8 *)dst->pixels +
+					(Uint16)dstrect->y*dst->pitch +
+					(Uint16)dstrect->x*d_bpp;
+			info.s_width = info.d_width = dstrect->w = w;
+			info.s_height = info.d_height = dstrect->h = h;
+			info.s_skip = src->pitch - w*s_bpp;
+			info.d_skip = dst->pitch - w*d_bpp;
+			info.aux_data = map->sw_data->aux_data;
+			info.src = src->format;
+			info.table = map->table;
+			info.dst = dst->format;
+			map->sw_data->blit(&info);
+			return 0;
+		}
+
 	        sr.x = srcx;
 		sr.y = srcy;
 		sr.w = dstrect->w = w;
