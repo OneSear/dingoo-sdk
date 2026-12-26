@@ -348,6 +348,10 @@ void MODFILE_Player(MODFILE *mod) {
     int tick_remain = mod->samplespertick - mod->samplescounter;
     int res;
 
+    /* MODFILE_SetFormat() may have made the tick shorter */
+    if (tick_remain < 0)
+      tick_remain = 0;
+
     res = MODFILE_Mix(mod, mixflags, &buf8[mix_destbufsize(mixflags) * l], tick_remain <= remain ? tick_remain : remain);
 
     l += res;
