@@ -350,6 +350,37 @@ static void IMG_ExpandRow(Uint32 *dst, int width, const Uint32 *colors)
 	}
 }
 
+/* SDL_AllocSurface(), but only the padding of the rows is cleared: libpng
+   writes all the pixels */
+static SDL_Surface *IMG_AllocSurface(int width, int height, int depth,
+		Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask)
+{
+	SDL_Surface *surface;
+	Uint8 *pixels;
+	int size = width*(depth/8), pitch = (size+3) & ~3, row;
+
+	if ( width >= 16384 || height >= 65536 ) {
+		return(NULL);
+	}
+	pixels = (Uint8 *)malloc(height*pitch);
+	if ( pixels == NULL ) {
+		return(NULL);
+	}
+	surface = SDL_CreateRGBSurfaceFrom(pixels, width, height, depth, pitch,
+			Rmask, Gmask, Bmask, Amask);
+	if ( surface == NULL ) {
+		free(pixels);
+		return(NULL);
+	}
+	surface->flags &= ~SDL_PREALLOC; /* SDL_FreeSurface() frees the pixels */
+	if ( size < pitch ) {
+		for ( row = 0; row < height; row++ ) {
+			memset(pixels + row*pitch + size, 0, pitch-size);
+		}
+	}
+	return(surface);
+}
+
 SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 {
 	int start;
@@ -497,7 +528,7 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 			Amask = 0x000000FF >> s;
 		}
 	}
-	surface = SDL_AllocSurface(SDL_SWSURFACE, width, height,
+	surface = IMG_AllocSurface(width, height,
 			bit_depth*channels, Rmask,Gmask,Bmask,Amask);
 	if ( surface == NULL ) {
 		error = "Out of memory";
