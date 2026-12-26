@@ -128,12 +128,12 @@ BOOL ReadLinedComment(UWORD len,UWORD linelen)
 
 	lines = (len + linelen - 1) / linelen;
 	if (len) {
-		if(!(tempcomment=(CHAR*)_mm_malloc(len+1))) return 0;
+		if(!(tempcomment=(CHAR*)_mm_malloc(lines*linelen+1))) return 0;
 		if(!(storage=(CHAR*)_mm_malloc(linelen+1))) {
 			free(tempcomment);
 			return 0;
 		}
-		memset(tempcomment, ' ', len);
+		memset(tempcomment, ' ', lines*linelen);
 		_mm_read_UBYTES(tempcomment,len,modreader);
 
 		/* compute message length */
@@ -156,9 +156,9 @@ BOOL ReadLinedComment(UWORD len,UWORD linelen)
 				storage[i]=0; /* if (i==linelen) */
 				strcat(of.comment,storage);strcat(of.comment,"\r");
 			}
-			free(storage);
-			free(tempcomment);
 		}
+		free(storage);
+		free(tempcomment);
 	}
 	return 1;
 }

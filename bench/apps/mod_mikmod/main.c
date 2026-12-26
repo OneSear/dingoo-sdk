@@ -1,6 +1,6 @@
-/* Musiques MOD, XM et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, durée de morceaux de 4, 8 et 16
+/* Musiques MOD, XM, MED et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, durée de morceaux de 4, 8 et 16
  * voies, deuxième morceau chargé pendant que le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume,
- * boucle très courte, puis coupe.it, un fichier IT coupé. */
+ * boucle très courte, puis deux fichiers coupés, coupe.med et coupe.it. */
 #include "mod_essai.h"
 #include <SDL/SDL.h>
 #include <SDL/SDL_mixer.h>
@@ -65,15 +65,21 @@ static int first_volume(void) {
 	SDL_UnlockAudio();
 	return v;
 }
+/* Lit un fichier d'avance : le SDK ne refermait pas les musiques, et plus aucun fichier ne s'ouvrait après la seizième */
+static SDL_RWops* cut_file(const char* name, u8* data, int size) {
+	FILE* f = fopen(name, "rb");
+	size = fread(data, 1, size, f);
+	fclose(f);
+	return SDL_RWFromMem(data, size);
+}
 
 int main(int argc, char** argv) {
-	static u8 cut[400];
+	static u8 data[2][1000];
+	SDL_RWops* med = cut_file("coupe.med", data[0], sizeof data[0]);
+	SDL_RWops* it = cut_file("coupe.it", data[1], sizeof data[1]);
 	Mix_Music *music, *other;
 	u32 start, before = 0;
-	int i, volume, size;
-	FILE* f = fopen("coupe.it", "rb");
-	size = fread(cut, 1, sizeof cut, f);
-	fclose(f);
+	int i, volume;
 
 	SDL_Init(SDL_INIT_AUDIO | SDL_INIT_TIMER);
 	before = memory();
@@ -140,9 +146,13 @@ int main(int argc, char** argv) {
 	Mix_HaltMusic();
 	Mix_FreeMusic(music);
 
-	/* Sans fin avant la correction */
+	/* Avant la correction, le premier écrivait hors de ses tables et le second ne finissait pas */
+	out(2, "fichier MED coupe : refuse :");
+	result(Mix_LoadMUS_RW(med) != 0, 0);
 	out(2, "fichier IT coupe : refuse :");
-	result(Mix_LoadMUS_RW(SDL_RWFromMem(cut, size)) != 0, 0);
+	result(Mix_LoadMUS_RW(it) != 0, 0);
+	SDL_RWclose(med);
+	SDL_RWclose(it);
 	Mix_CloseAudio();
 
 	out(2, "son rouvert, puis un morceau : il s'entend :");

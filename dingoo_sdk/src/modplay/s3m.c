@@ -227,7 +227,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       temp = sampleseg < s3mlength ? s3mlength - sampleseg : 0;
       if (s3m->samples[i].sampleInfo.bit_16)
 	temp /= 2;
-      if (s3m->samples[i].sampleInfo.length > temp)
+      if (s3m->samples[i].sampleInfo.length > (u32)temp)
 	s3m->samples[i].sampleInfo.length = temp;
       MODFILE_CheckLoop(&s3m->samples[i].sampleInfo);
 

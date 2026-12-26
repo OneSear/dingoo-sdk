@@ -492,7 +492,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
   for (i = 0; i < mod->nInstruments; i++) {
 
     mod->samples[i].sampleInfo.sampledata = NULL;
-    if (mod->samples[i].sampleInfo.length > modlength - ofs) /* The end is missing */
+    if (mod->samples[i].sampleInfo.length > (u32)(modlength - ofs)) /* The end is missing */
       mod->samples[i].sampleInfo.length = modlength - ofs;
     MODFILE_CheckLoop(&mod->samples[i].sampleInfo);
     if (mod->samples[i].sampleInfo.length != 0) {

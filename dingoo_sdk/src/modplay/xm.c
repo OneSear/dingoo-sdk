@@ -407,7 +407,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
     if (packedSize != 0) { /* There is patterndata */
 
       u32 ppt = ofs;
-      u32 pend = inFile(ofs, packedSize, xmlength) ? ofs + packedSize : xmlength;
+      u32 pend = inFile(ofs, packedSize, xmlength) ? ofs + packedSize : (u32)xmlength;
       int pline, pchannel;
 
       for (pline = 0; pline < xm->patternLengths[i]; pline++) {

@@ -262,6 +262,11 @@ BOOL DSM_Load(BOOL curious)
 	_mm_read_UBYTES(mh->panpos,DSM_MAXCHAN,modreader);
 	_mm_read_UBYTES(mh->orders,DSM_MAXORDERS,modreader);
 
+	if(_mm_eof(modreader)) {
+		_mm_errno = MMERR_LOADING_HEADER;
+		return 0;
+	}
+
 	/* set module variables */
 	of.initspeed=mh->speed;
 	of.inittempo=mh->bpm;

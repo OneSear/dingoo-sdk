@@ -333,6 +333,8 @@ static BOOL LoadMEDPatterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_UBYTE(modreader);
 		numlines = _mm_read_UBYTE(modreader);
+		if (_mm_eof(modreader))
+			return 0;
 
 		if (numtracks > of.numchn)
 			of.numchn = numtracks;
@@ -384,6 +386,8 @@ static BOOL LoadMMD1Patterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_M_UWORD(modreader);
 		numlines = _mm_read_M_UWORD(modreader);
+		if (_mm_eof(modreader))
+			return 0;
 		if (numtracks > of.numchn)
 			of.numchn = numtracks;
 		if (numlines > maxlines)
