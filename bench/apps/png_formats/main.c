@@ -95,7 +95,7 @@ int main(void) {
 	static const char* names[7] = { "gris", "", "couleur", "palette", "gris et alpha", "", "couleur et alpha" };
 	static const char* filters[5] = { "aucun", "Sub", "Up", "Average", "Paeth" };
 	/* Cycles pour 1200 octets, au plus (0 : pas de limite) : entre l'ancienne valeur et la nouvelle */
-	static const u16 limits[5][3] = { { 0 }, { 11500, 9000, 9000 }, { 10000, 10000, 10000 }, { 0, 14500, 12000 }, { 39000, 37000, 37000 } };
+	static const u16 limits[5][3] = { { 0 }, { 11500, 5000, 4800 }, { 5800, 5800, 5800 }, { 0, 14500, 12000 }, { 39000, 25800, 25900 } };
 	static const u8 sizes[6] = { 1, 2, 3, 4, 6, 8 };
 	static u8 a[1300], b[1300], prev[1300];
 	u32 k, i, f, wrong, y, t;
@@ -165,6 +165,11 @@ int main(void) {
 			info.rowbytes = n;
 			for(k = 0; k < n; k++)
 				a[o + k] = b[k] = rnd() >> 8, prev[q + k] = rnd() >> 8;
+			if(i % 4 == 1) /* petites valeurs : égalités dans le choix de Paeth */
+				for(k = 0; k < n; k++)
+					a[o + k] = b[k] &= 3, prev[q + k] &= 3;
+			if(i % 30 == 3) /* premier point du dessus : 01 00 00 00 */
+				memset(prev + q, 0, 4), prev[q] = 1;
 			a[o + n] = 0x5A;
 			png_read_filter_row(NULL, &info, a + o, prev + q, f);
 			simple_filter(b, prev + q, n, bpp, f);
