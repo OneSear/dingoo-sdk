@@ -27,6 +27,7 @@
 #endif /* MAKECRCH */
 
 #include "zutil.h"      /* for STDC and FAR definitions */
+#include <dingoo/cache.h>
 
 #define local static
 
@@ -267,12 +268,6 @@ unsigned long ZEXPORT crc32(crc, buf, len)
 #define DOLIT4 c ^= *buf4++; \
         c = crc_table[3][c & 0xff] ^ crc_table[2][(c >> 8) & 0xff] ^ \
             crc_table[1][(c >> 16) & 0xff] ^ crc_table[0][c >> 24]
-/* Asks for the next line of the cache, that arrives during a DOLIT32 */
-#if defined(MPU_JZ4740) && !defined(NO_PREF4)
-#  define FETCH(p) __asm__ __volatile__("pref 4, 0(%0)" : : "r"(p))
-#else
-#  define FETCH(p)
-#endif
 #define DOLIT32 DOLIT4; DOLIT4; DOLIT4; DOLIT4; DOLIT4; DOLIT4; DOLIT4; DOLIT4
 
 /* ========================================================================= */
@@ -293,7 +288,8 @@ local unsigned long crc32_little(crc, buf, len)
 
     buf4 = (const u4 FAR *)(const void FAR *)buf;
     while (len >= 32) {
-        if (len >= 64) FETCH(buf4 + 8);
+        /* The next line of the cache arrives during these 32 bytes */
+        if (len >= 64) __dcache_line_fetch(buf4 + 8);
         DOLIT32;
         len -= 32;
     }

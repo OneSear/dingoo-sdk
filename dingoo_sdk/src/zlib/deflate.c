@@ -50,6 +50,8 @@
 /* @(#) $Id$ */
 
 #include "deflate.h"
+#include <dingoo/cache.h>
+#include <dingoo/fastmem.h>
 
 const char deflate_copyright[] =
    " deflate 1.2.5 Copyright 1995-2010 Jean-loup Gailly and Mark Adler ";
@@ -1079,6 +1081,7 @@ local uInt longest_match(s, cur_match)
      */
     Posf *prev = s->prev;
     uInt wmask = s->w_mask;
+    IPos next_match;
 
 #ifdef UNALIGNED_OK
     /* Compare two bytes at a time. Note: this is not always beneficial.
@@ -1112,6 +1115,8 @@ local uInt longest_match(s, cur_match)
     do {
         Assert(cur_match < s->strstart, "no future");
         match = s->window + cur_match;
+        /* Read now, to wait for it at the same time as match[best_len] */
+        next_match = prev[cur_match & wmask];
 
         /* Skip to next match if the match length cannot increase
          * or if the match length is less than 2.  Note that the checks below
@@ -1198,8 +1203,7 @@ local uInt longest_match(s, cur_match)
             scan_end   = scan[best_len];
 #endif
         }
-    } while ((cur_match = prev[cur_match & wmask]) > limit
-             && --chain_length != 0);
+    } while ((cur_match = next_match) > limit && --chain_length != 0);
 
     if ((uInt)best_len <= s->lookahead) return (uInt)best_len;
     return s->lookahead;
@@ -1295,6 +1299,32 @@ local void check_match(s, start, match, length)
 #endif /* DEBUG */
 
 /* ===========================================================================
+ * Subtract the window size from the positions of a hash table, or make them
+ * NIL. All are less than twice this size, a power of 2: the bit w_bits tells
+ * which. Works on two positions at once; n is a multiple of 4.
+ */
+local void slide_hash(table, n, w_bits)
+    Posf *table;
+    unsigned n;
+    unsigned w_bits;
+{
+    fastmem_word_t *p = (fastmem_word_t *)table;
+    fastmem_word_t *end = (fastmem_word_t *)(table + n);
+    unsigned a, b, x, y;
+
+    do {
+        if (((unsigned long)p & 31) == 0 && end - p > 16) __dcache_line_fetch(p + 8);
+        a = p[0];
+        b = p[1];
+        x = (a >> w_bits) & 0x10001;
+        y = (b >> w_bits) & 0x10001;
+        p[0] = a & ((x << w_bits) - x);
+        p[1] = b & ((y << w_bits) - y);
+        p += 2;
+    } while (p != end);
+}
+
+/* ===========================================================================
  * Fill the window when the lookahead becomes insufficient.
  * Updates strstart and lookahead.
  *
@@ -1307,8 +1337,7 @@ local void check_match(s, start, match, length)
 local void fill_window(s)
     deflate_state *s;
 {
-    register unsigned n, m;
-    register Posf *p;
+    register unsigned n;
     unsigned more;    /* Amount of free space at the end of the window. */
     uInt wsize = s->w_size;
 
@@ -1344,23 +1373,12 @@ local void fill_window(s)
                later. (Using level 0 permanently is not an optimal usage of
                zlib, so we don't care about this pathological case.)
              */
-            n = s->hash_size;
-            p = &s->head[n];
-            do {
-                m = *--p;
-                *p = (Pos)(m >= wsize ? m-wsize : NIL);
-            } while (--n);
-
-            n = wsize;
+            slide_hash(s->head, s->hash_size, s->w_bits);
 #ifndef FASTEST
-            p = &s->prev[n];
-            do {
-                m = *--p;
-                *p = (Pos)(m >= wsize ? m-wsize : NIL);
-                /* If n is not on any hash chain, prev[n] is garbage but
-                 * its value will never be used.
-                 */
-            } while (--n);
+            /* If n is not on any hash chain, prev[n] is garbage but
+             * its value will never be used.
+             */
+            slide_hash(s->prev, wsize, s->w_bits);
 #endif
             more += wsize;
         }

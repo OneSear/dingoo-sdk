@@ -214,13 +214,24 @@ int main(void) {
 	unpack(60000, 4096, 0, &small);
 	COLD();
 	unpack(60000, 100, 0, &hundred);
-	row("inflate de 60 Ko d'un coup", whole);
-	fast("inflate de 60 Ko par 4 Ko", small, 1300000);
-	fast("inflate de 60 Ko par 100 octets", hundred, 2300000);
+	fast("inflate de 60 Ko d'un coup", whole, 860000);
+	fast("inflate de 60 Ko par 4 Ko", small, 1070000);
+	fast("inflate de 60 Ko par 100 octets", hundred, 1650000);
 	COLDRUN(t, k = crc32(0, plain, N));
 	row("crc32 de 60 Ko", t);
 	COLDRUN(t, k = adler32(1, plain, N));
-	row("adler32 de 60 Ko", t);
+	fast("adler32 de 60 Ko", t, 220000);
+
+	/* Mêmes octets qu'avec la version d'avant. Les tables de hachage sont décalées à chaque fois que la fenêtre est pleine. */
+	for(good = k = 0; k < 9; k++) {
+		pack(1 + k, Z_DEFAULT_STRATEGY, 9 + k % 7, 9 - k);
+		good = good * 31 + crc(packed, packed_size);
+	}
+	result("deflate() : somme de controle, 9 niveaux", good, 2650187272u);
+	COLDRUN(t, pack(1, Z_DEFAULT_STRATEGY, 11, 8));
+	fast("deflate de 60 Ko, niveau 1, fenetre de 2 Ko", t, 17000000);
+	COLDRUN(t, pack(6, Z_DEFAULT_STRATEGY, 15, 8));
+	row("deflate de 60 Ko, niveau 6", t);
 
 	overwritten = 0;
 	pack(0, Z_RLE, 15, 1);
