@@ -46,7 +46,8 @@ OBJ     = $(OBJ_CPP) $(OBJ_C) $(OBJ_S)
 all : $(LIB_PATH)/lib$(LIB_NAME).a
 
 $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
-	$(AR) rcs $(LIB_PATH)/lib$(LIB_NAME).a *.o
+	rm -f $@
+	$(AR) rcs $@ $(OBJ)
 	make headers
 
 $(OBJ_CPP) : %.o : %.cpp

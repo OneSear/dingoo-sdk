@@ -18,22 +18,3 @@ WEAK float tanhf(float x)
 {
 	return (float)tanh(x);
 }
-
-WEAK float frexpf(float x, int *exponent)
-{
-	return (float)frexp(x, exponent);
-}
-
-WEAK float ldexpf(float x, int exponent)
-{
-	return (float)ldexp(x, exponent);
-}
-
-WEAK float modff(float x, float *integer)
-{
-	double i;
-	float fraction = (float)modf(x, &i);
-
-	*integer = (float)i;
-	return fraction;
-}

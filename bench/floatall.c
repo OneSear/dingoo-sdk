@@ -1,5 +1,5 @@
-/* floatall : fonctions float de libm, comparées au calcul en double de la bibliothèque C de Linux, et sqrt() en double.
- * Se compile pour l'ordinateur, avec les fichiers f_*.c et e_sqrt.c du SDK, dont les fonctions sont renommées en sdk_*. */
+/* floatall : fonctions float de libm, comparées au calcul en double de la bibliothèque C de Linux.
+ * Se compile pour l'ordinateur, avec les fichiers f_*.c du SDK, dont les fonctions sont renommées en sdk_*. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,8 +11,8 @@ typedef union {
 } bits;
 extern float sdk_sinf(float), sdk_cosf(float), sdk_tanf(float), sdk_sqrtf(float), sdk_atanf(float), sdk_asinf(float),
     sdk_acosf(float), sdk_floorf(float), sdk_ceilf(float), sdk_fabsf(float), sdk_expf(float), sdk_logf(float),
-    sdk_log10f(float), sdk_atan2f(float, float), sdk_powf(float, float), sdk_fmodf(float, float);
-extern double sdk_sqrt(double);
+    sdk_log10f(float), sdk_atan2f(float, float), sdk_powf(float, float), sdk_fmodf(float, float),
+    sdk_modff(float, float*), sdk_frexpf(float, int*), sdk_ldexpf(float, int);
 
 /* Écart, dans l'unité du dernier chiffre d'un float */
 static double error(float got, double exact) {
@@ -73,28 +73,24 @@ static void two(const char* name, float (*f)(float, float), double (*exact)(doub
 	}
 	printf("%-7s: ecart maximal %.2f\n", name, worst);
 }
-/* Le processeur de l'ordinateur donne la racine exacte, arrondie au plus proche */
-static void root(void) {
-	const long part = 1 << 16;
+static int same(float a, float b) {
+	bits x = {.f = a}, y = {.f = b};
+	return x.u == y.u || (isnan(a) && isnan(b));
+}
+/* Celles qui découpent un nombre ou changent son exposant donnent exactement le même résultat que sous Linux */
+static void pieces(void) {
 	long wrong = 0, k;
 #pragma omp parallel for reduction(+ : wrong)
-	for(k = 0; k < 200; k++) {
-		union {
-			uint64_t u;
-			double f;
-		} x, got, wanted;
-		uint64_t s = (k + 1) * 0x9E3779B97F4A7C15u;
-		for(long i = 0; i < part; i++) {
-			s = next(s);
-			x.u = s;
-			if(i & 1) /* un carré, ou presque : les cas les plus proches du milieu entre deux nombres */
-				x.f = (double)(uint32_t)s * (uint32_t)s + (int)(i >> 1 & 3) - 1;
-			got.f = sdk_sqrt(x.f);
-			wanted.f = sqrt(x.f);
-			wrong += got.u != wanted.u && !(isnan(got.f) && isnan(wanted.f));
-		}
+	for(k = 0; k < 1L << 32; k += STEP) {
+		bits v = {.u = k};
+		float got, wanted;
+		int n = 0, wanted_n = 0;
+		wrong += !same(sdk_modff(v.f, &got), modff(v.f, &wanted)) || !same(got, wanted);
+		wrong += !same(sdk_frexpf(v.f, &n), frexpf(v.f, &wanted_n)) || (isfinite(v.f) && n != wanted_n);
+		n = k / STEP % 600 - 300;
+		wrong += !same(sdk_ldexpf(v.f, n), ldexpf(v.f, n));
 	}
-	printf("sqrt   : %ld resultats faux sur %ld\n", wrong, 200 * part);
+	printf("modff, frexpf, ldexpf : %ld resultats faux\n", wrong);
 }
 
 int main(void) {
@@ -115,6 +111,6 @@ int main(void) {
 	two("atan2f", sdk_atan2f, atan2, 0);
 	two("powf", sdk_powf, pow, 1);
 	two("fmodf", sdk_fmodf, fmod, 0);
-	root();
+	pieces();
 	return 0;
 }

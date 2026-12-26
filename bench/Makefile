@@ -234,26 +234,36 @@ $B/out/printf_linux.txt: $B/printf_host $(VERSIONS:%=$B/out/%/printf.out)
 	done > $@
 	@echo "  printf_linux"
 
-# Fonctions float de libm : durée dans le simulateur, puis précision sur l'ordinateur
-LIBM := e_atan2 e_rem_pio2 e_sqrt f_asin f_atan2 f_exp f_fmod f_log f_log10 f_pow f_round f_sqrt f_trig k_cos \
-        k_rem_pio2 k_sin k_standard s_atan s_copysign s_fabs s_finite s_floor s_isnan s_lib_version s_matherr s_rint \
-        s_scalbn s_sin w_atan2 w_sqrt
+# Fonctions de libm : durée dans le simulateur, puis précision sur l'ordinateur. Les cas spéciaux des fonctions double sont
+# comparés à ceux des fonctions d'origine.
+LIBM := d_atan d_explog d_fmod d_hypot d_round d_scale d_sqrt d_trig f_asin f_atan2 f_exp f_fmod f_log f_log10 f_pow f_round \
+        f_scale f_sqrt f_trig
 $(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libm_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT))))
 $(call test,libm,start t_libm $(LIBM:%=libm_%) stubs $(LIBC),,,apres)
-FLOATS := sinf cosf tanf sqrtf atanf atan2f asinf acosf floorf ceilf fabsf expf logf log10f powf fmodf
-TESTS  += float_all
-HOST_LIBM := $(filter f_% e_sqrt,$(LIBM))
-$B/floatall: floatall.c $(HOST_LIBM:%=$(SDK_apres)/src/libm/%.c) $(wildcard $(SDK_apres)/src/libm/*.h) Makefile
+FLOATS   := sinf cosf tanf sqrtf atanf atan2f asinf acosf floorf ceilf fabsf expf logf log10f powf fmodf frexpf ldexpf modff
+DOUBLES  := sin cos tan exp log log10 atan asin acos pow atan2 hypot sqrt floor ceil rint modf fmod ldexp scalbn
+OLD_LIBM := $(foreach f,acos asin atan2 exp fmod hypot log log10 pow sqrt,e_$f w_$f) e_rem_pio2 k_cos k_rem_pio2 k_sin k_standard \
+            k_tan s_atan s_ceil s_copysign s_cos s_fabs s_finite s_floor s_isnan s_ldexp s_lib_version s_matherr s_modf s_rint \
+            s_scalbn s_sin s_tan
+$B/host_libm.o: $(LIBM:%=$(SDK_apres)/src/libm/%.c) $(wildcard $(SDK_apres)/src/libm/*.h) Makefile
 	@mkdir -p $B/o/host
-	@for f in $(HOST_LIBM); do \
-		gcc -O2 -w -fno-builtin $(LIBM_OPT) $(foreach f,$(FLOATS),-D$f=sdk_$f) -D__ieee754_sqrt=sdk_sqrt \
-			-D__LITTLE_ENDIAN -c $(SDK_apres)/src/libm/$$f.c -o $B/o/host/$$f.o || exit 1; \
-	done
-	@gcc -O2 -Wall -fopenmp $< $(HOST_LIBM:%=$B/o/host/%.o) -lm -o $@
-$B/out/float_all.txt: $B/floatall
+	@for f in $(LIBM); do gcc -O2 -w -fno-builtin $(LIBM_OPT) $(foreach f,$(FLOATS) $(DOUBLES),-D$f=sdk_$f) \
+		-c $(SDK_apres)/src/libm/$$f.c -o $B/o/host/$$f.o || exit 1; done
+	@ld -r $(LIBM:%=$B/o/host/%.o) -o $@
+$B/old_libm.o: Makefile | $(SDK_avant)
+	@mkdir -p $B/o/old
+	@for f in $(OLD_LIBM); do gcc -O2 -w -fno-builtin $(LIBM_OPT) $(foreach f,$(DOUBLES),-D$f=old_$f) -D__LITTLE_ENDIAN \
+		-c $(SDK_avant)/src/libm/$$f.c -o $B/o/old/$$f.o || exit 1; done
+	@ld -r $(OLD_LIBM:%=$B/o/old/%.o) -o $@
+$B/floatall: floatall.c $B/host_libm.o
+	@gcc -O2 -Wall -fopenmp $^ -lm -o $@
+$B/doubleall: doubleall.c $B/host_libm.o $B/old_libm.o
+	@gcc -O2 -Wall -fopenmp $^ -lquadmath -lm -o $@
+TESTS += float_all double_all
+$B/out/float_all.txt $B/out/double_all.txt: $B/out/%_all.txt: $B/%all
 	@mkdir -p $(@D)
 	@$< > $@
-	@echo "  float_all"
+	@echo "  $*_all"
 
 # Virgule fixe sur toutes les valeurs, sans passer par le simulateur
 define fixall_rules

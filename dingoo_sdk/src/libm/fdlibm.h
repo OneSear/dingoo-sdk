@@ -177,6 +177,18 @@ extern double lgamma_r __P((double, int *));
 #endif	/* _REENTRANT */
 
 /* ieee style elementary functions */
+/* The functions of d_*.c take the place of these ones */
+#define __ieee754_sqrt	sqrt
+#define __ieee754_acos	acos
+#define __ieee754_log	log
+#define __ieee754_asin	asin
+#define __ieee754_atan2	atan2
+#define __ieee754_exp	exp
+#define __ieee754_fmod	fmod
+#define __ieee754_pow	pow
+#define __ieee754_log10	log10
+#define __ieee754_hypot	hypot
+
 extern double __ieee754_sqrt __P((double));			
 extern double __ieee754_acos __P((double));			
 extern double __ieee754_acosh __P((double));			
@@ -202,7 +214,6 @@ extern double __ieee754_y1 __P((double));
 extern double __ieee754_jn __P((int,double));
 extern double __ieee754_yn __P((int,double));
 extern double __ieee754_remainder __P((double,double));
-extern int    __ieee754_rem_pio2 __P((double,double*));
 #ifdef _SCALB_INT
 extern double __ieee754_scalb __P((double,int));
 #else
@@ -213,5 +224,3 @@ extern double __ieee754_scalb __P((double,double));
 extern double __kernel_standard __P((double,double,int));	
 extern double __kernel_sin __P((double,double,int));
 extern double __kernel_cos __P((double,double));
-extern double __kernel_tan __P((double,double,int));
-extern int    __kernel_rem_pio2 __P((double*,double*,int,int,int,const int*));

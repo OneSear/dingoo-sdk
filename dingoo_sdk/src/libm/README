@@ -1,3 +1,15 @@
+DINGOO SDK
+
+The consoles have no floating point unit. The functions below compute with integers: most of them take 4 to 13 times fewer
+cycles than those of FDLIBM, which they replace.
+
+    d_*.c   sin cos tan asin acos atan atan2 exp log log10 pow sqrt hypot
+            (the error is at most 0.56 in the last digit, and the result of sqrt is exact)
+            floor ceil rint modf fmod ldexp scalbn (exact)
+    f_*.c   the same ones for the float type, except hypot and rint
+
+All the other functions come from FDLIBM, described below. bench/doubleall.c and bench/floatall.c measure the errors.
+
 
 	  *********************************
  	  * Announcing FDLIBM Version 5.3 *
