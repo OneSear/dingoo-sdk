@@ -367,6 +367,77 @@ gfx_texture* gfx_tex_allocate(uint32_t width, uint32_t height) {
 	return tempTexture;
 }
 
+// Converts inCount pixels of a TGA file that follow each other.
+static void _gfx_tga_convert(gfx_color* outDest, const uint8_t* inSrc, uint32_t inCount, uint32_t inPixelSize) {
+	#ifndef SML_COLOR_32BIT
+	uint32_t a, b, c, d;
+	if(inPixelSize == 3) { // Blue, green, then red.
+		for(; inCount >= 4; inCount -= 4, inSrc += 12, outDest += 4) {
+			__read_2_words(inSrc, a, b);
+			c = __word_anywhere(inSrc, 2);
+			outDest[0] = (((a >> 8) & 0xF800) | ((a >> 5) & 0x07E0) | ((a >> 3) & 0x001F));
+			outDest[1] = ((b & 0xF800) | ((b << 3) & 0x07E0) | (a >> 27));
+			outDest[2] = (((c << 8) & 0xF800) | ((b >> 21) & 0x07E0) | ((b >> 19) & 0x001F));
+			outDest[3] = (((c >> 16) & 0xF800) | ((c >> 13) & 0x07E0) | ((c >> 11) & 0x001F));
+		}
+	} else if(inPixelSize == 4) { // The same, then the opacity.
+		for(; inCount >= 4; inCount -= 4, inSrc += 16, outDest += 4) {
+			__read_4_words(inSrc, a, b, c, d);
+			outDest[0] = (((a >> 8) & 0xF800) | ((a >> 5) & 0x07E0) | ((a >> 3) & 0x001F));
+			outDest[1] = (((b >> 8) & 0xF800) | ((b >> 5) & 0x07E0) | ((b >> 3) & 0x001F));
+			outDest[2] = (((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F));
+			outDest[3] = (((d >> 8) & 0xF800) | ((d >> 5) & 0x07E0) | ((d >> 3) & 0x001F));
+		}
+	} else { // 5 bits for each color. The highest one of green is repeated.
+		for(; inCount >= 4; inCount -= 4, inSrc += 8, outDest += 4) {
+			__read_2_words(inSrc, a, b);
+			a = (((a << 1) & 0xFFC0FFC0) | ((a >> 4) & 0x00200020) | (a & 0x001F001F));
+			b = (((b << 1) & 0xFFC0FFC0) | ((b >> 4) & 0x00200020) | (b & 0x001F001F));
+			outDest[0] = a;
+			outDest[1] = (a >> 16);
+			outDest[2] = b;
+			outDest[3] = (b >> 16);
+		}
+	}
+	#endif
+
+	for(; inCount != 0; inCount--, inSrc += inPixelSize) {
+		if(inPixelSize == 2) {
+			uint32_t tempValue = (inSrc[0] | (inSrc[1] << 8));
+			uint8_t  tempRed   = ((tempValue >> 7) & 0xF8);
+			uint8_t  tempGreen = ((tempValue >> 2) & 0xF8);
+			uint8_t  tempBlue  = ((tempValue << 3) & 0xF8);
+			*(outDest++) = gfx_color_rgb((tempRed | (tempRed >> 5)), (tempGreen | (tempGreen >> 5)), (tempBlue | (tempBlue >> 5)));
+		} else {
+			*(outDest++) = gfx_color_rgb(inSrc[2], inSrc[1], inSrc[0]);
+		}
+	}
+}
+
+// Reads a TGA file by blocks, as each call to the system takes time.
+#define _GFX_TGA_BLOCK 4096
+typedef struct {
+	FILE*    file;
+	uint8_t* block;
+	uint32_t size; // Of the block.
+	uint32_t left; // Bytes that have not been used yet, at the end of the block.
+} _gfx_tga_reader;
+
+// Returns the next inSize bytes, at most the size of the block. Those that are missing from a truncated file are zeros.
+static const uint8_t* _gfx_tga_next(_gfx_tga_reader* inReader, uint32_t inSize) {
+	uint8_t* tempPtr = &inReader->block[inReader->size - inReader->left];
+	if(inReader->left < inSize) {
+		uint32_t tempRead = inReader->left;
+		memmove(inReader->block, tempPtr, tempRead);
+		tempRead += fread(&inReader->block[tempRead], 1, (inReader->size - tempRead), inReader->file);
+		memset(&inReader->block[tempRead], 0, (inReader->size - tempRead));
+		tempPtr        = inReader->block;
+		inReader->left = inReader->size;
+	}
+	inReader->left -= inSize;
+	return tempPtr;
+}
+
 // Reads a TGA file with 16, 24 or 32 bits per pixel, compressed or not.
 static gfx_texture* _gfx_tga_read(FILE* inFile) {
 	uint8_t tempHeader[18];
@@ -399,15 +470,22 @@ static gfx_texture* _gfx_tga_read(FILE* inFile) {
 		tempStride = -tempStride;
 	}
 
-	uint8_t   tempPacket[128 * 4]; // A packet holds at most 128 pixels, and may run on to the next line.
-	uint32_t  tempLeft = (tempWidth * tempHeight);
-	uint32_t  tempX    = 0;
+	// A small block will do if there is little memory left: a packet holds at most 128 pixels.
+	uint8_t         tempSmall[128 * 4];
+	uint8_t*        tempBlock  = (uint8_t*)malloc(_GFX_TGA_BLOCK);
+	_gfx_tga_reader tempReader = { inFile, tempBlock, _GFX_TGA_BLOCK, 0 };
+	if(tempBlock == NULL) {
+		tempReader.block = tempSmall;
+		tempReader.size  = sizeof(tempSmall);
+	}
+
+	uint32_t tempLeft = (tempWidth * tempHeight);
+	uint32_t tempX    = 0;
 	while(tempLeft != 0) {
-		uint32_t tempCount  = 128;
+		uint32_t tempCount  = (tempPacked ? 128 : MIN((tempWidth - tempX), (tempReader.size / tempPixelSize)));
 		bool     tempRepeat = false; // The packet is made of a single pixel, to be repeated.
 		if(tempPacked) {
-			uint8_t tempPacketHeader = 0;
-			fread(&tempPacketHeader, 1, 1, inFile);
+			uint8_t tempPacketHeader = *_gfx_tga_next(&tempReader, 1);
 			tempCount  = ((tempPacketHeader & 0x7F) + 1);
 			tempRepeat = ((tempPacketHeader & 0x80) != 0);
 		}
@@ -415,28 +493,19 @@ static gfx_texture* _gfx_tga_read(FILE* inFile) {
 			tempCount = tempLeft;
 		tempLeft -= tempCount;
 
-		// The pixels missing from a truncated file are black.
-		uint32_t tempSize = ((tempRepeat ? 1 : tempCount) * tempPixelSize);
-		uint32_t tempRead = fread(tempPacket, 1, tempSize, inFile);
-		if(tempRead != tempSize)
-			memset(&tempPacket[tempRead], 0, (tempSize - tempRead));
-
-		uint8_t*  tempPtr   = tempPacket;
-		gfx_color tempColor = 0;
-		for(; tempCount != 0; tempCount--) {
-			if(tempPtr != &tempPacket[tempSize]) {
-				if(tempPixelSize == 2) {
-					uint32_t tempValue = (tempPtr[0] | (tempPtr[1] << 8));
-					uint8_t  tempRed   = ((tempValue >> 7) & 0xF8);
-					uint8_t  tempGreen = ((tempValue >> 2) & 0xF8);
-					uint8_t  tempBlue  = ((tempValue << 3) & 0xF8);
-					tempColor = gfx_color_rgb((tempRed | (tempRed >> 5)), (tempGreen | (tempGreen >> 5)), (tempBlue | (tempBlue >> 5)));
-				} else {
-					tempColor = gfx_color_rgb(tempPtr[2], tempPtr[1], tempPtr[0]);
-				}
-				tempPtr += tempPixelSize;
-			}
-			tempLine[tempX++] = tempColor;
+		const uint8_t* tempPtr   = _gfx_tga_next(&tempReader, ((tempRepeat ? 1 : tempCount) * tempPixelSize));
+		gfx_color      tempColor = 0;
+		if(tempRepeat)
+			_gfx_tga_convert(&tempColor, tempPtr, 1, tempPixelSize);
+		while(tempCount != 0) { // A packet may run on to the next line.
+			uint32_t tempPart = MIN(tempCount, (tempWidth - tempX));
+			if(tempRepeat)
+				_gfx_fill(&tempLine[tempX], tempColor, tempPart);
+			else
+				_gfx_tga_convert(&tempLine[tempX], tempPtr, tempPart, tempPixelSize);
+			tempPtr   += (tempPart * tempPixelSize);
+			tempCount -= tempPart;
+			tempX     += tempPart;
 			if(tempX == tempWidth) {
 				tempX     = 0;
 				tempLine += tempStride;
@@ -444,6 +513,7 @@ static gfx_texture* _gfx_tga_read(FILE* inFile) {
 		}
 	}
 
+	free(tempBlock);
 	return tempTexture;
 }
 
