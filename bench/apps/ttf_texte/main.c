@@ -1,0 +1,166 @@
+/* SDL_ttf avec la police Share-TechMono.ttf : soulignement des petits caractères dans l'image, mêmes images qu'avant, et caractères
+ * gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour les caractères après 255 comme « œ » ou « € »). */
+#include "bench.h"
+#include <SDL.h>
+#include <SDL_ttf.h>
+#include <stdio.h>
+#include <string.h>
+
+#define LINES 10
+static const char* const menu[LINES] = {"Nouvelle partie", "Continuer", "Options graphiques", "Volume de la musique", "Volume des effets",
+	"Configurer les touches", "Meilleurs scores", "Credits et remerciements", "Aide du jeu (page 1/3)", "Quitter le jeu"};
+static const char* const late[LINES] = {"Œuvre n° 1 – 5 €…", "L’œuf", "« L’œil »", "“Œdipe” – 10 €", "Cœur…", "€ € €", "Šœ ‰ ™", "Ÿ † Ž",
+	"L’essai…", "Fin – œ"};
+static const SDL_Color fg = {255, 200, 100}, bg = {0, 0, 60};
+
+/* Fichier de la police : lectures comptées */
+static SDL_RWops* font_file;
+static int reads;
+static int SDLCALL f_seek(SDL_RWops* rw, int offset, int whence) { return SDL_RWseek(font_file, offset, whence); }
+static int SDLCALL f_read(SDL_RWops* rw, void* p, int length, int n) {
+	reads++;
+	return SDL_RWread(font_file, p, length, n);
+}
+static int SDLCALL f_close(SDL_RWops* rw) {
+	SDL_FreeRW(rw);
+	return SDL_RWclose(font_file);
+}
+static TTF_Font* open_font(int points) {
+	SDL_RWops* rw = SDL_AllocRW();
+	font_file = SDL_RWFromFile("Share-TechMono.ttf", "rb");
+	rw->seek = f_seek;
+	rw->read = f_read;
+	rw->write = NULL;
+	rw->close = f_close;
+	return TTF_OpenFontRW(rw, 1, points);
+}
+
+static void check(const char* what, int got, int min, int max) {
+	char t[200];
+	if(got >= min && got <= max)
+		sprintf(t, "%s : ok\n", what);
+	else if(min == max)
+		sprintf(t, "%s : FAUX (obtenu %d, attendu %d)\n", what, got, min);
+	else
+		sprintf(t, "%s : FAUX (obtenu %d, attendu %d a %d)\n", what, got, min, max);
+	out(2, t);
+}
+
+static void check_sum(const char* what, u32 got, u32 expected) {
+	char t[200];
+	if(got == expected)
+		sprintf(t, "%s : ok\n", what);
+	else
+		sprintf(t, "%s : FAUX (obtenu %08x, attendu %08x)\n", what, got, expected);
+	out(2, t);
+}
+
+static SDL_Surface* render(TTF_Font* font, int mode, const char* s) {
+	return mode == 0 ? TTF_RenderUTF8_Solid(font, s, fg) : mode == 1 ? TTF_RenderUTF8_Shaded(font, s, fg, bg) : TTF_RenderUTF8_Blended(font, s, fg);
+}
+
+/* Dix lignes : somme de contrôle des images, et durée */
+static u32 cycles;
+static u32 ten_lines(TTF_Font* font, int mode, const char* const* s, int set_style) {
+	u32 sum = 0, t;
+	int i, y;
+	for(cycles = i = 0; i < LINES; i++) {
+		SDL_Surface* image;
+		t = CYC();
+		if(set_style)
+			TTF_SetFontStyle(font, i == 3 ? TTF_STYLE_UNDERLINE : TTF_STYLE_NORMAL);
+		image = render(font, mode, s[i]);
+		cycles += CYC() - t;
+		for(y = 0; image && y < image->h; y++)
+			sum = (sum ^ crc((u8*)image->pixels + y * image->pitch, image->w * image->format->BytesPerPixel)) * 16777619u;
+		SDL_FreeSurface(image);
+	}
+	SDL_Delay(10);
+	return sum;
+}
+
+/* Une ligne de l'image est entièrement de la couleur du texte */
+static int underlined(const SDL_Surface* s, int mode) {
+	static const u32 color[3] = {1, 255, 0xffffc864}; /* numéro de couleur, ou couleur */
+	int x, y, n;
+	for(y = 0; y < s->h; y++) {
+		const u8* p = (const u8*)s->pixels + y * s->pitch;
+		for(x = n = 0; x < s->w; x++)
+			n += (mode == 2 ? ((const u32*)p)[x] : p[x]) == color[mode];
+		if(n == s->w)
+			return 1;
+	}
+	return 0;
+}
+
+int main(int argc, char** argv) {
+	static const char* const modes[3] = {"Solid", "Shaded", "Blended"};
+	static const int styles[4] = {TTF_STYLE_NORMAL, TTF_STYLE_BOLD, TTF_STYLE_ITALIC, TTF_STYLE_UNDERLINE};
+	/* Sommes obtenues avant l'ajout du cache */
+	static const u32 expected[3] = {0x73057008, 0xac0ab02e, 0xa5c762d0};
+	char t[100];
+	TTF_Font* font;
+	int i, j, k, n;
+	u32 sum;
+
+	SDL_Init(SDL_INIT_VIDEO);
+	TTF_Init();
+
+	/* Mêmes images */
+	for(k = 0; k < 3; k++) {
+		sum = 0;
+		for(i = 0; i < 4; i++) {
+			font = open_font(16);
+			TTF_SetFontStyle(font, styles[i]);
+			for(j = 0; j < 2; j++) {
+				sum = sum * 31 + ten_lines(font, k, menu, 0);
+				sum = sum * 31 + ten_lines(font, k, late, 0);
+			}
+			TTF_CloseFont(font);
+		}
+		sprintf(t, "TTF_RenderUTF8_%s(), quatre styles : images", modes[k]);
+		check_sum(t, sum, expected[k]);
+	}
+
+	/* Lectures de la police */
+	font = open_font(16);
+	reads = 0;
+	ten_lines(font, 0, menu, 0);
+	check("dix lignes, premier affichage : lectures de la police", reads, 1, 250);
+	row("dix lignes, premier affichage", cycles);
+	reads = 0;
+	ten_lines(font, 0, menu, 0);
+	check("dix lignes, affichage suivant : lectures", reads, 0, 0);
+	row("dix lignes, affichage suivant", cycles);
+	ten_lines(font, 0, menu, 1);
+	check("dix lignes avec TTF_SetFontStyle() : lectures", reads, 0, 0);
+	row("dix lignes avec TTF_SetFontStyle()", cycles);
+	ten_lines(font, 0, late, 0);
+	reads = 0;
+	ten_lines(font, 0, late, 0);
+	check("dix lignes avec des caracteres apres 255 : lectures", reads, 0, 0);
+	row("dix lignes avec des caracteres apres 255", cycles);
+	TTF_CloseFont(font);
+
+	/* Soulignement des caractères bas : l'image n'a qu'une ou deux lignes */
+	for(k = 0; k < 3; k++) {
+		for(i = 8, n = 0; i <= 13; i++) {
+			font = open_font(i);
+			TTF_SetFontStyle(font, TTF_STYLE_UNDERLINE);
+			for(j = 0; j < 4; j++) {
+				SDL_Surface* s = k == 0 ? TTF_RenderGlyph_Solid(font, "-._a"[j], fg) :
+				                 k == 1 ? TTF_RenderGlyph_Shaded(font, "-._a"[j], fg, bg) :
+				                          TTF_RenderGlyph_Blended(font, "-._a"[j], fg);
+				if(!underlined(s, k))
+					n++;
+				SDL_FreeSurface(s);
+			}
+			TTF_CloseFont(font);
+		}
+		sprintf(t, "TTF_RenderGlyph_%s() souligne, tailles 8 a 13 : images sans soulignement", modes[k]);
+		check(t, n, 0, 0);
+	}
+	TTF_Quit();
+	SDL_Quit();
+	return 0;
+}
