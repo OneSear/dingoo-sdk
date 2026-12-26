@@ -1,6 +1,6 @@
-/* Musiques MOD, XM et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, deuxième morceau chargé pendant que
- * le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume, boucle très courte, puis coupe.it, un
- * fichier IT coupé. */
+/* Musiques MOD, XM et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, durée de morceaux de 4, 8 et 16
+ * voies, deuxième morceau chargé pendant que le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume,
+ * boucle très courte, puis coupe.it, un fichier IT coupé. */
 #include "mod_essai.h"
 #include <SDL/SDL.h>
 #include <SDL/SDL_mixer.h>
@@ -38,6 +38,25 @@ static int playing_voices(void) {
 		n += !Voice_Stopped(i);
 	SDL_UnlockAudio();
 	return n;
+}
+/* Un morceau dont toutes les voies jouent, pendant une seconde */
+static void speed(int count, const char* name) {
+	static const char text[] = "C-4 1/D-4 1/E-4 1/F-4 1/G-4 1/A-4 1/B-4 1/C-5 1/C-4 1/D-4 1/E-4 1/F-4 1/G-4 1/A-4 1/B-4 1/C-5 1";
+	Mix_Music* music;
+	u32 start;
+	voices = count;
+	music = load(XM, text + (16 - count) * 6);
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(200);
+	start = CYC();
+	SDL_Delay(1000);
+	start = CYC() - start;
+	if(playing_voices() == count)
+		row(name, start);
+	else
+		out(2, name), out(2, " : FAUX (des voies ne jouent pas)\n");
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
 }
 static int first_volume(void) {
 	int v;
@@ -83,6 +102,10 @@ int main(int argc, char** argv) {
 	result(i, 20);
 	out(2, "octets perdus depuis la cinquieme fois :");
 	result(memory() - before, 0);
+
+	speed(4, "MikMod, 4 voies, 1 seconde a 44,1 kHz stereo");
+	speed(8, "MikMod, 8 voies, 1 seconde a 44,1 kHz stereo");
+	speed(16, "MikMod, 16 voies, 1 seconde a 44,1 kHz stereo");
 
 	voices = 8;
 	out(2, "voies d'un morceau de 8 voies :");

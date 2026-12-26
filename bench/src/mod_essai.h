@@ -10,7 +10,7 @@
 enum { MOD, S3M, XM };
 #define PATTERNS 4
 #define ROWS     64
-#define VOICES   8
+#define VOICES   16
 #define NONE     255
 /* Réglages du prochain module, remis à ces valeurs après chacun */
 static int voices = 4, tempo = 125, restart = 0, global_volume = 64;
