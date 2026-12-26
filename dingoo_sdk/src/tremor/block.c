@@ -23,6 +23,7 @@
 #include "codec_internal.h"
 
 #include "window.h"
+#include "block.h"
 #include "registry.h"
 #include "misc.h"
 
@@ -143,7 +144,7 @@ int vorbis_block_clear(vorbis_block *vb){
   return(0);
 }
 
-static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi){
+static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
   int i;
   codec_setup_info *ci=(codec_setup_info *)vi->codec_setup;
   private_state *b=NULL;
@@ -169,11 +170,19 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi){
     }
   }
 
-  v->pcm_storage=ci->blocksizes[1];
-  v->pcm=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcm));
-  v->pcmret=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcmret));
-  for(i=0;i<vi->channels;i++)
-    v->pcm[i]=(ogg_int32_t *)_ogg_calloc(v->pcm_storage,sizeof(*v->pcm[i]));
+  if(only16){
+    int quarter=ci->blocksizes[1]/4;
+    b->halves=(ogg_int32_t *)
+      _ogg_calloc((3*vi->channels+max(vi->channels,2))*quarter,
+		  sizeof(*b->halves));
+    b->work=b->halves+3*vi->channels*quarter;
+  }else{
+    v->pcm_storage=ci->blocksizes[1];
+    v->pcm=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcm));
+    v->pcmret=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcmret));
+    for(i=0;i<vi->channels;i++)
+      v->pcm[i]=(ogg_int32_t *)_ogg_calloc(v->pcm_storage,sizeof(*v->pcm[i]));
+  }
 
   /* all 1 (large block) or 0 (small block) */
   /* explicitly set for the sake of clarity */
@@ -212,7 +221,21 @@ int vorbis_synthesis_restart(vorbis_dsp_state *v){
 }
 
 int vorbis_synthesis_init(vorbis_dsp_state *v,vorbis_info *vi){
-  _vds_init(v,vi);
+  _vds_init(v,vi,0);
+  vorbis_synthesis_restart(v);
+
+  return(0);
+}
+
+/* The same for a caller that decodes one block after the other and takes only
+   16-bit samples, with _vorbis_synthesis_pcm_16().  v->pcm does not exist: of
+   each block we keep the quarters on both sides of the center (the transform
+   only mirrors them to the outer ones).  A channel has 3 quarters in
+   b->halves: the left one of the last block, in the middle, and the right
+   ones of the last two blocks on its sides, in turn.  A block is decoded in
+   the middle and on the side that the overlap no longer needs. */
+int _vorbis_synthesis_init_16(vorbis_dsp_state *v,vorbis_info *vi){
+  _vds_init(v,vi,1);
   vorbis_synthesis_restart(v);
 
   return(0);
@@ -243,6 +266,7 @@ void vorbis_dsp_clear(vorbis_dsp_state *v){
 
     if(b){
       if(b->mode)_ogg_free(b->mode);    
+      if(b->halves)_ogg_free(b->halves);
       _ogg_free(b);
     }
     
@@ -297,6 +321,14 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
       prevCenter=n1;
     }
     
+    if(b->halves){
+      b->turn^=1;
+      b->lW=vb->lW;
+      b->rW=b->nW;
+      b->nW=vb->nW;
+      b->ready=0;
+    }else
+
     /* v->pcm is now used like a two-stage double buffer.  We don't want
        to have to constantly shift *or* adjust memory usage.  Don't
        accept a new block until the old is shifted out */
@@ -455,3 +487,125 @@ int vorbis_synthesis_read(vorbis_dsp_state *v,int bytes){
   return(0);
 }
 
+/* The part of an overlap where both blocks are heard, for one channel: n
+   samples upwards from the first one, and n downwards from the last one.
+   l and r start on the first samples, that the transform gives upwards for
+   the new block, and downwards for the previous one. */
+static void _overlap_both(ogg_int16_t *out,int step,const ogg_int32_t *l,
+			  const ogg_int32_t *r,LOOKUP_T *w,int n){
+  ogg_int16_t *end=out+(2*n-1)*step;
+  LOOKUP_T    *v=w+2*n;
+  int          i;
+
+  for(;n>0;n-=16){
+#ifdef MIPS_LOOPS
+    ogg_uint32_t loud=0;
+
+    __asm__ __volatile__(".set push\n.set noreorder\n"
+	  "1:\n"
+	  "lw    $2,-4(%[v])     ; lw    $3,-4(%[r])     ; lw    $4,0(%[l])      ; addiu %[l],%[l],8\n"
+	  "addu  $5,%[out],%[step]; mult  $3,$2           ; subu  $6,$0,$4        ; lw    $7,-8(%[r])\n"
+	  "lw    $8,-4(%[l])     ; mfhi  $9              ; mult  $6,$2           ; lw    $2,0(%[w])\n"
+	  "addiu %[w],%[w],8     ; addiu %[r],%[r],-8    ; mfhi  $6              ; mult  $4,$2\n"
+	  "subu  $4,%[end],%[step]; lw    $10,-4(%[w])    ; addiu %[v],%[v],-8    ; mfhi  $11\n"
+	  "mult  $3,$2           ; subu  $2,$0,$8        ; lw    $3,0(%[v])      ; addu  $9,$11,$9\n"
+	  "mfhi  $11             ; mult  $8,$10          ; sra   $8,$9,8         ; sh    $8,0(%[out])\n"
+	  "addu  %[out],$5,%[step]; mfhi  $8              ; mult  $2,$3           ; addu  $6,$11,$6\n"
+	  "sra   $11,$6,8        ; addu  $6,$6,%[big]    ; mfhi  $2              ; mult  $7,$10\n"
+	  "addu  $9,$9,%[big]    ; or    $9,%[loud],$9   ; or    $6,$9,$6        ; mfhi  $9\n"
+	  "mult  $7,$3           ; sh    $11,0(%[end])   ; subu  %[end],$4,%[step]; addu  $2,$9,$2\n"
+	  "mfhi  $9              ; sra   $11,$2,8        ; addu  $2,$2,%[big]    ; sh    $11,0($4)\n"
+	  "addu  $9,$8,$9        ; sra   $8,$9,8         ; sh    $8,0($5)        ; addu  $9,$9,%[big]\n"
+	  "or    $9,$6,$9        ; bne   %[l],%[last],1b ; or    %[loud],$9,$2\n"
+	  ".set pop\n"
+	  : [out]"+&r"(out), [end]"+&r"(end), [l]"+&r"(l), [r]"+&r"(r),
+	    [w]"+&r"(w), [v]"+&r"(v), [loud]"+&r"(loud)
+	  : [step]"r"(step*(int)sizeof(*out)), [last]"r"(l+16), [big]"r"(1<<23)
+	  : "$2","$3","$4","$5","$6","$7","$8","$9","$10","$11",
+	    "hi","lo","memory");
+
+    if(loud<(1<<24))continue;
+    /* some samples have to be clipped: once again */
+    out-=16*step; end+=16*step;
+    l-=16; r+=16;
+    w-=16; v+=16;
+#endif
+    for(i=0;i<16;i++){
+      ogg_int32_t a=*l++;
+      ogg_int32_t b=*--r;
+
+      --v;
+      *out=CLIP_TO_15((MULT31(a,*w)+MULT31(b,*v))>>9);
+      *end=CLIP_TO_15((MULT31(b,*w)+MULT31(-a,*v))>>9);
+      w++;
+      out+=step;
+      end-=step;
+    }
+  }
+}
+
+/* all the samples between the centers of the last two blocks */
+static void _overlap_16(vorbis_dsp_state *v,ogg_int16_t *out){
+  codec_setup_info *ci=(codec_setup_info *)v->vi->codec_setup;
+  private_state *b=(private_state *)v->backend_state;
+  int ch=v->vi->channels;
+  int n0=ci->blocksizes[v->lW]/4;
+  int n1=ci->blocksizes[v->W]/4;
+  int ln=ci->blocksizes[b->lW]/4;
+  int rn=ci->blocksizes[b->rW]/4;
+  int i,j;
+
+  for(j=0;j<ch;j++){
+    const ogg_int32_t *left=b->halves+(3*j+1)*(ci->blocksizes[1]/4);
+    const ogg_int32_t *right=left+(b->turn?1:-1)*(ci->blocksizes[1]/4);
+    ogg_int16_t *o=out+j;
+
+    if(ln==rn && ln==min(n0,n1)){
+      for(i=n0;i>ln;o+=ch)
+	*o=CLIP_TO_15(right[--i]>>9);
+      _overlap_both(o,ch,left+n1-ln,right+ln,b->window[b->lW],ln);
+      o+=2*ln*ch;
+      for(i=n1-ln;i>0;o+=ch)
+	*o=CLIP_TO_15(-left[--i]>>9);
+    }else{
+      /* a damaged stream: the blocks have windows of different sizes */
+      LOOKUP_T *lw=b->window[b->lW];
+      LOOKUP_T *rw=b->window[b->rW];
+
+      for(i=0;i<n0+n1;i++,o+=ch){
+	int l=i-n0+n1;
+	int k=i-n0+rn;
+	ogg_int32_t x=0;
+
+	if(k<2*rn){
+	  x=right[i<n0?n0-1-i:i-n0];
+	  if(k>=0)x=MULT31(x,rw[2*rn-1-k]);
+	}
+	k=l-n1+ln;
+	if(k>=0){
+	  ogg_int32_t y=(l<n1?left[l]:-left[2*n1-1-l]);
+	  x+=(k<2*ln?MULT31(y,lw[k]):y);
+	}
+	*o=CLIP_TO_15(x>>9);
+      }
+    }
+  }
+}
+
+/* The next samples, interleaved.  There are as many as
+   vorbis_synthesis_pcmout() says */
+void _vorbis_synthesis_pcm_16(vorbis_dsp_state *v,ogg_int16_t *out,
+			      int samples){
+  codec_setup_info *ci=(codec_setup_info *)v->vi->codec_setup;
+  private_state *b=(private_state *)v->backend_state;
+  int first=v->pcm_returned-v->centerW;
+
+  if(first==0 && samples==(ci->blocksizes[v->lW]+ci->blocksizes[v->W])/4)
+    _overlap_16(v,out);
+  else{
+    if(!b->ready)_overlap_16(v,(ogg_int16_t *)b->work);
+    b->ready=1;
+    memcpy(out,(ogg_int16_t *)b->work+first*v->vi->channels,
+	   samples*v->vi->channels*sizeof(*out));
+  }
+}

@@ -283,6 +283,22 @@ static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
   //for(j=0;j<vi->channels;j++)
   //_analysis_output("mdct",seq+j,vb->pcm[j],-24,n/2,0,1);
 
+  if(b->halves){
+    int quarter=ci->blocksizes[1]/4;
+
+    for(i=0;i<vi->channels;i++){
+      ogg_int32_t *left=b->halves+(3*i+1)*quarter;
+      ogg_int32_t *right=left+(b->turn?quarter:-quarter);
+      if(floormemo[i])
+	mdct_backward_half(n,vb->pcm[i],b->work,left,right);
+      else{
+	memset(left,0,sizeof(*left)*n/4);
+	memset(right,0,sizeof(*right)*n/4);
+      }
+    }
+    return(0);
+  }
+
   /* transform the PCM data; takes PCM vector, vb; modifies PCM vector */
   /* only MDCT right now.... */
   for(i=0;i<vi->channels;i++){

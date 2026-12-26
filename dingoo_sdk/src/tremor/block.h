@@ -20,5 +20,8 @@
 
 extern void _vorbis_block_ripcord(vorbis_block *vb);
 extern void *_vorbis_block_alloc(vorbis_block *vb,long bytes);
+extern int _vorbis_synthesis_init_16(vorbis_dsp_state *v,vorbis_info *vi);
+extern void _vorbis_synthesis_pcm_16(vorbis_dsp_state *v,ogg_int16_t *out,
+				     int samples);
 
 #endif

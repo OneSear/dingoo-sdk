@@ -67,7 +67,10 @@ int vorbis_synthesis(vorbis_block *vb,ogg_packet *op,int decodep){
     vb->pcmend=ci->blocksizes[vb->W];
     vb->pcm=(ogg_int32_t **)_vorbis_block_alloc(vb,sizeof(*vb->pcm)*vi->channels);
     for(i=0;i<vi->channels;i++)
-      vb->pcm[i]=(ogg_int32_t *)_vorbis_block_alloc(vb,vb->pcmend*sizeof(*vb->pcm[i]));
+      if(b->halves)
+	vb->pcm[i]=b->halves+(3*i+b->turn)*(ci->blocksizes[1]/4);
+      else
+	vb->pcm[i]=(ogg_int32_t *)_vorbis_block_alloc(vb,vb->pcmend*sizeof(*vb->pcm[i]));
     
     /* unpack_header enforces range checking */
     type=ci->map_type[ci->mode_param[mode]->mapping];

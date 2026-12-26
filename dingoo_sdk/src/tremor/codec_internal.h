@@ -47,6 +47,14 @@ typedef struct private_state {
 
   ogg_int64_t sample_count;
 
+  /* only for vorbisfile, see _vorbis_synthesis_init_16() */
+  ogg_int32_t            *halves;
+  ogg_int32_t            *work;     /* for the transform, then the samples */
+  int                     turn;     /* the side for the next block */
+  int                     lW,rW,nW; /* windows of the last overlap, and of the
+				       next one */
+  int                     ready;    /* the samples are in work */
+
 } private_state;
 
 /* codec_setup_info contains all the setup information specific to the

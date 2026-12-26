@@ -24,6 +24,7 @@
 
 #include "ivorbiscodec.h"
 #include "ivorbisfile.h"
+#include "block.h"
 
 #include "misc.h"
 
@@ -612,10 +613,10 @@ static int _make_decode_ready(OggVorbis_File *vf){
   if(vf->ready_state>STREAMSET)return 0;
   if(vf->ready_state<STREAMSET)return OV_EFAULT;
   if(vf->seekable){
-    if(vorbis_synthesis_init(&vf->vd,vf->vi+vf->current_link))
+    if(_vorbis_synthesis_init_16(&vf->vd,vf->vi+vf->current_link))
       return OV_EBADLINK;
   }else{
-    if(vorbis_synthesis_init(&vf->vd,vf->vi))
+    if(_vorbis_synthesis_init_16(&vf->vd,vf->vi))
       return OV_EBADLINK;
   }
   vorbis_block_init(&vf->vd,&vf->vb);
@@ -1825,16 +1826,13 @@ vorbis_comment *ov_comment(OggVorbis_File *vf,int link){
 	    *section) set to the logical bitstream number */
 
 long ov_read(OggVorbis_File *vf,char *buffer,int bytes_req,int *bitstream){
-  int i,j;
-
-  ogg_int32_t **pcm;
   long samples;
 
   if(vf->ready_state<OPENED)return(OV_EINVAL);
 
   while(1){
     if(vf->ready_state==INITSET){
-      samples=vorbis_synthesis_pcmout(&vf->vd,&pcm);
+      samples=vorbis_synthesis_pcmout(&vf->vd,NULL);
       if(samples)break;
     }
 
@@ -1858,14 +1856,8 @@ long ov_read(OggVorbis_File *vf,char *buffer,int bytes_req,int *bitstream){
     if(samples>(bytes_req/(2*channels)))
       samples=bytes_req/(2*channels);      
     
-    for(i=0;i<channels;i++) { /* It's faster in this order */
-      ogg_int32_t *src=pcm[i];
-      short *dest=((short *)buffer)+i;
-      for(j=0;j<samples;j++) {
-        *dest=CLIP_TO_15(src[j]>>9);
-        dest+=channels;
-      }
-    }
+    if(samples>0)
+      _vorbis_synthesis_pcm_16(&vf->vd,(ogg_int16_t *)buffer,samples);
     
     vorbis_synthesis_read(&vf->vd,samples);
     vf->pcm_offset+=samples;
