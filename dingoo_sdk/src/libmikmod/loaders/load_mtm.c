@@ -160,7 +160,7 @@ BOOL MTM_Load(BOOL curious)
 	mh->numchannels =_mm_read_UBYTE(modreader);
 	_mm_read_UBYTES(mh->panpos,32,modreader);
 
-	if(_mm_eof(modreader)) {
+	if(_mm_eof(modreader)||(mh->numchannels>32)) {
 		_mm_errno = MMERR_LOADING_HEADER;
 		return 0;
 	}
@@ -198,7 +198,7 @@ BOOL MTM_Load(BOOL curious)
 
 		q->samplename = DupStr(s.samplename,22,1);
 		q->seekpos   = 0;
-		q->speed     = finetune[s.finetune];
+		q->speed     = finetune[s.finetune&0xf];
 		q->length    = s.length;
 		q->loopstart = s.reppos;
 		q->loopend   = s.repend;

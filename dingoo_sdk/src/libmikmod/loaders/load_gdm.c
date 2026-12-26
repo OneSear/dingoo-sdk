@@ -194,7 +194,8 @@ BOOL GDM_ReadPattern(void)
 					x +=2;
 				} while ((i&32)&&!_mm_eof(modreader));
 			}
-			memcpy(gdmbuf+(64U*ch)+pos,&n,sizeof(GDMNOTE));
+			if (pos<64)
+				memcpy(gdmbuf+(64U*ch)+pos,&n,sizeof(GDMNOTE));
 		}
 	}
 	return 1;

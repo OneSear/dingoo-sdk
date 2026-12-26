@@ -684,7 +684,7 @@ BOOL XM_Load(BOOL curious)
 	mh->flags       =_mm_read_I_UWORD(modreader);
 	mh->tempo       =_mm_read_I_UWORD(modreader);
 	mh->bpm         =_mm_read_I_UWORD(modreader);
-	if(!mh->bpm) {
+	if((!mh->bpm)||(mh->numchn>UF_MAXCHAN)||(mh->songlength>256)) {
 		_mm_errno=MMERR_NOT_A_MODULE;
 		return 0;
 	}

@@ -1,6 +1,6 @@
 /* Musiques MOD, XM, MED et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, durée de morceaux de 4, 8 et 16
  * voies, deuxième morceau chargé pendant que le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume,
- * boucle très courte, puis deux fichiers coupés, coupe.med et coupe.it. */
+ * boucle très courte, puis deux fichiers coupés, coupe.med et coupe.it, et un XM abîmé. */
 #include "mod_essai.h"
 #include <SDL/SDL.h>
 #include <SDL/SDL_mixer.h>
@@ -77,6 +77,7 @@ int main(int argc, char** argv) {
 	static u8 data[2][1000];
 	SDL_RWops* med = cut_file("coupe.med", data[0], sizeof data[0]);
 	SDL_RWops* it = cut_file("coupe.it", data[1], sizeof data[1]);
+	SDL_RWops* damaged;
 	Mix_Music *music, *other;
 	u32 start, before = 0;
 	int i, volume;
@@ -151,6 +152,13 @@ int main(int argc, char** argv) {
 	result(Mix_LoadMUS_RW(med) != 0, 0);
 	out(2, "fichier IT coupe : refuse :");
 	result(Mix_LoadMUS_RW(it) != 0, 0);
+	/* La liste des positions d'un XM a 256 places : MikMod lisait les suivantes hors de sa table */
+	out(2, "XM abime, 300 positions : refuse :");
+	module(XM, "C-4 1");
+	put16(file + 64, 300);
+	damaged = SDL_RWFromMem(file, file_size);
+	result(Mix_LoadMUS_RW(damaged) != 0, 0);
+	SDL_RWclose(damaged);
 	SDL_RWclose(med);
 	SDL_RWclose(it);
 	Mix_CloseAudio();

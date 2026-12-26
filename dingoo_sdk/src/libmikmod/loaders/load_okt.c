@@ -347,7 +347,8 @@ BOOL OKT_Load(BOOL curious)
 		_mm_read_UBYTES(id, 4, modreader);
 		len = _mm_read_M_ULONG(modreader);
 		
-		if (_mm_eof(modreader))
+		/* a damaged length would go back in the file, endlessly */
+		if (_mm_eof(modreader) || (len > 0x3fffffff))
 			break;
 		fp = _mm_ftell(modreader);
 		

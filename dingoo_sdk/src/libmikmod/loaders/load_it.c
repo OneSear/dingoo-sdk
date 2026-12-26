@@ -326,7 +326,7 @@ static UBYTE* IT_ConvertTrack(ITNOTE* tr,UWORD numrows)
 static BOOL IT_ReadPattern(UWORD patrows)
 {
 	int row=0,flag,ch,blah;
-	ITNOTE *itt=itpat,dummy,*n,*l;
+	ITNOTE *itt=itpat,*n,*l;
 
 	memset(itt,255,200*64*sizeof(ITNOTE));
 
@@ -341,11 +341,12 @@ static BOOL IT_ReadPattern(UWORD patrows)
 			row++;
 		} else {
 			ch=remap[(flag-1)&63];
-			if(ch!=-1) {
-				n=&itt[ch];
-				l=&last[ch];
-			} else 
-				n=l=&dummy;
+			if(ch==-1) { /* damaged: IT_GetNumChannels() did not see it */
+				_mm_errno = MMERR_LOADING_PATTERN;
+				return 0;
+			}
+			n=&itt[ch];
+			l=&last[ch];
 
 			if(flag&128) mask[ch]=_mm_read_UBYTE(modreader);
 			if(mask[ch]&1)
@@ -773,6 +774,9 @@ BOOL IT_Load(BOOL curious)
 				IT_LoadEnvelope(pan,SBYTE);
 				IT_LoadEnvelope(pit,SBYTE);
 #undef IT_LoadEnvelope
+				if(ih.volpts>ITENVCNT) ih.volpts=ITENVCNT;
+				if(ih.panpts>ITENVCNT) ih.panpts=ITENVCNT;
+				if(ih.pitpts>ITENVCNT) ih.pitpts=ITENVCNT;
 			}
  
 			if(_mm_eof(modreader)) {

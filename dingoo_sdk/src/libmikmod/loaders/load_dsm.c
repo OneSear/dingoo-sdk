@@ -137,7 +137,8 @@ static BOOL GetBlockHeader(void)
 	while(1) {
 		_mm_read_UBYTES(blockid,4,modreader);
 		blockln=_mm_read_I_ULONG(modreader);
-		if(_mm_eof(modreader)) {
+		/* a damaged length would go back in the file, endlessly */
+		if(_mm_eof(modreader)||(blockln>0x3fffffff)) {
 			_mm_errno = MMERR_LOADING_HEADER;
 			return 0;
 		}
@@ -262,7 +263,8 @@ BOOL DSM_Load(BOOL curious)
 	_mm_read_UBYTES(mh->panpos,DSM_MAXCHAN,modreader);
 	_mm_read_UBYTES(mh->orders,DSM_MAXORDERS,modreader);
 
-	if(_mm_eof(modreader)) {
+	if(_mm_eof(modreader)||(mh->numord>DSM_MAXORDERS)||
+	   (mh->numtrk>DSM_MAXCHAN)) {
 		_mm_errno = MMERR_LOADING_HEADER;
 		return 0;
 	}

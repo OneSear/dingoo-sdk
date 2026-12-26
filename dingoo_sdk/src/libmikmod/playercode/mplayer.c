@@ -363,6 +363,10 @@ static SWORD StartEnvelope(ENVPR *t,UBYTE flg,UBYTE pts,UBYTE susbeg,UBYTE susen
 	t->a=0;
 	t->b=((t->flg&EF_SUSTAIN)&&(!(keyoff&KEY_OFF)))?0:1;
 
+	/* a loop outside of the table can't be played */
+	if ((susbeg>=ENVPOINTS)||(susend>=ENVPOINTS)) t->flg&=~EF_SUSTAIN;
+	if ((beg>=ENVPOINTS)||(end>=ENVPOINTS)) t->flg&=~EF_LOOP;
+
 	/* Imago Orpheus sometimes stores an extra initial point in the envelope */
 	if ((t->pts>=2)&&(t->env[0].pos==t->env[1].pos)) {
 		t->a++;t->b++;
@@ -868,7 +872,9 @@ static int DoPTEffectD(UWORD tick, UWORD flags, MP_CONTROL *a, MODULE *mod, SWOR
 
 			dat=UniGetByte();
 			if ((tick)||(mod->patdly2)) return 0;
-			if ((mod->positions[mod->sngpos]!=LAST_PATTERN)&&
+			/* a position jump on the same row may have left the song */
+			if ((mod->sngpos<mod->numpos)&&
+			   (mod->positions[mod->sngpos]<mod->numpat)&&
 			   (dat>mod->pattrows[mod->positions[mod->sngpos]]))
 				dat=mod->pattrows[mod->positions[mod->sngpos]];
 			mod->patbrk=dat;
@@ -2523,6 +2529,10 @@ void pt_Notes(MODULE *mod)
 		if (mod->sngpos>=mod->numpos) {
 			tr=mod->numtrk;
 			mod->numrow=0;
+		} else if (mod->positions[mod->sngpos]>=mod->numpat) {
+			/* this pattern does not exist: 64 empty rows */
+			tr=mod->numtrk;
+			mod->numrow=64;
 		} else {
 			tr=mod->patterns[(mod->positions[mod->sngpos]*mod->numchn)+channel];
 			mod->numrow=mod->pattrows[mod->positions[mod->sngpos]];

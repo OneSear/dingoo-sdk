@@ -310,11 +310,11 @@ BOOL STM_Load(BOOL curious)
 	t=0;
 	if(!AllocPositions(0x80)) return 0;
 	/* 99 terminates the patorder list */
-	while((mh->patorder[t]<=99)&&(mh->patorder[t]<mh->numpat)) {
+	while((t<0x80)&&(mh->patorder[t]<=99)&&(mh->patorder[t]<mh->numpat)) {
 		of.positions[t]=mh->patorder[t];
 		t++;
 	}
-	if(mh->patorder[t]<=99) t++;
+	if((t<0x80)&&(mh->patorder[t]<=99)) t++;
 	of.numpos=t;
 	of.numtrk=of.numpat*of.numchn;
 	of.numins=of.numsmp=31;

@@ -535,7 +535,11 @@ BOOL AMF_Load(BOOL curious)
 			realsmpcnt=of.samples[t].seekpos;
 	for(t=1;t<=realsmpcnt;t++) {
 		q=of.samples;
-		while(q->seekpos!=t) q++;
+		while(q->seekpos!=t)
+			if(++q==of.samples+of.numsmp) {
+				_mm_errno = MMERR_LOADING_SAMPLEINFO;
+				return 0;
+			}
 		q->seekpos=samplepos;
 		samplepos+=q->length;
 	}
