@@ -846,9 +846,13 @@ int SDL_RLEBlit(SDL_Surface *src, SDL_Rect *srcrect,
 		    run = ((Type *)srcbuf)[1];				      \
 		    srcbuf += 2 * sizeof(Type);				      \
 		    if(run) {						      \
+			if(linecount > 1)				      \
+			    __dcache_line_fetch(dstbuf + dst->pitch + ofs * bpp); \
 			do_blit(dstbuf + ofs * bpp, srcbuf, run, bpp, alpha); \
 			srcbuf += run * bpp;				      \
 			ofs += run;					      \
+			if(linecount > 1)				      \
+			    __dcache_line_fetch(dstbuf + dst->pitch + ofs * bpp - 1); \
 		    } else if(!ofs)					      \
 			break;						      \
 		    if(ofs == w) {					      \
