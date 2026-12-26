@@ -20,13 +20,13 @@ fract32_create(1, 4294967295) : ok
 fract32_create(3, 3), le plus grand nombre possible : ok
 fract32_create(), 4096 tirages, nombre de faux : ok
 fract32_usmul(1000, fract32_create(3, 4)) : ok
-ROW|fix16_div x1024, meme signe|131644
-ROW|fix16_sdiv x1024, meme signe|141661
-ROW|fix16_div x1024, signes opposes|136487
-ROW|fix16_sdiv x1024, signes opposes|150957
-ROW|fix16_atan2 x1024|267695
-ROW|fract32_create x1024|112359
+ROW|fix16_div x1024, meme signe|70114
+ROW|fix16_sdiv x1024, meme signe|72028
+ROW|fix16_div x1024, signes opposes|70112
+ROW|fix16_sdiv x1024, signes opposes|71510
+ROW|fix16_atan2 x1024|189129
+ROW|fract32_create x1024|59167
 fract32_create(0, 1) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 41576 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 41184 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

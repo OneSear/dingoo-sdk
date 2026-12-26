@@ -1,27 +1,27 @@
 avant
--- profile (7195049 cycles)
- 68.7%      4943251 cyc      2862143 insn  gfx_tex_draw
- 13.1%       942403 cyc       532800 insn  gfx_point_draw
-  8.4%       602961 cyc        96057 insn  display_flip
-  6.8%       486312 cyc       422670 insn  sprite_draw
+-- profile (7193888 cycles)
+ 68.7%      4942019 cyc      2862143 insn  gfx_tex_draw
+ 13.1%       942443 cyc       532800 insn  gfx_point_draw
+  8.4%       603033 cyc        96057 insn  display_flip
+  6.8%       486279 cyc       422670 insn  sprite_draw
   2.0%       146867 cyc        90200 insn  gfx_font_print
   0.8%        60200 cyc        35820 insn  gfx_rect_fill_draw
-  0.1%         9243 cyc            8 insn  __dcache_writeback_all
+  0.1%         9235 cyc            8 insn  __dcache_writeback_all
   0.1%         3719 cyc         2307 insn  main
   0.0%           46 cyc            3 insn  _lcd_get_frame
   0.0%           42 cyc            2 insn  _start
   0.0%            5 cyc            2 insn  _lcd_set_frame
 apres
--- profile (1319238 cycles)
- 55.2%       727793 cyc       220864 insn  _memcpy
- 23.2%       305522 cyc       114515 insn  gfx_tex_draw
- 15.6%       205827 cyc        92550 insn  sprite_draw
-  3.5%        46065 cyc        25320 insn  gfx_font_print
-  1.4%        18375 cyc         4608 insn  _gfx_fill
-  0.7%         9239 cyc            8 insn  __dcache_writeback_all
-  0.3%         3522 cyc         2334 insn  main
-  0.1%         1876 cyc         1080 insn  gfx_rect_fill_draw
-  0.1%          836 cyc           67 insn  display_flip
+-- profile (1215585 cycles)
+ 59.9%       727984 cyc       201666 insn  _memcpy
+ 19.8%       240622 cyc       156402 insn  gfx_tex_draw
+ 14.5%       175791 cyc       105690 insn  sprite_draw
+  3.4%        41378 cyc        29320 insn  gfx_font_print
+  1.1%        13907 cyc         5880 insn  _gfx_fill
+  0.8%         9239 cyc            8 insn  __dcache_writeback_all
+  0.3%         3554 cyc         2334 insn  main
+  0.2%         2090 cyc         1086 insn  gfx_rect_fill_draw
+  0.1%          837 cyc           67 insn  display_flip
   0.0%           86 cyc            3 insn  _lcd_get_frame
   0.0%           50 cyc            4 insn  memcpy
   0.0%           42 cyc            2 insn  _start

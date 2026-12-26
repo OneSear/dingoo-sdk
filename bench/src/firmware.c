@@ -57,7 +57,13 @@ void* _memset(void* d, int v, size_t n) {
 #define HEAP      ((u8*)0x81000000)
 #define HEAP_SIZE (28u << 20)
 #define USED      0x600DB10Cu
+#define FREED     0xF4EEB10Cu
 static u32 heap_end, in_use, peak, blocks;
+static void fill_heap(void) { /* au départ, pour que malloc() ne coûte rien de plus dans les mesures */
+	u32 *p = (u32*)HEAP, *end = (u32*)(HEAP + HEAP_SIZE);
+	for(; p < end; p += 8)
+		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = FILL * 0x01010101u;
+}
 static void* fw_malloc(u32 n) {
 	u32* head = (u32*)(HEAP + heap_end);
 	u32 size = (n + 32 + SHIFT + 8 + 31) & ~31u;
@@ -70,7 +76,7 @@ static void* fw_malloc(u32 n) {
 	heap_end += size;
 	head[0] = n;
 	head[1] = USED;
-	_memset(head + 8, FILL, size - 32);
+	head[2] = head[3] = head[4] = head[5] = head[6] = head[7] = 0;
 	blocks++;
 	in_use += n;
 	if(in_use > peak)
@@ -87,7 +93,7 @@ static void fw_free(void* p) {
 	}
 	for(i = 0; i < 8; i++)
 		check(((u8*)p)[head[0] + i] == FILL, "ecriture apres la fin d'un bloc");
-	head[1] = 0;
+	head[1] = FREED;
 	blocks--;
 	in_use -= head[0];
 }
@@ -753,6 +759,7 @@ int main(void) {
 	static char path[64] = "A:\\GAME\\", text[4] = "???";
 	static u32 dummy;
 
+	fill_heap();
 	_memset(base, FILL, total + 64);
 	_memcpy(base, app + head[0x68 / 4], size);
 	for(i = 0; i < imports[0]; i++)

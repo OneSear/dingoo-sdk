@@ -1,0 +1,21 @@
+sin   : ecart maximal 0.50
+cos   : ecart maximal 0.50
+tan   : ecart maximal 0.53
+exp   : ecart maximal 0.50
+log   : ecart maximal 0.50
+log10 : ecart maximal 0.50
+atan  : ecart maximal 0.51
+asin  : ecart maximal 0.55
+acos  : ecart maximal 0.54
+pow   : ecart maximal 0.52
+atan2 : ecart maximal 0.52
+hypot : ecart maximal 0.53
+sqrt  : 0 resultats faux sur 13107200
+floor : 0 resultats faux sur 13107200
+ceil  : 0 resultats faux sur 13107200
+rint  : 0 resultats faux sur 13107200
+modf  : 0 resultats faux sur 13107200
+modf 2: 0 resultats faux sur 13107200
+fmod  : 0 resultats faux sur 13107200
+ldexp : 0 resultats faux sur 13107200
+526 valeurs speciales, et toutes leurs paires : 0 resultats differents de l'original

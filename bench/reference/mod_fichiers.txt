@@ -1,4 +1,4 @@
-ROW|modplay, chargement de test.mod|5237329
+ROW|modplay, chargement de test.mod|2842642
 test.mod, meme son qu'avant : ok
 MOD, periode inhabituelle : la note la plus proche : ok
 MOD, etiquette M!K! : ok
@@ -13,5 +13,5 @@ XM coupe avant, resultats qui dependent de la suite de la memoire : ok
 S3M coupe avant, resultats qui dependent de la suite de la memoire : ok
 Fichiers abimes au hasard, charges et joues : ok
   0 images 00000000, 1 fichiers lus, 0 taches
-  memoire : 198080 octets de code et de variables, 1991574 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 197912 octets de code et de variables, 1991574 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -17,5 +17,5 @@ fgl_clear() sans profondeur : ok
 fgl_viewport(10, 20, 200, 100) : le centre : ok
 2000 matrices et sommets au hasard : differences : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 407320 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 411664 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

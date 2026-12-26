@@ -4,6 +4,7 @@ entry.h seul, C : ok
 fsys.h seul, C : ok
 fsys.h seul, C++ : ok
 fastmem.h seul, C++ : valeurs fausses : ok
+fastblit.h seul, C++ : pixels faux : ok
 __cpm_suspend_usbphy() met SPENDN a 0 : ok
 __lcd_hsync_get_hpe() : ok
 LCD_CFG_PDW_MASK : ok
@@ -34,5 +35,5 @@ __msc_set_cmdat_write() et _res_format(R2) : ok
 __msc_set_cmdat_read() : ok
 __dmac_channel_set_rdil(3, 5) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 27012 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 33564 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

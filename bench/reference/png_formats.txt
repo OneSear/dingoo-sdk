@@ -13,39 +13,40 @@ PNG gris et alpha  8 bits : 12 images relues  ok
 PNG gris et alpha 16 bits : 12 images relues  ok
 PNG couleur et alpha  8 bits : 12 images relues  ok
 PNG couleur et alpha 16 bits : 12 images relues  ok
+Rouge et bleu echanges, lignes a des adresses quelconques : 48 images relues  ok
 Filtre Sub : 600 lignes exactes  ok
 Filtre Up : 600 lignes exactes  ok
 Filtre Average : 600 lignes exactes  ok
 Filtre Paeth : 600 lignes exactes  ok
 Filtre Sub (1 octet par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Sub (1 octet par point)|10952
+ROW|filtre PNG Sub (1 octet par point)|10910
 Filtre Sub (3 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Sub (3 octets par point)|5357
+ROW|filtre PNG Sub (3 octets par point)|4227
 Filtre Sub (4 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Sub (4 octets par point)|5843
+ROW|filtre PNG Sub (4 octets par point)|3318
 Filtre Up (1 octet par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (1 octet par point)|7639
+ROW|filtre PNG Up (1 octet par point)|3774
 Filtre Up (3 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (3 octets par point)|7639
+ROW|filtre PNG Up (3 octets par point)|3774
 Filtre Up (4 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (4 octets par point)|7639
-ROW|filtre PNG Average (1 octet par point)|18153
+ROW|filtre PNG Up (4 octets par point)|3774
+ROW|filtre PNG Average (1 octet par point)|16911
 Filtre Average (3 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Average (3 octets par point)|12159
+ROW|filtre PNG Average (3 octets par point)|12116
 Filtre Average (4 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Average (4 octets par point)|7647
+ROW|filtre PNG Average (4 octets par point)|7605
 Filtre Paeth (1 octet par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Paeth (1 octet par point)|32554
+ROW|filtre PNG Paeth (1 octet par point)|32514
 Filtre Paeth (3 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Paeth (3 octets par point)|28161
+ROW|filtre PNG Paeth (3 octets par point)|23340
 Filtre Paeth (4 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Paeth (4 octets par point)|28346
-ROW|PNG 128x96 RGBA, filtre aucun|3218725
-ROW|PNG 128x96 RGBA, filtre Sub|3429155
-ROW|PNG 128x96 RGBA, filtre Up|3558125
-ROW|PNG 128x96 RGBA, filtre Average|4016354
-ROW|PNG 128x96 RGBA, filtre Paeth|4915707
-ROW|PNG 128x96 RGBA, filtre varie|3526644
+ROW|filtre PNG Paeth (4 octets par point)|23516
+ROW|PNG 128x96 RGBA, filtre aucun|2331482
+ROW|PNG 128x96 RGBA, filtre Sub|2491949
+ROW|PNG 128x96 RGBA, filtre Up|2530511
+ROW|PNG 128x96 RGBA, filtre Average|3146944
+ROW|PNG 128x96 RGBA, filtre Paeth|3782717
+ROW|PNG 128x96 RGBA, filtre varie|2572794
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 378764 octets de code et de variables, 52776 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 385288 octets de code et de variables, 52828 reserves au plus, 0 a la fin en 0 blocs
   fin normale

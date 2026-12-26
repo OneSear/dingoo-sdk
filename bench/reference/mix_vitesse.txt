@@ -1,0 +1,23 @@
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056944
+modplay, 4 voies, 1 seconde a 22 kHz mono : ok
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2629713
+modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4131950
+modplay, 16 voies, 1 seconde a 22 kHz mono : ok
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9135977
+modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371896
+modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9578660
+modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
+ROW|1500 echantillons de 16 bits, mono vers stereo|15795
+1500 echantillons de 16 bits, mono vers stereo : ok
+ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|32376
+1500 echantillons de 16 bits, mono vers stereo et 2 fois plus : ok
+ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16149
+1500 echantillons de 16 bits, stereo vers 2 fois plus : ok
+ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|104302
+1500 echantillons de 8 bits, mono vers stereo et 4 fois plus : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 253724 octets de code et de variables, 53684 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

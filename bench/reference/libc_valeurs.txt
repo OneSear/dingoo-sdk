@@ -16,23 +16,23 @@ strtol("0xg", 16) s'arrete sur "x" : ok
 isprint(0x1F) : ok
 isgraph(' ') : ok
 longjmp(env, 0) : setjmp() rend 1 : ok
-ROW|qsort() 1000 entiers|551852
-ROW|qsort() 1000 structures de 24 octets|1113429
+ROW|qsort() 1000 entiers|398926
+ROW|qsort() 1000 structures de 24 octets|982007
 qsort() : ok
-expf() : 0.50 ulp d'ecart au plus : ok
-ROW|expf()|221
+expf() : 0.52 ulp d'ecart au plus : ok
+ROW|expf()|106
 logf() : 0.50 ulp d'ecart au plus : ok
-ROW|logf()|222
-log10f() : 0.50 ulp d'ecart au plus : ok
-ROW|log10f()|233
+ROW|logf()|137
+log10f() : 0.51 ulp d'ecart au plus : ok
+ROW|log10f()|137
 powf() : 0.52 ulp d'ecart au plus : ok
-ROW|powf()|393
+ROW|powf()|219
 fmodf() : 0.00 ulp d'ecart au plus : ok
 ROW|fmodf()|98
-ROW|sqrt()|330
+ROW|sqrt()|159
 sqrt(2) : ok
 rint(3.5) : ok
 rint(390178.75) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 92404 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 92044 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

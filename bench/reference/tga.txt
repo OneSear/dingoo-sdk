@@ -18,5 +18,5 @@ avant : TGA enregistre puis relu, memoire presque pleine : juste, 6013 appels au
 apres : TGA enregistre puis relu, memoire presque pleine : juste, 42 appels au firmware
 sprite enregistre puis relu : 6 images justes sur 6
 avant : TGA 320x240 : 460825 appels au firmware, image juste
-apres : TGA 320x240 : 903 appels au firmware, image juste
-ROW|chargement TGA 320x240 (firmware compte pour presque rien)|31672596|4082419|7.76
+apres : TGA 320x240 : 124 appels au firmware, image juste
+ROW|chargement TGA 320x240 (firmware compte pour presque rien)|31672632|1643331|19.27

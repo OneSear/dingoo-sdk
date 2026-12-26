@@ -1,0 +1,32 @@
+57524 points convertis entre 14 formats, et vers 8 bits : ok
+points autour des images : ok
+60416 points avec transparence, de 15 formats vers 14 : ok
+points autour des images : ok
+alpha de l'image d'arrivee : ok
+points opaques recopies tels quels : ok
+ROW|320 x 240, BGR 24 bits -> RGB 565|811154
+ROW|320 x 240, RGB 24 bits -> RGB 565|792243
+ROW|320 x 240, XRGB 32 bits -> RGB 565|836768
+ROW|320 x 240, ABGR 32 bits -> RGB 565|836799
+ROW|320 x 240, RGB 555 -> RGB 565|672261
+ROW|320 x 240, RGB 565 -> RGB 555|671847
+ROW|320 x 240, RGB 24 bits -> ARGB 32 bits|1454417
+ROW|320 x 240, ABGR 32 bits -> ARGB 32 bits|1392166
+ROW|320 x 240, XRGB 32 bits -> ARGB 32 bits|741865
+ROW|320 x 240, RGB 565 -> ARGB 32 bits|1622450
+ROW|320 x 240, RGB 565 -> XRGB 32 bits|1366792
+ROW|320 x 240, BGR 24 bits -> 8 bits|2926327
+ROW|320 x 240, BGR 24 bits -> RGB 565, avec une couleur transparente|1437873
+ROW|320 x 240, XRGB 32 bits -> RGB 565, avec une couleur transparente|1353458
+ROW|32 x 32, BGR 24 bits -> RGB 565|13068
+ROW|32 x 32, BGR 24 bits -> RGB 565, avec une couleur transparente|21747
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha|4129970
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha, avec une couleur transparente|4129930
+ROW|320 x 240, XRGB 32 bits -> RGB 565, alpha|3799127
+ROW|320 x 240, ABGR 32 bits -> RGB 565, alpha par point|3129240
+ROW|320 x 240, 8 bits -> RGB 565, alpha|3571749
+ROW|320 x 240, BGR 24 bits -> XRGB 32 bits, alpha|9382773
+ROW|32 x 32, BGR 24 bits -> RGB 565, alpha|49037
+  1 images 784ffd1f, 0 fichiers lus, 0 taches
+  memoire : 160484 octets de code et de variables, 773843 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

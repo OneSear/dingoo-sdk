@@ -1,17 +1,17 @@
 sinf   : ecart maximal 0.52
-cosf   : ecart maximal 0.53
-tanf   : ecart maximal 1.94
+cosf   : ecart maximal 0.52
+tanf   : ecart maximal 0.55
 sqrtf  : ecart maximal 0.50
-atanf  : ecart maximal 0.56
-asinf  : ecart maximal 1.72
-acosf  : ecart maximal 1.41
+atanf  : ecart maximal 0.53
+asinf  : ecart maximal 0.53
+acosf  : ecart maximal 0.51
 floorf : ecart maximal 0.00
 ceilf  : ecart maximal 0.00
 fabsf  : ecart maximal 0.00
-expf   : ecart maximal 0.75
-logf   : ecart maximal 0.51
-log10f : ecart maximal 0.50
-atan2f : ecart maximal 0.57
-powf   : ecart maximal 1.10
+expf   : ecart maximal 0.53
+logf   : ecart maximal 0.52
+log10f : ecart maximal 0.53
+atan2f : ecart maximal 0.53
+powf   : ecart maximal 0.53
 fmodf  : ecart maximal 0.00
-sqrt   : 0 resultats faux sur 13107200
+modff, frexpf, ldexpf : 0 resultats faux

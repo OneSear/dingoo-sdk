@@ -1,18 +1,39 @@
-ROW|sin()|2806
-ROW|sinf()|204
-ROW|cosf()|204
-ROW|tanf()|498
-ROW|atan2()|3128
-ROW|atan2f()|370
-ROW|acosf()|754
-ROW|sqrt()|375
-ROW|sqrtf()|126
+assembleur et C : 0 differences sur 64000 resultats
+ROW|sinf()|88
+ROW|cosf()|91
+ROW|tanf()|190
+ROW|atanf()|147
+ROW|atan2f()|146
+ROW|asinf()|176
+ROW|acosf()|178
+ROW|sqrtf()|66
 ROW|floorf()|28
-ROW|fabsf()|3
-ROW|expf()|248
-ROW|logf()|210
-ROW|log10f()|221
-ROW|powf()|427
+ROW|ceilf()|28
+ROW|fabsf()|9
+ROW|expf()|125
+ROW|logf()|126
+ROW|log10f()|126
+ROW|powf()|239
 ROW|fmodf()|57
-ROW|longueur d'un vecteur, avec sqrt()|520
-ROW|longueur d'un vecteur, avec sqrtf()|277
+ROW|modff()|32
+ROW|ldexpf()|22
+ROW|longueur d'un vecteur, avec sqrtf()|175
+ROW|sin()|338
+ROW|cos()|342
+ROW|tan()|601
+ROW|atan()|442
+ROW|atan2()|517
+ROW|asin()|709
+ROW|acos()|722
+ROW|sqrt()|133
+ROW|hypot()|201
+ROW|floor()|26
+ROW|ceil()|27
+ROW|rint()|27
+ROW|exp()|264
+ROW|log()|362
+ROW|log10()|360
+ROW|pow()|692
+ROW|fmod()|97
+ROW|modf()|47
+ROW|ldexp()|18
