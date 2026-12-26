@@ -1097,6 +1097,60 @@ void gfx_font_print_char(int16_t inX, int16_t inY, gfx_font* inFont, char inChar
 	gfx_font_print(inX, inY, inFont, tempStr);
 }
 
+#ifndef SML_COLOR_32BIT
+// Draws two pixels of a character, most often transparent.
+static inline void _gfx_font_pair(gfx_color* outDest, uint32_t inPair, uint32_t inKeys, uint32_t inInvert, uint32_t inColor) {
+	if(inPair != inKeys) {
+		uint32_t tempPair = ((inPair ^ inInvert) | inColor);
+		__store_16bit_unless(&outDest[0], tempPair, (inPair & 0xFFFF), (inKeys & 0xFFFF));
+		__store_16bit_unless(&outDest[1], (tempPair >> 16), (inPair >> 16), (inKeys & 0xFFFF));
+	}
+}
+
+// Draws a character, up to 8 pixels at a time. Its next line, and the one of the screen, are read from memory meanwhile.
+static inline void _gfx_font_draw(gfx_color* outDest, const gfx_color* inSrc, int32_t inCols, int32_t inLines, int32_t inDestStride, int32_t inSrcStride, uint32_t inKey, uint32_t inInvert, uint32_t inColor) {
+	uint32_t tempKeys = ((inKey << 16) | inKey);
+	inColor |= (inColor << 16);
+	for(; inLines != 0; inLines--, outDest += inDestStride, inSrc += inSrcStride) {
+		gfx_color*       tempDest = outDest;
+		const gfx_color* tempSrc  = inSrc;
+		int32_t          i        = inCols;
+		if(inLines == 1)
+			inDestStride = inSrcStride = 0;
+		__dcache_line_fetch(&tempSrc[inSrcStride]);
+		if((uintptr_t)tempSrc & 2) {
+			uint32_t a = *(tempSrc++);
+			__store_16bit_unless(tempDest, ((a ^ inInvert) | inColor), a, inKey);
+			tempDest++;
+			i--;
+		}
+		for(; i >= 2; i -= 8, tempSrc += 8, tempDest += 8) {
+			uint32_t a = __word_at(tempSrc, 0);
+			uint32_t b = tempKeys;
+			uint32_t c = tempKeys;
+			uint32_t d = tempKeys;
+			if(i >= 4) {
+				b = __word_at(tempSrc, 1);
+				if(i >= 6) {
+					c = __word_at(tempSrc, 2);
+					if(i >= 8)
+						d = __word_at(tempSrc, 3);
+				}
+			}
+			_gfx_font_pair(&tempDest[0], a, tempKeys, inInvert, inColor);
+			_gfx_font_pair(&tempDest[2], b, tempKeys, inInvert, inColor);
+			_gfx_font_pair(&tempDest[4], c, tempKeys, inInvert, inColor);
+			_gfx_font_pair(&tempDest[6], d, tempKeys, inInvert, inColor);
+		}
+		__dcache_line_fetch(&outDest[inDestStride + inCols - 1]);
+		if(i & 1) { // The last one: i may be negative here.
+			uint32_t a = tempSrc[i - 1];
+			__store_16bit_unless(&tempDest[i - 1], ((a ^ inInvert) | inColor), a, inKey);
+		}
+	}
+}
+#endif
+
 void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) {
 	if((inFont == NULL) || (inString == NULL) || (inFont->texture == NULL))
 		return;
@@ -1107,6 +1161,19 @@ void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) 
 	int32_t  tempX      = inX;
 	int32_t  tempY      = inY;
 	uint8_t* tempChar;
+
+	gfx_color* tempTarget       = (gfx_color*)gfx_render_target->address;
+	int32_t    tempTargetWidth  = gfx_render_target->width;
+	int32_t    tempTargetHeight = gfx_render_target->height;
+	gfx_color* tempFont         = (gfx_color*)inFont->texture->address;
+	uint32_t   tempKey          = inFont->colorKey;
+	// The inverse of the texture is mixed with the color, if there is one.
+	uint32_t   tempInvert       = (inFont->colorize ? 0xFFFFFFFF : 0x00000000);
+	uint32_t   tempColor        = (inFont->colorize ? inFont->fontColor : 0);
+	#ifndef SML_COLOR_32BIT
+	bool       tempApart        = __blocks_apart(tempTarget, (tempTargetWidth * tempTargetHeight * sizeof(gfx_color)),
+		tempFont, (tempStride * inFont->texture->height * sizeof(gfx_color)));
+	#endif
 
 	for(tempChar = (uint8_t*)inString; *tempChar != '\0'; tempChar++) {
 		if(*tempChar == ' ') {
@@ -1130,17 +1197,19 @@ void gfx_font_print(int16_t inX, int16_t inY, gfx_font* inFont, char* inString) 
 		// Part of the character that is on the screen.
 		int32_t tempLeft  = MAX(-tempX, 0);
 		int32_t tempTop   = MAX(-tempY, 0);
-		int32_t tempCols  = (MIN(tempWidth, (gfx_render_target->width - tempX)) - tempLeft);
-		int32_t tempLines = (MIN(tempHeight, (gfx_render_target->height - tempY)) - tempTop);
+		int32_t tempCols  = (MIN(tempWidth, (tempTargetWidth - tempX)) - tempLeft);
+		int32_t tempLines = (MIN(tempHeight, (tempTargetHeight - tempY)) - tempTop);
 		if((tempCols > 0) && (tempLines > 0)) {
-			gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((tempY + tempTop) * gfx_render_target->width) + (tempX + tempLeft)];
-			gfx_color* tempSrc  = &((gfx_color*)inFont->texture->address)[((((*tempChar >> 4) * tempHeight) + tempTop) * tempStride) + ((*tempChar & 0x0F) * tempWidth) + tempLeft];
-			uint32_t   tempKey  = inFont->colorKey;
-			// The inverse of the texture is mixed with the color, if there is one.
-			uint32_t   tempInvert = (inFont->colorize ? 0xFFFFFFFF : 0x00000000);
-			uint32_t   tempColor  = (inFont->colorize ? inFont->fontColor : 0);
-			int32_t    tempDestSkip = (gfx_render_target->width - tempCols);
+			gfx_color* tempDest = &tempTarget[((tempY + tempTop) * tempTargetWidth) + (tempX + tempLeft)];
+			gfx_color* tempSrc  = &tempFont[((((*tempChar >> 4) * tempHeight) + tempTop) * tempStride) + ((*tempChar & 0x0F) * tempWidth) + tempLeft];
+			int32_t    tempDestSkip = (tempTargetWidth - tempCols);
 			int32_t    tempSrcSkip  = (tempStride - tempCols);
+			#ifndef SML_COLOR_32BIT
+			if(tempApart) {
+				_gfx_font_draw(tempDest, tempSrc, tempCols, tempLines, tempTargetWidth, tempStride, tempKey, tempInvert, tempColor);
+				tempLines = 0;
+			}
+			#endif
 			for(; tempLines != 0; tempLines--, tempDest += tempDestSkip, tempSrc += tempSrcSkip) {
 				int32_t i;
 				for(i = tempCols; i >= 4; i -= 4, tempSrc += 4, tempDest += 4) {
