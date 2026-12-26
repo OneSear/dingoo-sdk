@@ -65,7 +65,10 @@ void SDL_CursorQuit(void)
 int SDL_CursorInit(Uint32 multithreaded)
 {
 	/* We don't have mouse focus, and the cursor isn't drawn yet */
-#ifndef IPOD
+#ifdef SDL_VIDEO_DRIVER_SLCD
+	/* There is no mouse: the application has to ask for the cursor */
+	SDL_cursorstate = 0;
+#elif !defined(IPOD)
 	SDL_cursorstate = CURSOR_VISIBLE;
 #endif
 

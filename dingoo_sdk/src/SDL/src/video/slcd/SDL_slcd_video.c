@@ -166,6 +166,10 @@ int SLCD_VideoInit(_THIS, SDL_PixelFormat *vformat)
 	vformat->BitsPerPixel = 16; // FIXME ?
 	vformat->BytesPerPixel = 2;
 
+	/* The size used by SDL_SetVideoMode(0, 0, ...), and told by SDL_GetVideoInfo() */
+	this->info.current_w = 320;
+	this->info.current_h = 240;
+
 	// Clear the screen to black, but don't actually update it to the display
 	// This is mostly useful for apps which does not update the whole screen,
 	// better to have those parts black than still seeing the launcher...
@@ -216,6 +220,12 @@ SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
 /* 	printf("Setting mode %dx%d\n", width, height); */
 
 	SDL_memset(this->hidden->buffer, 0, width * height * (bpp / 8));
+	/* Also remove the last image of the previous mode, or it would stay around a smaller mode */
+#ifdef MPU_JZ4740
+	SDL_memset((void *)lcd_frame, 0, width * height * (bpp / 8));
+#else
+	SDL_memset(LCDGetFB(), 0, width * height * (bpp / 8));
+#endif
 
 	/* Allocate the new pixel format for the screen */
 	if ( ! SDL_ReallocFormat(current, bpp, 0, 0, 0, 0) ) {
@@ -288,6 +298,7 @@ static void SLCD_wait_for_dma_copy(void)
 	if (wait_for_dma_copy)
 	{
 		while(!(REG_DMAC_DCCSR(EXTRA_DMA_CHANNEL)&DMAC_DCCSR_TT));
+		wait_for_dma_copy = 0;
 	}
 }
 
@@ -468,8 +479,9 @@ static int SLCD_FlipHWSurface(_THIS, SDL_Surface *surface)
 {
 	SDL_Rect rect;
 
-	rect.x = 0;
-	rect.y = 0;
+	/* A smaller mode is in the middle of the screen */
+	rect.x = this->offset_x;
+	rect.y = this->offset_y;
 	rect.w = surface->w;
 	rect.h = surface->h;
 	SLCD_display_rects(this, 1, &rect, 1);

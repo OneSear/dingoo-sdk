@@ -105,6 +105,7 @@ extern DECLSPEC void SDLCALL SDL_FreeCursor(SDL_Cursor *cursor);
 /**
  * Toggle whether or not the cursor is shown on the screen.
  * The cursor start off displayed, but can be turned off.
+ * On the Dingoo, which has no mouse, it starts off hidden.
  * SDL_ShowCursor() returns 1 if the cursor was being displayed
  * before the call, or 0 if it was not.  You can query the current
  * state by passing a 'toggle' value of -1.
