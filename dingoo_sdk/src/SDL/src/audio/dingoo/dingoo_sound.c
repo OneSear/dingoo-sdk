@@ -32,6 +32,7 @@ static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* t
 
 	TaskRunning[task] = 1;
 	TaskPrio[task] = TASK_START_PRIO;
+	top = (OS_STK *)((uintptr_t)top & ~7);  // The numbers of type double need a multiple of 8
 	while ((error = OSTaskCreate(function, (void *) 0, top, TaskPrio[task])) == OS_PRIO_EXIST)
 		TaskPrio[task]++;
 

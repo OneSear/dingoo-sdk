@@ -18,6 +18,7 @@ EXTRA_LIBS = \
 	tremor\
 	libmikmod/dingoo\
 	libmad\
+	pthread\
 	SDL
 
 CORE_SAMPLES = \
@@ -36,6 +37,7 @@ CORE_SAMPLES = \
 	sml_resource_demo\
 	sml_sprite_demo\
 	smlgui_keyboard\
+	testthread\
 	tga_viewer_sim\
 	zaxxon_hello_world
 
