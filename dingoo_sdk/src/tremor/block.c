@@ -172,10 +172,10 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
 
   if(only16){
     int quarter=ci->blocksizes[1]/4;
-    b->halves=(ogg_int32_t *)
+    b->work=(ogg_int32_t *)
       _ogg_calloc((3*vi->channels+max(vi->channels,2))*quarter,
-		  sizeof(*b->halves));
-    b->work=b->halves+3*vi->channels*quarter;
+		  sizeof(*b->work));
+    b->halves=b->work+max(vi->channels,2)*quarter;
   }else{
     v->pcm_storage=ci->blocksizes[1];
     v->pcm=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcm));
@@ -266,7 +266,7 @@ void vorbis_dsp_clear(vorbis_dsp_state *v){
 
     if(b){
       if(b->mode)_ogg_free(b->mode);    
-      if(b->halves)_ogg_free(b->halves);
+      if(b->work)_ogg_free(b->work);
       _ogg_free(b);
     }
     
@@ -490,7 +490,8 @@ int vorbis_synthesis_read(vorbis_dsp_state *v,int bytes){
 /* The part of an overlap where both blocks are heard, for one channel: n
    samples upwards from the first one, and n downwards from the last one.
    l and r start on the first samples, that the transform gives upwards for
-   the new block, and downwards for the previous one. */
+   the new block, and downwards for the previous one.  The next cache lines of
+   both are loaded in advance: b->halves has data on each side of them. */
 static void _overlap_both(ogg_int16_t *out,int step,const ogg_int32_t *l,
 			  const ogg_int32_t *r,LOOKUP_T *w,int n){
   ogg_int16_t *end=out+(2*n-1)*step;
@@ -503,6 +504,7 @@ static void _overlap_both(ogg_int16_t *out,int step,const ogg_int32_t *l,
 
     __asm__ __volatile__(".set push\n.set noreorder\n"
 	  "1:\n"
+	  "pref  4,40(%[l])     ; pref  4,-36(%[r])\n"
 	  "lw    $2,-4(%[v])     ; lw    $3,-4(%[r])     ; lw    $4,0(%[l])      ; addiu %[l],%[l],8\n"
 	  "addu  $5,%[out],%[step]; mult  $3,$2           ; subu  $6,$0,$4        ; lw    $7,-8(%[r])\n"
 	  "lw    $8,-4(%[l])     ; mfhi  $9              ; mult  $6,$2           ; lw    $2,0(%[w])\n"
