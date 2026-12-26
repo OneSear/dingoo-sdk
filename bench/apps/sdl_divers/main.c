@@ -1,5 +1,5 @@
 /* Le reste de SDL : SDL_INIT_EVERYTHING, taille de l'écran, flèche de la souris, restes du mode précédent, zone de découpe vide,
- * SDL_SoftStretch(), touches en unicode, entiers de 64 bits, SDL_strlcpy() dans un programme en C++, et minuteries refusées. */
+ * SDL_SoftStretch(), minuteries, touches en unicode, entiers de 64 bits, et SDL_strlcpy() dans un programme en C++. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_endian.h>
@@ -175,16 +175,68 @@ static void test_config(void) {
 	out(2, test_cplusplus());
 }
 
+/* ---- Minuteries */
+static volatile u32 fired[3];
+static Uint32 SDLCALL alarm(Uint32 interval) {
+	fired[0]++;
+	return interval;
+}
+static Uint32 SDLCALL timer(Uint32 interval, void* n) {
+	fired[(long)n]++;
+	return interval;
+}
+static Uint32 SDLCALL once(Uint32 interval, void* n) {
+	SDL_Event e;
+	fired[(long)n]++;
+	e.type = SDL_USEREVENT;
+	SDL_PushEvent(&e);
+	SDL_Delay(30);
+	return 0;
+}
+static void test_timers(void) {
+	SDL_TimerID first;
+	SDL_Event e;
+	u32 i, received = 0;
+	check("SDL_SetTimer(), resultat", SDL_SetTimer(20, alarm) == 0, 1, 1);
+	SDL_Delay(400);
+	check("SDL_SetTimer(20, ...), appels en 400 ms avec SDL_Delay()", fired[0], 18, 21);
+	fired[0] = 0;
+	for(i = SDL_GetTicks() + 400; SDL_GetTicks() < i;)
+		SDL_PollEvent(&e);
+	check("SDL_SetTimer(20, ...), appels en 400 ms avec SDL_PollEvent()", fired[0], 18, 21);
+	SDL_SetTimer(0, NULL);
+	fired[0] = 0;
+	SDL_Delay(100);
+	check("SDL_SetTimer(0, NULL), appels ensuite", fired[0], 0, 0);
+
+	first = SDL_AddTimer(50, timer, (void*)0);
+	SDL_AddTimer(100, timer, (void*)1);
+	SDL_AddTimer(100, once, (void*)2);
+	SDL_Delay(500);
+	check("SDL_AddTimer(50, ...), appels en 500 ms", fired[0], 9, 11);
+	check("SDL_AddTimer(100, ...), appels en 500 ms", fired[1], 4, 6);
+	check("SDL_AddTimer() avec un resultat nul, appels", fired[2], 1, 1);
+	while(SDL_PollEvent(&e))
+		received += e.type == SDL_USEREVENT;
+	check("SDL_PushEvent() dans une minuterie, evenements recus", received, 1, 1);
+	fired[0] = fired[1] = 0;
+	SDL_RemoveTimer(first);
+	SDL_Delay(500);
+	check("SDL_RemoveTimer(), appels ensuite", fired[0], 0, 0);
+	check("  et de l'autre minuterie", fired[1], 4, 6);
+}
+
 int main(int argc, char** argv) {
 	check("SDL_Init(SDL_INIT_EVERYTHING), resultat", -SDL_Init(SDL_INIT_EVERYTHING), 0, 0);
 	SDL_Quit();
+	check("SDL_SetTimer() sans SDL_INIT_TIMER, refus", SDL_SetTimer(20, alarm) == -1, 1, 1);
 	SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
 	test_screen();
 	test_clip();
 	test_stretch();
 	test_config();
 	test_unicode();
-	check("SDL_SetTimer(), refus", SDL_SetTimer(20, NULL) == -1, 1, 1);
+	test_timers();
 	SDL_Quit();
 	return 0;
 }

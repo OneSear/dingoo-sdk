@@ -53,6 +53,19 @@ Uint32 SDL_GetTicks(void)
 
 void SDL_Delay(Uint32 ms)
 {
+	/* There is no thread for the timers: they run here and in SDL_PumpEvents() */
+	if (SDL_timer_running)
+	{
+		Uint32 end = SDL_GetTicks() + ms;
+		SDL_ThreadedTimerCheck();
+		while ((int)(end - SDL_GetTicks()) >= 10)
+		{
+			OSTimeDly(1);
+			SDL_ThreadedTimerCheck();
+		}
+		ms %= 10;
+	}
+
 	if (ms <= 5000)
 	{
 		OSTimeDly(ms / 10); // Not worth it using 10.01 for small values because of rounding
@@ -69,7 +82,7 @@ void SDL_Delay(Uint32 ms)
 /* This is only called if the event thread is not running */
 int SDL_SYS_TimerInit(void)
 {
-	return 0;
+	return(SDL_SetTimerThreaded(1));
 }
 
 void SDL_SYS_TimerQuit(void)
@@ -78,7 +91,7 @@ void SDL_SYS_TimerQuit(void)
 
 int SDL_SYS_StartTimer(void)
 {
-	SDL_SetError("Timers are not supported on this platform");
+	SDL_SetError("You must call SDL_Init(SDL_INIT_TIMER) first");
 	return -1;
 }
 

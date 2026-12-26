@@ -385,6 +385,11 @@ void SDL_PumpEvents(void)
 			SDL_JoystickUpdate();
 		}
 #endif
+#if SDL_THREADS_DISABLED
+		if ( SDL_timer_running ) {
+			SDL_ThreadedTimerCheck();
+		}
+#endif
 	}
 }
 

@@ -66,6 +66,8 @@ typedef Uint32 (SDLCALL *SDL_TimerCallback)(Uint32 interval);
  *
  * The timer callback function may run in a different thread than your
  * main code, and so shouldn't call any functions from within itself.
+ * On the Dingoo, it runs in your main code, when it calls SDL_Delay() or
+ * reads the events: SDL_PollEvent(), SDL_WaitEvent() or SDL_PumpEvents().
  *
  * The maximum resolution of this timer is 10 ms, which means that if
  * you request a 16 ms timer, your callback will run approximately 20 ms

@@ -78,9 +78,11 @@ int SDL_TimerInit(void)
 	if ( ! SDL_timer_threaded ) {
 		retval = SDL_SYS_TimerInit();
 	}
+#if !SDL_THREADS_DISABLED
 	if ( SDL_timer_threaded ) {
 		SDL_timer_mutex = SDL_CreateMutex();
 	}
+#endif
 	if ( retval == 0 ) {
 		SDL_timer_started = 1;
 	}
@@ -106,6 +108,15 @@ void SDL_ThreadedTimerCheck(void)
 	Uint32 now, ms;
 	SDL_TimerID t, prev, next;
 	SDL_bool removed;
+#if SDL_THREADS_DISABLED
+	static SDL_bool checking = SDL_FALSE;
+
+	/* A callback may call SDL_Delay() or SDL_PumpEvents() */
+	if ( checking ) {
+		return;
+	}
+	checking = SDL_TRUE;
+#endif
 
 	SDL_mutexP(SDL_timer_mutex);
 	list_changed = SDL_FALSE;
@@ -117,7 +128,8 @@ void SDL_ThreadedTimerCheck(void)
 		if ( (int)(now - t->last_alarm) > (int)ms ) {
 			struct _SDL_TimerID timer;
 
-			if ( (now - t->last_alarm) < t->interval ) {
+			/* Without a thread, the check may come late: keep the same average interval */
+			if ( (now - t->last_alarm) < 2*t->interval ) {
 				t->last_alarm += t->interval;
 			} else {
 				t->last_alarm = now;
@@ -160,6 +172,9 @@ void SDL_ThreadedTimerCheck(void)
 		}
 	}
 	SDL_mutexV(SDL_timer_mutex);
+#if SDL_THREADS_DISABLED
+	checking = SDL_FALSE;
+#endif
 }
 
 static SDL_TimerID SDL_AddTimerInternal(Uint32 interval, SDL_NewTimerCallback callback, void *param)
@@ -185,12 +200,8 @@ static SDL_TimerID SDL_AddTimerInternal(Uint32 interval, SDL_NewTimerCallback ca
 SDL_TimerID SDL_AddTimer(Uint32 interval, SDL_NewTimerCallback callback, void *param)
 {
 	SDL_TimerID t;
-	if ( ! SDL_timer_mutex ) {
-		if ( SDL_timer_started ) {
-			SDL_SetError("This platform doesn't support multiple timers");
-		} else {
-			SDL_SetError("You must call SDL_Init(SDL_INIT_TIMER) first");
-		}
+	if ( ! SDL_timer_started ) {
+		SDL_SetError("You must call SDL_Init(SDL_INIT_TIMER) first");
 		return NULL;
 	}
 	if ( ! SDL_timer_threaded ) {
