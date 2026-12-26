@@ -1,0 +1,7 @@
+sortie audio refusee : resultat de SDL_OpenAudio() : ok
+priorite 5 prise : resultat de SDL_OpenAudio() : ok
+priorite 5 prise : appels de la fonction en 300 ms : ok
+priorite 5 prise : SDL_CloseAudio() : ok
+  0 images 00000000, son : 32768 octets efb69dc5, 0 fichiers lus, 3 taches
+  memoire : 101132 octets de code et de variables, 79651 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

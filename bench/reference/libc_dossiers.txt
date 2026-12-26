@@ -1,0 +1,14 @@
+realpath("image.png") : ok
+realpath("../image.png") : ok
+realpath("b:/x/y/../z/./image.png") : ok
+realpath("a:") : ok
+  fichier cree : un.txt 5 octets 43c2c0d8
+stat() d'un fichier : ok
+readdir() voit tout le dossier : ok
+readdir() trouve le fichier renomme : ok
+closedir() : ok
+chdir("a:") : ok
+getcwd() : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 29584 octets de code et de variables, 2736 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

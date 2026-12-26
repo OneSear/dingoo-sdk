@@ -1,0 +1,5 @@
+premiere session, 3 images : ok
+seconde session, 3 images : ok
+  2 images e0bc8f2e, 0 fichiers lus, 0 taches
+  memoire : 172780 octets de code et de variables, 159163 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

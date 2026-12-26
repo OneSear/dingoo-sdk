@@ -4,5 +4,5 @@ stereo de 62398 trames, puis mono : termine
 mono, puis stereo de 62399 trames : termine
 avant : stereo de 62399 trames, puis mono : 
 apres : stereo de 62399 trames, puis mono : termine
-avant : SIM ERROR: instruction budget exceeded pc=004027a0 arg=00000000 insn=0204102b
+avant : SIM ERROR: instruction budget exceeded pc=00402abc arg=00000000 insn=8d450008
 avant : rc=99

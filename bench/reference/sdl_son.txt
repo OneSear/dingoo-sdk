@@ -1,0 +1,21 @@
+SDL_LockAudio() deux fois de suite, duree en ms : ok
+fonction appelee pendant ce temps : ok
+fonction appelee ensuite, en 100 ms : ok
+verrou suivant, fonction appelee : ok
+SDL_LockAudio() dans la fonction, duree en ms : ok
+SDL_LockAudio() puis SDL_CloseAudio(), duree en ms : ok
+Mix_PlayChannel() dans Mix_ChannelFinished(), sons joues en 500 ms : ok
+Mix_HaltChannel() avec Mix_ChannelFinished(), duree en ms : ok
+tampon a remplir, 8 bits : octets differents du silence : ok
+tampon a remplir, 4 voies : octets differents du silence : ok
+SDL_CloseAudio() pendant la fonction, tampons liberes trop tot : ok
+tampons de  32 echantillons, blocs joues deux fois : ok
+tampons de 128 echantillons, blocs joues deux fois : ok
+tampons de 512 echantillons, blocs joues deux fois : ok
+SDL_BuildAudioCVT(), 8000 Hz vers 44100 Hz, multiple : ok
+SDL_BuildAudioCVT(), 100 Hz vers 44100 Hz, multiple : ok
+SDL_BuildAudioCVT(), 40 Hz, refus : ok
+SDL_BuildAudioCVT(), 0 Hz, refus : ok
+  0 images 00000000, son : 592896 octets e37be960, 0 fichiers lus, 22 taches
+  memoire : 404364 octets de code et de variables, 83763 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,51 @@
+  fichier cree : a.txt 10 octets f9808ff2
+  fichier cree : a.txt 10 octets 81a440c2
+open(O_WRONLY) garde le reste du fichier : ok
+  fichier cree : a.txt 12 octets 5e1e59f5
+open(O_APPEND) ajoute a la fin : ok
+  fichier cree : a.txt 10 octets f9808ff2
+open(O_CREAT | O_EXCL) refuse un fichier qui existe : ok
+open(O_CREAT | O_EXCL) ne l'efface pas : ok
+  fichier cree : a.txt 10 octets 1ffe52e2
+open(O_RDWR) : ok
+  fichier cree : a.txt 1 octets cc0c0364
+open(O_TRUNC) efface le contenu : ok
+open(O_WRONLY) d'un fichier absent : ok
+  fichier cree : a.txt 1 octets ce0c068a
+open(O_CREAT) cree le fichier : ok
+ROW|4096 x fputc()|937740
+fputc() rend l'octet ecrit : ok
+ftell() pendant les ecritures : ok
+  fichier cree : a.txt 4096 octets d9384dc5
+ROW|500 x fprintf()|992418
+  fichier cree : a.txt 4927 octets a0e3f5f2
+500 lignes ecrites puis relues : ok
+rien apres la derniere ligne : ok
+  fichier cree : a.txt 10 octets f9808ff2
+lecture apres une ecriture : ok
+  fichier cree : a.txt 10 octets 1fa3ae6b
+ecritures au milieu et a la fin : ok
+relecture d'un fichier ouvert en ajout : ok
+  fichier cree : a.txt 11 octets 18ab5e7e
+fopen("ab+") : ok
+write() de zero octet : ok
+fmemopen("r+") : lecture : ok
+fmemopen("r+") : ecriture : ok
+fmemopen("r+") : contenu : ok
+fmemopen("a") : ecriture : ok
+fmemopen("a") : contenu : ok
+  fichier cree : 0 1 octets 350ca8af
+  fichier cree : 1 1 octets 340ca71c
+  fichier cree : 2 1 octets 370cabd5
+  fichier cree : 3 1 octets 360caa42
+  fichier cree : 4 1 octets 310ca263
+  fichier cree : 5 1 octets 300ca0d0
+  fichier cree : 6 1 octets 330ca589
+  fichier cree : 7 1 octets 320ca3f6
+  fichier cree : 8 1 octets 3d0cb547
+  fichier cree : 9 1 octets 3c0cb3b4
+open() reprend la place rendue par fdopen() et fclose() : ok
+10 fichiers ouverts a la fois avec open() : ok
+  0 images 00000000, 50 fichiers lus, 0 taches
+  memoire : 32464 octets de code et de variables, 8146 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

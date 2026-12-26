@@ -1,0 +1,4 @@
+MP3 avec une trame trop grande : 8 trames jouees, 1 erreur  ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 126052 octets de code et de variables, 8765 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

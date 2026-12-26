@@ -1,0 +1,16 @@
+fondu de debut de 50 ms : niveau apres 0,8 s : ok
+fondu de fin d'une musique repetee : tampons plus forts que le precedent : ok
+  puis Mix_PlayingMusic() : ok
+pause, fondu de fin, puis Mix_PlayMusic() : duree en ms : ok
+pause, fondu de fin, puis Mix_FreeMusic() : duree en ms : ok
+marches.ogg, premiere seconde : niveau : ok
+Mix_SetMusicPosition(3.2) : ok
+  quatrieme seconde : niveau : ok
+  puis la cinquieme : niveau : ok
+musique relancee pendant la troisieme seconde : niveau du premier tampon : ok
+Mix_FadeInMusicPos(2.2) : niveau : ok
+fondu de debut de 50 ms, puis Mix_FadeOutMusic(500) : ok
+  puis Mix_PlayingMusic() : ok
+  1 images 784ffd1f, son : 1896000 octets b3f63a49, 4 fichiers lus, 2 taches
+  memoire : 425916 octets de code et de variables, 232676 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,6 @@
+MikMod_Init() apres MikMod_RegisterAllDrivers() : ok
+test.mod joue par MikMod : ok
+MikMod_Update() fait avancer le morceau : ok
+  0 images 00000000, 1 fichiers lus, 0 taches
+  memoire : 234940 octets de code et de variables, 392465 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

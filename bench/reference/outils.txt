@@ -1,0 +1,58 @@
+--- Makefile et install
+bibliothèques, toutes correctes : réussi
+avant : bibliothèques oubliées : fgl_image pthread
+apres : bibliothèques oubliées : fgl_image
+avant : bibliothèques, avec une erreur dans sml : réussi
+apres : bibliothèques, avec une erreur dans sml : refusé
+avant : install, avec une erreur dans sml : réussi
+apres : install, avec une erreur dans sml : refusé
+avant : install, sans la variable DINGOO_SDK : réussi
+apres : install, sans la variable DINGOO_SDK : refusé
+avant : install, sans le compilateur : réussi
+apres : install, sans le compilateur : refusé
+avant : make install_full : make[1]: Nothing to be done for 'install_full'.
+apres : make install_full : make install_extra
+avant : make documentation : Doxyfile: Permission denied
+apres : make documentation : doxygen Doxyfile
+make tools, elf2app : compilé
+make tools, bin2h : compilé
+avant : make tools, tga2sprite : absent
+apres : make tools, tga2sprite : compilé
+--- elf2app
+lancé par son chemin : réussi
+avant : trouvé dans PATH : réussi, application fausse
+apres : trouvé dans PATH : réussi, même application
+avant : dossier avec une espace dans son nom : refusé, pas d'application
+apres : dossier avec une espace dans son nom : réussi, même application
+avant : nom de 116 caractères : PLANTAGE, pas d'application
+apres : nom de 116 caractères : réussi, même application
+fichier .elf absent, avec un ancien .bin : refusé, pas d'application
+avant : liste des fonctions du firmware absente : réussi, application fausse
+apres : liste des fonctions du firmware absente : refusé, pas d'application
+--- mipstools_fix
+avant : INFO: Changing bad drive letters to 'c'.
+apres : INFO: Changing bad drive letters to 'g'.
+--- tga2sprite
+24_bits : réussi
+  24_bits : même sprite
+24_bits_avec_commentaire : réussi
+avant :   24_bits_avec_commentaire : sprite faux
+apres :   24_bits_avec_commentaire : même sprite
+24_bits_compressés : réussi
+avant :   24_bits_compressés : sprite faux
+apres :   24_bits_compressés : même sprite
+32_bits : réussi
+avant :   32_bits : sprite faux
+apres :   32_bits : même sprite
+16_bits : réussi
+avant :   16_bits : sprite faux
+apres :   16_bits : même sprite
+avant : 8_bits : réussi
+apres : 8_bits : refusé
+avant :   8_bits : sprite faux
+avant : coupée : réussi
+apres : coupée : refusé
+avant :   coupée : sprite faux
+sprite :  0004 0002 0001 0000 0007 0000 0003 8005 f800 f800 07e0 001f ffff 
+avant : deux images, accès à la mémoire contrôlés : PLANTAGE
+apres : deux images, accès à la mémoire contrôlés : réussi

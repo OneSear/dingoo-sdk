@@ -1,0 +1,17 @@
+TTF_RenderUTF8_Solid(), quatre styles : images : ok
+TTF_RenderUTF8_Shaded(), quatre styles : images : ok
+TTF_RenderUTF8_Blended(), quatre styles : images : ok
+dix lignes, premier affichage : lectures de la police : ok
+ROW|dix lignes, premier affichage|5775100
+dix lignes, affichage suivant : lectures : ok
+ROW|dix lignes, affichage suivant|548826
+dix lignes avec TTF_SetFontStyle() : lectures : ok
+ROW|dix lignes avec TTF_SetFontStyle()|547267
+dix lignes avec des caracteres apres 255 : lectures : ok
+ROW|dix lignes avec des caracteres apres 255|304406
+TTF_RenderGlyph_Solid() souligne, tailles 8 a 13 : images sans soulignement : ok
+TTF_RenderGlyph_Shaded() souligne, tailles 8 a 13 : images sans soulignement : ok
+TTF_RenderGlyph_Blended() souligne, tailles 8 a 13 : images sans soulignement : ok
+  1 images 784ffd1f, 31 fichiers lus, 0 taches
+  memoire : 258056 octets de code et de variables, 118221 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,24 @@
+ROW|Mix_OpenAudio(), memoire (octets)|102908
+voies reservees par MikMod avant le premier morceau : ok
+ROW|MOD avec SDL_mixer, chargement de test.mod|13162461
+ROW|MOD avec SDL_mixer, 1 seconde a 44,1 kHz stereo|6528846
+ROW|MOD avec SDL_mixer, memoire (octets), avec Mix_OpenAudio()|469783
+test.mod charge 20 fois : ok
+octets perdus depuis la cinquieme fois : ok
+ROW|MikMod, 4 voies, 1 seconde a 44,1 kHz stereo|10645809
+ROW|MikMod, 8 voies, 1 seconde a 44,1 kHz stereo|17338516
+ROW|MikMod, 16 voies, 1 seconde a 44,1 kHz stereo|30699672
+voies d'un morceau de 8 voies : ok
+apres le chargement d'un autre morceau de 4 voies : ok
+XM, volume (sur 64) apres EB2 sur une ligne : ok
+XM, boucle de 6 echantillons : elle s'entend : ok
+MED, note d'un motif de 2 voies apres un motif de 4 : sur la premiere voie : ok
+fichier MED coupe : refuse : ok
+fichier IT coupe : refuse : ok
+MED abime, 300 positions : refuse : ok
+XM abime, 300 positions : refuse : ok
+son rouvert, puis un morceau : il s'entend : ok
+son rouvert avec ce morceau encore charge : pas de plantage, rendu ensuite : ok
+  0 images 00000000, son : 1359872 octets 9f917805, 46 fichiers lus, 6 taches
+  memoire : 515100 octets de code et de variables, 476358 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

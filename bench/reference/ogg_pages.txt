@@ -1,0 +1,8 @@
+Fichier d'essai : 55338 octets, 32512 echantillons, 11 pages vides
+Duree annoncee  ok
+Lecture en continu  ok
+ov_pcm_seek(), sauts faux  ok
+ov_raw_seek(), sauts faux  ok
+  0 images 00000000, 1 fichiers lus, 0 taches
+  memoire : 619636 octets de code et de variables, 124182 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

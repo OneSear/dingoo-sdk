@@ -1,0 +1,40 @@
+dma_wait(canal, 1), transfert sans fin : ticks d'attente : ok
+   renvoie false : ok
+dma_wait(canal, 2), transfert sans fin : ticks d'attente : ok
+   renvoie false : ok
+dma_wait(canal, 10), transfert sans fin : ticks d'attente : ok
+   renvoie false : ok
+transfert de 2 ticks, dma_wait(canal, 1) : renvoie false : ok
+   et le transfert n'est pas fini : ok
+   dma_wait(canal, 0) attend la fin : ok
+transfert de 2 ticks, dma_wait(canal, 5) : renvoie true : ok
+asm_disassemble() : lw $a0, 8($sp) : ok
+asm_disassemble() : sw $ra, 16($sp) : ok
+asm_disassemble() : lh $v0, 6($v1) : ok
+asm_disassemble() : lhu $v0, -2($v1) : ok
+asm_disassemble() : sh $v0, 6($v1) : ok
+asm_disassemble() : lb $v0, 3($v1) : ok
+asm_disassemble() : jal 0x80A00E10 : ok
+asm_disassemble() : j 0x80A00E10 : ok
+asm_disassemble() : eret : ok
+asm_disassemble() : tlbwi : ok
+asm_disassemble() : addiu $sp, $sp, -32 : ok
+asm_disassemble() : sltiu $v0, $v1, -1 : ok
+asm_disassemble() : add $v0, $v1, $a0 : ok
+asm_disassemble() : srl $v0, $v1, 4 : ok
+asm_disassemble() : rotr $v0, $v1, 4 : ok
+asm_disassemble() : srlv $v0, $v1, $a0 : ok
+asm_disassemble() : rotrv $v0, $v1, $a0 : ok
+asm_disassemble() : SEB $v0, $v1 : ok
+asm_disassemble() : SEH $v0, $v1 : ok
+asm_disassemble() : WSBH $v0, $v1 : ok
+asm_disassemble() : EXT $v0, $v1, 4, 8 : ok
+asm_disassemble() : INS $v0, $v1, 4, 8 : ok
+asm_disassemble() : RDHWR $v1, $29 : ok
+asm_disassemble() : EI $v0 : ok
+asm_disassemble() : DI $v0 : ok
+asm_disassemble() : nop : ok
+asm_disassemble() : .word 0xFC000000 : ok
+  0 images 00000000, 0 fichiers lus, 2 taches
+  memoire : 34412 octets de code et de variables, 1610 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

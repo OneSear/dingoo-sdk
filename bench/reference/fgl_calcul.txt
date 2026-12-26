@@ -1,0 +1,21 @@
+asin(0.5) : ok
+acos(0.5) : ok
+atan(1) : ok
+atan2(1, -1) : ok
+racine de 2 : ok
+racine d'un nombre negatif : ok
+fgl_uint32_log2(1000) : ok
+fgl_color_set_3f(0.5, 0.25, 0) : ok
+fgl_color_set_3f(1.5, -0.1, 1) : ok
+fgl_color_get_3f(), bleu : ok
+fgl_color_get_3f(), vert : ok
+fgl_enable(FGL_DEPTH_TEST) : ok
+fgl_disable(FGL_DEPTH_WRITE) : refuse : ok
+la profondeur reste testee : ok
+fgl_enable(FGL_DEPTH_TEST) sans profondeur : refuse : ok
+fgl_clear() sans profondeur : ok
+fgl_viewport(10, 20, 200, 100) : le centre : ok
+2000 matrices et sommets au hasard : differences : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 407320 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

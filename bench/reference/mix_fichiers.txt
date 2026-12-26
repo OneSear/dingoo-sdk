@@ -1,0 +1,21 @@
+musique WAV : ok
+musique WAV coupee : ok
+musique WAV, bloc de 5 octets : ok
+musique WAV, longueur inconnue : ok
+musique WAV sans donnees : ok
+musique AIFF : ok
+musique AIFF coupee : ok
+musique AIFF, bloc de 5 octets : ok
+musique AIFF sans donnees : ok
+son AIFF : octets : ok
+  source refermee : ok
+son AIFF coupe : ok
+  source refermee : ok
+fichier inconnu : ok
+  source refermee : ok
+musique WAV, bloc JUNK avant le format : ok
+court.wav charge et libere 30 fois : ok
+coupe.wav refuse 30 fois, puis court.wav 30 fois : ok
+  1 images 784ffd1f, son : 360448 octets eeca6285, 150 fichiers lus, 2 taches
+  memoire : 421804 octets de code et de variables, 120111 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

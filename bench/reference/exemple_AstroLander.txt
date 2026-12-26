@@ -1,0 +1,4 @@
+  fichier cree : scores.dat 0 octets 811c9dc5
+  173 images 093b83a5, son : 65536 octets 92a0636d, 8 fichiers lus, 2 taches
+  memoire : 107168 octets de code et de variables, 743988 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

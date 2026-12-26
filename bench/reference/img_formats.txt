@@ -1,0 +1,28 @@
+BMP 24 bits : ok
+BMP 32 bits, quatrieme octet a 0 : ok
+BMP 32 bits avec transparence : ok
+BMP 16 bits, 3 masques : ok
+BMP 32 bits, 3 masques : ok
+BMP 32 bits, 4 masques, avec transparence : ok
+PNG RVB : ok
+PNG RVB, une couleur transparente : ok
+PNG a palette : ok
+PNG a palette, tRNS opaque : ok
+PNG a palette, une couleur transparente : ok
+PNG a palette, deux couleurs transparentes : ok
+PNG gris : ok
+PNG gris, un gris transparent : ok
+PNG gris de 4 bits, un gris transparent : ok
+PNG gris avec transparence : ok
+PNG RVB avec transparence : ok
+PNG transparent : masques : ok
+  pixels faux, lus avec SDL_GetRGBA() : ok
+  pixels faux apres SDL_DisplayFormatAlpha() : ok
+ROW|PNG transparent 32x32 dessine tel quel|44243
+ROW|PNG transparent 32x32 converti puis dessine|44243
+  meme dessin avec et sans SDL_DisplayFormatAlpha() : ok
+PNG coupe : ok
+IMG_LoadGIF_RW() et 8 autres formats absents : messages d'erreur : ok
+  2 images 98d71c00, 0 fichiers lus, 0 taches
+  memoire : 324660 octets de code et de variables, 212945 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

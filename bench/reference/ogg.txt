@@ -1,2 +1,2 @@
 avant : ret=0 octets PCM=352800 cycles/echantillon stereo=1228 crc=85928334
-apres : ret=0 octets PCM=352800 cycles/echantillon stereo=959 crc=85928334
+apres : ret=0 octets PCM=352800 cycles/echantillon stereo=958 crc=85928334

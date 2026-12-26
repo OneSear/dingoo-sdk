@@ -1,0 +1,19 @@
+inflate() par morceaux de 1 a 60000 octets  ok
+inflateMark() : positions fausses  ok
+inflateBack(), fenetres de 512 octets a 32 Ko  ok
+crc32() et adler32() sur 300 plages  ok
+crc32() : tables de 1 Ko  ok
+ROW|inflate de 60 Ko d'un coup|1026869
+ROW|inflate de 60 Ko par 4 Ko|1232293
+inflate de 60 Ko par 4 Ko : assez rapide  ok
+ROW|inflate de 60 Ko par 100 octets|1886346
+inflate de 60 Ko par 100 octets : assez rapide  ok
+ROW|crc32 de 60 Ko|433869
+ROW|adler32 de 60 Ko|275482
+Niveau 0 avec Z_RLE : octets ecrits hors de la memoire demandee  ok
+Niveau 0 avec Z_RLE : octets justes  ok
+Distances proches de la taille de la fenetre  ok
+inflateBack(), distance d'avant le debut : octets acceptes  ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 295116 octets de code et de variables, 469602 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

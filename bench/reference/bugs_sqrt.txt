@@ -8,11 +8,11 @@ apres : RGB888 : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
 avant : memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
 apres : memcmp(0x80, 0x01) > 0 (correct)
 avant : memalign(32,100) = 0x0000001f POINTEUR INVALIDE
-apres : memalign(32,100) = 0x004d4ee0 ok
+apres : memalign(32,100) = 0x004d4f00 ok
 avant : memalign(32,100) = 0x004ed040 ok
-apres : memalign(32,100) = 0x004d4f60 ok
+apres : memalign(32,100) = 0x004d4f80 ok
 avant : memalign(32,100) = 0x004ed0c0 ok
-apres : memalign(32,100) = 0x004d4fe0 ok
+apres : memalign(32,100) = 0x004d5000 ok
 apres : sqrt(-1) termine
 avant : SIM ERROR: instruction budget exceeded pc=00402f8c arg=00000000 insn=00a0c821
 avant : rc=99

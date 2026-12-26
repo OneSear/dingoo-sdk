@@ -1,0 +1,38 @@
+audio.h seul, C : ok
+audio.h seul, C++ : ok
+entry.h seul, C : ok
+fsys.h seul, C : ok
+fsys.h seul, C++ : ok
+fastmem.h seul, C++ : valeurs fausses : ok
+__cpm_suspend_usbphy() met SPENDN a 0 : ok
+__lcd_hsync_get_hpe() : ok
+LCD_CFG_PDW_MASK : ok
+LCD_VSYNC_VPE_MASK : ok
+__msc_calc_slow_clk_divisor() : ok
+__uart_enable() : ok
+__uart_set_8n1() : ok
+__uart_set_baud(12000000, 9600 * 2) : ok
+   LCR : ok
+__uart_set_baud(12000000, 1200) : ok
+__uart_enable_receive_irq() : ok
+__uart_disable_receive_irq() : ok
+__uart_transmit_end() : ok
+__rtc_get_1Hz_flag() : ok
+__rtc_get_alarm_flag() : ok
+__rtc_get_1Hz_flag(), bit a 0 : ok
+__rtc_get_alarm_flag(), bit a 1 : ok
+__rtc_get_second() : ok
+__rtc_set_adjc_val(0x123) : ok
+__rtc_get_adjc_val() : ok
+__rtc_get_nc1Hz_val() : ok
+__rtc_RGR_is_locked() : ok
+__rtc_status_*() : ok
+__ssi_set_spi_clock_phase(1), bit 1 : ok
+__ssi_set_spi_clock_polarity(1), bit 0 : ok
+__ssi_set_spi_clock_phase(0) : ok
+__msc_set_cmdat_write() et _res_format(R2) : ok
+__msc_set_cmdat_read() : ok
+__dmac_channel_set_rdil(3, 5) : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 27012 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

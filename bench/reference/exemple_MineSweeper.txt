@@ -1,0 +1,3 @@
+  150 images 4af3bff6, 1 fichiers lus, 0 taches
+  memoire : 52172 octets de code et de variables, 186486 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

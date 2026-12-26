@@ -1,0 +1,38 @@
+rand() & 1 change une fois sur deux : ok
+deux rand() % 4 de suite sont independants : ok
+rand() % 64, rand() % 64 : cases atteintes d'une grille : ok
+INT_MIN est negatif : ok
+LONG_MIN et LLONG_MIN sont negatifs : ok
+-1 < UCHAR_MAX et USHRT_MAX : ok
+INT32_MIN est negatif : ok
+UINT8_C(200) : ok
+UINT16_C(50000) : ok
+atof("1e3") : ok
+atof("-2.5e-1") : ok
+strtod("2em") : ok
+strtod("2em") s'arrete avant "em" : ok
+strtol("-99999999999") : ok
+strtol("0xg", 16) s'arrete sur "x" : ok
+isprint(0x1F) : ok
+isgraph(' ') : ok
+longjmp(env, 0) : setjmp() rend 1 : ok
+ROW|qsort() 1000 entiers|551852
+ROW|qsort() 1000 structures de 24 octets|1113429
+qsort() : ok
+expf() : 0.50 ulp d'ecart au plus : ok
+ROW|expf()|221
+logf() : 0.50 ulp d'ecart au plus : ok
+ROW|logf()|222
+log10f() : 0.50 ulp d'ecart au plus : ok
+ROW|log10f()|233
+powf() : 0.52 ulp d'ecart au plus : ok
+ROW|powf()|393
+fmodf() : 0.00 ulp d'ecart au plus : ok
+ROW|fmodf()|98
+ROW|sqrt()|330
+sqrt(2) : ok
+rint(3.5) : ok
+rint(390178.75) : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 92404 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,13 +1,18 @@
-ROW|sin()|2818
-ROW|sinf()|208
+ROW|sin()|2806
+ROW|sinf()|204
 ROW|cosf()|204
 ROW|tanf()|498
-ROW|atan2()|3133
+ROW|atan2()|3128
 ROW|atan2f()|370
-ROW|acosf()|748
-ROW|sqrt()|1075
+ROW|acosf()|754
+ROW|sqrt()|375
 ROW|sqrtf()|126
 ROW|floorf()|28
 ROW|fabsf()|3
-ROW|longueur d'un vecteur, avec sqrt()|1232
-ROW|longueur d'un vecteur, avec sqrtf()|278
+ROW|expf()|248
+ROW|logf()|210
+ROW|log10f()|221
+ROW|powf()|427
+ROW|fmodf()|57
+ROW|longueur d'un vecteur, avec sqrt()|520
+ROW|longueur d'un vecteur, avec sqrtf()|277

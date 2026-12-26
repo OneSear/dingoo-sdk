@@ -1,0 +1,25 @@
+triangle dans l'image : ok
+triangle qui depasse a gauche d'un demi-pixel : ok
+triangle qui depasse a gauche, en haut de l'image : ok
+triangle qui depasse a droite : ok
+triangle qui depasse en haut et en bas : ok
+triangle tres mince : ok
+triangle plat en haut et tres penche : ok
+triangle bien plus grand que l'image : ok
+triangle sans FGL_CLIP, sommets dans le desordre : ok
+triangle cache par un autre, avec un sommet plus loin que tout : ok
+degrade qui finit au noir : pixels trop clairs : ok
+profondeur qui finit a 0 : pixels trop loin : ok
+sprite dans l'image : ok
+sprite qui depasse a gauche : ok
+sprite qui depasse a droite : ok
+sprite qui depasse en haut : ok
+sprite qui depasse en bas : ok
+sprite retourne qui depasse a gauche : ok
+sprite retourne qui depasse a droite : ok
+sprite de la taille de l'image : ok
+sprite plus grand que l'image, de 64x48 : ok
+triangle plus grand que l'image, de 64x48 : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 556796 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

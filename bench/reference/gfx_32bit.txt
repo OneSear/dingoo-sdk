@@ -3,28 +3,28 @@ gfx_rect_fill_draw 400 dessins, ecarts=0
 sprite_draw        400 dessins, ecarts=0
 gfx_font_print     200 dessins, ecarts=0
 gfx_tri_fill_draw  400 dessins, ecarts=0
-ROW|gfx_tex_draw fond 320x240|722052
-ROW|gfx_tex_draw tuile 32x32|4718
+ROW|gfx_tex_draw fond 320x240|722134
+ROW|gfx_tex_draw tuile 32x32|4529
 ROW|sprite_draw disque 32x32|4647
 ROW|gfx_rect_fill_draw 100x50|39764
-ROW|gfx_rect_draw 100x50|1084
-ROW|gfx_font_print 13 car. 8x8|8123
-ROW|gfx_line_draw (10,10)-(200,100)|2533
-ROW|gfx_tri_fill_draw, triangle de 100x100|39744
-ROW|gfx_render_target_clear|334394
-ROW|display_flip par copie|366652
-ROW|display_flip direct|2892
+ROW|gfx_rect_draw 100x50|1078
+ROW|gfx_font_print 13 car. 8x8|8120
+ROW|gfx_line_draw (10,10)-(200,100)|2539
+ROW|gfx_tri_fill_draw, triangle de 100x100|39497
+ROW|gfx_render_target_clear|334356
+ROW|display_flip par copie|366768
+ROW|display_flip direct|2932
 ROW|gfx_tex_draw_flip 32x32|8162
 ROW|sprite_draw_flip 32x32|8515
-ROW|gfx_tex_draw_scaled 32x32 en 64x64|57613
-ROW|sprite_draw_scaled 32x32 en 64x64|46201
-ROW|gfx_tex_draw_alpha 32x32, moitie|16724
-ROW|gfx_tex_draw_alpha 32x32, quart|33940
-ROW|sprite_draw_alpha 32x32, moitie|45112
-ROW|sprite_draw_alpha 32x32, quart|45112
-ROW|gfx_tex_draw_alpha 320x240, moitie|1595672
-ROW|gfx_tex_draw_alpha 320x240, quart|2916463
-ROW|gfx_rect_fill_draw_alpha 320x240, moitie|992323
-ROW|gfx_rect_fill_draw_alpha 320x240, quart|1730644
-ROW|gfx_circle_draw, rayon 50|15345
-ROW|gfx_circle_fill_draw, rayon 50|89618
+ROW|gfx_tex_draw_scaled 32x32 en 64x64|57805
+ROW|sprite_draw_scaled 32x32 en 64x64|46195
+ROW|gfx_tex_draw_alpha 32x32, moitie|16541
+ROW|gfx_tex_draw_alpha 32x32, quart|33757
+ROW|sprite_draw_alpha 32x32, moitie|45115
+ROW|sprite_draw_alpha 32x32, quart|45115
+ROW|gfx_tex_draw_alpha 320x240, moitie|1594248
+ROW|gfx_tex_draw_alpha 320x240, quart|2915039
+ROW|gfx_rect_fill_draw_alpha 320x240, moitie|992290
+ROW|gfx_rect_fill_draw_alpha 320x240, quart|1730608
+ROW|gfx_circle_draw, rayon 50|15261
+ROW|gfx_circle_fill_draw, rayon 50|89342

@@ -1,2 +1,2 @@
-trames=78 decode=380818 synth=417532 cycles/trame  crc=73c44a42
+trames=78 decode=381005 synth=388292 cycles/trame  crc=73c44a42
 mad_f_mul() : ecart maximal 1

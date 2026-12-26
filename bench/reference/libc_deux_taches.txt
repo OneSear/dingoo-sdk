@@ -1,0 +1,11 @@
+  fichier cree : journal.txt 28880 octets 800c1fe3
+carte lente : lignes justes : 400 sur 400 et 400 sur 400, lignes abimees : 0 : ok
+  fichier cree : journal.txt 549238 octets d28e3ec5
+interruption a chaque instruction : lignes justes : 9576 sur 9576 et 5132 sur 5132, lignes abimees : 0 : ok
+  fichier cree : a.txt 1 octets e40c292c
+  fichier cree : b.txt 1 octets e70c2de5
+deux fopen() a la fois : fichiers connus : 2500 fois sur 2500 : ok
+deux open() a la fois : fichiers ecrits et fermes : 5000 fois sur 5000 : ok
+  0 images 00000000, 25002 fichiers lus, 4 taches
+  memoire : 75688 octets de code et de variables, 4238 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

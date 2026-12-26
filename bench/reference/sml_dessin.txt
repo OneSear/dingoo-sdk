@@ -1,0 +1,38 @@
+gfx_init(), ecran RGB565 accepte : ok
+gfx_init(), ecran RGBA4444 accepte : ok
+gfx_init(), ecran CLUT8 refuse : ok
+gfx_init(), ecran GRAY4 refuse : ok
+gfx_init(), ecran RGB888 refuse : ok
+ecran de 200x100, lignes espacees de 256 : point a sa place : ok
+   rectangle, pixels faux : ok
+palette allouee par display_create(), que display_delete() doit liberer : ok
+ligne (-25809, -29960) - (23043, 26721), pixels qui manquent : ok
+ligne (-26600, -20564) - (31852, 24622), pixels qui manquent : ok
+ligne (22049, -28671) - (-14064, 18922), pixels qui manquent : ok
+ligne (15795, 15780) - (-18168, -18609), pixels qui manquent : ok
+ligne (32184, 25408) - (-13044, -10459), pixels qui manquent : ok
+ligne (25493, -20037) - (-25552, 20389), pixels qui manquent : ok
+ligne (-24930, 22064) - (28472, -24987), pixels qui manquent : ok
+ligne (24311, 29641) - (-24303, -29332), pixels qui manquent : ok
+ligne (-32768, 0) - (32767, 239), pixels qui manquent : ok
+ligne (-300, -200) - (500, 400), pixels qui manquent : ok
+triangle (24090, 199) (-26111, 125) (25028, -30508) juste : ok
+200 triangles dans -32768..32767, nombre de faux : ok
+ROW|ligne (10, 10) - (200, 100)|3103
+ROW|ligne (-10, -10) - (400, 300)|9115
+ROW|ligne (-26600, -20564) - (31852, 24622)|11716
+ROW|triangle de 100x100|11923
+ROW|triangle de 6x5|663
+ROW|triangle de 51139x30707|136654
+  fichier cree : small.tga 3618 octets fdedd331
+gfx_tex_save_tga(), image de 40x30 : ok
+  fichier cree : big.tga 18 octets 2cf34d17
+gfx_tex_save_tga(), carte pleine : ok
+  fichier cree : small.spr 2422 octets 4f7bd428
+sprite_save(), image de 40x30 : ok
+  fichier cree : big.spr 960062 octets ab1a4911
+sprite_save(), carte pleine : ok
+gfx_init(NULL) : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 1024636 octets de code et de variables, 1924072 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

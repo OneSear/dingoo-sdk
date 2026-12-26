@@ -1,0 +1,15 @@
+SDL_Flip(), mode 160x120,  8 bits : ok
+SDL_Flip(), mode 160x120, 16 bits : ok
+SDL_Flip(), mode 160x120, 32 bits : ok
+SDL_Flip(), mode 256x224,  8 bits : ok
+SDL_Flip(), mode 256x224, 16 bits : ok
+SDL_Flip(), mode 256x224, 32 bits : ok
+SDL_Flip(), mode 320x200,  8 bits : ok
+SDL_Flip(), mode 320x200, 16 bits : ok
+SDL_Flip(), mode 320x200, 32 bits : ok
+SDL_Flip(), mode 320x240,  8 bits : ok
+SDL_Flip(), mode 320x240, 16 bits : ok
+SDL_Flip(), mode 320x240, 32 bits : ok
+  1 images 09e9a32f, 0 fichiers lus, 0 taches
+  memoire : 330036 octets de code et de variables, 466499 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

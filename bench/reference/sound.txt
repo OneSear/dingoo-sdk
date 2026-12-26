@@ -1,5 +1,5 @@
 mixages faux : 0 sur 120
-ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|67928|10402|6.53
-ROW|mixeur 8 voies stereo|731756|294559|2.48
-ROW|mixeur 8 voies mono|722591|354588|2.04
-ROW|mixeur 8 voies mono, 8 bits, 22 050 Hz|-|1132964|-
+ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|67928|10369|6.55
+ROW|mixeur 8 voies stereo|731756|294554|2.48
+ROW|mixeur 8 voies mono|722591|354612|2.04
+ROW|mixeur 8 voies mono, 8 bits, 22 050 Hz|-|1132918|-

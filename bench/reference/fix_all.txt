@@ -9,7 +9,7 @@ apres : sin et cos, de -10 a 10 tours :  8235481 angles, erreur max 1 et 1
 avant : sin et cos, toutes grandeurs :  2153946 angles, erreur max 2576 et 2576
 apres : sin et cos, toutes grandeurs :  2153946 angles, erreur max 2 et 2
 avant : tan, de -1 a 1 radian : erreur max 10
-apres : tan, de -1 a 1 radian : erreur max 4
+apres : tan, de -1 a 1 radian : erreur max 3
 apres : tan, autour de pi/2 : 16384 21845 -32768 -32768 -32768 -32768 -32768 -21845
 avant : asin et acos, toutes les valeurs : erreur max 1.5708 et 1.5708 rad
 apres : asin et acos, toutes les valeurs : erreur max 0.0102 et 0.0102 rad

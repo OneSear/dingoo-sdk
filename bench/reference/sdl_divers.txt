@@ -1,0 +1,35 @@
+SDL_Init(SDL_INIT_EVERYTHING), resultat : ok
+SDL_SetTimer() sans SDL_INIT_TIMER, refus : ok
+SDL_GetVideoInfo() avant le premier mode, largeur : ok
+SDL_GetVideoInfo() avant le premier mode, hauteur : ok
+SDL_SetVideoMode(0, 0, ...) : ok
+points de la fleche non demandee,  8 bits : ok
+points de la fleche non demandee, 16 bits : ok
+points de la fleche non demandee, 32 bits : ok
+points du mode precedent autour d'un mode plus petit : ok
+points de la fleche demandee, 16 bits : ok
+points de la fleche cachee, 16 bits : ok
+points de la fleche demandee, 32 bits : ok
+SDL_FillRect() avec une zone de decoupe vide, octets modifies : ok
+SDL_SoftStretch(), points faux : ok
+ROW|SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits|486990
+ROW|SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits|987513
+ROW|SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits|371536
+SDL_ReadBE64(), mot bas : ok
+SDL_ReadBE64(), mot haut : ok
+SDL_strlcpy() et SDL_strlcat() en C++ : ok
+touches recues : ok
+touches dont le code unicode est faux : ok
+SDL_SetTimer(), resultat : ok
+SDL_SetTimer(20, ...), appels en 400 ms avec SDL_Delay() : ok
+SDL_SetTimer(20, ...), appels en 400 ms avec SDL_PollEvent() : ok
+SDL_SetTimer(0, NULL), appels ensuite : ok
+SDL_AddTimer(50, ...), appels en 500 ms : ok
+SDL_AddTimer(100, ...), appels en 500 ms : ok
+SDL_AddTimer() avec un resultat nul, appels : ok
+SDL_PushEvent() dans une minuterie, evenements recus : ok
+SDL_RemoveTimer(), appels ensuite : ok
+  et de l'autre minuterie : ok
+  14 images abdcf7c2, 0 fichiers lus, 0 taches
+  memoire : 186556 octets de code et de variables, 1031023 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

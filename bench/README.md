@@ -3,17 +3,17 @@
 Ce dossier permet de refaire les mesures et les essais de l'[analyse des performances](../ANALYSE_PERFORMANCES.md). Il suffit d'avoir Docker.
 
 ```sh
-./run.sh              # tous les tests, puis comparaison avec reference/
+./run.sh              # tous les tests, exemples et petites applications compris, puis comparaison avec reference/
 ./run.sh gfx sound    # quelques tests seulement, avec leurs résultats
 ./run.sh qemu         # vérifie que QEMU calcule la même chose que le simulateur
-./run.sh sdk          # compile tout le SDK, puis lance son application de test et ses 21 exemples
+./run.sh sdk          # compile tout le SDK, puis lance l'application de test de ses auteurs, les 21 exemples et les petites applications
 ./run.sh gcc12        # compile les bibliothèques C du SDK avec GCC 12 et affiche ce qui bloque
 ./run.sh clean        # vide build/
 ```
 
-La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent environ deux minutes avec quatre cœurs.
+La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent environ trois minutes avec quatre cœurs.
 
-Chaque test est lancé deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Chacun est compilé avec les options de ses propres Makefiles. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
+La plupart des tests sont lancés deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Chacun est compilé avec les options de ses propres Makefiles. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
 
 Le SDK du dépôt est monté en lecture seule : les tests ne peuvent pas le modifier. Les résultats vont dans `build/out/`, que Git ignore.
 
@@ -23,13 +23,15 @@ Les lignes `ROW` donnent les durées : `ROW|mesure|avant|après|rapport`. Elles
 
 Les autres lignes donnent le résultat des vérifications. Quand il change d'un SDK à l'autre, il y a deux lignes, qui commencent par `avant :` et `apres :`.
 
+Les petites applications n'ont pas de version « avant ». Chaque vérification y finit par `ok`, ou par `FAUX` suivi de la valeur obtenue. Le petit firmware ajoute ensuite trois lignes : les images, les sons et les fichiers, puis la mémoire, enfin `fin normale` ou le premier problème rencontré.
+
 Sans modification du SDK, les résultats doivent être identiques à ceux de `reference/`. Après une modification, `./run.sh` affiche chaque ligne qui a changé. Un simple déplacement du code en mémoire peut faire varier une durée de quelques pour cent.
 
 Seul `opt_O3_unroll` peut différer sans raison : avec `-funroll-loops`, GCC 4.1.2 ne produit pas toujours le même code. Il suffit alors de recompiler, après `./run.sh clean`.
 
 Avec le SDK d'origine, les tests `bugs_sqrt`, `bugs_mixer` et `trig` finissent exprès sur `instruction budget exceeded` : ils montrent des boucles sans fin.
 
-Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt reference/`.
+Pour adopter les nouveaux résultats comme références, après un `./run.sh` complet : `cp build/out/*.txt reference/`.
 
 ## Tests
 
@@ -59,21 +61,55 @@ Pour adopter les nouveaux résultats comme références : `cp build/out/*.txt r
 | `time` | Heure, date et durées | 6.1 |
 | `hw` | Fréquence du processeur, réglage de la mémoire vive et DMA | 6.1 et 8 |
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
-| `apps` (avec `./run.sh sdk`) | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
+| `outils` | `elf2app`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 6.3 |
+| `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
+| Un dossier de `apps/` | Une petite application (voir ci-dessous) | 3.11 à 3.13 et 6.3 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
+
+## Petites applications
+
+Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le lancer : `./run.sh sdl_son mod_effets`. Le début du nom dit ce qu'il vérifie :
+
+| Début du nom | Contenu |
+|---|---|
+| `fgl_` | 3D : dessins au hasard comparés à un calcul exact, textures, modèles, durées |
+| `sdl_` | SDL : petits modes, son, fichiers WAV et BMP, minuteries |
+| `mix_`, `ttf_`, `img_` | SDL_mixer, SDL_ttf et SDL_image |
+| `mod_` | Musiques MOD, S3M, XM, IT et MED, avec modplay et MikMod |
+| `mp3_`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels |
+| `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices |
+| `sml_`, `clavier_` | SML, registres du processeur, en-têtes et clavier à l'écran |
+| `libc_`, `cpp_`, `pthread_` | Bibliothèque C, C++ et threads |
+| `exemple_` | Un exemple du SDK, rejoué avec d'autres touches ou d'autres fichiers |
+
+Pour en ajouter une, il suffit de créer un dossier avec un `main.c` ou un `main.cpp`. Elle est compilée comme une vraie application, avec toutes les bibliothèques du SDK. Les autres fichiers du dossier lui sont accessibles, comme s'ils étaient sur la carte de la console.
+
+Un fichier `touches.txt` choisit les touches de la partie. Chacune de ses lignes contient un moment, en pas de 10 ms, puis les touches appuyées pendant 10 pas :
+
+| Caractère | Touche |
+|---|---|
+| `A`, `B`, `X`, `Y`, `L`, `R` | les boutons du même nom |
+| `^`, `v`, `<`, `>` | les directions |
+| `S` | START |
+| `Q` | START et SELECT ensemble |
+| `F` | aucune : le système demande à l'application de se fermer |
+
+Le fichier peut contenir 32 touches au plus. Sans `F`, le système demande la fermeture au bout de 8 secondes.
 
 ## Contenu du dossier
 
 - `mipsim.c` : le simulateur. Ses options et ses hypothèses sont décrites au début du fichier.
+- `apps/` : les petites applications.
 - `src/` : les programmes de test (`t_*.c`) et ce qui remplace le firmware (`stubs*.c`, `fsys.h`).
-- `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM.
+- `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples et des petites applications. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM.
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
+- `src/fgl_essai.h` et `src/mod_essai.h` : la même chose pour la 3D, et de quoi écrire de petits morceaux de musique.
+- `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
 - `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
-- `pcmdiff.c`, `ieee.c`, `fixall.c` et `floatall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
+- `pcmdiff.c`, `ieee.c`, `fixall.c` et `floatall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe, les fonctions `float` de libm et `sqrt()`. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG.
 - `reference/` : les résultats de l'analyse.
-- `crt/`, `patches/`, `src/fast_*` et `src/old_memcpy.inc` : les premiers essais. Leur contenu est passé dans le SDK et le banc ne s'en sert plus.
 
 ## Pour conserver le banc longtemps
 

@@ -1,0 +1,32 @@
+16 sons, numeros nuls : ok
+17e son, refuse : ok
+une place libre apres sound_stop() d'un son : ok
+sound_stop(0) arrete tous les sons : ok
+mtaudio_pause(true) arrete le son : ok
+apres sound_term() et sound_init(), le son est joue : ok
+WAV de 8 bits, mono : valeurs fausses : ok
+WAV de 8 bits, mono : nombre de bits du son : ok
+WAV de 8 bits, mono : sound_play() le joue : ok
+WAV de 16 bits, stereo : valeurs fausses : ok
+WAV de 16 bits, stereo : nombre de bits du son : ok
+WAV de 16 bits, stereo : sound_play() le joue : ok
+WAV de 24 bits, mono : valeurs fausses : ok
+WAV de 24 bits, mono : nombre de bits du son : ok
+WAV de 24 bits, mono : sound_play() le joue : ok
+WAV de 24 bits, stereo : valeurs fausses : ok
+WAV de 24 bits, stereo : nombre de bits du son : ok
+WAV de 24 bits, stereo : sound_play() le joue : ok
+WAV de 32 bits, mono : valeurs fausses : ok
+WAV de 32 bits, mono : nombre de bits du son : ok
+WAV de 32 bits, mono : sound_play() le joue : ok
+WAV de 32 bits, stereo : valeurs fausses : ok
+WAV de 32 bits, stereo : nombre de bits du son : ok
+WAV de 32 bits, stereo : sound_play() le joue : ok
+WAV de 24 bits : ses valeurs arrivent a la sortie audio : ok
+WAV de 0 bit refuse : ok
+WAV de 12 bits refuse : ok
+WAV de 20 bits refuse : ok
+sound_play() sans sound_init() : ok
+  0 images 00000000, son : 158464 octets 8c477dbe, 0 fichiers lus, 8 taches
+  memoire : 185280 octets de code et de variables, 87774 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,36 @@
+control_lock(timer_resolution / 2) : 500 ms, a 20 ms pres : ok
+vrtkey_init() : ok
+ROW|vrtkey_init()|437057
+variable font du programme : ok
+variable state du programme : ok
+variable width du programme : ok
+variable height du programme : ok
+variable cursorPosition du programme : ok
+variable caps du programme : ok
+limite de 8, texte de 0, 20 touches : longueur : ok
+limite de 8, texte de 7, 20 touches : longueur : ok
+limite de 8, texte de 10, 20 touches : longueur : ok
+limite de 1, texte de 0, 5 touches : longueur : ok
+limite de 256, texte de 0, 270 touches : longueur : ok
+limite de 300, texte de 0, 320 touches : longueur : ok
+effacer au milieu : ok
+effacer tout ce qui precede : ok
+long texte, curseur au bout : la fin du texte est montree : ok
+curseur au debut : le debut du texte est montre : ok
+pixels hors du clavier : ok
+ROW|vrtkey_draw(), texte de 54 caracteres|327928
+48 images du clavier, somme de controle : ok
+vrtkey_init(), une seconde fois : ok
+48 images du clavier, somme de controle : ok
+vrtkey_term() ferme le clavier : ok
+vrtkey_init() apres deux vrtkey_term() : ok
+48 images du clavier, somme de controle : ok
+variable font du programme : ok
+variable state du programme : ok
+variable width du programme : ok
+variable height du programme : ok
+variable cursorPosition du programme : ok
+variable caps du programme : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 38816 octets de code et de variables, 185958 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

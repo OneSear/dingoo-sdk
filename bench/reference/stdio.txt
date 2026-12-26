@@ -9,7 +9,7 @@ avant : fread de 2 octets : 4001 appels au firmware
 apres : fread de 2 octets : 17 appels au firmware
 fread de 4000 octets : 2 appels au firmware
 lectures justes
-ROW|fgetc, 4000 octets|586476|181056|3.24
-ROW|fgets, 4000 octets|557491|158382|3.52
-ROW|fread de 2 octets, 4000 octets|318341|257855|1.23
-ROW|fread de 4000 octets, 4000 octets|35270|7379|4.78
+ROW|fgetc, 4000 octets|586393|181722|3.23
+ROW|fgets, 4000 octets|557185|158772|3.51
+ROW|fread de 2 octets, 4000 octets|330415|270480|1.22
+ROW|fread de 4000 octets, 4000 octets|35307|7750|4.56

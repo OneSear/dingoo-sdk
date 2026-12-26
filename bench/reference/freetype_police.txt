@@ -1,0 +1,31 @@
+ROW|FreeType : FT_Init_FreeType()|128149
+ROW|FreeType : FT_New_Memory_Face()|58002
+Police simple
+Dessin normal  ok
+ROW|FreeType, 76 lettres : Dessin normal|8840320
+Dessin sans ajustement  ok
+ROW|FreeType, 76 lettres : Dessin sans ajustement|4757682
+Dessin avec l'ajustement automatique  ok
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|8329298
+Dessin avec l'ajustement leger  ok
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7564878
+Dessin en noir et blanc  ok
+ROW|FreeType, 76 lettres : Dessin en noir et blanc|8106683
+Dessin pour ecran LCD  ok
+ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8668262
+Erreurs  ok
+Police variable (style par defaut)
+Dessin normal  ok
+Dessin sans ajustement  ok
+Dessin avec l'ajustement automatique  ok
+Dessin avec l'ajustement leger  ok
+Dessin en noir et blanc  ok
+Dessin pour ecran LCD  ok
+Erreurs  ok
+Le reglage des polices variables rend une erreur  ok
+Modules utiles  ok
+Modules des polices PostScript  ok
+Memoire du programme : assez petite  ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 191584 octets de code et de variables, 35533 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,23 @@
+  fichier cree : essai.tga 7029 octets 29ea6474
+fgl_texture_save_tga() : ok
+fgl_texture_load_tga() : l'image relue est la meme : ok
+  fichier cree : bas.tga 7034 octets 36ae6ef7
+  fichier cree : coupe.tga 1253 octets 21f256e3
+TGA de bas en haut, avec un texte d'identification : ok
+TGA coupe : ce qui manque est noir : ok
+  fichier cree : vide.tga 7 octets cdce3ac6
+TGA de 7 octets : refuse : ok
+TGA absent : refuse : ok
+texture de 4 Go : refusee : ok
+  fichier cree : grand.tga 1047570 octets 6aabc031
+fgl_texture_save_tga() quand la carte est pleine : ok
+fgl_texture_mipmap() : ok
+tailles des textures reduites : ok
+premiere texture reduite : ok
+deuxieme texture reduite : ok
+texture rouge : ok
+texture supprimee pendant qu'elle sert : ok
+fgl_texture_bind(NULL) : ok
+  0 images 00000000, 5 fichiers lus, 0 taches
+  memoire : 414996 octets de code et de variables, 1058484 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

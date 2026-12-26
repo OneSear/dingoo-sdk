@@ -1,0 +1,9 @@
+MOD, 9xx sur une voie vide : ok
+MOD, E9x sur une voie vide : ok
+MOD, arpege et E5x sur une voie vide : ok
+S3M, Qxy sur une voie vide : ok
+XM, fin de note sur une voie vide : ok
+XM, glissement vers une note sur une voie vide : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 184264 octets de code et de variables, 64144 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

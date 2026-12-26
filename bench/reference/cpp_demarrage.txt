@@ -1,0 +1,17 @@
+1. constructeur, priorite 200 : ok
+2. constructeur, priorite 2000 : ok
+3. constructeur 1 : ok
+4. constructeur 2 : ok
+5. main() : ok
+argv[argc] est NULL : ok
+6. atexit() 2 : ok
+7. destructeur de la variable locale : ok
+8. atexit() 1 : ok
+9. destructeur 2 : ok
+10. destructeur 1 : ok
+11. destructeur, priorite 2000 : ok
+12. destructeur, priorite 200 : ok
+  fichier cree : journal.txt 328 octets c069cd93
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 33008 octets de code et de variables, 2150 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

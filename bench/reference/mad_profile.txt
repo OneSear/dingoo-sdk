@@ -27,31 +27,31 @@ trames=78 decode=471622 synth=739353 cycles/trame  crc=7c3b4f1a
   0.0%         3036 cyc          138 insn  memmove
   0.0%          277 cyc           26 insn  mad_stream_init
 apres
-trames=78 decode=406067 synth=479270 cycles/trame  crc=73c44a42
+trames=78 decode=406259 synth=384949 cycles/trame  crc=73c44a42
 mad_f_mul() : ecart maximal 1
--- profile (74681021 cycles)
- 32.3%     24111949 cyc     13406654 insn  synth_full
- 17.7%     13230598 cyc      9401184 insn  dct32
- 13.5%     10094832 cyc      7428965 insn  III_imdct_l
- 11.3%      8438639 cyc      5031989 insn  mad_layer_III
-  7.5%      5607540 cyc      3635861 insn  main
-  4.9%      3629514 cyc      1402092 insn  III_overlap
-  4.8%      3558678 cyc      2503296 insn  III_aliasreduce
-  3.0%      2232438 cyc      1902902 insn  fastsdct
-  1.6%      1184859 cyc       838072 insn  mad_bit_read
-  1.1%       848392 cyc       655944 insn  III_requantize
-  1.1%       848059 cyc       521664 insn  III_imdct_s
-  0.4%       286425 cyc       239616 insn  III_freqinver
-  0.3%       224438 cyc        75144 insn  _memcpy
-  0.1%        83425 cyc         8136 insn  mad_header_decode
-  0.1%        75548 cyc         9465 insn  decode_header
-  0.1%        52281 cyc         3300 insn  mad_frame_decode
-  0.0%        36372 cyc         3276 insn  mad_synth_frame
-  0.0%        32549 cyc         3160 insn  mad_timer_set
-  0.0%        30010 cyc         9156 insn  mad_bit_skip
-  0.0%        24378 cyc        18446 insn  calloc
+-- profile (67336517 cycles)
+ 25.0%     16823313 cyc     11007512 insn  synth_full
+ 19.6%     13165043 cyc      9401184 insn  dct32
+ 15.0%     10126432 cyc      7428965 insn  III_imdct_l
+ 12.5%      8443877 cyc      5035845 insn  mad_layer_III
+  8.3%      5606276 cyc      3635861 insn  main
+  5.4%      3639149 cyc      1402092 insn  III_overlap
+  5.3%      3556035 cyc      2503296 insn  III_aliasreduce
+  3.3%      2223106 cyc      1902902 insn  fastsdct
+  1.7%      1165583 cyc       838072 insn  mad_bit_read
+  1.3%       875030 cyc       655944 insn  III_requantize
+  1.3%       849655 cyc       521664 insn  III_imdct_s
+  0.4%       286368 cyc       239616 insn  III_freqinver
+  0.3%       228667 cyc        75144 insn  _memcpy
+  0.1%        68266 cyc         8136 insn  mad_header_decode
+  0.1%        56104 cyc         9465 insn  decode_header
+  0.1%        54473 cyc         3300 insn  mad_frame_decode
+  0.0%        32128 cyc         9156 insn  mad_bit_skip
+  0.0%        32060 cyc         3276 insn  mad_synth_frame
+  0.0%        29782 cyc         3160 insn  mad_timer_set
+  0.0%        24379 cyc        18446 insn  calloc
   0.0%        18857 cyc         7171 insn  mad_frame_mute
-  0.0%        10448 cyc         1180 insn  mad_bit_init
+  0.0%        10779 cyc         1180 insn  mad_bit_init
   0.0%         7677 cyc         2320 insn  mad_synth_mute
-  0.0%         4733 cyc         1254 insn  mad_bit_nextbyte
-  0.0%         4180 cyc         2808 insn  mad_bit_length
+  0.0%         4477 cyc         1254 insn  mad_bit_nextbyte
+  0.0%         4124 cyc         2808 insn  mad_bit_length

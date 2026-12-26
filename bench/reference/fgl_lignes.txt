@@ -1,0 +1,28 @@
+ligne horizontale : ok
+ligne verticale : ok
+ligne peu penchee : ok
+ligne tres penchee : ok
+la meme, a l'envers : ok
+ligne qui descend vers la gauche : ok
+ligne d'un seul pixel : ok
+ligne brisee : nombre de pixels : ok
+ligne brisee : dernier segment : ok
+contour : nombre de pixels : ok
+points : nombre de pixels : ok
+points : leur place : ok
+degrade du rouge au bleu : debut : ok
+degrade du rouge au bleu : milieu : ok
+degrade du rouge au bleu : fin : ok
+sommets blancs, couleur courante verte : ok
+ligne a moitie cachee : ok
+ligne qui sort a gauche : ok
+ligne qui sort a droite : ok
+ligne qui sort en haut : ok
+ligne qui sort en bas : ok
+ligne a gauche de l'image : ok
+diagonale bien plus longue que l'image : ok
+points hors de l'image : ok
+500 lignes au hasard : pixels hors de l'image : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 405952 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

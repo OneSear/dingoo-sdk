@@ -1,0 +1,3 @@
+  61 images 9dfb36db, 0 fichiers lus, 0 taches
+  memoire : 119612 octets de code et de variables, 185990 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

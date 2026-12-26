@@ -1,5 +1,7 @@
-div,  valeurs extremes     1406 valeurs, resultats faux=0
-div,  tirages            150000 valeurs, resultats faux=0
+avant : div,  valeurs extremes     1406 valeurs, resultats faux=571
+apres : div,  valeurs extremes     1406 valeurs, resultats faux=0
+avant : div,  tirages            150000 valeurs, resultats faux=65618
+apres : div,  tirages            150000 valeurs, resultats faux=0
 sqrt, valeurs extremes     9564 valeurs, resultats faux=0
 sqrt, tirages             50000 valeurs, resultats faux=0
 sqrt, a partir de 24576   65536 valeurs, resultats faux=0

@@ -9,9 +9,9 @@ dessin au hasard, 8 bits            : 122 images, 0 fausses, dessin conserve
 avant : SDL_SetVideoMode avant SDL_Quit     : 1 adresses liberees a tort
 apres : SDL_SetVideoMode avant SDL_Quit     : 0 adresses liberees a tort
 dessin au hasard, sortie TV         : 122 images, 0 fausses, dessin conserve
-avant : SDL_Flip, 16 bits                      19729 cycles
-apres : SDL_Flip, 16 bits                     416333 cycles
-avant : SDL_Flip, SDL_DOUBLEBUF                19729 cycles
-apres : SDL_Flip, SDL_DOUBLEBUF                20198 cycles
-avant : SDL_UpdateRects, 100 x 100, 16 bits   891828 cycles
-apres : SDL_UpdateRects, 100 x 100, 16 bits   114569 cycles
+avant : SDL_Flip, 16 bits                      19766 cycles
+apres : SDL_Flip, 16 bits                     417833 cycles
+avant : SDL_Flip, SDL_DOUBLEBUF                19766 cycles
+apres : SDL_Flip, SDL_DOUBLEBUF                20075 cycles
+avant : SDL_UpdateRects, 100 x 100, 16 bits   891831 cycles
+apres : SDL_UpdateRects, 100 x 100, 16 bits   112774 cycles

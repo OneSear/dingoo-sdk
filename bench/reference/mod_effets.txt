@@ -1,0 +1,43 @@
+MOD, instrument sans note : son volume : ok
+MOD, EAx et EBx sur la ligne de la note : ok
+MOD, E1x et E2x sur la ligne de la note : ok
+MOD, 1xx jusqu'a la note la plus haute : ok
+MOD, 5xy continue le glissement de note : ok
+MOD, tremolo 7xy : ok
+MOD, E9x garde le volume : ok
+MOD, EC0 : ok
+MOD, ED0 : ok
+MOD, E50 et E51 sur la ligne de la note : ok
+MOD, E80 et E8F : ok
+MOD, arpege sur deux lignes de 4 ticks : ok
+MOD, 900 repete le dernier 9xx : ok
+MOD, 9xx apres la fin de l'echantillon : ok
+MOD, Dxx puis Bxx sur la meme ligne : ok
+MOD, reprise du morceau au deuxieme motif : ok
+S3M, Dxy ne change rien au premier tick : ok
+S3M, DFx et DxF sur la ligne de la note : ok
+S3M, FFx et EEx sur la ligne de la note : ok
+S3M, Lxy continue le glissement de note : ok
+S3M, tremor Ixy : ok
+S3M, J00 repete le dernier arpege : ok
+S3M, attente SEx : ok
+S3M, C10 va a la ligne 10 : ok
+S3M, la position 255 termine le morceau : ok
+S3M, volume global 32 : moitie du son, en % : ok
+S3M, longueur d'un echantillon de 70000 octets : ok
+XM, instrument sans note : son volume : ok
+XM, volume 8x sur la ligne de la note : ok
+XM, vibrato de la colonne de volume : ok
+XM, glissement de note de la colonne de volume : ok
+XM, 5xy continue le glissement de note : ok
+XM, fin de note Kxx : ok
+XM, fin de note avec un instrument : ok
+XM, tremor Txy : ok
+XM, Rxy : le volume : ok
+XM, tremolo 7xy : ok
+XM, E1x sur la ligne de la note, puis E10 : ok
+XM, reprise du morceau au deuxieme motif : ok
+MOD, E90 ne fait rien : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 190120 octets de code et de variables, 97042 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

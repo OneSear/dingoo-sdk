@@ -10,13 +10,13 @@ avant : agrandissement, derniere ligne de l'image   : 0 pixels de l'ecran
 apres : agrandissement, derniere ligne de l'image   : 640 pixels de l'ecran
 avant : agrandissement, derniere colonne de l'image : 0 pixels de l'ecran
 apres : agrandissement, derniere colonne de l'image : 480 pixels de l'ecran
-ROW|RGB565 320x240|696524|367123|1.90
-ROW|RGB565 160x120 agrandi|1104510|685574|1.61
-ROW|RGB565 160x120 agrandi, filtre lineaire|8153605|4081910|2.00
+ROW|RGB565 320x240|696524|367073|1.90
+ROW|RGB565 160x120 agrandi|1104510|684689|1.61
+ROW|RGB565 160x120 agrandi, filtre lineaire|8153605|4081902|2.00
 ROW|RGB565 640x480 reduit, filtre lineaire|-|3110750|-
-ROW|RGB565 320x240 HFLIP|-|1267578|-
-ROW|RGB565 240x320 ROTATE|-|1586905|-
-ROW|CLUT8 320x240|-|1479559|-
-ROW|RGBA5551 320x240|-|1803431|-
-ROW|RGB888 320x240|-|2131109|-
-ROW|RGBA8888 320x240|-|2120761|-
+ROW|RGB565 320x240 HFLIP|-|1267566|-
+ROW|RGB565 240x320 ROTATE|-|1584990|-
+ROW|CLUT8 320x240|-|1479543|-
+ROW|RGBA5551 320x240|-|1803419|-
+ROW|RGB888 320x240|-|2131089|-
+ROW|RGBA8888 320x240|-|2120745|-

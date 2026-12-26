@@ -1,0 +1,34 @@
+SDL_LoadWAV(), fichier simple : ok
+SDL_LoadWAV(), bloc LIST impair avant les donnees : ok
+SDL_LoadWAV(), bloc LIST impair au debut : ok
+SDL_LoadWAV(), bloc JUNK au debut : ok
+SDL_LoadWAV(), bloc bext au debut : ok
+SDL_LoadWAV(), bloc fmt de 18 octets : ok
+SDL_LoadWAV(), bloc vide avant les donnees : ok
+SDL_LoadWAV(), fichier coupe : ok
+SDL_LoadWAV(), tailles inconnues : ok
+SDL_LoadWAV(), bloc LIST a la fin : ok
+SDL_LoadWAV(), deux fichiers a la suite : ok
+SDL_LoadBMP(), 8 bits : ok
+  lectures : ok
+SDL_LoadBMP(), 8 bits, en-tete V4 : ok
+  lectures : ok
+SDL_LoadBMP(), 8 bits, en-tete V5 : ok
+  lectures : ok
+SDL_LoadBMP(), 8 bits, en-tete OS/2 : ok
+  lectures : ok
+SDL_LoadBMP(), 4 bits : ok
+  lectures : ok
+SDL_LoadBMP(), 4 bits, en-tete V5 : ok
+  lectures : ok
+SDL_LoadBMP(), 1 bit : ok
+  lectures : ok
+ROW|SDL_LoadBMP(), 320 x 240, 4 bits|2097851
+ROW|SDL_LoadBMP(), 320 x 240, 1 bit|1747007
+SDL_SaveBMP(), 8 bits, puis SDL_LoadBMP() : ok
+  ecritures : ok
+ROW|SDL_SaveBMP(), 101 x 80, 8 bits|67457
+SDL_LoadBMP(), 1000 couleurs annoncees : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 244760 octets de code et de variables, 90151 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

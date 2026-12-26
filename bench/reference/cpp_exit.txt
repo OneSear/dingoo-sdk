@@ -1,0 +1,5 @@
+exit() dans un constructeur : ok
+fonction atexit() appelee : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 24076 octets de code et de variables, 1594 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

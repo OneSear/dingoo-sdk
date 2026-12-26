@@ -1,6 +1,6 @@
 crc resultats=4340bb69
-ROW|float a*b|231|48|4.81
-ROW|float a+b|240|64|3.75
+ROW|float a*b|231|54|4.28
+ROW|float a+b|240|58|4.14
 ROW|float a/b|484|159|3.04
 ROW|float a<b|145|33|4.39
 ROW|(int)float|74|38|1.95

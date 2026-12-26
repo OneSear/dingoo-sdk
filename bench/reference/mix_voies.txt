@@ -1,0 +1,30 @@
+son repete 50 fois, Mix_HaltChannel() : Mix_Playing() : ok
+  nouveau son : appels de Mix_ChannelFinished() : ok
+son repete 50 fois, Mix_FadeOutChannel() : Mix_Playing() : ok
+son repete 50 fois, Mix_PlayChannelTimed() : Mix_Playing() : ok
+son repete 50 fois, Mix_FreeChunk() : Mix_Playing() : ok
+son de 10 ms joue deux fois : appels de Mix_ChannelFinished() : ok
+volume 60, fondu de fin termine : ok
+volume 60, autre son pendant un fondu de fin : ok
+volume 60, autre son pendant un fondu de debut : ok
+volume 60, deux fondus de debut de suite : ok
+volume 60, son arrete pendant son fondu de debut : ok
+Mix_Paused(8) avec 8 voies : ok
+Mix_GroupChannel(8, 1) avec 8 voies : ok
+Mix_GroupChannels(0, 8, 1) avec 8 voies : ok
+sans effet : gauche : ok
+sans effet : droite : ok
+Mix_SetPanning(200, 55) : gauche : ok
+Mix_SetPanning(200, 55) : droite : ok
+Mix_SetPosition(270), son a gauche : gauche : ok
+Mix_SetPosition(270), son a gauche : droite : ok
+Mix_SetPosition(-90), pareil : gauche : ok
+Mix_SetPosition(-90), pareil : droite : ok
+ROW|4 voies, 1024 echantillons|88619
+ROW|4 voies avec panoramique, 1024 echantillons|303429
+mono, 1001 echantillons, Mix_SetDistance() : ecritures apres le son : ok
+Mix_AllocateChannels(0) : ok
+Mix_Volume(-1, 64) sans voie : ok
+  1 images 784ffd1f, son : 432128 octets c5ef6e9f, 0 fichiers lus, 4 taches
+  memoire : 431524 octets de code et de variables, 96671 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -1,0 +1,32 @@
+fix16_div(-10, 2) : ok
+fix16_div(10, -2) : ok
+fix16_sdiv(-10, 2) : ok
+fix16_sdiv(-32768, 1/65536) : ok
+fix16_asin(-1/2) + fix16_asin(1/2) : ok
+fix16_div(), 4096 tirages de meme signe, nombre de faux : ok
+fix16_sdiv(), 4096 tirages de meme signe, nombre de faux : ok
+fix16_div(), 4096 tirages de signes opposes, nombre de faux : ok
+fix16_sdiv(), 4096 tirages de signes opposes, nombre de faux : ok
+fix16_sadd(fix16_MIN, fix16_MIN) : ok
+fix16_sadd(fix16_MAX, fix16_MAX) : ok
+fix16_sadd(), 4096 tirages, nombre de faux : ok
+fract32_create(1, 2) : ok
+fract32_create(1, 4) : ok
+fract32_create(1, 3) : ok
+fract32_create(127, 128) : ok
+fract32_create(50, 100) : ok
+fract32_create(999999, 1000000) : ok
+fract32_create(1, 4294967295) : ok
+fract32_create(3, 3), le plus grand nombre possible : ok
+fract32_create(), 4096 tirages, nombre de faux : ok
+fract32_usmul(1000, fract32_create(3, 4)) : ok
+ROW|fix16_div x1024, meme signe|131644
+ROW|fix16_sdiv x1024, meme signe|141661
+ROW|fix16_div x1024, signes opposes|136487
+ROW|fix16_sdiv x1024, signes opposes|150957
+ROW|fix16_atan2 x1024|267695
+ROW|fract32_create x1024|112359
+fract32_create(0, 1) : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 41576 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

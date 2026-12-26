@@ -1,0 +1,24 @@
+  fichier cree : grille.md2 3020 octets b63e73ab
+modele MD2 : charge : ok
+modele construit par l'application : dessine : ok
+modele MD2 : meme dessin, entre les images 1 et 2 : ok
+ROW|fgl : modele de 128 triangles|1570206
+cinq tours d'animation plus loin : ok
+fichier absent : refuse : ok
+  fichier cree : abime.md2 40 octets 4f732f2d
+fichier de 40 octets : refuse : ok
+  fichier cree : abime.md2 492 octets f89431ac
+fichier coupe dans les triangles : refuse : ok
+  fichier cree : abime.md2 3010 octets 5d1d5ad5
+fichier coupe dans la derniere image : refuse : ok
+  fichier cree : abime.md2 3020 octets 06710819
+triangle dont un point n'existe pas : refuse : ok
+  fichier cree : abime.md2 3020 octets 4ba4ccf4
+triangle dont une texture n'existe pas : refuse : ok
+  fichier cree : abime.md2 3020 octets 1be5733b
+un milliard de points : refuse : ok
+  fichier cree : abime.md2 3020 octets 2a16c98c
+aucune image : refuse : ok
+  0 images 00000000, 8 fichiers lus, 0 taches
+  memoire : 592644 octets de code et de variables, 5502 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

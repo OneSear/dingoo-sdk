@@ -1,0 +1,21 @@
+std::strlen(), strcmp(), strchr(), memcpy() : ok
+std::qsort() et bsearch() : ok
+std::vector et std::string : ok
+std::strtol(), atoi(), strtod(), abs() : ok
+std::getenv() et strerror() : ok
+std::sqrt(), sin(), pow(), abs() en float : ok
+std::floor(), fmod(), atan2(), log10() en double : ok
+INFINITY, NAN, HUGE_VAL et std::numeric_limits : ok
+std::ungetc(), setvbuf(), fgetpos(), fsetpos() : ok
+  fichier cree : a.txt 10 octets f9808ff2
+std::vsprintf() et va_copy() : ok
+std::strftime() : ok
+std::asctime() : ok
+new rend NULL quand la memoire manque : ok
+new(std::nothrow) aussi : ok
+new[] aussi : ok
+le constructeur n'est pas appele : ok
+new(std::nothrow) quand la memoire suffit : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 59604 octets de code et de variables, 2130 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
