@@ -222,6 +222,36 @@ static BOOL read_itcompr16(ITPACK *status,MREADER *reader,SWORD *sl_buffer,UWORD
 	return dest-sl_buffer;
 }
 
+/* The whole conversion to 16 bits, two values at a time and in a single pass:
+   from "bytes", or from the values of 16 bits of "src" if it is NULL */
+static void Convert16(SWORD *dest,const SBYTE *bytes,const SWORD *src,int count,UWORD infmt,UWORD outfmt)
+{
+	SLONG a,b,old=sl_old;
+	const SLONG keep=(infmt&SF_DELTA)?-1:0;
+	const SLONG flip=((infmt^outfmt)&SF_SIGNED)?0x8000:0;
+
+	for(;count>=2;count-=2,dest+=2) {
+		if(bytes) {
+			a=bytes[0]<<8;
+			b=bytes[1]<<8;
+			bytes+=2;
+		} else {
+			a=src[0];
+			b=src[1];
+			src+=2;
+		}
+		old=(old&keep)+a;
+		dest[0]=old^flip;
+		old=(old&keep)+b;
+		dest[1]=old^flip;
+	}
+	if(count) {
+		old=(old&keep)+(bytes?*bytes<<8:*src);
+		*dest=old^flip;
+	}
+	if(infmt&SF_DELTA) sl_old=old;
+}
+
 static BOOL SL_LoadInternal(void* buffer,UWORD infmt,UWORD outfmt,int scalefactor,ULONG length,MREADER* reader,BOOL dither)
 {
 	SBYTE *bptr = (SBYTE*)buffer;
@@ -233,6 +263,8 @@ static BOOL SL_LoadInternal(void* buffer,UWORD infmt,UWORD outfmt,int scalefacto
 	UWORD incnt;
 
 	while(length) {
+		SBYTE *bytes=NULL;
+
 		stodo=(length<SLBUFSIZE)?length:SLBUFSIZE;
 
 		if(infmt&SF_ITPACKED) {
@@ -258,28 +290,35 @@ static BOOL SL_LoadInternal(void* buffer,UWORD infmt,UWORD outfmt,int scalefacto
 			c_block -= stodo;
 		} else {
 			if(infmt&SF_16BITS) {
-				if(infmt&SF_BIG_ENDIAN)
-					_mm_read_M_SWORDS(sl_buffer,stodo,reader);
-				else
-					_mm_read_I_SWORDS(sl_buffer,stodo,reader);
+				UBYTE *src=(UBYTE*)sl_buffer;
+				int high=(infmt&SF_BIG_ENDIAN)?0:1;
+
+				/* the bytes missing at the end of the file are 0xff (EOF) */
+				memset(src,0xff,sizeof(SWORD)*stodo);
+				reader->Read(reader,src,sizeof(SWORD)*stodo);
+				for(t=0;t<stodo;t++,src+=2)
+					sl_buffer[t]=(src[high]<<8)|src[!high];
 			} else {
-				SBYTE *src;
-				SWORD *dest;
+				/* at the end of the buffer, to write the values from its start */
+				bytes=(SBYTE*)sl_buffer+stodo;
 
 				/* what is missing at the end of the file is silent */
-				memset(sl_buffer,0,sizeof(SBYTE)*stodo);
-				reader->Read(reader,sl_buffer,sizeof(SBYTE)*stodo);
-				src = (SBYTE*)sl_buffer;
-				dest  = sl_buffer;
-				src += stodo;dest += stodo;
-
-				for(t=0;t<stodo;t++) {
-					src--;dest--;
-					*dest = (*src)<<8;
-				}
+				memset(bytes,0,sizeof(SBYTE)*stodo);
+				reader->Read(reader,bytes,sizeof(SBYTE)*stodo);
 			}
 			sl_rlength-=stodo;
 		}
+
+		if((outfmt&SF_16BITS)&&!scalefactor&&!dither) {
+			Convert16(wptr,bytes,sl_buffer,stodo,infmt,outfmt);
+			wptr+=stodo;
+			length-=stodo;
+			continue;
+		}
+
+		if(bytes)
+			for(t=0;t<stodo;t++)
+				sl_buffer[t]=bytes[t]<<8;
 
 		if(infmt & SF_DELTA)
 			for(t=0;t<stodo;t++) {
