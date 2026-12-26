@@ -47,6 +47,7 @@ SRC_H = png.h pngconf.h
 OBJS = png.o pngset.o pngget.o pngrutil.o pngtrans.o pngwutil.o \
 	pngread.o pngrio.o pngwio.o pngwrite.o pngrtran.o \
 	pngwtran.o pngmem.o pngerror.o pngpread.o
+OBJS_S = pngfilt_mips.o
 
 # Compile rules.
 
@@ -54,12 +55,15 @@ OBJS = png.o pngset.o pngget.o pngrutil.o pngtrans.o pngwutil.o \
 
 all : $(LIB_PATH)/lib$(LIB_NAME).a
 
-$(LIB_PATH)/lib$(LIB_NAME).a: $(OBJS)
+$(LIB_PATH)/lib$(LIB_NAME).a: $(OBJS) $(OBJS_S)
 	$(AR) rcs $(LIB_PATH)/lib$(LIB_NAME).a $^
 	make headers
 
 $(OBJS) : %.o : %.c
 	$(CC) $(CC_OPTS) -o $@ $<
+
+$(OBJS_S) : %.o : %.S
+	$(CC) $(CC_OPTS_A) -o $@ $<
 
 
 
@@ -68,7 +72,7 @@ $(OBJS) : %.o : %.c
 .PHONY : clean
 
 clean :
-	rm -f $(OBJS)
+	rm -f $(OBJS) $(OBJS_S)
 	rm -f $(LIB_PATH)/lib$(LIB_NAME).a
 	rm -rf $(DINGOO_SDK)/include/$(LIB_NAME)
 

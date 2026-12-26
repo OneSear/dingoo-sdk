@@ -2943,6 +2943,14 @@ typedef struct { png_uint_32 v; } __attribute__((packed, may_alias)) png_word;
    c = b; \
 }
 
+#ifdef __mips__
+/* In pngfilt_mips.S, for one pixel at least */
+void png_read_paeth3_mips PNGARG((png_bytep row, png_bytep end,
+   png_bytep prev_row));
+void png_read_paeth4_mips PNGARG((png_bytep row, png_bytep end,
+   png_bytep prev_row));
+#endif
+
 void /* PRIVATE */
 png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
    png_bytep prev_row, int filter)
@@ -3034,6 +3042,12 @@ png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
          break;
 
       case PNG_FILTER_VALUE_PAETH:
+#ifdef __mips__
+         if (bpp == 4 && rp < end)
+            png_read_paeth4_mips(rp, end, pp);
+         else if (bpp == 3 && rp < end)
+            png_read_paeth3_mips(rp, end, pp);
+#else
          if (bpp == 4)
          {
             for (; rp < end; rp += 4, pp += 4)
@@ -3053,6 +3067,7 @@ png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
                PNG_PAETH1(2, a2, c2)
             }
          }
+#endif
          else
          {
             for (k = 0; k < bpp; k++)
