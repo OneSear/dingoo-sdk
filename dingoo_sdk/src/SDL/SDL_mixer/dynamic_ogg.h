@@ -36,10 +36,11 @@ typedef struct {
 	ogg_int64_t (*ov_pcm_total)(OggVorbis_File *vf,int i);
 #ifdef OGG_USE_TREMOR
 	long (*ov_read)(OggVorbis_File *vf,char *buffer,int length, int *bitstream);
+	int (*ov_time_seek)(OggVorbis_File *vf,ogg_int64_t pos);	/* in milliseconds */
 #else
 	long (*ov_read)(OggVorbis_File *vf,char *buffer,int length, int bigendianp,int word,int sgned,int *bitstream);
-#endif
 	int (*ov_time_seek)(OggVorbis_File *vf,double pos);
+#endif
 } vorbis_loader;
 
 extern vorbis_loader vorbis;

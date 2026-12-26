@@ -113,7 +113,11 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
     *audio_len = spec->size = samples * spec->channels * 2;
     *audio_buf = malloc(*audio_len);
     if (*audio_buf == NULL)
+    {
+        SDL_SetError("Out of memory");
+        vorbis.ov_clear(&vf);
         goto done;
+    }
 
     buf = *audio_buf;
     to_read = *audio_len;

@@ -75,6 +75,7 @@ SDL_AudioSpec *Mix_LoadAIFF_RW (SDL_RWops *src, int freesrc,
 	int found_BODY;
 	long start = 0;
 
+	Uint32 header[2];
 	Uint32 chunk_type;
 	Uint32 chunk_length;
 	long next_chunk;
@@ -124,8 +125,10 @@ SDL_AudioSpec *Mix_LoadAIFF_RW (SDL_RWops *src, int freesrc,
 	found_BODY = 0;
 
 	do {
-		chunk_type	= SDL_ReadLE32(src);
-		chunk_length	= SDL_ReadBE32(src);
+		if (SDL_RWread(src, header, sizeof(header), 1) != 1)
+			break;
+		chunk_type	= SDL_SwapLE32(header[0]);
+		chunk_length	= SDL_SwapBE32(header[1]);
 		next_chunk	= SDL_RWtell(src) + chunk_length;
 		/* Paranoia to avoid infinite loops */
 		if (chunk_length == 0)
@@ -177,7 +180,7 @@ SDL_AudioSpec *Mix_LoadAIFF_RW (SDL_RWops *src, int freesrc,
 			next_chunk++;
 	} while ( ( ( (AIFFmagic == AIFF) && ( !found_SSND || !found_COMM ) )
 		  || ( (AIFFmagic == _8SVX ) && ( !found_VHDR || !found_BODY ) ) )
-		  && SDL_RWseek(src, next_chunk, RW_SEEK_SET) != 1 );
+		  && chunk_length <= 0x0FFFFFFF && SDL_RWseek(src, next_chunk, RW_SEEK_SET) != -1 );
 
 	if ( (AIFFmagic == AIFF) && !found_SSND ) {
 		SDL_SetError("Bad AIFF (no SSND chunk)");
@@ -225,12 +228,15 @@ SDL_AudioSpec *Mix_LoadAIFF_RW (SDL_RWops *src, int freesrc,
 	*audio_buf = (Uint8 *)malloc(*audio_len);
 	if ( *audio_buf == NULL ) {
 		SDL_SetError("Out of memory");
-		return(NULL);
+		was_error = 1;
+		goto done;
 	}
 	SDL_RWseek(src, start, RW_SEEK_SET);
 	if ( SDL_RWread(src, *audio_buf, *audio_len, 1) != 1 ) {
 		SDL_SetError("Unable to read audio data");
-		return(NULL);
+		free(*audio_buf);
+		was_error = 1;
+		goto done;
 	}
 
 	/* Don't return a buffer that isn't a multiple of samplesize */

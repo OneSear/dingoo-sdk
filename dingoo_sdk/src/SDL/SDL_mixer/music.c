@@ -213,6 +213,10 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 	int left = 0;
 
 	if ( music_playing && music_active ) {
+		/* Before the fading: a new start gives the music its full volume */
+		if (music_halt_or_loop() == 0)
+			return;
+
 		/* Handle fading */
 		if ( music_playing->fading != MIX_NO_FADING ) {
 			if ( music_playing->fade_step++ < music_playing->fade_steps ) {
@@ -237,11 +241,7 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 				music_playing->fading = MIX_NO_FADING;
 			}
 		}
-		
-		if (music_halt_or_loop() == 0)
-			return;
-		
-		
+
 		switch (music_playing->type) {
 #ifdef CMD_MUSIC
 			case MUS_CMD:
@@ -395,6 +395,7 @@ Mix_Music *Mix_LoadMUS(const char *file)
 		return(NULL);
 	}
 	if (!fread(moremagic, 8, 1, fp)) {
+		fclose(fp);
 		Mix_SetError("Couldn't read from '%s'", file);
 		return(NULL);
 	}
@@ -554,8 +555,8 @@ void Mix_FreeMusic(Mix_Music *music)
 		/* Stop the music if it's currently playing */
 		SDL_LockAudio();
 		if ( music == music_playing ) {
-			/* Wait for any fade out to finish */
-			while ( music->fading == MIX_FADING_OUT ) {
+			/* Wait for any fade out to finish (it never does when paused) */
+			while ( music_active && music->fading == MIX_FADING_OUT ) {
 				SDL_UnlockAudio();
 				SDL_Delay(100);
 				SDL_LockAudio();
@@ -755,12 +756,12 @@ int Mix_FadeInMusicPos(Mix_Music *music, int loops, int ms, double position)
 		music->fading = MIX_NO_FADING;
 	}
 	music->fade_step = 0;
-	music->fade_steps = ms/ms_per_step;
+	music->fade_steps = (ms + ms_per_step - 1)/ms_per_step;
 
 	/* Play the puppy */
 	SDL_LockAudio();
 	/* If the current music is fading out, wait for the fade to complete */
-	while ( music_playing && (music_playing->fading == MIX_FADING_OUT) ) {
+	while ( music_active && music_playing && (music_playing->fading == MIX_FADING_OUT) ) {
 		SDL_UnlockAudio();
 		SDL_Delay(100);
 		SDL_LockAudio();
