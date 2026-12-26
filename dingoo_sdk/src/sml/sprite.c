@@ -1,5 +1,6 @@
 #include <sml/sprite.h>
 #include <sml/graphics.h>
+#include <dingoo/cache.h>
 #include <dingoo/fastmem.h>
 
 #include <stdlib.h>
@@ -283,6 +284,14 @@ static inline void _sprite_copy(gfx_color* outDest, const uint16_t* inSrc, int32
 	#endif
 }
 
+// Same, while the end of these pixels and those of the screen that are inNext further are read from memory.
+static inline void _sprite_copy_ahead(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, int32_t inNext) {
+	__dcache_line_fetch(&inSrc[inCount - 1]);
+	__dcache_line_fetch(&outDest[inNext]);
+	_sprite_copy(outDest, inSrc, inCount);
+	__dcache_line_fetch(&outDest[inNext + inCount - 1]);
+}
+
 void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 	if(inSprite == NULL)
 		return;
@@ -312,6 +321,7 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 		gfx_color* tempDest = &tempLine[inX];
 		int32_t    tempSkip = (tempDestWidth - tempWidth);
 		int32_t    tempLeft = tempWidth; // Pixels left on this line.
+		int32_t    tempNext = (tempHeight > 1 ? tempDestWidth : 0); // From this line to the next one, if there is one.
 		while(tempHeight != 0) {
 			int32_t tempChunk = *(tempPtr++);
 			if((tempChunk & 0x8000) == 0) {
@@ -320,15 +330,17 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 			} else {
 				tempChunk &= 0x7FFF;
 				while(tempChunk > tempLeft) {
-					_sprite_copy(tempDest, tempPtr, tempLeft);
+					_sprite_copy_ahead(tempDest, tempPtr, tempLeft, tempNext);
 					tempPtr   += tempLeft;
 					tempDest  += (tempLeft + tempSkip);
 					tempChunk -= tempLeft;
 					tempLeft   = tempWidth;
 					if(--tempHeight == 0)
 						return;
+					if(tempHeight == 1)
+						tempNext = 0;
 				}
-				_sprite_copy(tempDest, tempPtr, tempChunk);
+				_sprite_copy_ahead(tempDest, tempPtr, tempChunk, tempNext);
 				tempPtr  += tempChunk;
 				tempDest += tempChunk;
 				tempLeft -= tempChunk;
@@ -338,6 +350,8 @@ void sprite_draw(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame) {
 				tempDest += tempSkip;
 				if(--tempHeight == 0)
 					return;
+				if(tempHeight == 1)
+					tempNext = 0;
 			}
 		}
 		return;
