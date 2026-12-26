@@ -25,6 +25,11 @@
 
 #include "SDL_blit.h"
 
+/* SDL_CreateRGBSurface(), without SDL_HWSURFACE, but only the bytes after the
+   last pixel of each row are cleared (from SDL_surface.c) */
+extern SDL_Surface *SDL_CreateUnclearedSurface(int width, int height, int depth,
+		Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask);
+
 /* Pixel format functions */
 extern SDL_PixelFormat *SDL_AllocFormat(int bpp,
 		Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask);

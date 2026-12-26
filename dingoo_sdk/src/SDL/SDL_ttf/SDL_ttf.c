@@ -47,6 +47,7 @@
 #include "SDL.h"
 #include "SDL_endian.h"
 #include "SDL_ttf.h"
+#include "../src/video/SDL_pixels_c.h"
 #include <dingoo/fastmem.h>
 
 /* FIXME: Right now we assume the gray-scale renderer Freetype is using
@@ -1159,27 +1160,11 @@ static void Shade_Palette(SDL_Palette *palette, SDL_Color fg, SDL_Color bg)
 /* Create a 32-bit surface, filled with a color */
 static SDL_Surface *Create_Blended(int width, int height, Uint32 pixel)
 {
-	SDL_Surface *textbuf = NULL;
-	void *pixels = NULL;
+	SDL_Surface *textbuf = SDL_CreateUnclearedSurface(width, height, 32,
+			0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
 
-	/* SDL_CreateRGBSurface() clears the pixels, that all change just after */
-	if ( width > 0 && width < 16384 && height > 0 && height < 65536 ) {
-		pixels = malloc(width*height*4);
-	}
-	if ( pixels ) {
-		textbuf = SDL_CreateRGBSurfaceFrom(pixels, width, height, 32, width*4,
-		              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-		if ( textbuf == NULL ) {
-			free(pixels);
-			return(NULL);
-		}
-		textbuf->flags &= ~SDL_PREALLOC; /* SDL_FreeSurface() frees them */
-	} else {
-		textbuf = SDL_CreateRGBSurface(SDL_SWSURFACE, width, height, 32,
-		              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-		if ( textbuf == NULL ) {
-			return(NULL);
-		}
+	if ( textbuf == NULL ) {
+		return(NULL);
 	}
 	SDL_FillRect(textbuf, NULL, pixel);
 	return(textbuf);

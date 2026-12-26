@@ -33,6 +33,7 @@
 #include "SDL_endian.h"
 
 #include "SDL_image.h"
+#include "../src/video/SDL_pixels_c.h"
 
 #ifdef LOAD_TGA
 
@@ -87,6 +88,100 @@ enum tga_type {
 #define LE16(p) ((p)[0] + ((p)[1] << 8))
 #define SETLE16(p, v) ((p)[0] = (v), (p)[1] = (v) >> 8)
 
+/* Compressed images are read by blocks */
+typedef struct {
+    SDL_RWops *src;
+    Uint8 *next, *end;
+    int ahead;			/* size of the next block */
+    Uint8 block[512];
+} TGAreader;
+
+/* Copy the next bytes of the file, and return their number: less than wanted
+   at the end */
+static int ReadTGA(TGAreader *reader, Uint8 *out, int size)
+{
+    int left = size, count;
+
+    for(;;) {
+	count = reader->end - reader->next;
+	if(count > left)
+	    count = left;
+	left -= count;
+	if(count > 8) {
+	    memcpy(out, reader->next, count);
+	    reader->next += count;
+	    out += count;
+	} else {
+	    while(count--)
+		*out++ = *reader->next++;
+	}
+	if(!left)
+	    return size;
+	if(left >= 128) {
+	    /* A long packet is read at its place, and the next one is likely to
+	       be long as well: only its first bytes will be read in the block */
+	    count = SDL_RWread(reader->src, out, 1, left);
+	    reader->ahead = 5;
+	    return size - left + (count > 0 ? count : 0);
+	}
+	count = SDL_RWread(reader->src, reader->block, 1, reader->ahead);
+	if(count <= 0)
+	    return size - left;
+	reader->ahead = sizeof(reader->block);
+	reader->next = reader->block;
+	reader->end = reader->block + count;
+    }
+}
+
+/* Write the same pixel n times, and return the address of the next one */
+static Uint8 *FillTGA(Uint8 *out, const Uint8 *pixel, int n, int bpp)
+{
+    if(bpp == 1) {
+	memset(out, pixel[0], n);
+	return out + n;
+    }
+    if(bpp == 3) {
+	Uint8 b = pixel[0], g = pixel[1], r = pixel[2];
+
+	for( ; n; n--) {
+	    out[0] = b;
+	    out[1] = g;
+	    out[2] = r;
+	    out += 3;
+	}
+	return out;
+    }
+    if(bpp == 2) {
+	Uint16 color;
+
+	memcpy(&color, pixel, 2);
+	for( ; n; n--) {
+	    *(Uint16 *)out = color;
+	    out += 2;
+	}
+    } else {
+	Uint32 color;
+
+	memcpy(&color, pixel, 4);
+	for( ; n; n--) {
+	    *(Uint32 *)out = color;
+	    out += 4;
+	}
+    }
+    return out;
+}
+
+/* Swap the bytes of a row, if needed */
+static void SwapTGA(Uint8 *row, int w, int bpp)
+{
+    if(SDL_BYTEORDER == SDL_BIG_ENDIAN && bpp == 2) {
+	int x;
+	Uint16 *p = (Uint16 *)row;
+	for(x = 0; x < w; x++)
+	    p[x] = SDL_Swap16(p[x]);
+    }
+}
+
 /* Load a TGA type image from an SDL datasource */
 SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 {
@@ -105,8 +200,7 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
     int i;
     int bpp;
     int lstep;
-    Uint32 pixel;
-    int count, rep;
+    TGAreader reader;
 
     if ( !src ) {
         /* The error message has been set in SDL_RWFromFile */
@@ -199,9 +293,14 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 
     w = LE16(hdr.width);
     h = LE16(hdr.height);
-    img = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h,
-			       bpp * 8,
-			       rmask, gmask, bmask, amask);
+    if(rle) {
+	/* The packets may end before the image */
+	img = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, bpp * 8,
+				   rmask, gmask, bmask, amask);
+    } else {
+	img = SDL_CreateUnclearedSurface(w, h, bpp * 8,
+					 rmask, gmask, bmask, amask);
+    }
     if(img == NULL) {
         error = "Out of memory";
         goto error;
@@ -260,57 +359,54 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 	dst = (Uint8 *)img->pixels + (h - 1) * img->pitch;
     }
 
-    /* The RLE decoding code is slightly convoluted since we can't rely on
-       spans not to wrap across scan lines */
-    count = rep = 0;
-    for(i = 0; i < h; i++) {
-	if(rle) {
-	    int x = 0;
-	    for(;;) {
-		Uint8 c;
+    if(rle) {
+	/* A packet can go on after the end of a row */
+	Uint8 pixel[4];
+	int count = 0, run = 0, x, n;
 
-		if(count) {
-		    int n = count;
-		    if(n > w - x)
-			n = w - x;
-		    SDL_RWread(src, dst + x * bpp, n * bpp, 1);
-		    count -= n;
-		    x += n;
-		    if(x == w)
+	reader.src = src;
+	reader.next = reader.end = reader.block;
+	reader.ahead = sizeof(reader.block);
+	for(i = 0; i < h; i++) {
+	    Uint8 *out = dst;
+
+	    for(x = w; x; x -= n) {
+		if(!count) {
+		    Uint8 packet;
+
+		    if(!ReadTGA(&reader, &packet, 1))
 			break;
-		} else if(rep) {
-		    int n = rep;
-		    if(n > w - x)
-			n = w - x;
-		    rep -= n;
-		    while(n--) {
-			memcpy(dst + x * bpp, &pixel, bpp);
-			x++;
-		    }
-		    if(x == w)
+		    run = packet & 0x80;
+		    count = (packet & 0x7f) + 1;
+		    if(run && ReadTGA(&reader, pixel, bpp) != bpp)
 			break;
 		}
-
-		SDL_RWread(src, &c, 1, 1);
-		if(c & 0x80) {
-		    SDL_RWread(src, &pixel, bpp, 1);
-		    rep = (c & 0x7f) + 1;
+		n = count < x ? count : x;
+		count -= n;
+		if(!run) {
+		    if(ReadTGA(&reader, out, n * bpp) != n * bpp)
+			break;
+		    out += n * bpp;
 		} else {
-		    count = c + 1;
+		    out = FillTGA(out, pixel, n, bpp);
 		}
 	    }
+	    if(x)	/* The file is cut */
+		break;
+	    SwapTGA(dst, w, bpp);
+	    dst += lstep;
+	}
+	/* What was read past the image is given back */
+	SDL_RWseek(src, reader.next - reader.end, RW_SEEK_CUR);
+    } else {
+	for(i = 0; i < h; i++) {
+	    int size = SDL_RWread(src, dst, 1, w * bpp);
 
-	} else {
-	    SDL_RWread(src, dst, w * bpp, 1);
+	    if(size < w * bpp)
+		memset(dst + size, 0, w * bpp - size);
+	    SwapTGA(dst, w, bpp);
+	    dst += lstep;
 	}
-	if(SDL_BYTEORDER == SDL_BIG_ENDIAN && bpp == 2) {
-	    /* swap byte order */
-	    int x;
-	    Uint16 *p = (Uint16 *)dst;
-	    for(x = 0; x < w; x++)
-		p[x] = SDL_Swap16(p[x]);
-	}
-	dst += lstep;
     }
     return img;
 

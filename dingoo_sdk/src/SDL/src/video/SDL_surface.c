@@ -30,13 +30,36 @@
 #include "SDL_leaks.h"
 
 
+/* Clear the pixels of a new surface, or only the end of its rows */
+static void ClearSurface(SDL_Surface *surface, int pixels)
+{
+	int used = surface->w*surface->format->BytesPerPixel;
+
+	/* The last byte of a row of a bitmap can have less than 8 pixels */
+	if ( pixels || surface->format->BitsPerPixel < 8 ) {
+		SDL_memset(surface->pixels, 0, surface->h*surface->pitch);
+	} else if ( used < surface->pitch ) {
+		Uint8 *row = (Uint8 *)surface->pixels;
+		int x, y;
+
+		for ( y = surface->h; y > 0; --y ) {
+			for ( x = used; x < surface->pitch; ++x ) {
+				row[x] = 0;
+			}
+			row += surface->pitch;
+		}
+	}
+}
+
 /* Public routines */
 /*
- * Create an empty RGB surface of the appropriate depth
+ * Create an RGB surface of the appropriate depth. If its pixels are not cleared,
+ * only the bytes after the last pixel of each row are.
  */
-SDL_Surface * SDL_CreateRGBSurface (Uint32 flags,
+static SDL_Surface * CreateSurface (Uint32 flags,
 			int width, int height, int depth,
-			Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask)
+			Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask,
+			int clear)
 {
 	SDL_VideoDevice *video = current_video;
 	SDL_VideoDevice *this  = current_video;
@@ -129,8 +152,7 @@ SDL_Surface * SDL_CreateRGBSurface (Uint32 flags,
 				SDL_OutOfMemory();
 				return(NULL);
 			}
-			/* This is important for bitmaps */
-			SDL_memset(surface->pixels, 0, surface->h*surface->pitch);
+			ClearSurface(surface, clear);
 		}
 	}
 
@@ -147,6 +169,25 @@ SDL_Surface * SDL_CreateRGBSurface (Uint32 flags,
 	++surfaces_allocated;
 #endif
 	return(surface);
+}
+/*
+ * Create an empty RGB surface of the appropriate depth
+ */
+SDL_Surface * SDL_CreateRGBSurface (Uint32 flags,
+			int width, int height, int depth,
+			Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask)
+{
+	return(CreateSurface(flags, width, height, depth,
+				Rmask, Gmask, Bmask, Amask, 1));
+}
+/*
+ * The same in memory, for functions that write all the pixels just after
+ */
+SDL_Surface * SDL_CreateUnclearedSurface (int width, int height, int depth,
+			Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask)
+{
+	return(CreateSurface(SDL_SWSURFACE, width, height, depth,
+				Rmask, Gmask, Bmask, Amask, 0));
 }
 /*
  * Create an RGB surface from an existing memory buffer
@@ -869,6 +910,7 @@ SDL_Surface * SDL_ConvertSurface (SDL_Surface *surface,
 	Uint8 alpha = 0;
 	Uint32 surface_flags;
 	SDL_Rect bounds;
+	int keyed;
 
 	/* Check for empty destination palette! (results in empty image) */
 	if ( format->palette != NULL ) {
@@ -893,10 +935,15 @@ SDL_Surface * SDL_ConvertSurface (SDL_Surface *surface,
 			flags &= ~SDL_HWSURFACE;
 	}
 
-	/* Create a new surface with the desired format */
-	convert = SDL_CreateRGBSurface(flags,
+	/* Create a new surface with the desired format.  All its pixels are
+	   written below, unless a color key is turned into transparency: the
+	   transparent ones are then left at 0. */
+	keyed = (surface->flags & SDL_SRCCOLORKEY) == SDL_SRCCOLORKEY &&
+		(flags & SDL_SRCCOLORKEY) != SDL_SRCCOLORKEY && format->Amask;
+	convert = CreateSurface(flags,
 				surface->w, surface->h, format->BitsPerPixel,
-		format->Rmask, format->Gmask, format->Bmask, format->Amask);
+		format->Rmask, format->Gmask, format->Bmask, format->Amask,
+		keyed);
 	if ( convert == NULL ) {
 		return(NULL);
 	}
@@ -936,7 +983,10 @@ SDL_Surface * SDL_ConvertSurface (SDL_Surface *surface,
 	bounds.y = 0;
 	bounds.w = surface->w;
 	bounds.h = surface->h;
-	SDL_LowerBlit(surface, &bounds, convert, &bounds);
+	if ( SDL_LowerBlit(surface, &bounds, convert, &bounds) < 0 &&
+	     convert->pixels ) {
+		ClearSurface(convert, 1);
+	}
 
 	/* Clean up the original surface, and update converted surface */
 	if ( convert != NULL ) {

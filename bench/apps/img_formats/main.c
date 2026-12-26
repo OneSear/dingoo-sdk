@@ -1,5 +1,5 @@
 /* Images de SDL_image fabriquées en mémoire et dessinées sur un fond bleu : BMP 32 bits sans transparence et BMP à masques, PNG gris et à
- * palette avec transparence, PNG transparents dessinés par la voie rapide de SDL, message d'erreur des formats absents. */
+ * palette avec transparence, PNG transparents dessinés par la voie rapide de SDL, TGA, message d'erreur des formats absents. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_image.h>
@@ -7,7 +7,7 @@
 #include <string.h>
 #include <zlib.h>
 
-static u8 file[8000];
+static u8 file[50000];
 static int size;
 static SDL_Surface* screen;
 
@@ -84,6 +84,55 @@ static void make_png(int w, int h, int bits, int color, const char* palette, int
 		chunk("tRNS", trns, trns_size);
 	chunk("IDAT", raw, n);
 	chunk("IEND", "", 0);
+}
+
+/* Point d'une image TGA : des couleurs qui changent à chaque point une ligne sur trois, et tous les sept points sur les autres */
+static u32 tga_pixel(int n, int w) { return n / w % 3 ? (n / 7) * 0x21436587u : n * 0x07050301u; }
+/* TGA de w x h points, à partir de la ligne du bas. Les suites d'un même point continuent d'une ligne à l'autre. */
+static void make_tga(int w, int h, int bits, int packed) {
+	int n, i, k, bpp = bits / 8, mask = bits == 32 ? -1 : (1 << bits) - 1;
+	size = 0;
+	le(0, 1);
+	le(bits == 8, 1);
+	le((bits == 8 ? 1 : 2) + 8 * packed, 1);
+	le(0, 2);
+	le(bits == 8 ? 256 : 0, 2);
+	le(bits == 8 ? 24 : 0, 1);
+	le(0, 4);
+	le(w, 2);
+	le(h, 2);
+	le(bits, 1);
+	le(bits == 32 ? 8 : 0, 1);
+	for(i = 0; bits == 8 && i < 256; i++)
+		le(i * 0x010305, 3);
+	for(i = 0; i < w * h; i += n) {
+#define POINT(i) (tga_pixel(i, w) & mask)
+		for(n = 1; n < 128 && i + n < w * h && POINT(i + n) == POINT(i); n++) {}
+		if(!packed)
+			n = 1;
+		else if(n > 1)
+			le(127 + n, 1);
+		else {
+			for(; n < 128 && i + n < w * h && POINT(i + n) != POINT(i + n - 1); n++) {}
+			le(n - 1, 1);
+			for(k = 0; k < n; k++)
+				le(POINT(i + k), bpp);
+			continue;
+		}
+		le(POINT(i), bpp);
+	}
+}
+/* Points différents de ceux du fichier */
+static int wrong_tga(SDL_Surface* s, int bits) {
+	int x, y, n = 0;
+	if(!s)
+		return -1;
+	for(y = 0; y < s->h; y++)
+		for(x = 0; x < s->w; x++) {
+			u32 v = tga_pixel((s->h - 1 - y) * s->w + x, s->w);
+			n += memcmp((u8*)s->pixels + y * s->pitch + x * bits / 8, &v, bits / 8) != 0;
+		}
+	return n;
 }
 
 static void check(const char* what, const char* got, const char* expected) {
@@ -229,6 +278,21 @@ int main(int argc, char** argv) {
 	check_int("PNG a palette transparente, largeurs de 1 a 70 : pixels faux", k, 0);
 	random_palette(64, 64, 8);
 	row("PNG a palette transparente 64x64, sans compression", load_cycles);
+
+	for(i = 8; i <= 32; i += 8)
+		for(k = 0; k < 2; k++) {
+			make_tga(101, 37, i, k);
+			s = IMG_LoadTGA_RW(SDL_RWFromMem(file, size));
+			sprintf(t, "TGA %d bits%s : points faux", i, k ? ", compresse" : "");
+			check_int(t, wrong_tga(s, i), 0);
+			SDL_FreeSurface(s);
+		}
+	for(k = 0; k < 2; k++) {
+		make_tga(160, 100, 24, k);
+		COLDRUN(c, s = IMG_LoadTGA_RW(SDL_RWFromMem(file, size)));
+		row(k ? "TGA 24 bits 160x100, compresse" : "TGA 24 bits 160x100", c);
+		SDL_FreeSurface(s);
+	}
 
 	/* Image de 32 x 32 : couleurs et opacités au hasard */
 	for(i = 0; i < (int)sizeof(sprite); i++)

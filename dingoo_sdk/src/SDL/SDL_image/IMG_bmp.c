@@ -92,6 +92,7 @@ int IMG_isCUR(SDL_RWops *src)
 #include "SDL_error.h"
 #include "SDL_video.h"
 #include "SDL_endian.h"
+#include "../src/video/SDL_pixels_c.h"
 
 /* Compression encodings for BMP files */
 #ifndef BI_RGB
@@ -401,8 +402,14 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 	}
 
 	/* Create a compatible surface, note that the colors are RGB ordered */
-	surface = SDL_CreateRGBSurface(SDL_SWSURFACE,
+	if ((biCompression == BI_RLE4) || (biCompression == BI_RLE8)) {
+		/* Some pixels may be skipped: they are cleared */
+		surface = SDL_CreateRGBSurface(SDL_SWSURFACE,
 			biWidth, biHeight, biBitCount, Rmask, Gmask, Bmask, Amask);
+	} else {
+		surface = SDL_CreateUnclearedSurface(
+			biWidth, biHeight, biBitCount, Rmask, Gmask, Bmask, Amask);
+	}
 	if ( surface == NULL ) {
 		was_error = SDL_TRUE;
 		goto done;

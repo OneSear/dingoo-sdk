@@ -35,6 +35,7 @@
 
 #include "SDL_video.h"
 #include "SDL_endian.h"
+#include "SDL_pixels_c.h"
 
 /* Compression encodings for BMP files */
 #ifndef BI_RGB
@@ -247,7 +248,7 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 	}
 
 	/* Create a compatible surface, note that the colors are RGB ordered */
-	surface = SDL_CreateRGBSurface(SDL_SWSURFACE,
+	surface = SDL_CreateUnclearedSurface(
 			biWidth, biHeight, biBitCount, Rmask, Gmask, Bmask, 0);
 	if ( surface == NULL ) {
 		was_error = SDL_TRUE;
