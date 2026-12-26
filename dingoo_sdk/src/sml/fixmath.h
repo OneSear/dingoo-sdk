@@ -63,11 +63,11 @@ extern fix16_t fix16_mul(fix16_t inArg0, fix16_t inArg1);
 */
 extern fix16_t fix16_smul(fix16_t inArg0, fix16_t inArg1);
 
-/*! Divides the first given fix16_t by the second and returns the result.
+/*! Divides the first given fix16_t by the second and returns the result, rounded to the nearest.
 */
 extern fix16_t fix16_div(fix16_t inArg0, fix16_t inArg1);
 
-/*! Performs a saturated division (overflow-protected) of the first fix16_t by the second and returns the result.
+/*! Performs a saturated division (overflow-protected) of the first fix16_t by the second and returns the result, rounded to the nearest.
 */
 extern fix16_t fix16_sdiv(fix16_t inArg0, fix16_t inArg1);
 
@@ -110,11 +110,11 @@ extern fix16_t fix16_lerp16(fix16_t inArg0, fix16_t inArg1, uint16_t inFract);
 /*! Creates a fraction using unsigned integers.
 	\param inNumerator the unsigned integer numerator
 	\param inDenominator the unsigned integer denominator
-	\return a fraction using the given numerator and denominator
+	\return inNumerator / inDenominator, as parts of 4294967296 (2^32), or 0xFFFFFFFF from 1 on
 */
 extern fract32_t fract32_create(uint32_t inNumerator, uint32_t inDenominator);
 
-/*! Inverts the given fraction, swapping the numerator and the denominator.
+/*! Returns 1 - inFract.
 */
 extern fract32_t fract32_invert(fract32_t inFract);
 

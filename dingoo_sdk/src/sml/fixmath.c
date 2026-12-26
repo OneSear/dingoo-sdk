@@ -121,8 +121,8 @@ fix16_t fix16_from_int(const int32_t inVal) {
 
 
 fix16_t fix16_sadd(fix16_t inArg0, fix16_t inArg1) {
-	fix16_t tempResult = (inArg0 + inArg1);
-	if((tempResult > 0) && (inArg0 < 0) && (inArg1 < 0))
+	fix16_t tempResult = ((uint32_t)inArg0 + (uint32_t)inArg1);
+	if((tempResult >= 0) && (inArg0 < 0) && (inArg1 < 0))
 		return 0x80000000;
 	if((tempResult < 0) && (inArg0 > 0) && (inArg1 > 0))
 		return 0x7FFFFFFF;
@@ -185,14 +185,15 @@ static uint32_t _fix16_udiv64(uint32_t inHigh, uint32_t inLow, uint32_t inDiv) {
 }
 
 fix16_t fix16_div(fix16_t inArg0, fix16_t inArg1) {
-	int64_t  tempNum  = (((int64_t)inArg0 << 16) + (inArg1 >> 1));
-	uint64_t tempAbs  = (tempNum < 0 ? -(uint64_t)tempNum : (uint64_t)tempNum);
+	// Half of the divisor is added, without any sign, to get the nearest number.
+	uint32_t tempNum  = (inArg0 < 0 ? -(uint32_t)inArg0 : (uint32_t)inArg0);
 	uint32_t tempDiv  = (inArg1 < 0 ? -(uint32_t)inArg1 : (uint32_t)inArg1);
+	uint64_t tempAbs  = (((uint64_t)tempNum << 16) + (tempDiv >> 1));
 	uint32_t tempHigh = (tempAbs >> 32);
 	if(tempHigh >= tempDiv)
 		tempHigh %= tempDiv; // The result is too large: only its low bits are kept.
 	uint32_t tempOut  = _fix16_udiv64(tempHigh, tempAbs, tempDiv);
-	return (((tempNum < 0) != (inArg1 < 0)) ? -tempOut : tempOut);
+	return ((inArg0 ^ inArg1) < 0 ? -tempOut : tempOut);
 }
 
 fix16_t fix16_sdiv(fix16_t inArg0, fix16_t inArg1) {
@@ -201,13 +202,12 @@ fix16_t fix16_sdiv(fix16_t inArg0, fix16_t inArg1) {
 			return fix16_MIN;
 		return fix16_MAX;
 	}
-	int64_t  tempNum      = (((int64_t)inArg0 << 16) + (inArg1 >> 1));
-	uint64_t tempAbs      = (tempNum < 0 ? -(uint64_t)tempNum : (uint64_t)tempNum);
-	uint32_t tempDiv      = (inArg1 < 0 ? -(uint32_t)inArg1 : (uint32_t)inArg1);
-	uint32_t tempHigh     = (tempAbs >> 32);
-	bool     tempNegative = ((tempNum < 0) != (inArg1 < 0));
-	uint32_t tempOut      = (tempHigh >= tempDiv ? 0xFFFFFFFF : _fix16_udiv64(tempHigh, tempAbs, tempDiv));
-	if(tempNegative)
+	uint32_t tempNum  = (inArg0 < 0 ? -(uint32_t)inArg0 : (uint32_t)inArg0);
+	uint32_t tempDiv  = (inArg1 < 0 ? -(uint32_t)inArg1 : (uint32_t)inArg1);
+	uint64_t tempAbs  = (((uint64_t)tempNum << 16) + (tempDiv >> 1));
+	uint32_t tempHigh = (tempAbs >> 32);
+	uint32_t tempOut  = (tempHigh >= tempDiv ? 0xFFFFFFFF : _fix16_udiv64(tempHigh, tempAbs, tempDiv));
+	if((inArg0 ^ inArg1) < 0)
 		return (tempOut >= 0x80000000 ? fix16_MIN : -(fix16_t)tempOut);
 	return (tempOut >= 0x80000000 ? fix16_MAX : (fix16_t)tempOut);
 }
@@ -352,9 +352,7 @@ fix16_t fix16_lerp16(fix16_t inArg0, fix16_t inArg1, uint16_t inFract) {
 fract32_t fract32_create(uint32_t inNumerator, uint32_t inDenominator) {
 	if(inDenominator <= inNumerator)
 		return 0xFFFFFFFF;
-	uint32_t tempMod = (inNumerator % inDenominator);
-	uint32_t tempDiv = (0xFFFFFFFF / (inDenominator - 1));
-	return (tempMod * tempDiv);
+	return _fix16_udiv64(inNumerator, (inDenominator >> 1), inDenominator);
 }
 
 fract32_t fract32_invert(fract32_t inFract) {
