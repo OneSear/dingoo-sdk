@@ -382,7 +382,8 @@ void synth_full(struct mad_synth *, struct mad_frame const *,
 # elif defined(MPU_JZ4740) && defined(HAVE_MADD_ASM) && !defined(OPT_SSO)
 /*
  * NAME:	synth_window()
- * DESCRIPTION:	compute 32 samples: the values of the filter by the window D[]
+ * DESCRIPTION:	compute 32 samples: the values of the filter by the window D[];
+ *		with a step of 2, only those of even number
  *
  * A product can start every four cycles, and a value read from memory can be
  * used after four cycles.  So each product (MAC) goes with the two reads of the
@@ -426,18 +427,18 @@ static inline
 void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
 		  mad_fixed_t const *fo, unsigned int pe, unsigned int po,
 		  mad_fixed_t *pcm, mad_fixed_t const *next,
-		  char *line, char *last)
+		  char *line, char *last, unsigned int step)
 {
-  mad_fixed_t const *d1, *d2, *d3, *d4, *end;
+  mad_fixed_t const *d1, *d2, *d3, *d4;
   mad_fixed_t *pcm2;
   mad_fixed_t a, b, c, d, hi, lo;
 
   d1   = &D[0][pe];
   d2   = &D[0][po];
-  d3   = &D[1][-pe];	/* D[32 - sb][i] == -D[sb][31 - i] */
-  d4   = &D[1][-po];
-  end  = fe + 16 * 8;
-  pcm2 = pcm + 31;
+  d3   = &D[step][-pe];	/* D[32 - sb][i] == -D[sb][31 - i] */
+  d4   = &D[step][-po];
+  fo  += 8 * (step - 1);
+  pcm2 = pcm + 32 / step - 2;	/* one before; pcm at the end of the loop */
 
   asm volatile (
        ".set	push\n\t"
@@ -456,14 +457,14 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
        MAC("madd", c, d, FE(5),  D1(6),  "nop")
        MAC("madd", a, b, FE(6),  D1(4),  "nop")
        MAC("madd", c, d, FE(7),  D1(2),  "nop")
-       MAC("madd", a, b, FX(0),  D2(0),  "addiu	%[d1],%[d1],32*4")
-       MAC("madd", c, d, FX(1),  D2(14), "addiu	%[fe],%[fe],8*4")
+       MAC("madd", a, b, FX(0),  D2(0),  "addu	%[d1],%[d1],%[dstep]")
+       MAC("madd", c, d, FX(1),  D2(14), "addu	%[fe],%[fe],%[fstep]")
        MAC("msub", a, b, FX(2),  D2(12), "nop")
        MAC("msub", c, d, FX(3),  D2(10), "nop")
        MAC("msub", a, b, FX(4),  D2(8),  "nop")
        MAC("msub", c, d, FX(5),  D2(6),  "nop")
        MAC("msub", a, b, FX(6),  D2(4),  "nop")
-       MAC("msub", c, d, FX(7),  D2(2),  "addiu	%[d2],%[d2],32*4")
+       MAC("msub", c, d, FX(7),  D2(2),  "addu	%[d2],%[d2],%[dstep]")
        MAC("msub", a, b, FE(0),  D3(15), "nop")
        MAC("msub", c, d, FE(1),  D3(17), "nop")
        "mfhi	%[hi]\n"
@@ -478,13 +479,13 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
        MAC("madd", a, b, FE(6),  D3(27), ROUND5)
        MAC("madd", c, d, FE(7),  D3(29), "sw	%[hi],0(%[pcm])")
        MAC("madd", a, b, FO(0),  D4(15), "addiu	%[pcm],%[pcm],4")
-       MAC("madd", c, d, FO(1),  D4(17), "addiu	%[d3],%[d3],32*4")
+       MAC("madd", c, d, FO(1),  D4(17), "addu	%[d3],%[d3],%[dstep]")
        MAC("madd", a, b, FO(2),  D4(19), FETCH)
        MAC("madd", c, d, FO(3),  D4(21), "addiu	%[next],%[next],8")
        MAC("madd", a, b, FO(4),  D4(23), "nop")
        MAC("madd", c, d, FO(5),  D4(25), "nop")
        MAC("madd", a, b, FO(6),  D4(27), "nop")
-       MAC("madd", c, d, FO(7),  D4(29), "addiu	%[d4],%[d4],32*4")
+       MAC("madd", c, d, FO(7),  D4(29), "addu	%[d4],%[d4],%[dstep]")
        MAC("madd", a, b, FE(0),  D1(0),  "nop")
        MAC("madd", c, d, FE(1),  D1(14), "nop")
        "mfhi	%[hi]\n\t"
@@ -496,17 +497,17 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
        MAC("madd", a, b, FE(4),  D1(8),  ROUND3)
        MAC("madd", c, d, FE(5),  D1(6),  ROUND4)
        MAC("madd", a, b, FE(6),  D1(4),  ROUND5)
-       MAC("madd", c, d, FE(7),  D1(2),  "sw	%[hi],0(%[pcm2])")
+       MAC("madd", c, d, FE(7),  D1(2),  "sw	%[hi],4(%[pcm2])")
        MAC("madd", a, b, FO(0),  D2(0),  "addiu	%[pcm2],%[pcm2],-4")
-       MAC("madd", c, d, FO(1),  D2(14), "addiu	%[d1],%[d1],32*4")
-       MAC("msub", a, b, FO(2),  D2(12), "addiu	%[fe],%[fe],8*4")
+       MAC("madd", c, d, FO(1),  D2(14), "addu	%[d1],%[d1],%[dstep]")
+       MAC("msub", a, b, FO(2),  D2(12), "addu	%[fe],%[fe],%[fstep]")
        MAC("msub", c, d, FO(3),  D2(10), RESERVE)
        MAC("msub", a, b, FO(4),  D2(8),  "addiu	%[line],%[line],32")
        MAC("msub", c, d, FO(5),  D2(6),  "sltu	%[lo],%[last],%[line]")
        MAC("msub", a, b, FO(6),  D2(4),  "movn	%[line],%[last],%[lo]")
-       MAC("msub", c, d, FO(7),  D2(2),  "addiu	%[d2],%[d2],32*4")
-       MAC("msub", a, b, FE(0),  D3(15), "addiu	%[fo],%[fo],8*4")
-       MAC("msub", c, d, FE(1),  D3(17), "bne	%[fe],%[end],1b")
+       MAC("msub", c, d, FO(7),  D2(2),  "addu	%[d2],%[d2],%[dstep]")
+       MAC("msub", a, b, FE(0),  D3(15), "addu	%[fo],%[fo],%[fstep]")
+       MAC("msub", c, d, FE(1),  D3(17), "bne	%[pcm],%[pcm2],1b")
        "mfhi	%[hi]\n\t"
 
        /* sample 16 */
@@ -539,7 +540,8 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
 	 [next] "+r" (next), [line] "+r" (line),
 	 [a] "=&r" (a), [b] "=&r" (b), [c] "=&r" (c), [d] "=&r" (d),
 	 [hi] "=&r" (hi), [lo] "=&r" (lo)
-       : [fx] "r" (fx), [end] "r" (end), [last] "r" (last)
+       : [fx] "r" (fx), [last] "r" (last),
+	 [fstep] "r" (step * 8 * 4), [dstep] "r" (step * 32 * 4)
        : "hi", "lo", "memory");
 }
 
@@ -560,12 +562,13 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
 #  undef RESERVE
 
 /*
- * NAME:	synth->full()
- * DESCRIPTION:	perform full frequency PCM synthesis
+ * NAME:	synth_slots()
+ * DESCRIPTION:	perform PCM synthesis, keeping one sample out of step (1 or 2)
  */
-static
-void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
-		unsigned int nch, unsigned int first, unsigned int ns)
+static inline
+void synth_slots(struct mad_synth *synth, struct mad_frame const *frame,
+		 unsigned int nch, unsigned int first, unsigned int ns,
+		 unsigned int step)
 {
   unsigned int phase, ch, s;
   mad_fixed_t *pcm, (*filter)[2][16][8];
@@ -588,28 +591,50 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
       line = unused;
       if (s + 1 < ns) {
 	next += 32;
-	line  = (char *) (pcm + 32);
+	line  = (char *) (pcm + 32 / step);
       }
       line = (char *) (((unsigned long) line + DCACHE_LINE_SIZE - 1) &
 		       -DCACHE_LINE_SIZE);
       last = line;
       if (s + 1 < ns) {
-	last += 2 * DCACHE_LINE_SIZE;
+	last += (4 / step - 2) * DCACHE_LINE_SIZE;
 	if (s + 2 < ns)
 	  last += DCACHE_LINE_SIZE;
       }
 
-      /* calculate 32 samples */
-
       synth_window(filter[0][ phase & 1][0], filter[0][~phase & 1][0],
 		   filter[1][~phase & 1][0], phase & ~1,
-		   ((phase - 1) & 0xf) | 1, pcm, next, line, last);
-      pcm += 32;
+		   ((phase - 1) & 0xf) | 1, pcm, next, line, last, step);
+      pcm += 32 / step;
 
       phase = (phase + 1) % 16;
     }
   }
 }
+
+/*
+ * NAME:	synth->full()
+ * DESCRIPTION:	perform full frequency PCM synthesis
+ */
+static
+void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
+		unsigned int nch, unsigned int first, unsigned int ns)
+{
+  synth_slots(synth, frame, nch, first, ns, 1);
+}
+
+/*
+ * NAME:	synth->half()
+ * DESCRIPTION:	perform half frequency PCM synthesis
+ */
+static
+void synth_half(struct mad_synth *synth, struct mad_frame const *frame,
+		unsigned int nch, unsigned int first, unsigned int ns)
+{
+  synth_slots(synth, frame, nch, first, ns, 2);
+}
+
+#  define HAVE_SYNTH_HALF
 # else
 /*
  * NAME:	synth->full()
@@ -748,6 +773,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
 }
 # endif
 
+# if !defined(HAVE_SYNTH_HALF)
 /*
  * NAME:	synth->half()
  * DESCRIPTION:	perform half frequency PCM synthesis
@@ -885,6 +911,7 @@ void synth_half(struct mad_synth *synth, struct mad_frame const *frame,
     }
   }
 }
+# endif
 
 /*
  * NAME:	synth->frame()
