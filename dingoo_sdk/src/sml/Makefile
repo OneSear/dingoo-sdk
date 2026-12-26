@@ -56,8 +56,8 @@ $(OBJ_C) : %.o : %.c
 $(OBJ_S) : %.o : %.S
 	$(CC) $(CC_OPTS_A) -o $@ $<
 
-# The mixer and the fixed point functions are worth larger code.
-sound.o fixmath.o : CC_OPTS += -O3 -finline-functions
+# The fixed point functions are worth larger code.
+fixmath.o : CC_OPTS += -O3 -finline-functions
 
 
 

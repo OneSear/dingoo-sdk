@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <dingoo/cache.h>
 #include <dingoo/ucos2.h>
 
 #include <sml/mtaudio.h>
@@ -64,50 +65,223 @@ static inline int32_t _sound_clip(int32_t inValue) {
 	return inValue;
 }
 
-// Writes values of a sound to a part of the buffer that holds nothing yet.
-static void _sound_copy(int16_t* outDest, const int16_t* inSrc, uintptr_t inCount, bool inStereo) {
-	if(inStereo) {
-		memcpy(outDest, inSrc, (inCount << 1));
-		return;
-	}
-	for(; inCount != 0; inCount--, outDest += 2) {
-		int32_t tempValue = *(inSrc++);
-		outDest[0] = tempValue;
-		outDest[1] = tempValue;
-	}
-}
-
-// Adds values of a sound to the ones that the buffer holds already.
-static void _sound_add(int16_t* outDest, const int16_t* inSrc, uintptr_t inCount, bool inStereo) {
-	if(inStereo) {
-		for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
-			int32_t a = (outDest[0] + inSrc[0]);
-			int32_t b = (outDest[1] + inSrc[1]);
-			int32_t c = (outDest[2] + inSrc[2]);
-			int32_t d = (outDest[3] + inSrc[3]);
-			outDest[0] = _sound_clip(a);
-			outDest[1] = _sound_clip(b);
-			outDest[2] = _sound_clip(c);
-			outDest[3] = _sound_clip(d);
+// Adds values of a sound to the ones that the buffer holds already. inMono is 1 if each value goes to both sides, or 0.
+static inline __attribute__((always_inline)) void _sound_add(int16_t* outDest, const int16_t* inSrc, uintptr_t inCount, const uintptr_t inMono) {
+	const uintptr_t tempStep = (8 >> inMono);
+	for(; inCount >= tempStep; inCount -= tempStep, outDest += 8, inSrc += tempStep) {
+		if(inCount >= (5 * tempStep)) {
+			__dcache_line_fetch(&inSrc[4 * tempStep]);
+			__dcache_line_fetch(&outDest[32]);
 		}
-		for(; inCount != 0; inCount--, outDest++)
-			*outDest = _sound_clip(*outDest + *(inSrc++));
-		return;
+
+		// The values are read before they are needed, and all the sums are checked at once.
+		int32_t a = outDest[0], b = outDest[1], c = outDest[2], d = outDest[3];
+		a += inSrc[0];
+		b += inSrc[1 >> inMono];
+		c += inSrc[2 >> inMono];
+		d += inSrc[3 >> inMono];
+		int32_t e = outDest[4], f = outDest[5], g = outDest[6], h = outDest[7];
+		e += inSrc[4 >> inMono];
+		f += inSrc[5 >> inMono];
+		g += inSrc[6 >> inMono];
+		h += inSrc[7 >> inMono];
+		if(((a + 0x8000) | (b + 0x8000) | (c + 0x8000) | (d + 0x8000) |
+		    (e + 0x8000) | (f + 0x8000) | (g + 0x8000) | (h + 0x8000)) & ~0xFFFF) {
+			a = _sound_clip(a);
+			b = _sound_clip(b);
+			c = _sound_clip(c);
+			d = _sound_clip(d);
+			e = _sound_clip(e);
+			f = _sound_clip(f);
+			g = _sound_clip(g);
+			h = _sound_clip(h);
+		}
+		outDest[0] = a;
+		outDest[1] = b;
+		outDest[2] = c;
+		outDest[3] = d;
+		outDest[4] = e;
+		outDest[5] = f;
+		outDest[6] = g;
+		outDest[7] = h;
 	}
-	for(; inCount != 0; inCount--, outDest += 2) {
-		int32_t tempValue = *(inSrc++);
-		int32_t a = (outDest[0] + tempValue);
-		int32_t b = (outDest[1] + tempValue);
-		outDest[0] = _sound_clip(a);
-		outDest[1] = _sound_clip(b);
+
+	for(; inCount != 0; inCount--, inSrc++) {
+		*outDest = _sound_clip(*outDest + *inSrc);
+		outDest++;
+		if(inMono) {
+			*outDest = _sound_clip(*outDest + *inSrc);
+			outDest++;
+		}
 	}
 }
 
-int16_t _sound_convert_buffer[512];
+#ifdef __mips__
+// The loops below add converted samples to the left and right values of the buffer. inPos and inStep are in 16.16 fixed
+// point, and each sample of inSrc that is read has to be followed by another one.
+// Products and values read from memory can only be used 4 cycles later: the instructions are in an order that never waits for
+// them. The sums are 0x8000 too high until they are written, so that their high halves are 0 if there is nothing to clip.
+#define _SOUND_ADD_LOOP(name, code)                                                                                        \
+	static void __attribute__((noinline)) name(int16_t* outDest, uintptr_t inCount, const void* inSrc,                     \
+	                                           uint32_t inPos, uint32_t inStep) {                                          \
+		int16_t* tempEnd = &outDest[inCount << 1];                                                                         \
+		uint32_t i, a, b, c, d, f, l, r, t;                                                                                \
+		asm volatile(                                                                                                      \
+			"	.set	push\n"                                                                                                 \
+			"	.set	noreorder\n"                                                                                            \
+			code                                                                                                           \
+			"	b	4f\n"                                                                                                    \
+			"	nop\n"                                                                                                     \
+			"2:	sra	%[a], %[l], 31\n" /* below 0: 0, above 0xffff: 0xffff */                                             \
+			"	xori	%[a], %[a], 0xffff\n"                                                                                   \
+			"	srl	%[t], %[l], 16\n"                                                                                       \
+			"	movn	%[l], %[a], %[t]\n"                                                                                     \
+			"	sra	%[a], %[r], 31\n"                                                                                       \
+			"	xori	%[a], %[a], 0xffff\n"                                                                                   \
+			"	srl	%[t], %[r], 16\n"                                                                                       \
+			"	b	3b\n"                                                                                                    \
+			"	movn	%[r], %[a], %[t]\n"                                                                                     \
+			"4:	.set	pop\n"                                                                                              \
+			: [i]"=&r"(i), [a]"=&r"(a), [b]"=&r"(b), [c]"=&r"(c), [d]"=&r"(d), [f]"=&r"(f), [l]"=&r"(l), [r]"=&r"(r),        \
+			  [t]"=&r"(t), [dest]"+r"(outDest), [pos]"+r"(inPos)                                                           \
+			: [src]"r"(inSrc), [step]"r"(inStep), [end]"r"(tempEnd), [bias]"r"(0x8000)                                     \
+			: "memory", "hi", "lo");                                                                                       \
+	}
 
-// Converts the next values of a sound to 16 bits and 48 KHz, and moves its position forward.
-// Returns how many values were made: inCount, or less if the sound or the buffer ends before.
-static uintptr_t _sound_convert(volatile _channel_t* inChannel, uintptr_t inCount) {
+_SOUND_ADD_LOOP(_sound_add_mono16,
+	"	srl	%[i], %[pos], 16\n"
+	"1:	sll	%[i], %[i], 1\n"
+	"	addu	%[i], %[i], %[src]\n"
+	"	lh	%[b], 2(%[i])\n"
+	"	lh	%[a], 0(%[i])\n"
+	"	srl	%[f], %[pos], 1\n"
+	"	addu	%[pos], %[pos], %[step]\n"
+	"	andi	%[f], %[f], 0x7fff\n"
+	"	subu	%[b], %[b], %[a]\n"
+	"	mul	%[b], %[b], %[f]\n"
+	"	lh	%[r], 2(%[dest])\n"
+	"	addiu	%[dest], %[dest], 4\n"
+	"	lh	%[l], -4(%[dest])\n"
+	"	sra	%[b], %[b], 15\n"
+	"	addu	%[a], %[a], %[b]\n"
+	"	addu	%[a], %[a], %[bias]\n"
+	"	addu	%[l], %[l], %[a]\n"
+	"	addu	%[r], %[r], %[a]\n"
+	"	or	%[t], %[l], %[r]\n"
+	"	srl	%[t], %[t], 16\n"
+	"	bnez	%[t], 2f\n"
+	"	srl	%[i], %[pos], 16\n"
+	"3:	xori	%[l], %[l], 0x8000\n"
+	"	xori	%[r], %[r], 0x8000\n"
+	"	sh	%[r], -2(%[dest])\n"
+	"	bne	%[dest], %[end], 1b\n"
+	"	sh	%[l], -4(%[dest])\n"
+)
+
+_SOUND_ADD_LOOP(_sound_add_mono8,
+	"1:	srl	%[i], %[pos], 16\n"
+	"	addu	%[i], %[i], %[src]\n"
+	"	lbu	%[b], 1(%[i])\n"
+	"	lbu	%[a], 0(%[i])\n"
+	"	lh	%[r], 2(%[dest])\n"
+	"	srl	%[f], %[pos], 1\n"
+	"	andi	%[f], %[f], 0x7fff\n"
+	"	subu	%[b], %[b], %[a]\n"
+	"	mul	%[b], %[b], %[f]\n"
+	"	lh	%[l], 0(%[dest])\n"
+	"	sll	%[a], %[a], 8\n"
+	"	addiu	%[dest], %[dest], 4\n"
+	"	sra	%[b], %[b], 7\n"
+	"	addu	%[a], %[a], %[b]\n"
+	"	addu	%[l], %[l], %[a]\n"
+	"	addu	%[r], %[r], %[a]\n"
+	"	or	%[t], %[l], %[r]\n"
+	"	srl	%[t], %[t], 16\n"
+	"	bnez	%[t], 2f\n"
+	"	addu	%[pos], %[pos], %[step]\n"
+	"3:	xori	%[l], %[l], 0x8000\n"
+	"	xori	%[r], %[r], 0x8000\n"
+	"	sh	%[r], -2(%[dest])\n"
+	"	bne	%[dest], %[end], 1b\n"
+	"	sh	%[l], -4(%[dest])\n"
+)
+
+_SOUND_ADD_LOOP(_sound_add_stereo16,
+	"1:	srl	%[f], %[pos], 1\n"
+	"	srl	%[i], %[pos], 16\n"
+	"	sll	%[i], %[i], 2\n"
+	"	addu	%[i], %[i], %[src]\n"
+	"	lh	%[d], 6(%[i])\n"
+	"	lh	%[b], 2(%[i])\n"
+	"	andi	%[f], %[f], 0x7fff\n"
+	"	lh	%[a], 0(%[i])\n"
+	"	lh	%[r], 2(%[dest])\n"
+	"	subu	%[d], %[d], %[b]\n"
+	"	lh	%[c], 4(%[i])\n"
+	"	mul	%[d], %[d], %[f]\n"
+	"	addiu	%[dest], %[dest], 4\n"
+	"	lh	%[l], -4(%[dest])\n"
+	"	subu	%[c], %[c], %[a]\n"
+	"	mul	%[c], %[c], %[f]\n"
+	"	sra	%[d], %[d], 15\n"
+	"	addu	%[b], %[b], %[d]\n"
+	"	addu	%[b], %[b], %[bias]\n"
+	"	sra	%[c], %[c], 15\n"
+	"	addu	%[a], %[a], %[c]\n"
+	"	addu	%[a], %[a], %[bias]\n"
+	"	addu	%[l], %[l], %[a]\n"
+	"	addu	%[r], %[r], %[b]\n"
+	"	or	%[t], %[l], %[r]\n"
+	"	srl	%[t], %[t], 16\n"
+	"	bnez	%[t], 2f\n"
+	"	addu	%[pos], %[pos], %[step]\n"
+	"3:	xori	%[l], %[l], 0x8000\n"
+	"	xori	%[r], %[r], 0x8000\n"
+	"	sh	%[r], -2(%[dest])\n"
+	"	bne	%[dest], %[end], 1b\n"
+	"	sh	%[l], -4(%[dest])\n"
+)
+
+_SOUND_ADD_LOOP(_sound_add_stereo8,
+	"1:	srl	%[i], %[pos], 16\n"
+	"	sll	%[i], %[i], 1\n"
+	"	addu	%[i], %[i], %[src]\n"
+	"	lbu	%[b], 1(%[i])\n"
+	"	srl	%[f], %[pos], 1\n"
+	"	lbu	%[c], 2(%[i])\n"
+	"	lbu	%[a], 0(%[i])\n"
+	"	lbu	%[d], 3(%[i])\n"
+	"	andi	%[f], %[f], 0x7fff\n"
+	"	lh	%[r], 2(%[dest])\n"
+	"	subu	%[c], %[c], %[a]\n"
+	"	mul	%[c], %[c], %[f]\n"
+	"	subu	%[d], %[d], %[b]\n"
+	"	addiu	%[dest], %[dest], 4\n"
+	"	sll	%[b], %[b], 8\n"
+	"	sra	%[c], %[c], 7\n"
+	"	mul	%[d], %[d], %[f]\n"
+	"	lh	%[l], -4(%[dest])\n"
+	"	sll	%[a], %[a], 8\n"
+	"	addu	%[a], %[a], %[c]\n"
+	"	sra	%[d], %[d], 7\n"
+	"	addu	%[b], %[b], %[d]\n"
+	"	addu	%[r], %[r], %[b]\n"
+	"	addu	%[l], %[l], %[a]\n"
+	"	or	%[t], %[l], %[r]\n"
+	"	srl	%[t], %[t], 16\n"
+	"	bnez	%[t], 2f\n"
+	"	addu	%[pos], %[pos], %[step]\n"
+	"3:	xori	%[r], %[r], 0x8000\n"
+	"	sh	%[r], -2(%[dest])\n"
+	"	xori	%[l], %[l], 0x8000\n"
+	"	bne	%[dest], %[end], 1b\n"
+	"	sh	%[l], -4(%[dest])\n"
+)
+#endif
+
+// Converts the next samples of a sound to 16 bits and 48 KHz, adds them to the buffer, and moves the position of the sound
+// forward. Returns how many samples were added: inCount, or less if the sound ends before.
+static uintptr_t _sound_convert(volatile _channel_t* inChannel, int16_t* outDest, uintptr_t inCount) {
 	const int16_t* tempSrc      = inChannel->sample_data;
 	bool           tempBytes    = (inChannel->sample_bits == 8);
 	uintptr_t      tempChannels = (inChannel->stereo ? 2 : 1);
@@ -117,23 +291,42 @@ static uintptr_t _sound_convert(volatile _channel_t* inChannel, uintptr_t inCoun
 	uint32_t       tempFract    = inChannel->sample_fract;
 
 	uintptr_t i, j;
-	inCount = min(inCount, 512);
 	for(i = 0; (i < inCount) && (tempOffset < tempEnd);) {
+#ifdef __mips__
+		// How many samples can be read before the last one?
+		uintptr_t tempCount = ((tempEnd - tempOffset - 1) >> (tempChannels - 1));
+		if(tempCount != 0) {
+			tempCount = (((min(tempCount, 0x7FFF) << 16) - 1 - tempFract) / tempStep) + 1;
+			tempCount = min(tempCount, (inCount - i));
+
+			const void* tempStart = (tempBytes ? &((const uint8_t*)tempSrc)[tempOffset] : (const void*)&tempSrc[tempOffset]);
+			(inChannel->stereo ? (tempBytes ? _sound_add_stereo8 : _sound_add_stereo16) :
+			                     (tempBytes ? _sound_add_mono8 : _sound_add_mono16))(&outDest[i << 1], tempCount, tempStart, tempFract, tempStep);
+			tempFract  += (tempCount * tempStep);
+			tempOffset += ((tempFract >> 16) * tempChannels);
+			tempFract  &= 0xFFFF;
+			i += tempCount;
+			continue;
+		}
+#endif
 		// Each value is between the ones of two samples. The last sample of a loop is followed by the first one.
 		uintptr_t tempNext = (tempOffset + tempChannels);
 		if(tempNext >= tempEnd)
 			tempNext = (inChannel->loop ? 0 : tempOffset);
-		for(j = 0; j < tempChannels; j++, i++) {
+		for(j = 0; j < 2; j++) {
+			uintptr_t k = ((tempChannels == 2) ? j : 0);
 			int32_t a, b;
 			if(tempBytes) {
-				a = ((((const uint8_t*)tempSrc)[tempOffset + j] - 128) << 8);
-				b = ((((const uint8_t*)tempSrc)[tempNext + j] - 128) << 8);
+				a = ((((const uint8_t*)tempSrc)[tempOffset + k] - 128) << 8);
+				b = ((((const uint8_t*)tempSrc)[tempNext + k] - 128) << 8);
 			} else {
-				a = tempSrc[tempOffset + j];
-				b = tempSrc[tempNext + j];
+				a = tempSrc[tempOffset + k];
+				b = tempSrc[tempNext + k];
 			}
-			_sound_convert_buffer[i] = (a + (((b - a) * (int32_t)(tempFract >> 1)) >> 15));
+			a += (((b - a) * (int32_t)(tempFract >> 1)) >> 15);
+			outDest[(i << 1) + j] = _sound_clip(outDest[(i << 1) + j] + a);
 		}
+		i++;
 		tempFract  += tempStep;
 		tempOffset += ((tempFract >> 16) * tempChannels);
 		tempFract  &= 0xFFFF;
@@ -153,29 +346,36 @@ static void _sound_channel_mix(volatile _channel_t* inChannel) {
 	uintptr_t      tempSize   = _sound_buffer_size;
 	bool           tempStereo = inChannel->stereo;
 	uintptr_t      i;
+
+	// Only a stereo sound at 48 KHz is copied to the part of the buffer that holds nothing yet. The other ones are added.
+	if((!tempStereo || (inChannel->sample_step != 0)) && (tempUsed < tempSize)) {
+		memset(&tempBuffer[tempUsed], 0, ((tempSize - tempUsed) << 1));
+		tempUsed = tempSize;
+	}
+
 	for(i = 0; i < tempSize;) {
 		// The beginning of the buffer already holds the sum of other sounds.
 		bool      tempAdd   = (i < tempUsed);
 		uintptr_t tempCount = ((tempAdd ? tempUsed : tempSize) - i);
-		if(!tempStereo)
-			tempCount >>= 1; // Each value goes to both sides.
 
-		const int16_t* tempSrc;
-		if(inChannel->sample_step != 0) {
-			tempCount = _sound_convert(inChannel, tempCount);
-			tempSrc   = _sound_convert_buffer;
-		} else {
-			uintptr_t tempOffset = inChannel->sample_offset;
+		if(inChannel->sample_step != 0)
+			i += (_sound_convert(inChannel, &tempBuffer[i], (tempCount >> 1)) << 1);
+		else {
+			uintptr_t      tempOffset = inChannel->sample_offset;
+			const int16_t* tempSrc    = &inChannel->sample_data[tempOffset];
+			if(!tempStereo)
+				tempCount >>= 1; // Each value goes to both sides.
 			tempCount = min(tempCount, (inChannel->sample_count - tempOffset));
-			tempSrc   = &inChannel->sample_data[tempOffset];
 			inChannel->sample_offset = (tempOffset + tempCount);
-		}
 
-		if(tempAdd)
-			_sound_add(&tempBuffer[i], tempSrc, tempCount, tempStereo);
-		else
-			_sound_copy(&tempBuffer[i], tempSrc, tempCount, tempStereo);
-		i += (tempStereo ? tempCount : (tempCount << 1));
+			if(!tempAdd)
+				memcpy(&tempBuffer[i], tempSrc, (tempCount << 1));
+			else if(tempStereo)
+				_sound_add(&tempBuffer[i], tempSrc, tempCount, 0);
+			else
+				_sound_add(&tempBuffer[i], tempSrc, tempCount, 1);
+			i += (tempStereo ? tempCount : (tempCount << 1));
+		}
 
 		if(inChannel->sample_offset >= inChannel->sample_count) {
 			if(!inChannel->loop) {
@@ -188,7 +388,7 @@ static void _sound_channel_mix(volatile _channel_t* inChannel) {
 		}
 	}
 
-	if(i > tempUsed)
+	if(i > _sound_buffer_used[_sound_buffer_mixing])
 		_sound_buffer_used[_sound_buffer_mixing] = i;
 }
 
