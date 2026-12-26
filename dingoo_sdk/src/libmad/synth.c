@@ -550,6 +550,48 @@ mad_fixed_t const D[17][32] = {
 void synth_full(struct mad_synth *, struct mad_frame const *,
 		unsigned int, unsigned int);
 # else
+# if defined(FPM_MIPS) && defined(HAVE_MADD_ASM) && !defined(OPT_SSO)
+/*
+ * One sample: the eight values of fe by those of de, then plus (madd) or minus
+ * (msub) the eight values of fo by those of dd.  A product can start every four
+ * cycles: just the time to load the two values that it will use later.
+ */
+#  define SYNTH_MAC(op, x, y, i, from, o, table)  \
+	    #op "	%" #x ",%" #y "\n\t"  \
+	    "lw	%" #x "," #i "(%" #from ")\n\t"  \
+	    "lw	%" #y "," #o "(%" #table ")\n\t"
+#  define SYNTH_SUM(hi, lo, op, fe, de, fo, dd,  \
+		    o0, o1, o2, o3, o4, o5, o6, o7)  \
+    do { mad_fixed_t __a, __b, __c, __d;  \
+       asm ("lw	%2,0(%6)\n\t"  \
+	    "lw	%3," #o0 "(%7)\n\t"  \
+	    "lw	%4,4(%6)\n\t"  \
+	    "lw	%5," #o1 "(%7)\n\t"  \
+	    SYNTH_MAC(mult, 2, 3,  8, 6, o2, 7)  \
+	    SYNTH_MAC(madd, 4, 5, 12, 6, o3, 7)  \
+	    SYNTH_MAC(madd, 2, 3, 16, 6, o4, 7)  \
+	    SYNTH_MAC(madd, 4, 5, 20, 6, o5, 7)  \
+	    SYNTH_MAC(madd, 2, 3, 24, 6, o6, 7)  \
+	    SYNTH_MAC(madd, 4, 5, 28, 6, o7, 7)  \
+	    SYNTH_MAC(madd, 2, 3,  0, 8, o0, 9)  \
+	    SYNTH_MAC(madd, 4, 5,  4, 8, o1, 9)  \
+	    SYNTH_MAC(op, 2, 3,  8, 8, o2, 9)  \
+	    SYNTH_MAC(op, 4, 5, 12, 8, o3, 9)  \
+	    SYNTH_MAC(op, 2, 3, 16, 8, o4, 9)  \
+	    SYNTH_MAC(op, 4, 5, 20, 8, o5, 9)  \
+	    SYNTH_MAC(op, 2, 3, 24, 8, o6, 9)  \
+	    SYNTH_MAC(op, 4, 5, 28, 8, o7, 9)  \
+	    #op "	%2,%3\n\t"  \
+	    #op "	%4,%5\n\t"  \
+	    "mfhi	%0\n\t"  \
+	    "mflo	%1"  \
+	    : "=&r" (hi), "=&r" (lo),  \
+	      "=&r" (__a), "=&r" (__b), "=&r" (__c), "=&r" (__d)  \
+	    : "r" (fe), "r" (de), "r" (fo), "r" (dd)  \
+	    : "hi", "lo", "memory");  \
+    } while (0)
+# endif
+
 /*
  * NAME:	synth->full()
  * DESCRIPTION:	perform full frequency PCM synthesis
@@ -618,6 +660,15 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
 
 	/* D[32 - sb][i] == -D[sb][31 - i] */
 
+# if defined(SYNTH_SUM)
+	SYNTH_SUM(hi, lo, msub, *fe, *Dptr + pe, *fo, *Dptr + po,
+		  0, 56, 48, 40, 32, 24, 16, 8);
+	*pcm1++ = SHIFT(MLZ(hi, lo));
+
+	SYNTH_SUM(hi, lo, madd, *fe, *Dptr - pe, *fo, *Dptr - po,
+		  60, 68, 76, 84, 92, 100, 108, 116);
+	*pcm2-- = SHIFT(MLZ(hi, lo));
+# else
 	ptr = *Dptr + po;
 	ML0(hi, lo, (*fo)[0], ptr[ 0]);
 	MLA(hi, lo, (*fo)[1], ptr[14]);
@@ -662,6 +713,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
 	MLA(hi, lo, (*fo)[0], ptr[31 - 16]);
 
 	*pcm2-- = SHIFT(MLZ(hi, lo));
+# endif
 
 	++fo;
       }

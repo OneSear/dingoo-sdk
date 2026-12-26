@@ -2618,7 +2618,10 @@ int mad_layer_III(struct mad_stream *stream, struct mad_frame *frame)
     frame_used = md_len;
   }
   else {
-    if (si.main_data_begin > stream->md_len) {
+    /* a free format frame can be larger than the buffer */
+    if (si.main_data_begin > stream->md_len ||
+	stream->md_len + frame_space - next_md_begin >
+	MAD_BUFFER_MDLEN - MAD_BUFFER_GUARD) {
       if (result == 0) {
 	stream->error = MAD_ERROR_BADDATAPTR;
 	result = -1;
@@ -2629,9 +2632,6 @@ int mad_layer_III(struct mad_stream *stream, struct mad_frame *frame)
 		   *stream->main_data + stream->md_len - si.main_data_begin);
 
       if (md_len > si.main_data_begin) {
-	assert(stream->md_len + md_len -
-	       si.main_data_begin <= MAD_BUFFER_MDLEN);
-
 	memcpy(*stream->main_data + stream->md_len,
 	       mad_bit_nextbyte(&stream->ptr),
 	       frame_used = md_len - si.main_data_begin);
