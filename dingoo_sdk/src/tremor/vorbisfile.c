@@ -1856,11 +1856,11 @@ long ov_read(OggVorbis_File *vf,char *buffer,int bytes_req,int *bitstream){
     if(samples>(bytes_req/(2*channels)))
       samples=bytes_req/(2*channels);      
     
-    if(samples>0)
+    if(samples>0){ /* a negative size must not go back: see _overlap_16() */
       _vorbis_synthesis_pcm_16(&vf->vd,(ogg_int16_t *)buffer,samples);
-    
-    vorbis_synthesis_read(&vf->vd,samples);
-    vf->pcm_offset+=samples;
+      vorbis_synthesis_read(&vf->vd,samples);
+      vf->pcm_offset+=samples;
+    }
     if(bitstream)*bitstream=vf->current_link;
     return(samples*2*channels);
   }else{
