@@ -133,8 +133,9 @@ int main(void) {
 		P(" ; free() de ce bloc : ");
 		N(n_badfree);
 		P(" adresse jamais allouee transmise au firmware, ");
-		P((u8*)last_bad >= _align_list && (u8*)last_bad < _align_list + 4100 ? "situee dans la table interne, "
-		                                                                     : "ailleurs, ");
+		if(n_badfree)
+			P((u8*)last_bad >= _align_list && (u8*)last_bad < _align_list + 4100 ? "situee dans la table interne, "
+			                                                                     : "ailleurs, ");
 		N(l - n_live);
 		P(" bloc rendu\n");
 	}
