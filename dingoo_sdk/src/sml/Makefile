@@ -15,8 +15,9 @@ SOURCE    = .
 INCLUDE   = -I.. -I./include -I$(DINGOO_SDK)/include
 
 W_OPTS    = -Wall -Wextra -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions
-CPP_OPTS  = -G0 -O2 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
-CC_OPTS   = -G0 -O2 $(INCLUDE) -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
+# -mtune=r4000: of the processors that GCC knows, this one waits for the memory about as long as the JZ4740.
+CPP_OPTS  = -G0 -O2 $(INCLUDE) -mips32 -mtune=r4000 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
+CC_OPTS   = -G0 -O2 $(INCLUDE) -mips32 -mtune=r4000 -mno-abicalls -fno-pic $(W_OPTS) -D_DEBUG -DMPU_JZ4740 -c
 CC_OPTS_A = $(CC_OPTS) -D_ASSEMBLER_
 
 LIB_PATH  = $(DINGOO_SDK)/lib
@@ -56,8 +57,8 @@ $(OBJ_C) : %.o : %.c
 $(OBJ_S) : %.o : %.S
 	$(CC) $(CC_OPTS_A) -o $@ $<
 
-# The fixed point functions are worth larger code.
-fixmath.o : CC_OPTS += -O3 -finline-functions
+# The fixed point functions are worth larger code. They are slower with -mtune=r4000: 4kc is what -mips32 gives.
+fixmath.o : CC_OPTS += -O3 -finline-functions -mtune=4kc
 
 
 

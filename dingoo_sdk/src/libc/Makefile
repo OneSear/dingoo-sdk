@@ -73,7 +73,7 @@ $(OBJ_C) : %.o : %.c
 $(OBJ_S) : %.o : %.S
 	$(CC) $(CC_OPTS_A) -o $@ $<
 
-# memcpy() and the like are worth larger code.
+# memcpy() and the like are worth larger code on the A330. On the Dingoo, they are in mips32_string.S.
 string.o : CC_OPTS += -O3
 
 

@@ -79,6 +79,8 @@ $B/o/$1/%.o: $2/%.c Makefile | $(HEADERS_$1)
 endef
 $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call object_rules,$v,$d))))
 # Fichiers que les Makefiles du SDK compilent avec d'autres options
+TUNE := -mtune=r4000
+$(patsubst $(SDK_apres)/src/sml/%.c,$B/o/apres/%.o,$(wildcard $(SDK_apres)/src/sml/*.c)): OPTIONS := $(TUNE)
 $B/o/apres/string.o: OPTIONS := -O3
 $B/o/apres/fixmath.o: OPTIONS := -O3 -finline-functions
 
@@ -183,14 +185,14 @@ $(call test,frame_nopref4,$(FRAME),-d,,apres)
 NOPREF = $(patsubst graphics,graphics_nopref30,$(1:string=string_nopref30))
 $(eval $(call variant_rules,apres,string_nopref30,$(SDK_apres)/src/libc/string.c,-O3 -DNO_PREF30))
 $(eval $(call variant_rules,apres,mips32_string_nopref30,$(SDK_apres)/src/libc/mips32_string.S,-DNO_PREF30))
-$(eval $(call variant_rules,apres,graphics_nopref30,$(SDK_apres)/src/sml/graphics.c,-DNO_PREF30))
+$(eval $(call variant_rules,apres,graphics_nopref30,$(SDK_apres)/src/sml/graphics.c,$(TUNE) -DNO_PREF30))
 $(call test,string_nopref30,start t_string $(call NOPREF,$(LIBC)),,,apres)
 $(call test,gfx_nopref30,start t_gfx $(call NOPREF,$(DRAW)),,,apres)
 $(call test,frame_nopref30,$(call NOPREF,$(FRAME)),,,apres)
 
 # Avec des couleurs de 32 bits (option SML_COLOR_32BIT de la SML)
 $(foreach o,src/t_gfx src/t_edges src/t_effects $(addprefix $(SDK_apres)/src/sml/,graphics sprite),$(eval \
-	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,-DSML_COLOR_32BIT)))
+	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,$(if $(findstring /sml/,$o),$(TUNE)) -DSML_COLOR_32BIT)))
 $(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
 $(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
 $(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
@@ -345,6 +347,7 @@ endef
 $(call option,O3_sdk,$(CC412) $(ARCH) -O3 -finline-functions -fno-builtin)
 $(call option,O2,$(CC412) $(ARCH) -O2 -fno-builtin)
 $(call option,Os,$(CC412) $(ARCH) -Os -fno-builtin)
+$(call option,O2_r4000,$(CC412) $(ARCH) -O2 -fno-builtin $(TUNE))
 $(call option,O3_4kc,$(CC412) $(ARCH) -O3 -finline-functions -fno-builtin -mtune=4kc)
 $(call option,O3_unroll,$(CC412) $(ARCH) -O3 -fno-builtin -funroll-loops)
 $(call option,gcc12_O2,$(CC12) $(ARCH12) -O2,$(LD12))
@@ -376,7 +379,8 @@ endef
 CODEC := $(CC412) $(ARCH) -fno-builtin -D_DEBUG
 # Options de décodage, lues dans les Makefiles de libmad et de Tremor
 $(foreach v,$(VERSIONS),$(eval libmad_$v := $(shell sed -n 's/\r//; s/^MAD_OPTS *= *//p' $(SDK_$v)/src/libmad/Makefile)))
-$(foreach v,$(VERSIONS),$(eval tremor_$v := -DHAVE_ALLOCA_H))
+tremor_avant := -DHAVE_ALLOCA_H
+tremor_apres := -DHAVE_ALLOCA_H $(TUNE)
 MAD := bit fixed frame huffman layer12 layer3 stream synth t_mad timer
 OGG := bitwise block codebook floor0 floor1 framing info mapping0 mdct registry res012 sharedbook synthesis \
        t_ogg vorbisbuffer vorbisfile window
