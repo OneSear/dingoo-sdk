@@ -588,7 +588,7 @@ static int SDL_FillRect4(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 /* Writes the same 32-bit word 'count' times */
 static void SDL_FillWords(Uint32 *dst, Uint32 value, int count)
 {
-	if ( count * 4 >= DCACHE_PREPARE_MIN ) {
+	if ( count * 4 >= DCACHE_LINE_SIZE * 2 ) {
 		/* Whole cache lines: no need to read what they hold */
 		for ( ; (uintptr_t)dst & (DCACHE_LINE_SIZE - 1); --count )
 			*dst++ = value;
