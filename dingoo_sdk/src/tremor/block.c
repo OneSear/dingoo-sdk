@@ -513,7 +513,9 @@ static void _overlap_both(ogg_int16_t *out,int step,const ogg_int32_t *l,
 
     __asm__ __volatile__(".set push\n.set noreorder\n"
 	  "1:\n"
+#ifndef NO_PREF4
 	  "pref  4,40(%[l])     ; pref  4,-36(%[r])\n"
+#endif
 	  "lw    $2,-4(%[v])     ; lw    $3,-4(%[r])     ; lw    $4,0(%[l])      ; addiu %[l],%[l],8\n"
 	  "addu  $5,%[out],%[step]; mult  $3,$2           ; subu  $6,$0,$4        ; lw    $7,-8(%[r])\n"
 	  "lw    $8,-4(%[l])     ; mfhi  $9              ; mult  $6,$2           ; lw    $2,0(%[w])\n"

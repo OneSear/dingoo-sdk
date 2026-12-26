@@ -71,6 +71,12 @@
 #define BACK		7108
 #define WAS		7112
 
+#ifndef NO_PREF4
+#define FETCH(address)	pref	4, address
+#else
+#define FETCH(address)	nop
+#endif
+
 	.text
 	.set	noreorder
 	.set	noat
@@ -203,7 +209,7 @@ inflate_fast_mips:
 	sb	v0, 0(out)
 	addiu	out, out, 2
 	sltu	at, out, limit
-	pref	4, 11(in)
+	FETCH(11(in))
 	srlv	hold, hold, here
 	bgez	here, .Llength_second
 	subu	bits, bits, here
@@ -232,7 +238,7 @@ inflate_fast_mips:
 	bnez	v0, .Llength_other	/* more than a length without extra bits */
 	srl	len, here, 16
 .Ldistance:
-	pref	4, 8(in)
+	FETCH(8(in))
 	sllv	v1, next, bits
 	ori	more, bits, 24
 	or	hold, hold, v1
@@ -325,7 +331,7 @@ inflate_fast_mips:
 	sltiu	at, at, 8
 	bnez	at, .Lbytes
 	addu	a3, out, len
-	pref	4, -1(v1)
+	FETCH(-1(v1))
 	addiu	len, a3, -8
 1:	lwl	v0, 3(from)
 	lwl	a2, 7(from)
@@ -422,7 +428,7 @@ inflate_fast_mips:
 	bnez	at, .Lwindow_end
 	or	hold, v1, v0
 .Lwindow_copy:
-	pref	4, 0(from)
+	FETCH(0(from))
 	ori	more, bits, 24
 	and	v1, hold, lmask
 	subu	v0, more, bits
