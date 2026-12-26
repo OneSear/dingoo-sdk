@@ -18,6 +18,12 @@
 #include "png.h"
 #ifdef PNG_READ_SUPPORTED
 #include "pngpriv.h"
+#ifdef MPU_JZ4740
+#include <dingoo/cache.h>
+#else
+#define DCACHE_LINE_SIZE 32
+#define __dcache_line_prepare(p)
+#endif
 
 #    define png_strtod(p,a,b) strtod(a,b)
 png_uint_32 PNGAPI
@@ -2477,6 +2483,78 @@ png_check_chunk_name(png_structp png_ptr, png_bytep chunk_name)
    }
 }
 
+/* An aligned word, that may hold anything */
+typedef png_uint_32 __attribute__((may_alias)) png_aligned_word;
+#define PNG_WORD4(p) (*(png_aligned_word *)(p))
+
+/* Four words, or two pixels with red and blue exchanged: all is read before the
+ * first use, that would wait for it otherwise.
+ */
+#define PNG_COPY4(i) \
+{ \
+   png_uint_32 w0 = PNG_WORD4(rp + i), w1 = PNG_WORD4(rp + i + 4); \
+   png_uint_32 w2 = PNG_WORD4(rp + i + 8), w3 = PNG_WORD4(rp + i + 12); \
+   PNG_WORD4(row + i) = w0; \
+   PNG_WORD4(row + i + 4) = w1; \
+   PNG_WORD4(row + i + 8) = w2; \
+   PNG_WORD4(row + i + 12) = w3; \
+}
+#define PNG_COPY2_BGR(i) \
+{ \
+   png_uint_32 w0 = PNG_WORD4(rp + i), w1 = PNG_WORD4(rp + i + 4); \
+   unsigned int r0 = rp[i], b0 = rp[i + 2], r1 = rp[i + 4], b1 = rp[i + 6]; \
+   PNG_WORD4(row + i) = w0; \
+   PNG_WORD4(row + i + 4) = w1; \
+   row[i] = (png_byte)b0; \
+   row[i + 2] = (png_byte)r0; \
+   row[i + 4] = (png_byte)b1; \
+   row[i + 6] = (png_byte)r1; \
+}
+
+void /* PRIVATE */
+png_copy_row(png_structp png_ptr, png_bytep row)
+{
+   png_bytep rp = png_ptr->row_buf + 1;
+   png_size_t left = png_ptr->rowbytes;
+   int bgr = png_ptr->transformations & PNG_BGR;
+
+   if (((png_size_t)row & 3) == 0)
+   {
+      /* The application has seldom used this memory just before: the lines of
+       * the cache that the row fills are not read, only reserved.
+       */
+      png_bytep line = row + (-(png_size_t)row & (DCACHE_LINE_SIZE - 1));
+
+      for (; left >= 32; left -= 32, row += 32, rp += 32)
+      {
+         if (left >= 32 + DCACHE_LINE_SIZE)
+            __dcache_line_prepare(line);
+         line += 32;
+         if (bgr)
+         {
+            PNG_COPY2_BGR(0)
+            PNG_COPY2_BGR(8)
+            PNG_COPY2_BGR(16)
+            PNG_COPY2_BGR(24)
+         }
+         else
+         {
+            PNG_COPY4(0)
+            PNG_COPY4(16)
+         }
+      }
+   }
+   if (left == 0)
+      return;
+   png_memcpy(row, rp, left);
+   if (bgr)
+      for (; left >= 4; left -= 4, row += 4, rp += 4)
+      {
+         row[0] = rp[2];
+         row[2] = rp[0];
+      }
+}
+
 /* Combines the row recently read in with the existing pixels in the
    row.  This routine takes care of alpha and transparency if requested.
    This routine also handles the two methods of progressive display
@@ -2919,10 +2997,8 @@ png_do_read_interlace(png_structp png_ptr)
  * PNG_WORD4 may not, and no byte carries into the next one.
  */
 typedef struct { png_uint_32 v; } __attribute__((packed, may_alias)) png_word;
-typedef png_uint_32 __attribute__((may_alias)) png_aligned_word;
 #define PNG_LOAD4(p) (((PNG_CONST png_word *)(p))->v)
 #define PNG_STORE4(p, x) (((png_word *)(p))->v = (x))
-#define PNG_WORD4(p) (*(png_aligned_word *)(p))
 #define PNG_ADD4(x, y) ((((x) & 0x7f7f7f7fUL) + ((y) & 0x7f7f7f7fUL)) ^ \
    (((x) ^ (y)) & 0x80808080UL))
 
@@ -3413,25 +3489,25 @@ defined(PNG_USER_TRANSFORM_PTR_SUPPORTED)
    if (row_bytes + 48 > png_ptr->old_big_row_buf_size)
    {
      png_free(png_ptr, png_ptr->big_row_buf);
+     png_free(png_ptr, png_ptr->big_prev_row);
+     png_ptr->big_row_buf = png_ptr->big_prev_row = NULL;
      if (png_ptr->interlaced)
         png_ptr->big_row_buf = (png_bytep)png_calloc(png_ptr,
             row_bytes + 48);
      else
         png_ptr->big_row_buf = (png_bytep)png_malloc(png_ptr,
             row_bytes + 48);
-     png_ptr->old_big_row_buf_size = row_bytes + 48;
+     png_ptr->big_prev_row = (png_bytep)png_malloc(png_ptr,
+         row_bytes + 48);
 
-#ifdef PNG_ALIGNED_MEMORY_SUPPORTED
-     /* Use 16-byte aligned memory for row_buf with at least 16 bytes
-      * of padding before and after row_buf.
+     /* Both rows have the same size: png_read_row() may exchange them. Their
+      * pixels, after the filter byte, are aligned on 16 bytes, with at least
+      * 16 bytes of padding before and after.
       */
-     png_ptr->row_buf = png_ptr->big_row_buf + 32
-         - (((png_alloc_size_t)&(png_ptr->big_row_buf[0]) + 15) % 16);
-     png_ptr->old_big_row_buf_size = row_bytes + 48;
-#else
-     /* Use 32 bytes of padding before and 16 bytes after row_buf. */
-     png_ptr->row_buf = png_ptr->big_row_buf + 32;
-#endif
+     png_ptr->row_buf = png_ptr->big_row_buf + 31
+         - ((png_alloc_size_t)png_ptr->big_row_buf % 16);
+     png_ptr->prev_row = png_ptr->big_prev_row + 31
+         - ((png_alloc_size_t)png_ptr->big_prev_row % 16);
      png_ptr->old_big_row_buf_size = row_bytes + 48;
    }
 
@@ -3441,14 +3517,6 @@ defined(PNG_USER_TRANSFORM_PTR_SUPPORTED)
 #endif
    if ((png_uint_32)png_ptr->rowbytes > (png_uint_32)(PNG_SIZE_MAX - 1))
       png_error(png_ptr, "Row has too many bytes to allocate in memory");
-
-   if (png_ptr->rowbytes + 1 > png_ptr->old_prev_row_size)
-   {
-      png_free(png_ptr, png_ptr->prev_row);
-      png_ptr->prev_row = (png_bytep)png_malloc(png_ptr, (png_uint_32)(
-        png_ptr->rowbytes + 1));
-      png_ptr->old_prev_row_size = png_ptr->rowbytes + 1;
-   }
 
    png_memset(png_ptr->prev_row, 0, png_ptr->rowbytes + 1);
 

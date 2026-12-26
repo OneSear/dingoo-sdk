@@ -641,6 +641,32 @@ png_read_row(png_structp png_ptr, png_bytep row, png_bytep dsp_row)
       png_ptr->row_buf + 1, png_ptr->prev_row + 1,
       (int)(png_ptr->row_buf[0]));
 
+   /* Most rows need no transformation, or PNG_BGR only: row_buf then becomes
+    * prev_row, and the other way round. PNG_PACK and PNG_16_TO_8, that
+    * SDL_image always asks for, do nothing to 8 bits per sample.
+    */
+   if (png_ptr->bit_depth == 8 && !png_ptr->interlaced &&
+      row != NULL && dsp_row == NULL &&
+      !(png_ptr->flags & PNG_FLAG_STRIP_ALPHA) &&
+      !(png_ptr->transformations & ~(PNG_PACK | PNG_16_TO_8 |
+      (png_ptr->color_type == PNG_COLOR_TYPE_RGB_ALPHA ? PNG_BGR : 0)))
+#ifdef PNG_MNG_FEATURES_SUPPORTED
+      && png_ptr->filter_type != PNG_INTRAPIXEL_DIFFERENCING
+#endif
+      )
+   {
+      png_bytep prev_row = png_ptr->prev_row;
+
+      png_copy_row(png_ptr, row);
+      png_ptr->prev_row = png_ptr->row_buf;
+      png_ptr->row_buf = prev_row;
+      png_read_finish_row(png_ptr);
+
+      if (png_ptr->read_row_fn != NULL)
+         (*(png_ptr->read_row_fn))(png_ptr, png_ptr->row_number, png_ptr->pass);
+      return;
+   }
+
    png_memcpy(png_ptr->prev_row, png_ptr->row_buf, png_ptr->rowbytes + 1);
 
 #ifdef PNG_MNG_FEATURES_SUPPORTED
@@ -1078,7 +1104,7 @@ png_read_destroy(png_structp png_ptr, png_infop info_ptr,
 
    png_free(png_ptr, png_ptr->zbuf);
    png_free(png_ptr, png_ptr->big_row_buf);
-   png_free(png_ptr, png_ptr->prev_row);
+   png_free(png_ptr, png_ptr->big_prev_row);
    png_free(png_ptr, png_ptr->chunkdata);
 #ifdef PNG_READ_QUANTIZE_SUPPORTED
    png_free(png_ptr, png_ptr->palette_lookup);

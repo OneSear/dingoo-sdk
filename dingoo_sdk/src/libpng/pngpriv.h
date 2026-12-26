@@ -500,6 +500,9 @@ PNG_EXTERN void png_do_write_interlace PNGARG((png_row_infop row_info,
    png_bytep row, int pass));
 #endif
 
+/* Give a row to the application, with no transformation but PNG_BGR */
+PNG_EXTERN void png_copy_row PNGARG((png_structp png_ptr, png_bytep row));
+
 /* Unfilter a row */
 PNG_EXTERN void png_read_filter_row PNGARG((png_structp png_ptr,
    png_row_infop row_info, png_bytep row, png_bytep prev_row, int filter));

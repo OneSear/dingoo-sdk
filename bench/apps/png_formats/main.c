@@ -52,6 +52,7 @@ static void write_image(u32 w, u32 h, int type, int depth, int interlaced, int f
 	png_write_end(p, i);
 	png_destroy_write_struct(&p, &i);
 }
+static int bgr; /* comme SDL_image : rouge et bleu échangés */
 static u32 read_image(void) {
 	png_structp p = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
 	png_infop i = png_create_info_struct(p);
@@ -61,6 +62,8 @@ static u32 read_image(void) {
 		return 0;
 	png_set_read_fn(p, NULL, get);
 	png_read_info(p, i);
+	if(bgr)
+		png_set_strip_16(p), png_set_packing(p), png_set_bgr(p);
 	png_read_image(p, rows);
 	png_read_end(p, i);
 	png_destroy_read_struct(&p, &i, NULL);
@@ -124,6 +127,35 @@ int main(void) {
 		else
 			out(2, "FAUX (obtenu "), outu(2, wrong, 0), out(2, " images fausses, attendu 0)\n");
 	}
+	for(i = wrong = 0, bgr = 1; i < 48; i++) {
+		static const u8 types[3] = { PNG_COLOR_TYPE_RGB_ALPHA, PNG_COLOR_TYPE_RGB, PNG_COLOR_TYPE_PALETTE };
+		u32 type = types[i % 3], bpp = channels[type], w = 1 + rnd() % 100, h = 1 + rnd() % 16, n = w * bpp;
+		draw(h, n);
+		memset(dst, 0x5A, sizeof dst);
+		for(y = 0; y < h; y++)
+			rows[y] = dst[y] + 32 + i / 3;
+		write_image(w, h, type, 8, 0, i % 6);
+		if(!read_image())
+			wrong++;
+		for(y = 0; y < h; y++) {
+			for(k = 0; k < 641; k++)
+				a[k] = 0x5A;
+			for(k = 0; k < n; k++)
+				a[32 + i / 3 + k] = src[y][bpp < 3 ? k : k % bpp == 0 ? k + 2 : k % bpp == 2 ? k - 2 : k];
+			if(memcmp(a, dst[y], 641)) {
+				wrong++;
+				break;
+			}
+		}
+	}
+	bgr = 0;
+	for(y = 0; y < MAX_H; y++)
+		rows[y] = dst[y];
+	out(2, "Rouge et bleu echanges, lignes a des adresses quelconques : ");
+	if(!wrong)
+		out(2, "48 images relues  ok\n");
+	else
+		out(2, "FAUX (obtenu "), outu(2, wrong, 0), out(2, " images fausses, attendu 0)\n");
 	for(f = 1; f < 5; f++) {
 		wrong = 0;
 		for(i = 0; i < 600; i++) {
