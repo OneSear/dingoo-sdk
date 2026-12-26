@@ -107,6 +107,7 @@ static	int vc_softchn;
 static	int vc_used;                 /* voices that have been played so far */
 static	SLONGLONG idxsize,idxlpos,idxlend;
 static	SLONG *vc_tickbuf=NULL;
+static	int vc_ticksize;             /* number of values in vc_tickbuf */
 static	UWORD vc_mode;
 
 /* Reverb control variables */
@@ -862,6 +863,17 @@ void VC1_WriteSamples(SBYTE* buf,ULONG todo)
 		todo     -= left;
 		buf += samples2bytes(left);
 
+		/* few songs need the whole buffer */
+		if((left>samplesthatfit)&&(vc_ticksize<TICKLSIZE)) {
+			SLONG *whole=(SLONG*)realloc(vc_tickbuf,(TICKLSIZE+32)*sizeof(SLONG));
+
+			if(whole) {
+				vc_tickbuf=whole;
+				samplesthatfit*=TICKLSIZE/vc_ticksize;
+				vc_ticksize=TICKLSIZE;
+			}
+		}
+
 		while(left) {
 			portion = MIN(left, samplesthatfit);
 			count   = (vc_mode & DMODE_STEREO)?(portion<<1):portion;
@@ -930,11 +942,13 @@ BOOL VC1_Init(void)
 		_mm_errno = MMERR_INITIALIZING_MIXER;
 		return 1;
 	}
-	if(!vc_tickbuf)
-		if(!(vc_tickbuf=(SLONG*)_mm_malloc((TICKLSIZE+32)*sizeof(SLONG)))) {
+	if(!vc_tickbuf) {
+		vc_ticksize=TICKLSIZE/4;
+		if(!(vc_tickbuf=(SLONG*)_mm_malloc((vc_ticksize+32)*sizeof(SLONG)))) {
 			_mm_errno = MMERR_INITIALIZING_MIXER;
 			return 1;
 		}
+	}
 
 	MixReverb=(md_mode&DMODE_STEREO)?MixReverb_Stereo:MixReverb_Normal;
 	vc_mode = md_mode;
@@ -943,7 +957,7 @@ BOOL VC1_Init(void)
 
 BOOL VC1_PlayStart(void)
 {
-	samplesthatfit=TICKLSIZE;
+	samplesthatfit=vc_ticksize;
 	if(vc_mode & DMODE_STEREO) samplesthatfit >>= 1;
 	tickleft = 0;
 
