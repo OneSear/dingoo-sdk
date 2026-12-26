@@ -33,26 +33,23 @@
 typedef struct { unsigned v; } __attribute__((packed, may_alias)) word4;
 #define WORD(a) (((word4 *)(a))->v)
 
-/* Copy len bytes, len > 0, and return the end of the copy.  When the two areas
-   overlap, from is at least four bytes before out, or after it if window is
-   true: inflateBack() writes in its window. */
-static __inline__ unsigned char *copy_words(out, from, len, window)
+/* Copy len bytes, len > 0, and return the end of the copy.  The two areas may
+   overlap if they start at least four bytes apart. */
+static __inline__ unsigned char *copy_words(out, from, len)
 unsigned char *out;
 unsigned char *from;
 unsigned len;
-int window;
 {
     unsigned char *end = out + len;
 
     if (len >= 4) {
         unsigned char *tail = from + len - 4;
-        unsigned last = window ? WORD(tail) : 0;
         while (out < end - 4) {
             WORD(out) = WORD(from);
             out += 4;
             from += 4;
         }
-        WORD(end - 4) = window ? last : WORD(tail); /* may write some again */
+        WORD(end - 4) = WORD(tail);     /* may write some bytes again */
     }
     else {
         unsigned char a = from[0], b = from[len >> 1], c = from[len - 1];
@@ -82,7 +79,8 @@ int window;
    On return, state->mode is one of:
 
         LEN -- ran out of output space or enough available input
-        MATCH -- not enough output space for a match, left to the caller
+        MATCH -- a match left to the caller: not enough output space, or a
+                 distance too close to the size of the window
         TYPE -- reached end of block code, inflate() to interpret next block
         BAD -- error in block data
 
@@ -223,6 +221,7 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                 bits -= op;
                 Tracevv((stderr, "inflate:         distance %u\n", dist));
                 if (len > (unsigned)(end - out)) {
+                  leave:
                     /* no room for the whole match: the caller copies it */
                     state->length = state->was = len;
                     state->back = mbits + ((in - mark) << 3) - bits;
@@ -262,6 +261,10 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                     }
                     from = window;
                     if (wnext == 0) {           /* very common case */
+                        /* inflateBack() writes in its window, from would be too
+                           close after out */
+                        if (dist > wsize - 4)
+                            goto leave;
                         from += wsize - op;
                     }
                     else if (wnext < op) {      /* wrap around window */
@@ -269,7 +272,7 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                         op -= wnext;
                         if (op < len) {         /* some from end of window */
                             len -= op;
-                            out = copy_words(out + OFF, from, op, 1) - OFF;
+                            out = copy_words(out + OFF, from, op) - OFF;
                             from = window;
                             op = wnext;         /* some from start of window */
                         }
@@ -278,15 +281,15 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
                         from += wnext - op;
                     if (op < len) {             /* rest from output */
                         len -= op;
-                        out = copy_words(out + OFF, from, op, 1) - OFF;
+                        out = copy_words(out + OFF, from, op) - OFF;
                     }
                     else {
-                        out = copy_words(out + OFF, from, len, 1) - OFF;
+                        out = copy_words(out + OFF, from, len) - OFF;
                         continue;
                     }
                 }
                 if (dist >= 4)
-                    out = copy_words(out + OFF, out + OFF - dist, len, 0) - OFF;
+                    out = copy_words(out + OFF, out + OFF - dist, len) - OFF;
                 else if (dist == 1 && len >= 8) {
                     op = out[OFF - 1] * 0x01010101U;    /* same byte again */
                     from = out + len;

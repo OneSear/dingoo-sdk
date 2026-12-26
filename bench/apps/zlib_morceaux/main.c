@@ -133,7 +133,9 @@ static u32 unpack(u32 in, u32 size, int mark, u32* cycles) {
 		;
 	return r == Z_STREAM_END ? t : 0;
 }
-/* inflateBack() */
+/* inflateBack(). La mémoire à zéro montre s'il oublie de donner une valeur à une variable. */
+static voidpf zero_alloc(voidpf o, uInt n, uInt size) { return calloc(n, size); }
+static void zero_free(voidpf o, voidpf block) { free(block); }
 static u32 back_in, back_size, back_done;
 static unsigned give(void* d, unsigned char** p) {
 	u32 n = back_in < packed_size - 6 - back_size ? back_in : packed_size - 6 - back_size;
@@ -155,6 +157,7 @@ static u32 unpack_back(u32 in, int window) {
 	int r;
 	memset(&z, 0, sizeof z);
 	memset(back, 0, N);
+	z.zalloc = zero_alloc, z.zfree = zero_free;
 	inflateBackInit(&z, window, w);
 	back_in = in, back_size = back_done = 0;
 	r = inflateBack(&z, give, NULL, take, NULL);
@@ -232,5 +235,12 @@ int main(void) {
 		good += unpack_back(100, 9 + 3 * k) == N;
 	}
 	result("Distances proches de la taille de la fenetre", good, 12);
+	/* Un octet, puis une copie de trois octets pris cinq octets plus tôt */
+	memset(packed, 0, sizeof packed);
+	bit_count = 0;
+	bits(3, 3), code(0x30, 8), code(1, 7), code(4, 5), bits(0, 1);
+	packed_size = 100;
+	plain[0] = 0;
+	result("inflateBack(), distance d'avant le debut : octets acceptes", unpack_back(100, 15), 0);
 	return 0;
 }
