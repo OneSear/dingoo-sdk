@@ -40,6 +40,9 @@ typedef unsigned long uintptr_t;*/
 /* Endianness */
 #define SDL_BYTEORDER 1234
 
+/* Uint64 and Sint64 are real integers */
+#define SDL_HAS_64BIT_TYPE 1
+
 /* Useful headers */
 #define HAVE_ALLOCA_H 1
 #define HAVE_SYS_TYPES_H 1
@@ -73,8 +76,8 @@ typedef unsigned long uintptr_t;*/
 #define HAVE_MEMMOVE 1
 #define HAVE_MEMCMP 1
 #define HAVE_STRLEN 1
-#define HAVE_STRLCPY 1
-#define HAVE_STRLCAT 1
+//#define HAVE_STRLCPY 1
+//#define HAVE_STRLCAT 1
 #ifndef HAVE_STRDUP
 #define HAVE_STRDUP 1
 #endif
@@ -83,8 +86,8 @@ typedef unsigned long uintptr_t;*/
 #define HAVE_STRSTR 1
 #define HAVE_STRTOL 1
 #define HAVE_STRTOUL 1
-#define HAVE_STRTOLL 1
-#define HAVE_STRTOULL 1 // We probably don't have some of these
+//#define HAVE_STRTOLL 1
+//#define HAVE_STRTOULL 1
 #define HAVE_ATOI 1
 #define HAVE_ATOF 1
 #define HAVE_STRCMP 1
@@ -100,10 +103,10 @@ typedef unsigned long uintptr_t;*/
 #define SDL_AUDIO_DRIVER_DINGOO 1
 
 /* Enable the stub cdrom driver (src/cdrom/dummy/\*.c) */
-#define SDL_CDROM_DISABLED	1
+#define SDL_CDROM_DUMMY	1
 
 /* Enable the stub joystick driver (src/joystick/dummy/\*.c) */
-#define SDL_JOYSTICK_DISABLED	1
+#define SDL_JOYSTICK_DUMMY	1
 
 /* Enable the stub shared object loader (src/loadso/dummy/\*.c) */
 #define SDL_LOADSO_DISABLED	1

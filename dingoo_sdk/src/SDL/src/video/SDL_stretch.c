@@ -149,48 +149,74 @@ static int generate_rowbytes(int src_w, int dst_w, int bpp)
 
 #endif /* USE_ASM_STRETCH */
 
+/* The pixel i of a row is the pixel (i * inc) >> 16 of the source */
 #define DEFINE_COPY_ROW(name, type)			\
-void name(type *src, int src_w, type *dst, int dst_w)	\
+static void name(const type *src, int src_w, type *dst, int dst_w)	\
 {							\
-	int i;						\
-	int pos, inc;					\
-	type pixel = 0;					\
+	Uint32 pos = 0, inc = (src_w << 16) / dst_w;	\
 							\
-	pos = 0x10000;					\
-	inc = (src_w << 16) / dst_w;			\
-	for ( i=dst_w; i>0; --i ) {			\
-		while ( pos >= 0x10000L ) {		\
-			pixel = *src++;			\
-			pos -= 0x10000L;		\
-		}					\
-		*dst++ = pixel;				\
+	for ( ; dst_w>0; --dst_w ) {			\
+		*dst++ = src[pos >> 16];		\
 		pos += inc;				\
 	}						\
 }
-DEFINE_COPY_ROW(copy_row1, Uint8)
-DEFINE_COPY_ROW(copy_row2, Uint16)
+typedef struct { Uint8 b[3]; } pixel24;
+DEFINE_COPY_ROW(copy_row3, pixel24)
 DEFINE_COPY_ROW(copy_row4, Uint32)
 
-/* The ASM code doesn't handle 24-bpp stretch blits */
-void copy_row3(Uint8 *src, int src_w, Uint8 *dst, int dst_w)
+/* The small pixels are written by words. The processor is little endian. */
+static void copy_row1(const Uint8 *src, int src_w, Uint8 *dst, int dst_w)
 {
-	int i;
-	int pos, inc;
-	Uint8 pixel[3] = { 0, 0, 0 };
+	Uint32 pos = 0, inc = (src_w << 16) / dst_w;
 
-	pos = 0x10000;
-	inc = (src_w << 16) / dst_w;
-	for ( i=dst_w; i>0; --i ) {
-		while ( pos >= 0x10000L ) {
-			pixel[0] = *src++;
-			pixel[1] = *src++;
-			pixel[2] = *src++;
-			pos -= 0x10000L;
-		}
-		*dst++ = pixel[0];
-		*dst++ = pixel[1];
-		*dst++ = pixel[2];
+	for ( ; dst_w>0 && ((uintptr_t)dst&3); --dst_w ) {
+		*dst++ = src[pos >> 16];
 		pos += inc;
+	}
+	for ( ; dst_w>=4; dst_w-=4 ) {
+		Uint32 pixels;
+		pixels = src[pos >> 16];
+		pos += inc;
+		pixels |= src[pos >> 16] << 8;
+		pos += inc;
+		pixels |= src[pos >> 16] << 16;
+		pos += inc;
+		pixels |= src[pos >> 16] << 24;
+		pos += inc;
+		*(Uint32 *)dst = pixels;
+		dst += 4;
+	}
+	for ( ; dst_w>0; --dst_w ) {
+		*dst++ = src[pos >> 16];
+		pos += inc;
+	}
+}
+static void copy_row2(const Uint16 *src, int src_w, Uint16 *dst, int dst_w)
+{
+	Uint32 pixels, pos = 0, inc = (src_w << 16) / dst_w;
+	const Uint16 *end;
+
+	if ( (uintptr_t)dst&2 ) {
+		*dst++ = *src;
+		pos = inc;
+		--dst_w;
+	}
+	end = dst + (dst_w&~1);
+	if ( (inc == 0x8000) && (pos == 0) ) {	/* Twice as wide */
+		for ( ; dst!=end; dst+=2 ) {
+			pixels = *src++;
+			*(Uint32 *)dst = pixels | (pixels << 16);
+		}
+	}
+	for ( ; dst!=end; dst+=2 ) {
+		pixels = src[pos >> 16];
+		pos += inc;
+		pixels |= src[pos >> 16] << 16;
+		pos += inc;
+		*(Uint32 *)dst = pixels;
+	}
+	if ( dst_w&1 ) {
+		*dst = src[pos >> 16];
 	}
 }
 
@@ -217,6 +243,7 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 #endif
 #endif /* USE_ASM_STRETCH */
 	const int bpp = dst->format->BytesPerPixel;
+	int same_row;
 
 	if ( src->format->BitsPerPixel != dst->format->BitsPerPixel ) {
 		SDL_SetError("Only works with same format surfaces");
@@ -275,6 +302,11 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 		src_locked = 1;
 	}
 
+	/* Nothing to do, and no division by zero below */
+	if ( !srcrect->w || !srcrect->h || !dstrect->w || !dstrect->h ) {
+		goto done;
+	}
+
 	/* Set up the data... */
 	pos = 0x10000;
 	inc = (srcrect->h << 16) / dstrect->h;
@@ -294,12 +326,19 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 	for ( dst_maxrow = dst_row+dstrect->h; dst_row<dst_maxrow; ++dst_row ) {
 		dstp = (Uint8 *)dst->pixels + (dst_row*dst->pitch)
 		                            + (dstrect->x*bpp);
+		same_row = 1;
 		while ( pos >= 0x10000L ) {
 			srcp = (Uint8 *)src->pixels + (src_row*src->pitch)
 			                            + (srcrect->x*bpp);
 			++src_row;
 			pos -= 0x10000L;
+			same_row = 0;
 		}
+		if ( same_row ) {
+			SDL_memcpy(dstp, dstp - dst->pitch, dst_width);
+		} else if ( srcrect->w == dstrect->w ) {
+			SDL_memcpy(dstp, srcp, dst_width);
+		} else
 #ifdef USE_ASM_STRETCH
 		if (use_asm) {
 #ifdef __GNUC__
@@ -336,7 +375,8 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 			          (Uint16 *)dstp, dstrect->w);
 			break;
 		    case 3:
-			copy_row3(srcp, srcrect->w, dstp, dstrect->w);
+			copy_row3((pixel24 *)srcp, srcrect->w,
+			          (pixel24 *)dstp, dstrect->w);
 			break;
 		    case 4:
 			copy_row4((Uint32 *)srcp, srcrect->w,
@@ -346,6 +386,7 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 		pos += inc;
 	}
 
+done:
 	/* We need to unlock the surfaces if they're locked */
 	if ( dst_locked ) {
 		SDL_UnlockSurface(dst);

@@ -27,7 +27,7 @@
 #include "SDL_wave.h"
 
 
-static int ReadChunk(SDL_RWops *src, Chunk *chunk);
+static int ReadChunk(SDL_RWops *src, Chunk *chunk, Uint32 magic);
 
 struct MS_ADPCM_decodestate {
 	Uint8 hPredictor;
@@ -406,7 +406,7 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 	Uint32 RIFFchunk;
 	Uint32 wavelen = 0;
 	Uint32 WAVEmagic;
-	Uint32 headerDiff = 0;
+	int start = 0;
 
 	/* FMT chunk */
 	WaveFMT *format = NULL;
@@ -433,28 +433,18 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 		was_error = 1;
 		goto done;
 	}
-	headerDiff += sizeof(Uint32); /* for WAVE */
+	start = SDL_RWtell(src) - sizeof(Uint32); /* wavelen includes WAVE */
 
 	/* Read the audio data format chunk */
-	chunk.data = NULL;
-	do {
-		if ( chunk.data != NULL ) {
-			SDL_free(chunk.data);
-			chunk.data = NULL;
-		}
-		lenread = ReadChunk(src, &chunk);
-		if ( lenread < 0 ) {
-			was_error = 1;
-			goto done;
-		}
-		/* 2 Uint32's for chunk header+len, plus the lenread */
-		headerDiff += lenread + 2 * sizeof(Uint32);
-	} while ( (chunk.magic == FACT) || (chunk.magic == LIST) );
+	if ( ReadChunk(src, &chunk, FMT) < 0 ) {
+		was_error = 1;
+		goto done;
+	}
 
 	/* Decode the audio data format */
 	format = (WaveFMT *)chunk.data;
-	if ( chunk.magic != FMT ) {
-		SDL_SetError("Complex WAVE files not supported");
+	if ( chunk.length < 16 ) {
+		SDL_SetError("WAVE format chunk is too short");
 		was_error = 1;
 		goto done;
 	}
@@ -520,21 +510,13 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 
 	/* Read the audio data chunk */
 	*audio_buf = NULL;
-	do {
-		if ( *audio_buf != NULL ) {
-			SDL_free(*audio_buf);
-			*audio_buf = NULL;
-		}
-		lenread = ReadChunk(src, &chunk);
-		if ( lenread < 0 ) {
-			was_error = 1;
-			goto done;
-		}
-		*audio_len = lenread;
-		*audio_buf = chunk.data;
-		if(chunk.magic != DATA) headerDiff += lenread + 2 * sizeof(Uint32);
-	} while ( chunk.magic != DATA );
-	headerDiff += 2 * sizeof(Uint32); /* for the data chunk and len */
+	lenread = ReadChunk(src, &chunk, DATA);
+	if ( lenread < 0 ) {
+		was_error = 1;
+		goto done;
+	}
+	*audio_len = lenread;
+	*audio_buf = chunk.data;
 
 	if ( MS_ADPCM_encoded ) {
 		if ( MS_ADPCM_decode(audio_buf, audio_len) < 0 ) {
@@ -560,9 +542,12 @@ done:
 	if ( src ) {
 		if ( freesrc ) {
 			SDL_RWclose(src);
-		} else {
+		} else if ( start > 0 ) {
 			/* seek to the end of the file (given by the RIFF chunk) */
-			SDL_RWseek(src, wavelen - chunk.length - headerDiff, RW_SEEK_CUR);
+			int left = wavelen - (SDL_RWtell(src) - start);
+			if ( left > 0 ) {
+				SDL_RWseek(src, left, RW_SEEK_CUR);
+			}
 		}
 	}
 	if ( was_error ) {
@@ -581,20 +566,57 @@ void SDL_FreeWAV(Uint8 *audio_buf)
 	}
 }
 
-static int ReadChunk(SDL_RWops *src, Chunk *chunk)
+/* Reads the next chunk with this identifier, and skips the others */
+static int ReadChunk(SDL_RWops *src, Chunk *chunk, Uint32 magic)
 {
-	chunk->magic	= SDL_ReadLE32(src);
-	chunk->length	= SDL_ReadLE32(src);
-	chunk->data = (Uint8 *)SDL_malloc(chunk->length);
+	Uint32 header[2], left, n;
+	Uint8 skipped[256];
+	int here;
+
+	chunk->data = NULL;
+	for ( ; ; ) {
+		if ( SDL_RWread(src, header, sizeof(header), 1) != 1 ) {
+			SDL_Error(SDL_EFREAD);
+			return(-1);
+		}
+		chunk->magic	= SDL_SwapLE32(header[0]);
+		chunk->length	= SDL_SwapLE32(header[1]);
+		if ( chunk->magic == magic ) {
+			break;
+		}
+		/* A chunk with an odd length is followed by a padding byte */
+		for ( left = (chunk->length+1)&~1; left > 0; left -= n ) {
+			n = (left < sizeof(skipped)) ? left : sizeof(skipped);
+			if ( SDL_RWread(src, skipped, n, 1) != 1 ) {
+				SDL_Error(SDL_EFREAD);
+				return(-1);
+			}
+		}
+	}
+
+	/* The file is shorter than announced if it was cut or written to a pipe */
+	here = SDL_RWtell(src);
+	if ( here >= 0 ) {
+		left = SDL_RWseek(src, 0, RW_SEEK_END) - here;
+		if ( chunk->length > left ) {
+			chunk->length = left;
+		}
+		SDL_RWseek(src, here, RW_SEEK_SET);
+	}
+
+	chunk->data = (Uint8 *)SDL_malloc(chunk->length ? chunk->length : 1);
 	if ( chunk->data == NULL ) {
 		SDL_Error(SDL_ENOMEM);
 		return(-1);
 	}
-	if ( SDL_RWread(src, chunk->data, chunk->length, 1) != 1 ) {
+	if ( chunk->length && SDL_RWread(src, chunk->data, chunk->length, 1) != 1 ) {
 		SDL_Error(SDL_EFREAD);
 		SDL_free(chunk->data);
 		chunk->data = NULL;
 		return(-1);
+	}
+	if ( chunk->length & 1 ) {
+		SDL_RWread(src, skipped, 1, 1);
 	}
 	return(chunk->length);
 }

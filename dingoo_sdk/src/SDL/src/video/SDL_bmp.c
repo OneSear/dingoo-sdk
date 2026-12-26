@@ -220,23 +220,29 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 	/* Load the palette, if any */
 	palette = (surface->format)->palette;
 	if ( palette ) {
-		if ( biClrUsed == 0 ) {
+		int size = (biSize == 12) ? 3 : 4;
+		Uint8 *entry;
+
+		if ( (biClrUsed == 0) || (biClrUsed > 256) ) {
 			biClrUsed = 1 << biBitCount;
 		}
-		if ( biSize == 12 ) {
-			for ( i = 0; i < (int)biClrUsed; ++i ) {
-				SDL_RWread(src, &palette->colors[i].b, 1, 1);
-				SDL_RWread(src, &palette->colors[i].g, 1, 1);
-				SDL_RWread(src, &palette->colors[i].r, 1, 1);
-				palette->colors[i].unused = 0;
-			}	
-		} else {
-			for ( i = 0; i < (int)biClrUsed; ++i ) {
-				SDL_RWread(src, &palette->colors[i].b, 1, 1);
-				SDL_RWread(src, &palette->colors[i].g, 1, 1);
-				SDL_RWread(src, &palette->colors[i].r, 1, 1);
-				SDL_RWread(src, &palette->colors[i].unused, 1, 1);
-			}	
+		/* The palette follows the header, which may be longer than what
+		   was read above.  It is read in one go, at the end of the
+		   colors, then expanded from the first one on. */
+		if ( SDL_RWseek(src, fp_offset+14+biSize, RW_SEEK_SET) < 0 ) {
+			SDL_Error(SDL_EFSEEK);
+			was_error = SDL_TRUE;
+			goto done;
+		}
+		entry = (Uint8 *)(palette->colors + biClrUsed) - biClrUsed*size;
+		SDL_RWread(src, entry, size, biClrUsed);
+		for ( i = 0; i < (int)biClrUsed; ++i ) {
+			Uint8 b = entry[0], g = entry[1], r = entry[2];
+			palette->colors[i].unused = (size == 4) ? entry[3] : 0;
+			palette->colors[i].r = r;
+			palette->colors[i].g = g;
+			palette->colors[i].b = b;
+			entry += size;
 		}
 		palette->ncolors = biClrUsed;
 	}
@@ -249,6 +255,7 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 	}
 	top = (Uint8 *)surface->pixels;
 	end = (Uint8 *)surface->pixels+(surface->h*surface->pitch);
+	bmpPitch = surface->pitch;
 	switch (ExpandBMP) {
 		case 1:
 			bmpPitch = (biWidth + 7) >> 3;
@@ -272,18 +279,21 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 		switch (ExpandBMP) {
 			case 1:
 			case 4: {
-			Uint8 pixel = 0;
-			int   shift = (8-ExpandBMP);
+			/* The row is read at the end of its place, then expanded
+			   from its first pixel on */
+			Uint8 *packed = bits+surface->pitch-bmpPitch;
+			Uint32 pixel = 0;
+			int   last = (8/ExpandBMP)-1;
+			if ( SDL_RWread(src, packed, 1, bmpPitch) != bmpPitch ) {
+				SDL_SetError("Error reading from BMP");
+				was_error = SDL_TRUE;
+				goto done;
+			}
 			for ( i=0; i<surface->w; ++i ) {
-				if ( i%(8/ExpandBMP) == 0 ) {
-					if ( !SDL_RWread(src, &pixel, 1, 1) ) {
-						SDL_SetError(
-					"Error reading from BMP");
-						was_error = SDL_TRUE;
-						goto done;
-					}
+				if ( (i&last) == 0 ) {
+					pixel = *packed++;
 				}
-				*(bits+i) = (pixel>>shift);
+				bits[i] = ((pixel&0xFF)>>(8-ExpandBMP));
 				pixel <<= ExpandBMP;
 			} }
 			break;
@@ -319,10 +329,8 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 		}
 		/* Skip padding bytes, ugh */
 		if ( pad ) {
-			Uint8 padbyte;
-			for ( i=0; i<pad; ++i ) {
-				SDL_RWread(src, &padbyte, 1, 1);
-			}
+			Uint8 padbytes[4];
+			SDL_RWread(src, padbytes, 1, pad);
 		}
 		if ( topDown ) {
 			bits += surface->pitch;
@@ -476,15 +484,20 @@ int SDL_SaveBMP_RW (SDL_Surface *saveme, SDL_RWops *dst, int freedst)
 		if ( surface->format->palette ) {
 			SDL_Color *colors;
 			int       ncolors;
+			Uint8     entries[256][4];
 
 			colors = surface->format->palette->colors;
 			ncolors = surface->format->palette->ncolors;
-			for ( i=0; i<ncolors; ++i ) {
-				SDL_RWwrite(dst, &colors[i].b, 1, 1);
-				SDL_RWwrite(dst, &colors[i].g, 1, 1);
-				SDL_RWwrite(dst, &colors[i].r, 1, 1);
-				SDL_RWwrite(dst, &colors[i].unused, 1, 1);
+			if ( ncolors > 256 ) {
+				ncolors = 256;
 			}
+			for ( i=0; i<ncolors; ++i ) {
+				entries[i][0] = colors[i].b;
+				entries[i][1] = colors[i].g;
+				entries[i][2] = colors[i].r;
+				entries[i][3] = colors[i].unused;
+			}
+			SDL_RWwrite(dst, entries, 4, ncolors);
 		}
 
 		/* Write the bitmap offset */
@@ -507,10 +520,8 @@ int SDL_SaveBMP_RW (SDL_Surface *saveme, SDL_RWops *dst, int freedst)
 				break;
 			}
 			if ( pad ) {
-				const Uint8 padbyte = 0;
-				for ( i=0; i<pad; ++i ) {
-					SDL_RWwrite(dst, &padbyte, 1, 1);
-				}
+				const Uint8 padbytes[4] = { 0, 0, 0, 0 };
+				SDL_RWwrite(dst, padbytes, 1, pad);
 			}
 		}
 

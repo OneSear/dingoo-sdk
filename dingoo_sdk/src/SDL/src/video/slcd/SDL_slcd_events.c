@@ -108,9 +108,9 @@ static SDL_keysym *TranslateKey(int scancode, SDL_keysym *keysym)
 
 	/* If UNICODE is on, get the UNICODE value for the key */
 	keysym->unicode = 0;
-	if ( SDL_TranslateUNICODE ) {
+	if ( SDL_TranslateUNICODE && (keysym->sym < 0x80) ) {
 		/* Populate the unicode field with the ASCII value */
-		keysym->unicode = scancode;
+		keysym->unicode = keysym->sym;
 	}
 	return(keysym);
 }

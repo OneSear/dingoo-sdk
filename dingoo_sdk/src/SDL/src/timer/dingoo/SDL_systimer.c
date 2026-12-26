@@ -78,7 +78,8 @@ void SDL_SYS_TimerQuit(void)
 
 int SDL_SYS_StartTimer(void)
 {
-	return 0;
+	SDL_SetError("Timers are not supported on this platform");
+	return -1;
 }
 
 void SDL_SYS_StopTimer(void)

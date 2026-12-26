@@ -1,0 +1,248 @@
+/* SDL_LoadWAV() et SDL_LoadBMP() avec des fichiers tels que les écrivent d'autres logiciels, ou coupés, puis SDL_SaveBMP().
+ * Les fichiers sont fabriqués en mémoire. Compte aussi les lectures et les écritures : sur la console, chacune est lente. */
+#include "bench.h"
+#include <SDL.h>
+#include <string.h>
+
+static u8 file[60000];
+static u32 size, calls;
+static void put16(u32 v) {
+	file[size++] = v;
+	file[size++] = v >> 8;
+}
+static void put32(u32 v) {
+	put16(v);
+	put16(v >> 16);
+}
+static void put(const char* text) {
+	while(*text)
+		file[size++] = *text++;
+}
+static void result(const char* problem) {
+	out(2, problem ? " : FAUX (" : " : ok");
+	out(2, problem ? problem : "");
+	out(2, problem ? ")\n" : "\n");
+}
+static void check(const char* what, u32 got, u32 max) {
+	out(2, what);
+	if(got <= max) {
+		out(2, " : ok\n");
+		return;
+	}
+	out(2, " : FAUX (obtenu ");
+	outu(2, got, 0);
+	out(2, ", attendu au plus ");
+	outu(2, max, 0);
+	out(2, ")\n");
+}
+
+/* ---- Lectures et écritures comptées */
+static int(SDLCALL* real_read)(SDL_RWops*, void*, int, int);
+static int(SDLCALL* real_write)(SDL_RWops*, const void*, int, int);
+static int SDLCALL count_read(SDL_RWops* rw, void* p, int n, int count) {
+	calls++;
+	return real_read(rw, p, n, count);
+}
+static int SDLCALL count_write(SDL_RWops* rw, const void* p, int n, int count) {
+	calls++;
+	return real_write(rw, p, n, count);
+}
+static SDL_RWops* open(void) {
+	SDL_RWops* rw = SDL_RWFromMem(file, size);
+	real_read = rw->read;
+	real_write = rw->write;
+	rw->read = count_read;
+	rw->write = count_write;
+	calls = 0;
+	return rw;
+}
+
+/* ---- Sons : 1000 valeurs de 16 bits */
+enum { SIMPLE, LIST_ODD, LIST_FIRST, JUNK, BEXT, FMT18, EMPTY, CUT, PIPE, LIST_LAST, TWO, WAVES };
+static const char* const waves[WAVES] = {"fichier simple", "bloc LIST impair avant les donnees", "bloc LIST impair au debut",
+    "bloc JUNK au debut", "bloc bext au debut", "bloc fmt de 18 octets", "bloc vide avant les donnees", "fichier coupe",
+    "tailles inconnues", "bloc LIST a la fin", "deux fichiers a la suite"};
+static void chunk(const char* name, u32 length) {
+	put(name);
+	put32(length);
+	memset(file + size, 'x', length);
+	size += length;
+	if(length & 1)
+		file[size++] = 0;
+}
+static u32 make_wave(int kind) {
+	u32 i, first = size;
+	put("RIFF");
+	put32(0);
+	put("WAVE");
+	if(kind == LIST_FIRST)
+		chunk("LIST", 27);
+	if(kind == JUNK)
+		chunk("JUNK", 28);
+	if(kind == BEXT)
+		chunk("bext", 602);
+	put("fmt ");
+	put32(kind == FMT18 ? 18 : 16);
+	put16(1);
+	put16(1);
+	put32(22050);
+	put32(44100);
+	put16(2);
+	put16(16);
+	if(kind == FMT18)
+		put16(0);
+	if(kind == LIST_ODD)
+		chunk("LIST", 27);
+	if(kind == EMPTY)
+		chunk("fact", 0);
+	put("data");
+	put32(kind == PIPE ? 0xFFFFFFFF : 2000);
+	for(i = 0; i < (kind == CUT ? 700 : 1000); i++)
+		put16(i * 77);
+	if(kind == LIST_LAST)
+		chunk("LIST", 26);
+	i = size;
+	size = first + 4;
+	put32(kind == PIPE ? 0xFFFFFFFF : i - first - 8 + (kind == CUT ? 600 : 0));
+	return size = i;
+}
+static void test_waves(void) {
+	int kind;
+	for(kind = 0; kind < WAVES; kind++) {
+		SDL_AudioSpec spec;
+		Uint8* data = 0;
+		Uint32 length = 0, i, end;
+		const char* problem = 0;
+		SDL_RWops* rw;
+		size = 0;
+		end = make_wave(kind);
+		if(kind == TWO)
+			make_wave(kind);
+		rw = open();
+		out(2, "SDL_LoadWAV(), ");
+		out(2, waves[kind]);
+		if(!SDL_LoadWAV_RW(rw, 0, &spec, &data, &length))
+			problem = SDL_GetError();
+		else if(spec.freq != 22050 || spec.format != AUDIO_S16 || spec.channels != 1 || length != (kind == CUT ? 1400 : 2000))
+			problem = "format ou taille";
+		else if(SDL_RWtell(rw) != end)
+			problem = "position finale";
+		for(i = 0; !problem && i < length / 2; i++)
+			if(((u16*)data)[i] != (u16)(i * 77))
+				problem = "donnees";
+		result(problem);
+		SDL_FreeWAV(data);
+		SDL_RWclose(rw);
+	}
+}
+
+/* ---- Images à palette de w x h points. header est la taille de l'en-tête : 12 (OS/2), 40, 108 (V4) ou 124 (V5). */
+static u8 number(int x, int y, int bits) { return (x * 7 ^ y * 11) & ((1 << bits) - 1); }
+static void make_bmp(int w, int h, int bits, int header, int colors) {
+	int i, x, y, listed = colors > 256 ? 256 : colors;
+	size = 0;
+	put("BM");
+	put32(0);
+	put32(0);
+	put32(14 + header + listed * (header == 12 ? 3 : 4));
+	put32(header);
+	if(header == 12) {
+		put16(w);
+		put16(h);
+	} else {
+		put32(w);
+		put32(h);
+	}
+	put16(1);
+	put16(bits);
+	if(header > 12) {
+		for(i = 0; i < 4; i++)
+			put32(0);
+		put32(colors);
+	}
+	while(size < 14 + header)
+		file[size++] = size * 37;
+	for(i = 0; i < listed; i++) {
+		file[size++] = i * 3; /* bleu, vert, rouge */
+		file[size++] = i * 5;
+		file[size++] = i * 7;
+		if(header > 12)
+			file[size++] = 0;
+	}
+	for(y = h - 1; y >= 0; y--) {
+		for(x = 0, i = 0; x < w; x++) {
+			i = i << bits | number(x, y, bits);
+			if((x + 1) * bits % 8 == 0 || x == w - 1)
+				file[size++] = i << (7 - (x * bits + bits - 1) % 8);
+		}
+		for(x = (w * bits + 7) / 8; x & 3; x++)
+			file[size++] = 0;
+	}
+}
+static const char* wrong_bmp(SDL_Surface* s, int bits) {
+	int x, y;
+	if(!s)
+		return SDL_GetError();
+	for(y = 0; y < s->h; y++)
+		for(x = 0; x < s->w; x++) {
+			u8 n = number(x, y, bits), r, g, b;
+			SDL_GetRGB(((u8*)s->pixels)[y * s->pitch + x], s->format, &r, &g, &b);
+			if(b != (u8)(n * 3) || g != (u8)(n * 5) || r != (u8)(n * 7))
+				return "couleurs";
+		}
+	return 0;
+}
+static void test_bmps(void) {
+	static const struct {
+		const char* name;
+		int bits, header, colors;
+	} bmp[] = {{"SDL_LoadBMP(), 8 bits", 8, 40, 256}, {"SDL_LoadBMP(), 8 bits, en-tete V4", 8, 108, 256},
+	    {"SDL_LoadBMP(), 8 bits, en-tete V5", 8, 124, 256}, {"SDL_LoadBMP(), 8 bits, en-tete OS/2", 8, 12, 256},
+	    {"SDL_LoadBMP(), 4 bits", 4, 40, 16}, {"SDL_LoadBMP(), 4 bits, en-tete V5", 4, 124, 16}, {"SDL_LoadBMP(), 1 bit", 1, 40, 2}};
+	SDL_Surface* s = 0;
+	u32 i, c;
+	for(i = 0; i < sizeof bmp / sizeof *bmp; i++) {
+		make_bmp(101, 80, bmp[i].bits, bmp[i].header, bmp[i].colors);
+		SDL_FreeSurface(s);
+		s = SDL_LoadBMP_RW(open(), 1);
+		out(2, bmp[i].name);
+		result(wrong_bmp(s, bmp[i].bits));
+		check("  lectures", calls, 200);
+	}
+	make_bmp(320, 240, 4, 40, 16);
+	COLDRUN(c, s = SDL_LoadBMP_RW(open(), 1));
+	row("SDL_LoadBMP(), 320 x 240, 4 bits", c);
+	SDL_FreeSurface(s);
+	make_bmp(320, 240, 1, 40, 2);
+	COLDRUN(c, s = SDL_LoadBMP_RW(open(), 1));
+	row("SDL_LoadBMP(), 320 x 240, 1 bit", c);
+	SDL_FreeSurface(s);
+
+	make_bmp(101, 80, 8, 40, 256);
+	s = SDL_LoadBMP_RW(open(), 1);
+	memset(file, 0, sizeof file);
+	size = sizeof file;
+	COLDRUN(c, SDL_SaveBMP_RW(s, open(), 1));
+	SDL_FreeSurface(s);
+	i = calls;
+	s = SDL_LoadBMP_RW(open(), 1);
+	out(2, "SDL_SaveBMP(), 8 bits, puis SDL_LoadBMP()");
+	result(wrong_bmp(s, 8));
+	check("  ecritures", i, 200);
+	row("SDL_SaveBMP(), 101 x 80, 8 bits", c);
+	SDL_FreeSurface(s);
+
+	/* En dernier : si SDL écrit après la palette, le mini-firmware le signale à la fin */
+	make_bmp(101, 80, 8, 40, 1000);
+	s = SDL_LoadBMP_RW(open(), 1);
+	out(2, "SDL_LoadBMP(), 1000 couleurs annoncees");
+	result(wrong_bmp(s, 8));
+	SDL_FreeSurface(s);
+}
+int main(int argc, char** argv) {
+	SDL_Init(0);
+	test_waves();
+	test_bmps();
+	SDL_Quit();
+	return 0;
+}

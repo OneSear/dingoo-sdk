@@ -622,6 +622,9 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 		}
 	} else {
 		dstrect = &dst->clip_rect;
+		if ( !dstrect->w || !dstrect->h ) {
+			return(0);
+		}
 	}
 
 	/* Check for hardware acceleration */
