@@ -49,6 +49,7 @@ typedef struct {
 } display;
 
 /*! Creates a display with the specified attributes.
+	Displays that are rotated, or stretched with DISPLAY_FILTER_LINEAR, share 13 KB of memory, freed with the last of them.
 	\param inWidth the width of the display
 	\param inHeight the height of the dislpay
 	\param inStride the number of pixels between one scan line and the next scan line in that block of memory, 0 for the width
