@@ -565,8 +565,9 @@ void _gfx_line_draw_v(int32_t inX, int32_t inY0, int32_t inY1, gfx_color inColor
 	int32_t tempY   = MAX(MIN(inY0, inY1), 0);
 	int32_t tempEnd = MIN(MAX(inY0, inY1), gfx_render_target->height);
 
-	gfx_color* tempPtr = &((gfx_color*)gfx_render_target->address)[(tempY * gfx_render_target->width) + inX];
-	for(; tempY < tempEnd; tempY++, tempPtr += gfx_render_target->width)
+	int32_t    tempWidth = gfx_render_target->width;
+	gfx_color* tempPtr   = &((gfx_color*)gfx_render_target->address)[(tempY * tempWidth) + inX];
+	for(; tempY < tempEnd; tempY++, tempPtr += tempWidth)
 		*tempPtr = inColor;
 }
 
@@ -579,6 +580,7 @@ static inline int32_t _gfx_slope(int32_t inWidth, int32_t inHeight) {
 
 void _gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_color inColor) {
 	gfx_color* tempBuffer = (gfx_color*)gfx_render_target->address;
+	int32_t tempWidth = gfx_render_target->width;
 	int32_t tempDrawX, tempDrawY;
 	if(ABS(inY1 - inY0) >= ABS(inX1 - inX0)) {
 		int32_t tempX[2] = { inX0, inX1 };
@@ -597,8 +599,8 @@ void _gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_
 		int32_t tempDx = (tempX[1] - tempX[0]) / (inY1 - inY0);
 		tempDrawY = inY0;
 		tempDrawX = tempX[0];
-		tempBuffer = &tempBuffer[tempDrawY * gfx_render_target->width];
-		for(; tempDrawY < inY1; tempDrawY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempDrawX += tempDx)
+		tempBuffer = &tempBuffer[tempDrawY * tempWidth];
+		for(; tempDrawY < inY1; tempDrawY++, tempBuffer = &tempBuffer[tempWidth], tempDrawX += tempDx)
 			tempBuffer[tempDrawX >> 16] = inColor;
 	} else {
 		int32_t tempY[2] = { inY0, inY1 };
@@ -618,12 +620,14 @@ void _gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_
 		tempDrawX = inX0;
 		tempDrawY = tempY[0];
 		for(; tempDrawX < inX1; tempDrawX++, tempDrawY += tempDy)
-			tempBuffer[((tempDrawY >> 16) * gfx_render_target->width) + tempDrawX] = inColor;
+			tempBuffer[((tempDrawY >> 16) * tempWidth) + tempDrawX] = inColor;
 	}
 }
 
 void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_color inColor) {
 	gfx_color* tempBuffer = (gfx_color*)gfx_render_target->address;
+	int32_t tempWidth  = gfx_render_target->width;
+	int32_t tempHeight = gfx_render_target->height;
 	int32_t tempDrawX, tempDrawY;
 	if(ABS(inY1 - inY0) >= ABS(inX1 - inX0)) {
 		int32_t tempX[2] = { inX0, inX1 };
@@ -642,16 +646,16 @@ void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t in
 			tempDrawX -= (tempDrawY * tempDx);
 			tempDrawY = 0;
 		}
-		if(inY1 > gfx_render_target->height)
-			inY1 = gfx_render_target->height;
-		tempBuffer = &tempBuffer[tempDrawY * gfx_render_target->width];
+		if(inY1 > tempHeight)
+			inY1 = tempHeight;
+		tempBuffer = &tempBuffer[tempDrawY * tempWidth];
 		if(tempDx >= 0) {
-			for(; (tempDrawY < inY1) && (tempDrawX < 0); tempDrawY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempDrawX += tempDx);
-			for(; (tempDrawY < inY1) && (tempDrawX < (gfx_render_target->width << 16)); tempDrawY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempDrawX += tempDx)
+			for(; (tempDrawY < inY1) && (tempDrawX < 0); tempDrawY++, tempBuffer = &tempBuffer[tempWidth], tempDrawX += tempDx);
+			for(; (tempDrawY < inY1) && (tempDrawX < (tempWidth << 16)); tempDrawY++, tempBuffer = &tempBuffer[tempWidth], tempDrawX += tempDx)
 				tempBuffer[tempDrawX >> 16] = inColor;
 		} else {
-			for(; (tempDrawY < inY1) && (tempDrawX >= (gfx_render_target->width << 16)); tempDrawY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempDrawX += tempDx);
-			for(; (tempDrawY < inY1) && (tempDrawX >= 0); tempDrawY++, tempBuffer = &tempBuffer[gfx_render_target->width], tempDrawX += tempDx)
+			for(; (tempDrawY < inY1) && (tempDrawX >= (tempWidth << 16)); tempDrawY++, tempBuffer = &tempBuffer[tempWidth], tempDrawX += tempDx);
+			for(; (tempDrawY < inY1) && (tempDrawX >= 0); tempDrawY++, tempBuffer = &tempBuffer[tempWidth], tempDrawX += tempDx)
 				tempBuffer[tempDrawX >> 16] = inColor;
 		}
 	} else {
@@ -671,16 +675,16 @@ void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t in
 			tempDrawY -= (tempDrawX * tempDy);
 			tempDrawX = 0;
 		}
-		if(inX1 > gfx_render_target->width)
-			inX1 = gfx_render_target->width;
+		if(inX1 > tempWidth)
+			inX1 = tempWidth;
 		if(tempDy >= 0) {
 			for(; (tempDrawX < inX1) && (tempDrawY < 0); tempDrawX++, tempDrawY += tempDy);
-			for(; (tempDrawX < inX1) && (tempDrawY < (gfx_render_target->height << 16)); tempDrawX++, tempDrawY += tempDy)
-				tempBuffer[((tempDrawY >> 16) * gfx_render_target->width) + tempDrawX] = inColor;
+			for(; (tempDrawX < inX1) && (tempDrawY < (tempHeight << 16)); tempDrawX++, tempDrawY += tempDy)
+				tempBuffer[((tempDrawY >> 16) * tempWidth) + tempDrawX] = inColor;
 		} else {
-			for(; (tempDrawX < inX1) && (tempDrawY >= (gfx_render_target->height << 16)); tempDrawX++, tempDrawY += tempDy);
+			for(; (tempDrawX < inX1) && (tempDrawY >= (tempHeight << 16)); tempDrawX++, tempDrawY += tempDy);
 			for(; (tempDrawX < inX1) && (tempDrawY >= 0); tempDrawX++, tempDrawY += tempDy)
-				tempBuffer[((tempDrawY >> 16) * gfx_render_target->width) + tempDrawX] = inColor;
+				tempBuffer[((tempDrawY >> 16) * tempWidth) + tempDrawX] = inColor;
 		}
 	}
 }
