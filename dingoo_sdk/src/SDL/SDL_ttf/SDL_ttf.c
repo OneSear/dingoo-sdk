@@ -47,6 +47,7 @@
 #include "SDL.h"
 #include "SDL_endian.h"
 #include "SDL_ttf.h"
+#include <dingoo/fastmem.h>
 
 /* FIXME: Right now we assume the gray-scale renderer Freetype is using
    supports 256 shades of gray, but we should instead key off of num_grays
@@ -65,14 +66,14 @@
 typedef struct cached_glyph {
 	int stored;
 	FT_UInt index;
-	FT_Bitmap bitmap;
-	FT_Bitmap pixmap;
 	int minx;
 	int maxx;
 	int miny;
 	int maxy;
 	int yoffset;
 	int advance;
+	FT_Bitmap bitmap;
+	FT_Bitmap pixmap;
 	Uint16 cached;
 } c_glyph;
 
@@ -232,11 +233,12 @@ static unsigned long RWread(
 {
 	SDL_RWops *src;
 
-	src = (SDL_RWops *)stream->descriptor.pointer;
-	SDL_RWseek( src, (int)offset, SEEK_SET );
+	/* FreeType only wants to move: the next read will do it */
 	if ( count == 0 ) {
 		return 0;
 	}
+	src = (SDL_RWops *)stream->descriptor.pointer;
+	SDL_RWseek( src, (int)offset, SEEK_SET );
 	return SDL_RWread( src, buffer, 1, (int)count );
 }
 
@@ -421,7 +423,8 @@ static void Flush_Cache( TTF_Font* font )
 
 }
 
-static FT_Error Load_Glyph( TTF_Font* font, Uint16 ch, c_glyph* cached, int want )
+/* Not inline: Find_Glyph() seldom calls it, and would save all the registers */
+static __attribute__((noinline)) FT_Error Load_Glyph( TTF_Font* font, Uint16 ch, c_glyph* cached, int want )
 {
 	FT_Face face;
 	FT_Error error;
@@ -1060,6 +1063,128 @@ int TTF_SizeUNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h)
 	return Size_UNICODE(font, text, w, h, CACHED_METRICS);
 }
 
+/* Add a glyph to the image of a text, of 8 or 32 bits per pixel. For the last
+   ones, the alpha channel only: the image already has the color of the text. */
+static void Draw_Glyph(SDL_Surface *textbuf, const c_glyph *glyph,
+				const FT_Bitmap *bitmap, int x)
+{
+	int bpp = textbuf->format->BytesPerPixel;
+	int src_pitch = bitmap->pitch, dst_pitch = textbuf->pitch;
+	/* Make sure we don't go either over, or under the limit */
+	int row = SDL_max(0, -glyph->yoffset);
+	int rows = SDL_min(bitmap->rows, textbuf->h - glyph->yoffset) - row;
+	/* Ensure the width of the pixmap is correct. On some cases,
+	 * freetype may report a larger pixmap than possible.*/
+	int width = SDL_min(bitmap->width, glyph->maxx - glyph->minx);
+	const Uint8 *src = bitmap->buffer + row * src_pitch;
+	Uint8 *start = (Uint8 *)textbuf->pixels;
+	Uint8 *end = start + textbuf->h * dst_pitch;
+	Uint8 *dst = start + (row+glyph->yoffset) * dst_pitch +
+				(x+glyph->minx) * bpp;
+	int col;
+
+	if ( bpp == 4 && SDL_BYTEORDER == SDL_LIL_ENDIAN ) {
+		dst += 3;
+	}
+	if ( width < 4 || dst < start ||
+	     dst + (rows-1) * dst_pitch + (width-1) * bpp >= end ) {
+		/* Adding bound checking to avoid all kinds of memory corruption
+		   errors that may occur. */
+		for ( ; rows > 0; --rows, src += src_pitch, dst += dst_pitch ) {
+			for ( col = 0; col < width; ++col ) {
+				Uint8 *pixel = dst + col*bpp;
+				if ( pixel >= start && pixel < end ) {
+					*pixel |= src[col];
+				}
+			}
+		}
+		return;
+	}
+
+	/* From top to bottom, 4 columns at once. The last ones may be drawn
+	   twice: this does not change them. */
+	for ( col = 0; col < width; col += 4 ) {
+		const Uint8 *s;
+		Uint8 *d;
+
+		col = SDL_min(col, width-4);
+		s = src + col;
+		d = dst + col*bpp;
+		if ( bpp == 4 ) {
+			for ( row = rows; row > 0; --row ) {
+				int p0 = s[0], p1 = s[1], p2 = s[2], p3 = s[3];
+				d[0] |= p0;
+				d[4] |= p1;
+				d[8] |= p2;
+				d[12] |= p3;
+				s += src_pitch;
+				d += dst_pitch;
+			}
+		} else {
+			for ( row = rows; row > 0; --row ) {
+				__word_anywhere(d, 0) |= __word_anywhere(s, 0);
+				s += src_pitch;
+				d += dst_pitch;
+			}
+		}
+	}
+}
+
+/* Fill the palette with NUM_GRAYS levels of shading from bg to fg:
+   color = bg + (index*(fg - bg)) / (NUM_GRAYS-1)
+   A step, in 1/65536, is rounded away from 0 by less than 1: 255 steps are not
+   enough to reach the next integer, which is at 65536/255 at least. */
+#define SHADE_FIRST(bg, fg) \
+	((bg)*65536 + ((fg) < (bg) ? 65535 : 0))
+#define SHADE_STEP(bg, fg) \
+	((((fg)-(bg))*65536 + ((fg) < (bg) ? -254 : 254)) / (NUM_GRAYS-1))
+static void Shade_Palette(SDL_Palette *palette, SDL_Color fg, SDL_Color bg)
+{
+	int r = SHADE_FIRST(bg.r, fg.r), rstep = SHADE_STEP(bg.r, fg.r);
+	int g = SHADE_FIRST(bg.g, fg.g), gstep = SHADE_STEP(bg.g, fg.g);
+	int b = SHADE_FIRST(bg.b, fg.b), bstep = SHADE_STEP(bg.b, fg.b);
+	SDL_Color *color = palette->colors;
+	int index;
+
+	for( index = 0; index < NUM_GRAYS; ++index, ++color ) {
+		color->r = r >> 16;
+		color->g = g >> 16;
+		color->b = b >> 16;
+		r += rstep;
+		g += gstep;
+		b += bstep;
+	}
+}
+
+/* Create a 32-bit surface, filled with a color */
+static SDL_Surface *Create_Blended(int width, int height, Uint32 pixel)
+{
+	SDL_Surface *textbuf = NULL;
+	void *pixels = NULL;
+
+	/* SDL_CreateRGBSurface() clears the pixels, that all change just after */
+	if ( width > 0 && width < 16384 && height > 0 && height < 65536 ) {
+		pixels = malloc(width*height*4);
+	}
+	if ( pixels ) {
+		textbuf = SDL_CreateRGBSurfaceFrom(pixels, width, height, 32, width*4,
+		              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+		if ( textbuf == NULL ) {
+			free(pixels);
+			return(NULL);
+		}
+		textbuf->flags &= ~SDL_PREALLOC; /* SDL_FreeSurface() frees them */
+	} else {
+		textbuf = SDL_CreateRGBSurface(SDL_SWSURFACE, width, height, 32,
+		              0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+		if ( textbuf == NULL ) {
+			return(NULL);
+		}
+	}
+	SDL_FillRect(textbuf, NULL, pixel);
+	return(textbuf);
+}
+
 /* Find the lines to underline: the image of a glyph can be too small for them */
 static int Underline_Row(TTF_Font *font, SDL_Surface *textbuf, int *lines)
 {
@@ -1139,14 +1264,11 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 	SDL_Surface* textbuf;
 	SDL_Palette* palette;
 	const Uint16* ch;
-	Uint8* src;
 	Uint8* dst;
-	Uint8 *dst_check;
 	int swapped;
-	int row, col, lines;
+	int row, lines;
 	c_glyph *glyph;
 
-	FT_Bitmap *current;
 	FT_Error error;
 	FT_Long use_kerning;
 	FT_UInt prev_index = 0;
@@ -1163,10 +1285,6 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 	if( textbuf == NULL ) {
 		return NULL;
 	}
-
-	/* Adding bound checking to avoid all kinds of memory corruption errors
-	   that may occur. */
-	dst_check = (Uint8*)textbuf->pixels + textbuf->pitch * textbuf->h;
 
 	/* Fill the palette with the foreground color */
 	palette = textbuf->format->palette;
@@ -1210,13 +1328,6 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 			return NULL;
 		}
 		glyph = font->current;
-		current = &glyph->bitmap;
-		/* Ensure the width of the pixmap is correct. On some cases,
-		 * freetype may report a larger pixmap than possible.*/
-		width = current->width;
-		if (width > glyph->maxx - glyph->minx) {
-			width = glyph->maxx - glyph->minx;
-		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
 			xstart += Get_Kerning(font, prev_index, glyph->index);
@@ -1225,25 +1336,8 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 		if ( (ch == text) && (glyph->minx < 0) ) {
 			xstart -= glyph->minx;
 		}
-		
-		for( row = 0; row < current->rows; ++row ) {
-			/* Make sure we don't go either over, or under the
-			 * limit */
-			if ( row+glyph->yoffset < 0 ) {
-				continue;
-			}
-			if ( row+glyph->yoffset >= textbuf->h ) {
-				continue;
-			}
-			dst = (Uint8*) textbuf->pixels +
-				(row+glyph->yoffset) * textbuf->pitch +
-				xstart + glyph->minx;
-			src = current->buffer + row * current->pitch;
 
-			for ( col=width; col>0 && dst < dst_check; --col ) {
-				*dst++ |= *src++;
-			}
-		}
+		Draw_Glyph(textbuf, glyph, &glyph->bitmap, xstart);
 
 		xstart += glyph->advance;
 		if ( font->style & TTF_STYLE_BOLD ) {
@@ -1386,18 +1480,10 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 	int width;
 	int height;
 	SDL_Surface* textbuf;
-	SDL_Palette* palette;
-	int index;
-	int rdiff;
-	int gdiff;
-	int bdiff;
 	const Uint16* ch;
-	Uint8* src;
 	Uint8* dst;
-	Uint8* dst_check;
 	int swapped;
-	int row, col, lines;
-	FT_Bitmap* current;
+	int row, lines;
 	c_glyph *glyph;
 	FT_Error error;
 	FT_Long use_kerning;
@@ -1416,21 +1502,7 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 		return NULL;
 	}
 
-	/* Adding bound checking to avoid all kinds of memory corruption errors
-	   that may occur. */
-	dst_check = (Uint8*)textbuf->pixels + textbuf->pitch * textbuf->h;
-
-	/* Fill the palette with NUM_GRAYS levels of shading from bg to fg */
-	palette = textbuf->format->palette;
-	rdiff = fg.r - bg.r;
-	gdiff = fg.g - bg.g;
-	bdiff = fg.b - bg.b;
-
-	for( index = 0; index < NUM_GRAYS; ++index ) {
-		palette->colors[index].r = bg.r + (index*rdiff) / (NUM_GRAYS-1);
-		palette->colors[index].g = bg.g + (index*gdiff) / (NUM_GRAYS-1);
-		palette->colors[index].b = bg.b + (index*bdiff) / (NUM_GRAYS-1);
-	}
+	Shade_Palette(textbuf->format->palette, fg, bg);
 
 	/* check kerning */
 	use_kerning = FT_HAS_KERNING( font->face );
@@ -1464,12 +1536,6 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 			return NULL;
 		}
 		glyph = font->current;
-		/* Ensure the width of the pixmap is correct. On some cases,
-		 * freetype may report a larger pixmap than possible.*/
-		width = glyph->pixmap.width;
-		if (width > glyph->maxx - glyph->minx) {
-			width = glyph->maxx - glyph->minx;
-		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
 			xstart += Get_Kerning(font, prev_index, glyph->index);
@@ -1478,25 +1544,8 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 		if ( (ch == text) && (glyph->minx < 0) ) {
 			xstart -= glyph->minx;
 		}
-		
-		current = &glyph->pixmap;
-		for( row = 0; row < current->rows; ++row ) {
-			/* Make sure we don't go either over, or under the
-			 * limit */
-			if ( row+glyph->yoffset < 0 ) {
-				continue;
-			}
-			if ( row+glyph->yoffset >= textbuf->h ) {
-				continue;
-			}
-			dst = (Uint8*) textbuf->pixels +
-				(row+glyph->yoffset) * textbuf->pitch +
-				xstart + glyph->minx;
-			src = current->buffer + row * current->pitch;
-			for ( col=width; col>0 && dst < dst_check; --col ) {
-				*dst++ |= *src++;
-			}
-		}
+
+		Draw_Glyph(textbuf, glyph, &glyph->pixmap, xstart);
 
 		xstart += glyph->advance;
 		if( font->style & TTF_STYLE_BOLD ) {
@@ -1523,11 +1572,6 @@ SDL_Surface* TTF_RenderGlyph_Shaded( TTF_Font* font,
 				     SDL_Color bg )
 {
 	SDL_Surface* textbuf;
-	SDL_Palette* palette;
-	int index;
-	int rdiff;
-	int gdiff;
-	int bdiff;
 	Uint8* src;
 	Uint8* dst;
 	int row, lines;
@@ -1550,16 +1594,7 @@ SDL_Surface* TTF_RenderGlyph_Shaded( TTF_Font* font,
 		return NULL;
 	}
 
-	/* Fill the palette with NUM_GRAYS levels of shading from bg to fg */
-	palette = textbuf->format->palette;
-	rdiff = fg.r - bg.r;
-	gdiff = fg.g - bg.g;
-	bdiff = fg.b - bg.b;
-	for( index = 0; index < NUM_GRAYS; ++index ) {
-		palette->colors[index].r = bg.r + (index*rdiff) / (NUM_GRAYS-1);
-		palette->colors[index].g = bg.g + (index*gdiff) / (NUM_GRAYS-1);
-		palette->colors[index].b = bg.b + (index*bdiff) / (NUM_GRAYS-1);
-	}
+	Shade_Palette(textbuf->format->palette, fg, bg);
 
 	/* Copy the character from the pixmap */
 	src = glyph->pixmap.buffer;
@@ -1642,12 +1677,9 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 	int xstart;
 	int width, height;
 	SDL_Surface *textbuf;
-	Uint32 alpha;
 	Uint32 pixel;
 	const Uint16 *ch;
-	Uint8 *src;
 	Uint32 *dst;
-	Uint32 *dst_check;
 	int swapped;
 	int row, col, lines;
 	c_glyph *glyph;
@@ -1662,15 +1694,11 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 	}
 	height = font->height;
 
-	textbuf = SDL_AllocSurface(SDL_SWSURFACE, width, height, 32,
-	                           0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;	/* fg and 0 alpha */
+	textbuf = Create_Blended(width, height, pixel);
 	if ( textbuf == NULL ) {
 		return(NULL);
 	}
-
-	/* Adding bound checking to avoid all kinds of memory corruption errors
-	   that may occur. */
-	dst_check = (Uint32*)textbuf->pixels + textbuf->pitch/4 * textbuf->h;
 
 	/* check kerning */
 	use_kerning = FT_HAS_KERNING( font->face );
@@ -1678,9 +1706,6 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 	/* Load and render each character */
 	xstart = 0;
 	swapped = TTF_byteswapped;
-	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;
-	SDL_FillRect(textbuf, NULL, pixel);	/* Initialize with fg and 0 alpha */
-
 	for ( ch=text; *ch; ++ch ) {
 		Uint16 c = *ch;
 		if ( c == UNICODE_BOM_NATIVE ) {
@@ -1706,12 +1731,6 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 			return NULL;
 		}
 		glyph = font->current;
-		/* Ensure the width of the pixmap is correct. On some cases,
-		 * freetype may report a larger pixmap than possible.*/
-		width = glyph->pixmap.width;
-		if (width > glyph->maxx - glyph->minx) {
-			width = glyph->maxx - glyph->minx;
-		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
 			xstart += Get_Kerning(font, prev_index, glyph->index);
@@ -1722,28 +1741,7 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 			xstart -= glyph->minx;
 		}
 
-		for ( row = 0; row < glyph->pixmap.rows; ++row ) {
-			/* Make sure we don't go either over, or under the
-			 * limit */
-			if ( row+glyph->yoffset < 0 ) {
-				continue;
-			}
-			if ( row+glyph->yoffset >= textbuf->h ) {
-				continue;
-			}
-			dst = (Uint32*) textbuf->pixels +
-				(row+glyph->yoffset) * textbuf->pitch/4 +
-				xstart + glyph->minx;
-
-			/* Added code to adjust src pointer for pixmaps to
-			 * account for pitch.
-			 * */
-			src = (Uint8*) (glyph->pixmap.buffer + glyph->pixmap.pitch * row);
-			for ( col = width; col>0 && dst < dst_check; --col) {
-				alpha = *src++;
-				*dst++ |= pixel | (alpha << 24);
-			}
-		}
+		Draw_Glyph(textbuf, glyph, &glyph->pixmap, xstart);
 
 		xstart += glyph->advance;
 		if ( font->style & TTF_STYLE_BOLD ) {
@@ -1785,17 +1783,13 @@ SDL_Surface *TTF_RenderGlyph_Blended(TTF_Font *font, Uint16 ch, SDL_Color fg)
 	}
 	glyph = font->current;
 
-	textbuf = SDL_CreateRGBSurface(SDL_SWSURFACE,
-	              glyph->pixmap.width, glyph->pixmap.rows, 32,
-                  0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;	/* fg and 0 alpha */
+	textbuf = Create_Blended(glyph->pixmap.width, glyph->pixmap.rows, pixel);
 	if ( ! textbuf ) {
 		return(NULL);
 	}
 
 	/* Copy the character from the pixmap */
-	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;
-	SDL_FillRect(textbuf, NULL, pixel);	/* Initialize with fg and 0 alpha */
-
 	for ( row=0; row<textbuf->h; ++row ) {
 		/* Changed src to take pitch into account, not just width */
 		src = glyph->pixmap.buffer + row * glyph->pixmap.pitch;

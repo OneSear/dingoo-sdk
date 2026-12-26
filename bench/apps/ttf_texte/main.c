@@ -189,6 +189,18 @@ int main(int argc, char** argv) {
 	row("dix lignes avec un crenage, affichage suivant", cycles);
 	TTF_CloseFont(font);
 
+	/* Une ligne de 20 lettres déjà vues : limites entre l'ancienne durée et la nouvelle */
+	font = open_font(16);
+	for(k = 0; k < 3; k++) {
+		static const u32 limits[3] = {48000, 55000, 111000};
+		WARMRUN(cycles, render(font, k, "Meilleurs scores : 5"));
+		sprintf(t, "une ligne de 20 lettres, %s", modes[k]);
+		row(t, cycles);
+		strcat(t, " : assez rapide");
+		check(t, cycles, 1, limits[k]);
+	}
+	TTF_CloseFont(font);
+
 	/* Soulignement des caractères bas : l'image n'a qu'une ou deux lignes */
 	for(k = 0; k < 3; k++) {
 		for(i = 8, n = 0; i <= 13; i++) {
