@@ -223,7 +223,7 @@ $B/out/float_ieee.txt: $B/ieee $(VERSIONS:%=$B/out/%/float2.out)
 
 # Textes de sprintf(), comparés à ceux de la bibliothèque C de Linux
 TESTS += printf_linux
-$B/printf_host: src/t_printf.c
+$B/printf_host: src/t_printf.c src/bench.h
 	@mkdir -p $(@D)
 	@gcc -O2 -w -DHOST $< -o $@
 $B/out/printf_linux.txt: $B/printf_host $(VERSIONS:%=$B/out/%/printf.out)
@@ -257,7 +257,7 @@ $B/out/float_all.txt: $B/floatall
 
 # Virgule fixe sur toutes les valeurs, sans passer par le simulateur
 define fixall_rules
-$B/fixall_$1: fixall.c $(SDK_$1)/src/sml/fixmath.c $(SDK_$1)/src/sml/fixmath.h
+$B/fixall_$1: fixall.c src/exact.h $(SDK_$1)/src/sml/fixmath.c $(SDK_$1)/src/sml/fixmath.h
 	@mkdir -p $$(@D)
 	@gcc -O2 -fopenmp $(if $(filter avant,$1),-DORIGINAL) -I$(SDK_$1)/src/sml $$< -o $$@ -lm
 $B/out/$1/fix_all.out: $B/fixall_$1
@@ -499,7 +499,7 @@ sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS))
 	@./compare.sh apps $(APPS)
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
-$B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c start.S stdio_names.S media.S) Makefile
+$B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S stdio_names.S media.S) Makefile
 	@mkdir -p $B/o/app
 	@$(MAKE) -C $(FULL)/test DINGOO_SDK=$(FULL) CC='$(CC412) -w -Dmain=app_main' main.o > $B/log/app.txt 2>&1
 	@for f in $(TESTAPP); do \

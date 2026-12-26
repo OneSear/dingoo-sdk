@@ -1,7 +1,9 @@
 avant : sqrt  :   16909321 valeurs, resultats faux=0
 apres : sqrt  : 2147483648 valeurs, resultats faux=0
-div   :  209715200 tirages, resultats faux=0
-sdiv  :  209715200 tirages, resultats faux=0
+avant : div   :  209715200 tirages, resultats faux=91489702
+apres : div   :  209715200 tirages, resultats faux=0
+avant : sdiv  :  209715200 tirages, resultats faux=78290976
+apres : sdiv  :  209715200 tirages, resultats faux=0
 avant : sin et cos, de -pi a pi :   411775 angles, erreur max 409 et 410
 apres : sin et cos, de -pi a pi :   411775 angles, erreur max 1 et 1
 avant : sin et cos, de -10 a 10 tours :  8235481 angles, erreur max 418 et 418
