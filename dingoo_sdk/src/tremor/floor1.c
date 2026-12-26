@@ -287,17 +287,58 @@ STIN ogg_int32_t fromdB(int y){
   return FLOOR_fromdB_LOOKUP[y<0?0:y>255?255:y];
 }
 
+/* a line that stays inside the table; y and its step dy have 24 bits after the
+   point */
+STIN void render_inside(ogg_int32_t *d,int n,ogg_uint32_t y,ogg_int32_t dy){
+  const ogg_int32_t *end=d+n;
+
+#ifdef MIPS_LOOPS
+  if(n>1)
+    __asm__ __volatile__(".set push\n.set noreorder\n"
+	  "1:\n"
+	  "lw    $2,0(%[d])      ; srl   $3,%[y],24      ; sll   $3,$3,2         ; addu  $3,$3,%[table]\n"
+	  "lw    $3,0($3)        ; addu  $4,%[y],%[dy]   ; srl   $5,$4,24        ; sll   $5,$5,2\n"
+	  "addu  $5,$5,%[table]  ; mult  $2,$3           ; lw    $5,0($5)        ; lw    $3,4(%[d])\n"
+	  "addu  %[y],$4,%[dy]   ; mflo  $4              ; mfhi  $2              ; mult  $3,$5\n"
+	  "addiu %[d],%[d],8     ; srl   $4,$4,15        ; sll   $2,$2,17        ; mflo  $5\n"
+	  "mfhi  $3              ; or    $2,$4,$2        ; sw    $2,-8(%[d])     ; srl   $5,$5,15\n"
+	  "sll   $3,$3,17        ; or    $3,$5,$3        ; bne   %[d],%[end],1b  ; sw    $3,-4(%[d])\n"
+	  ".set pop\n"
+	  : [d]"+&r"(d), [y]"+&r"(y)
+	  : [dy]"r"(dy), [table]"r"(FLOOR_fromdB_LOOKUP), [end]"r"(d+(n&~1))
+	  : "$2","$3","$4","$5",
+	    "hi","lo","memory");
+#endif
+  for(;d<end;y+=dy,d++)
+    *d=MULT31_SHIFT15(*d,FLOOR_fromdB_LOOKUP[y>>24]);
+}
+
 static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
   int dy=y1-y0;
   int adx=x1-x0;
   int ady=abs(dy);
-  int base=dy/adx;
-  int sy=(dy<0?base-1:base+1);
+  int base;
+  int sy;
   int x=x0;
   int y=y0;
   int err=0;
 
   if(n>x1)n=x1;
+  if(n<=x0)return;
+
+  /* y0+dy*(x-x0)/adx, rounded towards y0: 24 bits after the point are enough
+     up to 4096 values */
+  if(adx<=4096 && !((y0|y1)&~255)){
+    ogg_int32_t step=(((ogg_uint32_t)ady<<24)+adx-1)/adx;
+    if(dy>=0)
+      render_inside(d+x0,n-x0,(ogg_uint32_t)y0<<24,step);
+    else
+      render_inside(d+x0,n-x0,((ogg_uint32_t)y0<<24)+0xffffff,-step);
+    return;
+  }
+
+  base=dy/adx;
+  sy=(dy<0?base-1:base+1);
   ady-=abs(base*adx);
 
   if(x<n)
