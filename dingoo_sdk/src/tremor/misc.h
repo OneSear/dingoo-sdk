@@ -85,6 +85,14 @@ STIN ogg_int32_t MULT31_SHIFT15(ogg_int32_t x, ogg_int32_t y) {
 #endif
 }
 
+#ifdef __mips__
+/* Some loops also exist in assembler: GCC leaves the processor waiting for the
+ * products and for the loads.  There other instructions run meanwhile, which
+ * is why they are in no clear order; what they do is what the C version says.
+ */
+#define MIPS_LOOPS
+#endif
+
 #else
 /* 32 bit multiply, more portable but less accurate */
 
