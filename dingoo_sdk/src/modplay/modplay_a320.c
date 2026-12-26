@@ -1,4 +1,5 @@
 #include "modplay.h"
+#include "xm.h"
 
 void modplay_init(MODFILE* mod_buf) {
   MODFILE_Init(mod_buf);
