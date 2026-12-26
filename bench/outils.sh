@@ -1,0 +1,103 @@
+#!/bin/sh
+# Essaie sur l'ordinateur les outils, le Makefile et le script d'installation d'un SDK. Appelé par le Makefile du banc.
+# Usage : ./outils.sh <dossier du SDK> <dossier de travail>
+sdk=$(cd "$1" && pwd)
+rm -rf "$2" && mkdir -p "$2/mini/bin" && cd "$2" || exit 1
+w=$(pwd)
+export DINGOO_SDK="$w/mini" MAKEFLAGS=
+
+# essaie <nom> <commande> : réussite, échec ou plantage
+essaie() {
+	printf '%s : ' "$1"; shift
+	timeout 20 "$@" > sortie.txt 2>&1
+	case $? in 0) echo réussi ;; 12[4-9] | 1[3-9]?) echo PLANTAGE ;; *) echo refusé ;; esac
+}
+
+echo "--- Makefile et install"
+# Un petit SDK : les vrais outils, Makefile et install, mais des bibliothèques vides, dont une qui ne se compile pas
+cp -R "$sdk/tools" "$sdk/Makefile" "$sdk/install" mini
+for m in $(cd "$sdk/src" && find . -maxdepth 3 -name Makefile); do
+	mkdir -p "mini/src/${m%/*}" && printf 'all clean headers:\n' > "mini/src/$m"
+done
+cp "$sdk/src/Doxyfile" mini/src
+essaie "bibliothèques, toutes correctes" make -C mini install
+printf 'all:\n\tfalse\nclean headers:\n' > mini/src/sml/Makefile
+essaie "bibliothèques, avec une erreur dans sml" make -C mini install
+essaie "install, avec une erreur dans sml" sh -c 'cd mini && bash ./install'
+essaie "install, sans la variable DINGOO_SDK" sh -c 'cd mini && unset DINGOO_SDK && bash ./install'
+essaie "install, sans le compilateur" sh -c 'cd mini && MIPSTOOLS=/absent bash ./install'
+echo "make install_full : $(make -C mini -n install_full 2>&1 | grep -v directory | tail -n 1)"
+printf '#!/bin/sh\necho "doxygen ${1##*/}"\n' > mini/bin/doxygen && chmod +x mini/bin/doxygen
+echo "make documentation : $(PATH=$w/mini/bin:$PATH make -s -C mini documentation 2>&1 | head -n 1 | sed 's,.*/,,')"
+for outil in elf2app bin2h tga2sprite; do
+	echo "make tools, $outil : $([ -x mini/tools/$outil/$outil ] && echo compilé || echo absent)"
+done
+
+echo "--- elf2app"
+export ASAN_OPTIONS=detect_leaks=0:abort_on_error=1
+elf2app=$w/mini/tools/elf2app/elf2app
+gcc -w -g -fsanitize=address mini/tools/elf2app/src/*.c -o "$elf2app"
+cat > essai.S <<'E'
+	.globl dl_main, lcd_get_frame, OSTimeDly
+	.type dl_main, @function
+	.type lcd_get_frame, @function
+	.type OSTimeDly, @function
+	.data
+	.space 16
+dl_main: .word 0
+lcd_get_frame: .word 0
+OSTimeDly: .word 0
+	.lcomm zone, 4096
+E
+echo 'SECTIONS { . = 0x80A00000; .dingoo : { *(.data) } .bss : { *(.bss) } /DISCARD/ : { *(*) } }' > essai.ld
+mipsel-linux-gcc -c essai.S -o essai.o && mipsel-linux-ld -T essai.ld essai.o -o essai.elf
+# application <nom> <chemin> <commande> : l'application produite est-elle la même que la première ?
+application() {
+	nom=$1 app=$2; shift 2
+	resultat=$(essaie "$nom" "$@")
+	if [ ! -f "$app" ]; then echo "$resultat, pas d'application"
+	elif cmp -s "$app" attendu.app; then echo "$resultat, même application"
+	else echo "$resultat, application fausse"; fi
+}
+essaie "lancé par son chemin" "$elf2app" essai
+mv essai.app attendu.app
+application "trouvé dans PATH" essai.app env PATH="${elf2app%/*}:$PATH" elf2app essai
+mkdir "mon jeu" && cp essai.elf "mon jeu"
+application "dossier avec une espace dans son nom" "mon jeu/essai.app" "$elf2app" "mon jeu/essai"
+long=$(printf 'essai_%0110d' 0) && cp essai.elf $long.elf
+application "nom de 116 caractères" $long.app "$elf2app" $long
+cp essai.bin vieux.bin
+application "fichier .elf absent, avec un ancien .bin" vieux.app "$elf2app" vieux
+mv mini/tools/elf2app/import mini/tools/elf2app/import_ && rm -f essai.app
+application "liste des fonctions du firmware absente" essai.app "$elf2app" essai
+mv mini/tools/elf2app/import_ mini/tools/elf2app/import
+
+echo "--- mipstools_fix"
+gcc -w mini/tools/mipstools_fix/src/mipstools_fix.c -o mipstools_fix
+MIPSTOOLS=/absent ./mipstools_fix g | head -n 1
+
+echo "--- tga2sprite"
+source=mini/tools/tga2sprite/src/tga2sprite.c
+corrige="-include stdint.h -fgnu89-inline" # Ce qui manque au source d'origine pour se compiler
+gcc -w $source -o tga2sprite 2> /dev/null || gcc -w $corrige $source -o tga2sprite
+gcc -w -g -fsanitize=address $corrige $source -o tga2sprite_controle
+octets() { for o; do printf "\\$(printf %o $o)"; done; }
+# image <nom> <type> <bits par pixel> <longueur du commentaire> <pixels> : 4 x 2 pixels, la ligne du bas en premier
+image() {
+	nom=$1 type=$2 bits=$3 commentaire=$4; shift 4
+	{ octets $commentaire 0 $type 0 0 0 0 0 0 0 0 0 4 0 2 0 $bits 0; head -c $commentaire /dev/zero; octets "$@"; } > $nom.tga
+}
+R="0 0 255" V="0 255 0" B="255 0 0" W="255 255 255" T="255 0 255"
+image 24_bits 2 24 0 $R $V $B $W $T $T $T $R
+image 24_bits_avec_commentaire 2 24 5 $R $V $B $W $T $T $T $R
+image 24_bits_compressés 10 24 0 3 $R $V $B $W 130 $T 0 $R
+image 32_bits 2 32 0 $R 1 $V 2 $B 3 $W 4 $T 5 $T 6 $T 7 $R 8
+image 16_bits 2 16 0 0 124 224 3 31 0 255 127 31 124 31 124 31 124 0 124
+image 8_bits 1 8 0 1 2 3 4 5 6 7 8
+image coupée 2 24 0 $R $V
+for nom in 24_bits 24_bits_avec_commentaire 24_bits_compressés 32_bits 16_bits 8_bits coupée; do
+	essaie "$nom" ./tga2sprite $nom.spt $nom.tga
+	[ ! -f $nom.spt ] || if cmp -s $nom.spt 24_bits.spt; then echo "  $nom : même sprite"; else echo "  $nom : sprite faux"; fi
+done
+echo "sprite : $(od -An -v -tx2 -j 8 24_bits.spt | tr -s ' \n' ' ')"
+essaie "deux images, accès à la mémoire contrôlés" ./tga2sprite_controle deux.spt 24_bits.tga 24_bits.tga

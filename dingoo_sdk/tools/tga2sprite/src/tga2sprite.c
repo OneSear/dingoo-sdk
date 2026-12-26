@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <ctype.h>
 
 // TODO: Make it accept multiple tga files, and build a multi-frame sprite.
@@ -9,11 +10,11 @@
 #define _min(x, y) ((x) < (y) ? (x) : (y))
 
 typedef uint16_t gfx_color;
-inline gfx_color gfx_color_rgb(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
+static inline gfx_color gfx_color_rgb(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
 		return ((inRed & 0xF8) << 8) | ((inGreen & 0xFC) << 3) | ((inBlue & 0xF8) >> 3);
 }
 
-inline gfx_color gfx_color_rand(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
+static inline gfx_color gfx_color_rand(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
 	return gfx_color_rgb((inRed + (rand() % (256 - inRed))), (inGreen + (rand() % (256 - inGreen))), (inBlue + (rand() % (256 - inBlue))));
 }
 
@@ -28,6 +29,7 @@ typedef struct {
 	uint16_t** frame_data;
 } sprite;
 
+// Reads a TGA file with 16, 24 or 32 bits per pixel, compressed or not: the same ones as SML.
 gfx_texture* gfx_tex_load_tga(const char* inPath) {
 	if(inPath == NULL)
 		return NULL;
@@ -36,54 +38,79 @@ gfx_texture* gfx_tex_load_tga(const char* inPath) {
 	if(tempFile == NULL)
 		return NULL;
 
-	uint8_t  tga_ident_size;
-	uint8_t  tga_color_map_type;
-	uint8_t  tga_image_type;
-	uint16_t tga_color_map_start;
-	uint16_t tga_color_map_length;
-	uint8_t  tga_color_map_bpp;
-	uint16_t tga_origin_x;
-	uint16_t tga_origin_y;
-	uint16_t tga_width;
-	uint16_t tga_height;
-	uint8_t  tga_bpp;
-	uint8_t  tga_descriptor;
+	uint8_t tempHeader[18];
+	if(fread(tempHeader, 18, 1, tempFile) != 1) {
+		fclose(tempFile);
+		return NULL;
+	}
 
-	fread(&tga_ident_size, 1, 1, tempFile);
-	fread(&tga_color_map_type, 1, 1, tempFile);
-	fread(&tga_image_type, 1, 1, tempFile);
-	fread(&tga_color_map_start, 2, 1, tempFile);
-	fread(&tga_color_map_length, 2, 1, tempFile);
-	fread(&tga_color_map_bpp, 1, 1, tempFile);
-	fread(&tga_origin_x, 2, 1, tempFile);
-	fread(&tga_origin_y, 2, 1, tempFile);
-	fread(&tga_width, 2, 1, tempFile);
-	fread(&tga_height, 2, 1, tempFile);
-	fread(&tga_bpp, 1, 1, tempFile);
-	fread(&tga_descriptor, 1, 1, tempFile);
+	uint32_t tempWidth     = (tempHeader[12] | (tempHeader[13] << 8));
+	uint32_t tempHeight    = (tempHeader[14] | (tempHeader[15] << 8));
+	uint32_t tempCount     = (tempWidth * tempHeight);
+	uint32_t tempPixelSize = ((tempHeader[16] + 7) >> 3);
+	bool     tempPacked    = (tempHeader[2] == 10);
+	bool     tempTopDown   = ((tempHeader[17] & 0x20) != 0);
+	if(((tempHeader[2] != 2) && !tempPacked) || (tempPixelSize < 2) || (tempPixelSize > 4) || (tempCount == 0)) {
+		printf("%s: only TGA files with 16, 24 or 32 bits per pixel can be read.\n", inPath);
+		fclose(tempFile);
+		return NULL;
+	}
 
-	bool upside_down = (tga_descriptor & 0x20) > 0;
+	// The identification field and the palette, if there are any, come before the pixels.
+	uint32_t tempSkip = tempHeader[0];
+	if(tempHeader[1] != 0)
+		tempSkip += ((tempHeader[5] | (tempHeader[6] << 8)) * ((tempHeader[7] + 7) >> 3));
+	fseek(tempFile, tempSkip, SEEK_CUR);
 
-	gfx_texture* tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + (tga_width * tga_height * 2));
+	gfx_texture* tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + ((size_t)tempCount * 2));
 	if(tempTexture == NULL) {
 		fclose(tempFile);
 		return NULL;
 	}
 	tempTexture->address = (void*)((uintptr_t)tempTexture + sizeof(gfx_texture));
-	tempTexture->width = tga_width;
-	tempTexture->height = tga_height;
+	tempTexture->width = tempWidth;
+	tempTexture->height = tempHeight;
 
-	uintptr_t i;
-	uint8_t tempColor[3];
 	uint16_t* tempTexPtr = tempTexture->address;
-	for(i = 0; i < (tga_width * tga_height); i++) {
-		fread(&tempColor[2], 1, 1, tempFile);
-		fread(&tempColor[1], 1, 1, tempFile);
-		fread(&tempColor[0], 1, 1, tempFile);
-		tempTexPtr[upside_down ? i : ((tga_height - 1 - (i / tga_width)) * tga_width + i % tga_width)] = gfx_color_rgb(tempColor[0], tempColor[1], tempColor[2]);
+	uint8_t   tempPixel[4];
+	uint32_t  tempPacket = 0; // Number of pixels left in the packet.
+	bool      tempRepeat = false; // The packet is made of a single pixel, to be repeated.
+	uint32_t  i;
+	for(i = 0; i < tempCount; i++) {
+		bool tempRead = true;
+		if(tempPacked) {
+			if(tempPacket == 0) {
+				uint8_t tempPacketHeader;
+				if(fread(&tempPacketHeader, 1, 1, tempFile) != 1)
+					break;
+				tempPacket = ((tempPacketHeader & 0x7F) + 1);
+				tempRepeat = ((tempPacketHeader & 0x80) != 0);
+			} else
+				tempRead = !tempRepeat;
+			tempPacket--;
+		}
+		if(tempRead && (fread(tempPixel, tempPixelSize, 1, tempFile) != 1))
+			break;
+
+		uint8_t tempRed = tempPixel[2], tempGreen = tempPixel[1], tempBlue = tempPixel[0];
+		if(tempPixelSize == 2) {
+			uint32_t tempValue = (tempPixel[0] | (tempPixel[1] << 8));
+			tempRed   = ((tempValue >> 7) & 0xF8);
+			tempGreen = ((tempValue >> 2) & 0xF8);
+			tempBlue  = ((tempValue << 3) & 0xF8);
+			tempGreen |= (tempGreen >> 5);
+		}
+		// The lines are stored from bottom to top, unless the bit read above is set.
+		uint32_t tempLine = (tempTopDown ? (i / tempWidth) : (tempHeight - 1 - (i / tempWidth)));
+		tempTexPtr[(tempLine * tempWidth) + (i % tempWidth)] = gfx_color_rgb(tempRed, tempGreen, tempBlue);
 	}
 	fclose(tempFile);
 
+	if(i != tempCount) {
+		printf("%s: the end of the file is missing.\n", inPath);
+		free(tempTexture);
+		return NULL;
+	}
 	return tempTexture;
 }
 
@@ -108,8 +135,8 @@ void sprite_delete(sprite* inSprite) {
 
 sprite* sprite_frame_add(sprite* inSprite, uint16_t* inData) {
 	if((inSprite == NULL) || (inData == NULL))
-		return false;
-	sprite* tempSprite = (sprite*)realloc(inSprite, (sizeof(sprite) + ((inSprite->frame_count + 1) << 2)));
+		return NULL;
+	sprite* tempSprite = (sprite*)realloc(inSprite, (sizeof(sprite) + ((inSprite->frame_count + 1) * sizeof(uint16_t*))));
 	if(tempSprite == NULL)
 		return NULL;
 	tempSprite->frame_data = (uint16_t**)((uintptr_t)tempSprite + sizeof(sprite));
@@ -203,8 +230,8 @@ bool sprite_save(sprite* inSprite, const char* inPath) {
 		fwrite(inSprite->frame_data[i], 2, tempFrameLen, tempFile);
 	}
 
-	fclose(tempFile);
-	return true;
+	bool tempDone = (ferror(tempFile) == 0);
+	return ((fclose(tempFile) == 0) && tempDone);
 }
 
 int main(int argc, char** argv) {
@@ -248,6 +275,10 @@ int main(int argc, char** argv) {
 
 	for (i = 0; i < nbrOfFiles; i++) {
 		tempSprite = sprite_frame_add_bitmap(tempSprite, files[i]->address, gfx_color_rgb(0xFF, 0x00, 0xFF));
+		if (tempSprite == NULL) {
+			printf("Could not allocate memory.\n");
+			return 1;
+		}
 	}
 
 	if (!sprite_save(tempSprite, argv[1])) {

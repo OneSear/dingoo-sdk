@@ -17,7 +17,7 @@ app*              _app = NULL;
 
 bool _label_fix(char* inLabel) {
 	uintptr_t i;
-	for(i = 0; (isalnum(inLabel[i]) || (inLabel[i] == '_')); i++);
+	for(i = 0; (isalnum((unsigned char)inLabel[i]) || (inLabel[i] == '_')); i++);
 	inLabel[i] = '\0';
 	return (i > 0);
 }
@@ -86,14 +86,35 @@ bool app_path_init(const char* inPath) {
 		return false;
 	app_path = strcpy(app_path, inPath);
 
-	uintptr_t i, j;
-	for(i = 0, j = 0; inPath[i] != '\0'; i++) {
+	uintptr_t i;
+	app_name = app_path;
+	for(i = 0; inPath[i] != '\0'; i++) {
 		if((inPath[i] == '\\') || (inPath[i] == '/'))
-			j = i;
+			app_name = &app_path[i + 1];
+	}
+	return true;
+}
+
+// Reads a list of functions, which is in the folder of this program. This folder is unknown if the program was found by the PATH.
+bool _list_read(const char* inName, void (*inAdd)(const char*)) {
+	char tempPath[1024];
+	snprintf(tempPath, sizeof(tempPath), "%.*s%s", (int)(app_name - app_path), app_path, inName);
+	FILE* tempFile = (app_name != app_path ? fopen(tempPath, "r") : NULL);
+	if((tempFile == NULL) && (getenv("DINGOO_SDK") != NULL)) {
+		snprintf(tempPath, sizeof(tempPath), "%s/tools/elf2app/%s", getenv("DINGOO_SDK"), inName);
+		tempFile = fopen(tempPath, "r");
+	}
+	if(tempFile == NULL) {
+		printf("Error: Couldn't find the list \"%s\". Run this program by its whole path, or set DINGOO_SDK.\n", inName);
+		return false;
 	}
 
-	app_path[j] = '\0';
-	app_name = &app_path[j + 1];
+	char tempLabel[256];
+	while(fgets(tempLabel, sizeof(tempLabel), tempFile) != NULL) {
+		if(_label_fix(tempLabel))
+			inAdd(tempLabel);
+	}
+	fclose(tempFile);
 	return true;
 }
 
@@ -108,10 +129,18 @@ int main(int argc, char** argv) {
 		return EXIT_FAILURE;
 	}
 
+	if(strlen(argv[1]) > 200) { // For the commands below and those of elf.c.
+		printf("Error: The path \"%s\" is too long.\n", argv[1]);
+		return EXIT_FAILURE;
+	}
+
 	//printf("Status: Creating program binary.\n");
-	char tempCommand[256];
-	sprintf(tempCommand, "mipsel-linux-objcopy -O binary -j .dingoo %s.elf %s.bin", argv[1], argv[1]);
-	system(tempCommand);
+	char tempCommand[512];
+	sprintf(tempCommand, "mipsel-linux-objcopy -O binary -j .dingoo \"%s.elf\" \"%s.bin\"", argv[1], argv[1]);
+	if(system(tempCommand) != 0) {
+		printf("Error: Couldn't create \"%s.bin\".\n", argv[1]);
+		return EXIT_FAILURE;
+	}
 
 	//printf("Status: Reading program binary.\n");
 	char tempPath[1024];
@@ -130,14 +159,20 @@ int main(int argc, char** argv) {
 		fclose(tempFile);
 		return EXIT_FAILURE;
 	}
-	fread(tempBody, 1, tempBodyLen, tempFile);
+	bool tempRead = (fread(tempBody, 1, tempBodyLen, tempFile) == tempBodyLen);
 	fclose(tempFile);
+	if(!tempRead) {
+		printf("Error: Couldn't read \"%s.bin\".\n", argv[1]);
+		free(tempBody);
+		return EXIT_FAILURE;
+	}
 
 	//printf("Status: Reading elf symbol table.\n");
 	sprintf(tempPath, "%s.elf", argv[1]);
 	_sym = elf_symbol_table_read(tempPath);
-	if(_sym == NULL) {
+	if((_sym == NULL) || (elf_symbol_table_find_offset(_sym, "dl_main") == 0)) {
 		printf("Error: Couldn't read elf symbol table.\n");
+		elf_symbol_table_delete(_sym);
 		free(tempBody);
 		return EXIT_FAILURE;
 	}
@@ -152,31 +187,13 @@ int main(int argc, char** argv) {
 		return EXIT_FAILURE;
 	}
 
-	//printf("Status: Reading import list.\n");
-	sprintf(tempPath, "%s/import", app_path);
-	tempFile = fopen(tempPath, "r");
-	if(tempFile != NULL) {
-		while(!feof(tempFile)) {
-			fgets(tempPath, 256, tempFile);
-			if(_label_fix(tempPath))
-				_import(tempPath);
-		}
-		fclose(tempFile);
-	}
-
-	//printf("Status: Reading export list.\n");
-	sprintf(tempPath, "%s/export", app_path);
-	tempFile = fopen(tempPath, "r");
-	if(tempFile != NULL) {
-		while(!feof(tempFile)) {
-			fgets(tempPath, 256, tempFile);
-			if(_label_fix(tempPath))
-				_export(tempPath);
-		}
-		fclose(tempFile);
-	}
-
+	//printf("Status: Reading import and export lists.\n");
+	bool tempOk = (_list_read("import", _import) && _list_read("export", _export));
 	elf_symbol_table_delete(_sym);
+	if(!tempOk) {
+		app_delete(_app);
+		return EXIT_FAILURE;
+	}
 
 	//printf("Status: Reading resources.\n");
 	int i;

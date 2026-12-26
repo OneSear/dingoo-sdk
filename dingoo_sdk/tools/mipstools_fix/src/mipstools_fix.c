@@ -42,9 +42,8 @@ bool file_write(const char* inPath, char* inData, uintptr_t inLength) {
 	if(tempFile == NULL)
 		return false;
 
-	fwrite(inData, 1, inLength, tempFile);
-	fclose(tempFile);
-	return true;
+	bool tempDone = (fwrite(inData, 1, inLength, tempFile) == inLength);
+	return ((fclose(tempFile) == 0) && tempDone);
 }
 
 bool fix_file(const char* inFile, const char inDrive) {
@@ -81,7 +80,7 @@ bool fix_file(const char* inFile, const char inDrive) {
 
 int main(int argc, char** argv) {
 
-	char tempDrive = (argc < 3 ? 'c' : *(argv[1]));
+	char tempDrive = (argc < 2 ? 'c' : *(argv[1]));
 	printf("INFO: Changing bad drive letters to '%c'.\n", tempDrive);
 
 	char* tempToolPath = getenv("MIPSTOOLS");

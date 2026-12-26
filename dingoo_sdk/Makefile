@@ -62,6 +62,7 @@ install:
 	make install_extra_libs
 
 .PHONY: install_full
+install_full:
 	make install_extra
 
 .PHONY: install_quick
@@ -117,24 +118,24 @@ libs:
 
 .PHONY: core_libs
 core_libs:
-	$(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB);)
+	set -e; $(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB);)
 
 .PHONY: extra_libs
 extra_libs:
-	$(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB);)
+	set -e; $(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB);)
 
 .PHONY: samples
 samples:
 	make core_samples
 	make extra_samples
 
-.phony: core_samples
+.PHONY: core_samples
 core_samples:
-	$(foreach SAMPLE, $(CORE_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE);)
+	set -e; $(foreach SAMPLE, $(CORE_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE);)
 
-.phony: extra_samples
+.PHONY: extra_samples
 extra_samples:
-	$(foreach SAMPLE, $(EXTRA_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE);)
+	set -e; $(foreach SAMPLE, $(EXTRA_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE);)
 
 .PHONY: test
 test:
@@ -167,11 +168,11 @@ clean_libs:
 
 .PHONY: clean_core_libs
 clean_core_libs:
-	$(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) clean;)
+	set -e; $(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) clean;)
 
 .PHONY: clean_extra_libs
 clean_extra_libs:
-	$(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) clean;)
+	set -e; $(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) clean;)
 
 .PHONY: clean_samples
 clean_samples:
@@ -180,11 +181,11 @@ clean_samples:
 
 .PHONY: clean_core_samples
 clean_core_samples:
-	$(foreach SAMPLE, $(CORE_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE) clean;)
+	set -e; $(foreach SAMPLE, $(CORE_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE) clean;)
 
-.phony: clean_extra_samples
+.PHONY: clean_extra_samples
 clean_extra_samples:
-	$(foreach SAMPLE, $(EXTRA_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE) clean;)
+	set -e; $(foreach SAMPLE, $(EXTRA_SAMPLES), make -C $(DINGOO_SDK)/samples/$(SAMPLE) clean;)
 
 .PHONY: clean_test
 clean_test:
@@ -201,11 +202,11 @@ headers:
 
 .PHONY: core_headers
 core_headers:
-	$(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) headers;)
+	set -e; $(foreach LIB, $(CORE_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) headers;)
 
 .PHONY: extra_headers
 extra_headers:
-	$(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) headers;)
+	set -e; $(foreach LIB, $(EXTRA_LIBS), make -C $(DINGOO_SDK)/src/$(LIB) headers;)
 
 
 .PHONY: tools
@@ -214,7 +215,9 @@ tools:
 	cc $(DINGOO_SDK)/tools/elf2app/src/*.c -o $(DINGOO_SDK)/tools/elf2app/elf2app
 	rm -f $(DINGOO_SDK)/tools/bin2h/bin2h
 	cc $(DINGOO_SDK)/tools/bin2h/src/bin2h.c -o $(DINGOO_SDK)/tools/bin2h/bin2h
+	rm -f $(DINGOO_SDK)/tools/tga2sprite/tga2sprite
+	cc $(DINGOO_SDK)/tools/tga2sprite/src/tga2sprite.c -o $(DINGOO_SDK)/tools/tga2sprite/tga2sprite
 
 .PHONY: documentation
 documentation:
-	$(DINGOO_SDK)/src/Doxyfile
+	doxygen $(DINGOO_SDK)/src/Doxyfile

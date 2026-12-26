@@ -5,24 +5,24 @@ if [ ! -d "$DINGOO_SDK" ]; then
 	echo "To fix this temporarily type:"
 	echo "	export DINGOO_SDK=`pwd`"
 	echo "Edit your cygwin.bat or .bashrc file to set this properly."
-	exit 0
+	exit 1
 fi
 
 if [ ! -d "$MIPSTOOLS" ]; then
 	echo "MIPSTOOLS environment variable not set/valid."
-	exit 0
+	exit 1
 fi
 
 if [ -d "$WINDIR" ]; then
-	SET nodosfilewarning
+	export CYGWIN=nodosfilewarning
 	$DINGOO_SDK/tools/mipstools_fix/mipstools_fix
 else
-	make tools
+	make tools || exit 1
 fi
 
-make install
+make install || exit 1
 
 make -C $DINGOO_SDK/src/libgcc clean
-make -C $DINGOO_SDK/src/libgcc
+make -C $DINGOO_SDK/src/libgcc || exit 1
 
 echo "Dingoo SDK installed."

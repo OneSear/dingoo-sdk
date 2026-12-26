@@ -57,11 +57,11 @@ elf_symbol_entry* elf_symbol_entry_parse(const char* inLine) {
 	tempName[0] = '\0';
 	if(sscanf(inLine, "%" SCNx32 " %*c %*c .dingoo %*x %s", &tempOffset, tempName) < 0)
 		return NULL;
-	if(!isalnum(tempName[0]) && (tempName[0] != '_'))
+	if(!isalnum((unsigned char)tempName[0]) && (tempName[0] != '_'))
 		return NULL;
 
 	uintptr_t i;
-	for(i = 1; (isalnum(tempName[i]) || (tempName[i] == '_')); i++);
+	for(i = 1; (isalnum((unsigned char)tempName[i]) || (tempName[i] == '_')); i++);
 	tempName[i] = '\0';
 
 
@@ -78,7 +78,7 @@ elf_symbol_entry* elf_symbol_entry_parse(const char* inLine) {
 
 elf_symbol_table* elf_symbol_table_read(const char* inPath) {
 	char tempString[512];
-	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -t %s", inPath);
+	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -t \"%s\"", inPath);
 
 	FILE* tempFile = popen(tempString, "r");
 	if(tempFile == NULL)
@@ -86,24 +86,22 @@ elf_symbol_table* elf_symbol_table_read(const char* inPath) {
 
 	elf_symbol_table* tempTable = elf_symbol_table_create();
 	if(tempTable == NULL) {
-		fclose(tempFile);
+		pclose(tempFile);
 		return NULL;
 	}
 
-	while(!feof(tempFile)) {
-		fgets(tempString, 512, tempFile);
+	while(fgets(tempString, 512, tempFile) != NULL) {
 		if(strncmp(tempString, "SYMBOL TABLE:", 13) == 0)
 			break;
 	}
 
-	while(!feof(tempFile)) {
-		fgets(tempString, 512, tempFile);
+	while(fgets(tempString, 512, tempFile) != NULL) {
 		if(tempString[0] == '\n')
 			break;
 		elf_symbol_table_add(tempTable, elf_symbol_entry_parse(tempString));
 	}
 
-	fclose(tempFile);
+	pclose(tempFile);
 	return tempTable;
 }
 
@@ -125,22 +123,19 @@ uint32_t elf_symbol_table_find_offset(elf_symbol_table* inTable, const char* inN
 
 uint32_t elf_bss_size(const char* inPath) {
 	char tempString[512];
-	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -h %s.elf", inPath);
+	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -h \"%s.elf\"", inPath);
 	FILE* tempFile = popen(tempString, "r");
 	if(tempFile == NULL)
 		return 0;
 
-	uint32_t tempSize;
-	while(!feof(tempFile)) {
-		fgets(tempString, 512, tempFile);
-		if(sscanf(tempString, " %*u %s %" SCNx32, tempString, &tempSize) >= 0) {
-			if(strcmp(tempString, ".bss") == 0) {
-				fclose(tempFile);
-				return tempSize;
-			}
-		}
+	char     tempName[512];
+	uint32_t tempSize = 0;
+	while(fgets(tempString, 512, tempFile) != NULL) {
+		if((sscanf(tempString, " %*u %s %" SCNx32, tempName, &tempSize) == 2) && (strcmp(tempName, ".bss") == 0))
+			break;
+		tempSize = 0;
 	}
-	fclose(tempFile);
+	pclose(tempFile);
 
-	return 0;
+	return tempSize;
 }
