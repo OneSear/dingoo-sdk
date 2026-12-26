@@ -1,7 +1,7 @@
 /* Mini-firmware : lance une vraie application (.app ou .sim) dans le simulateur, comme la console, et résume ce qu'elle a fait.
  * - Il la charge à son adresse, branche les fonctions du firmware qu'elle demande, puis appelle dl_main() et AppMain().
  * - Il fait tourner ses tâches comme µC/OS-II : la plus prioritaire de celles qui n'attendent rien garde le processeur.
- * - Il joue toujours la même partie : les mêmes touches aux mêmes moments.
+ * - Il joue toujours la même partie : les mêmes touches aux mêmes moments. Un fichier touches.txt peut en donner une autre.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
  * Sortie 1 : dernière image affichée, au format PPM. Sortie 2 : résumé. */
@@ -276,8 +276,40 @@ static void fw_lcd_set(void) {
 /* ---- Touches : A au bout d'une seconde, puis les autres. Ensuite, de quoi quitter l'application : START et SELECT deux fois,
  * puis A trois fois pour fermer des messages, et ainsi de suite. ---- */
 #define KEY(n) (1u << (n))
+static u32 last_tick = 800; /* le joueur éteint la console : _sys_judge_event() rend -1 */
+/* Lignes de touches.txt : un moment, en ticks, et ce que le joueur appuie pendant 10 ticks, Q pour START et SELECT, F pour finir */
+static struct {
+	u32 when, status;
+} press[32];
+static u32 presses;
+static void read_keys(const char* s) {
+	static const char names[] = "ABXYLRQ^v<>";
+	static const u32 status[] = {KEY(31), KEY(21), KEY(16), KEY(6), KEY(8), KEY(29), KEY(11) | KEY(10), KEY(20), KEY(27),
+	                             KEY(28), KEY(18)};
+	u32 i, t = 0;
+	for(; *s; s++) {
+		if(*s >= '0' && *s <= '9')
+			t = 10 * t + *s - '0';
+		else if(*s == '\n')
+			t = 0;
+		else if(*s == 'F')
+			last_tick = t;
+		else
+			for(i = 0; names[i]; i++)
+				if(*s == names[i] && presses < 32) {
+					press[presses].when = t;
+					press[presses++].status = status[i];
+				}
+	}
+}
 static u32 keys(void) {
-	u32 t = now / TICK;
+	u32 t = now / TICK, i, status = 0;
+	if(presses) {
+		for(i = 0; i < presses; i++)
+			if(t - press[i].when < 10)
+				status |= press[i].status;
+		return status;
+	}
 	if(t < 100)
 		return 0;
 	if(t < 110)
@@ -294,6 +326,10 @@ static u32 keys(void) {
 		return 0;
 	return (t - 250) / 70 % 5 < 2 ? KEY(11) | KEY(10) : KEY(31);
 }
+static void check_end(void) {
+	if(now > (last_tick + 400) * TICK)
+		finish("l'application ne se termine pas");
+}
 static void fw_keys(KEY_STATUS* k) {
 	static u32 last;
 	u32 status = keys();
@@ -301,13 +337,13 @@ static void fw_keys(KEY_STATUS* k) {
 	k->released = last & ~status;
 	k->status = last = status;
 	spend(TICK / 20);
+	check_end();
 }
 static int fw_judge(void* event) {
 	(void)event;
 	spend(TICK / 20);
-	if(now > 1200 * TICK)
-		finish("l'application ne se termine pas");
-	return now > 800 * TICK ? -1 : 0;
+	check_end();
+	return now > last_tick * TICK ? -1 : 0;
 }
 
 /* ---- Son : le temps de le jouer passe, avec 60 ms d'avance au plus ---- */
@@ -342,14 +378,20 @@ static int fw_wave_write(void* inst, const u8* data, int bytes) {
 	return bytes;
 }
 
-/* ---- Fichiers : ceux du dossier de l'application, et ceux qu'elle crée ---- */
+/* ---- Fichiers : ceux du dossier de l'application, et ceux qu'elle crée. Tous les dossiers se confondent. ---- */
+#define CARD      ((u8*)0x82C00000)
+#define CARD_SIZE (1u << 20) /* place pour chaque fichier créé : au-delà, la carte est pleine */
+#define NEW_FILES 16
+static struct {
+	char name[64]; /* vide si la place est libre */
+	u32 size;
+} new_file[NEW_FILES];
 static struct handle {
 	const u8* data; /* 0 si le fichier est fermé */
 	u32 size, pos;
-	bool created;
+	int number; /* dans new_file, ou -1 */
+	bool read, write, append;
 } handle[16];
-static u8 disk[1 << 20]; /* un seul fichier à la fois en écriture */
-static char disk_name[64];
 static u32 files_read;
 static struct handle* new_handle(void) {
 	u32 i;
@@ -366,92 +408,148 @@ static const file_t* find(const char* path) {
 	}
 	return f->name ? f : 0;
 }
+static void set_name(u32 i, const char* path) {
+	u32 k;
+	path = after_last(path, '\\');
+	for(k = 0; k < sizeof new_file[i].name - 1 && (new_file[i].name[k] = path[k]); k++) {
+	}
+	new_file[i].name[k] = 0;
+}
+static int find_new(const char* path) {
+	int i;
+	for(i = 0; i < NEW_FILES; i++)
+		if(new_file[i].name[0] && same(new_file[i].name, after_last(path, '\\')))
+			return i;
+	return -1;
+}
+/* Modes de fopen(). Un fichier du dossier de l'application n'est jamais modifié : l'écriture se fait dans une copie. */
 static void* fw_open(const char* path, const char* mode) {
 	const file_t* f = find(path);
 	struct handle* h = new_handle();
-	u32 i;
-	if(!h || (mode[0] != 'w' && !f))
+	bool both = false;
+	int i, n = find_new(path);
+	for(i = 0; mode[i]; i++)
+		both |= mode[i] == '+';
+	if(!h || (mode[0] == 'r' && !f && n < 0))
 		return 0;
-	h->created = mode[0] == 'w';
-	h->pos = 0;
-	if(h->created) {
-		path = after_last(path, '\\');
-		for(i = 0; i < sizeof disk_name - 1 && (disk_name[i] = path[i]); i++) {
+	h->read = mode[0] == 'r' || both;
+	h->write = mode[0] != 'r' || both;
+	h->append = mode[0] == 'a';
+	if(h->write && n < 0) {
+		for(n = 0; n < NEW_FILES - 1 && new_file[n].name[0]; n++) {
 		}
-		h->data = disk;
-		h->size = 0;
-	} else {
-		h->data = f->start;
-		h->size = f->end - f->start;
-		files_read++;
+		check(!new_file[n].name[0], "trop de fichiers crees");
+		set_name(n, path);
+		new_file[n].size = f && mode[0] != 'w' ? f->end - f->start : 0;
+		_memcpy(CARD + n * CARD_SIZE, f ? f->start : 0, new_file[n].size);
 	}
+	if(mode[0] == 'w')
+		new_file[n].size = 0;
+	files_read += mode[0] == 'r';
+	h->number = n;
+	h->pos = 0;
+	h->data = n < 0 ? f->start : CARD + n * CARD_SIZE;
+	h->size = n < 0 ? f->end - f->start : 0;
 	return h;
 }
+static u32 size_of(struct handle* h) { return h->number < 0 ? h->size : new_file[h->number].size; }
 static int fw_close(struct handle* h) {
 	check(h->data != 0, "fclose() d'un fichier deja ferme");
-	if(h->created) {
+	if(h->write) {
 		out(2, "  fichier cree : ");
-		out(2, disk_name);
+		out(2, new_file[h->number].name);
 		out(2, " ");
-		outu(2, h->size, 0);
+		outu(2, size_of(h), 0);
 		out(2, " octets ");
-		outx(2, crc(disk, h->size));
+		outx(2, crc(h->data, size_of(h)));
 		out(2, "\n");
 	}
 	h->data = 0;
 	return 0;
 }
 static u32 fw_read(void* p, u32 size, u32 n, struct handle* h) {
-	check(h->data != 0, "lecture d'un fichier ferme");
-	if(!size || h->pos >= h->size)
+	check(h->data != 0 && h->read, "lecture d'un fichier ferme ou ouvert en ecriture");
+	if(!size || h->pos >= size_of(h))
 		return 0;
-	if(n > (h->size - h->pos) / size)
-		n = (h->size - h->pos) / size;
+	if(n > (size_of(h) - h->pos) / size)
+		n = (size_of(h) - h->pos) / size;
 	_memcpy(p, h->data + h->pos, size * n);
 	h->pos += size * n;
 	return n;
 }
 static u32 fw_write(const void* p, u32 size, u32 n, struct handle* h) {
-	check(h->data != 0 && h->created, "ecriture dans un fichier ferme ou en lecture");
-	if(h->pos + size * n > sizeof disk)
+	check(h->data != 0 && h->write, "ecriture dans un fichier ferme ou en lecture");
+	if(!h->write)
 		return 0;
-	_memcpy(disk + h->pos, p, size * n);
+	if(h->append)
+		h->pos = size_of(h);
+	if(h->pos + size * n > CARD_SIZE)
+		return 0;
+	_memcpy((u8*)h->data + h->pos, p, size * n);
 	h->pos += size * n;
-	if(h->pos > h->size)
-		h->size = h->pos;
+	if(h->pos > size_of(h))
+		new_file[h->number].size = h->pos;
 	return n;
 }
 static int fw_seek(struct handle* h, int offset, int from) {
 	check(h->data != 0, "fseek() dans un fichier ferme");
-	h->pos = offset + (from == FSYS_SEEK_SET ? 0 : from == FSYS_SEEK_CUR ? h->pos : h->size);
+	h->pos = offset + (from == FSYS_SEEK_SET ? 0 : from == FSYS_SEEK_CUR ? h->pos : size_of(h));
 	return h->pos;
 }
 static int fw_tell(struct handle* h) { return h->pos; }
-static int fw_eof(struct handle* h) { return h->pos >= h->size; }
-/* Recherche avec * ou *.ext */
-static const char* pattern;
+static int fw_eof(struct handle* h) { return h->pos >= size_of(h); }
+static int fw_remove(const char* path) {
+	int n = find_new(path);
+	if(n >= 0)
+		new_file[n].name[0] = 0;
+	return n >= 0 || find(path) ? 0 : -1;
+}
+static int fw_rename(const char* from, const char* to) {
+	int n = find_new(from);
+	if(n < 0)
+		return -1;
+	set_name(n, to);
+	return 0;
+}
+/* Recherche avec * ou *.ext : les fichiers du dossier, puis les autres. Le texte cherché peut disparaître entre deux appels. */
+static char extension[16];
+static u32 searches; /* recherches ouvertes */
 static int fw_find_next(fsys_file_info_t* info) {
-	const file_t* f;
-	u32 i;
-	for(f = files + info->handle; f->name; f++) {
+	u32 i, k, count;
+	for(count = 0; files[count].name; count++) {
+	}
+	for(k = info->handle; k < count + NEW_FILES; k++) {
+		const char* name = k < count ? files[k].name : new_file[k - count].name;
 		info->handle++;
-		if(*pattern && !same(after_last(f->name, '.'), after_last(pattern, '.')))
+		if(!name[0] || (extension[0] && !same(after_last(name, '.'), extension)))
 			continue;
-		for(i = 0; (info->name[i] = f->name[i]); i++) {
+		for(i = 0; (info->name[i] = name[i]); i++) {
 		}
-		info->size = f->end - f->start;
+		info->size = k < count ? files[k].end - files[k].start : new_file[k - count].size;
 		info->attributes = FSYS_ATTR_FILE;
 		return 0;
 	}
 	return -1;
 }
 static int fw_find_first(const char* path, int kind, fsys_file_info_t* info) {
+	const char* end = after_last(path, '*');
+	u32 i;
 	(void)kind;
-	pattern = after_last(path, '*');
-	if(pattern == path)
-		pattern = "";
+	end = end != path && *end ? after_last(end, '.') : "";
+	for(i = 0; i < sizeof extension - 1 && (extension[i] = end[i]); i++) {
+	}
+	extension[i] = 0;
 	info->handle = 0;
-	return fw_find_next(info);
+	if(fw_find_next(info) != 0)
+		return -1;
+	searches++;
+	return 0;
+}
+static int fw_find_close(fsys_file_info_t* info) {
+	(void)info;
+	check(searches != 0, "fsys_findclose() sans recherche ouverte");
+	searches--;
+	return 0;
 }
 
 /* ---- Fichiers rangés dans l'application (doc/CCDL_APP_Format.txt, partie 1.3.4) ---- */
@@ -475,7 +573,9 @@ static struct handle* fw_res_open(const u8* dl, const char* folder, const char* 
 			if(h) {
 				h->data = block + word(e + 504);
 				h->size = word(e + 500);
-				h->created = false;
+				h->number = -1;
+				h->read = true;
+				h->write = false;
 				files_read++;
 			}
 			return h;
@@ -513,7 +613,7 @@ static u16* fw_unicode(const char* s) {
 	text[i] = 0;
 	return text;
 }
-static int fw_remove(const u16* path) { return find(fw_ansi(path)) ? 0 : -1; }
+static int fw_removeW(const u16* path) { return fw_remove(fw_ansi(path)); }
 static int fw_nothing(void) { return 0; }
 static void fw_write_back(void) { sc(9005, 0, 0, 0); }
 static void fw_abort(void) { finish("abort()"); }
@@ -531,8 +631,9 @@ static const struct {
     {"waveout_write", fw_wave_write}, {"waveout_can_write", fw_wave_can_write}, {"waveout_set_volume", fw_nothing},
     {"fsys_fopen", fw_open}, {"fsys_fclose", fw_close}, {"fsys_fread", fw_read}, {"fsys_fwrite", fw_write},
     {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_nothing},
-    {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_nothing}, {"fsys_removeW", fw_remove},
-    {"fsys_findfirst", fw_find_first}, {"fsys_findnext", fw_find_next}, {"fsys_findclose", fw_nothing},
+    {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_nothing}, {"fsys_remove", fw_remove},
+    {"fsys_removeW", fw_removeW}, {"fsys_rename", fw_rename}, {"fsys_mkdir", fw_nothing},
+    {"fsys_findfirst", fw_find_first}, {"fsys_findnext", fw_find_next}, {"fsys_findclose", fw_find_close},
     {"get_dl_handle", fw_dl}, {"dl_res_open", fw_res_open}, {"dl_res_get_size", fw_res_size},
     {"dl_res_get_data", fw_res_data}, {"dl_res_close", fw_res_close}, {"__to_locale_ansi", fw_ansi},
     {"__to_unicode_le", fw_unicode}, {"__dcache_writeback_all", fw_write_back}, {"__icache_invalidate_all", fw_nothing},
@@ -622,6 +723,8 @@ int main(void) {
 	for(i = 0; i < imports[0]; i++)
 		link_import(imports, i);
 	task[PLAYER].sp = &dummy;
+	if(find("touches.txt"))
+		read_keys((const char*)find("touches.txt")->start);
 
 	check((void*)load == exported("dl_main"), "dl_main n'est pas le point d'entree");
 	check(extension(text) == 1 && !text[0] && !extension(0), "getext()");
@@ -645,6 +748,7 @@ int main(void) {
 	check(!sound_open, "la sortie audio est restee ouverte");
 	for(i = 0; i < 16; i++)
 		check(!handle[i].data, "un fichier est reste ouvert");
+	check(!searches, "une recherche de fichiers est restee ouverte");
 	load(0, 1);
 	check(!blocks, "memoire non liberee");
 	finish(0);

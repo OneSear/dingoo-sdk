@@ -5,9 +5,14 @@
  *   -w N   cycles pour réécrire une ligne de cache (36 par défaut, hypothèse)
  *   -m N   cycles avant de pouvoir lire le résultat d'une multiplication (4 par défaut)
  *   -n N   arrête le programme après N instructions
- *   -c     sépare le contenu du cache de données de celui de la mémoire vive, pour tester les programmes qui s'en occupent
+ *   -c     comme sur la console : sépare le contenu du cache de données de celui de la mémoire vive, et arrête le programme
+ *          s'il lit ou écrit là où il n'y a pas de mémoire, à l'adresse 0 par exemple
  *   -d     ignore pref, sauf pref 30
- *   -p     affiche à la fin le temps passé dans chaque fonction
+ *   -l     comme sur la console : l'écran est actif et le contrôleur DMA fait les transferts que demandent ses registres.
+ *          L'envoi d'une image à l'écran (canal 0) prend 5 ms, durée supposée.
+ *   -p     affiche à la fin le temps passé dans les 25 fonctions les plus longues
+ *   -P N   pareil, pour N fonctions
+ *   -s F   ajoute à ce profil les fonctions d'un second programme : l'application que le premier lance
  *
  * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
  * Caches : 16 Ko chacun, 4 voies, lignes de 32 octets, LRU, write-back.
@@ -40,6 +45,7 @@ static u32 T_FILL = 40, T_WB = 36, MDU_LAT = 4;
 static uint8_t* ram; /* contenu de la mémoire vive avec l'option -c, mem étant alors ce que voit le processeur */
 static u32 bad_width;
 static int no_prefetch; /* option -d */
+static int lcd;         /* option -l */
 static struct {
 	u32 a, v;
 	u64 when;
@@ -219,6 +225,23 @@ static void dma_copy(u32 d, u32 s, u32 n) {
 			mem[d & MASK] = v;
 	}
 }
+/* Option -l, après chaque accès aux registres : fait les transferts demandés, puis signale leur fin quand leur durée est passée */
+static void dma_channels(void) {
+	static const u8 unit[8] = {4, 1, 2, 16, 32};
+	static u64 end[6];
+	for(int n = 0; n < 6 && lcd; n++) {
+		u32* r = (u32*)(mem + 0x03020000 + 32 * n); /* DSAR, DTAR, DTCR, DRSR, DCCSR, DCMD */
+		u32 size = r[2] * unit[r[5] >> 8 & 7];
+		if((r[4] & 9) != 1) /* canal arrêté, ou transfert terminé */
+			end[n] = 0;
+		else if(!end[n]) {
+			end[n] = cyc + (n ? size / 32 * 80 : 1680000);
+			if(n)
+				dma_copy(r[1], r[0], size);
+		} else if(cyc >= end[n])
+			r[4] |= 8;
+	}
+}
 /* Largeur des registres d'après le manuel : 32 bits pour les horloges, le DMA et DMCR, 16 pour le rafraîchissement */
 static inline void check_width(u32 op, u32 a) {
 	static const u8 size[64] = {[32] = 1, [33] = 2, [35] = 4, [36] = 1, [37] = 2, [40] = 1, [41] = 2, [43] = 4};
@@ -299,7 +322,8 @@ static int cmpc(const void* x, const void* y) {
 	return a->c > b->c ? -1 : a->c < b->c;
 }
 
-static u32 load(const char* f) {
+/* Lit un programme et ajoute ses fonctions à la liste */
+static uint8_t* read_program(const char* f) {
 	FILE* fp = fopen(f, "rb");
 	if(!fp) {
 		perror(f);
@@ -312,13 +336,8 @@ static u32 load(const char* f) {
 	if(fread(b, 1, n, fp) != (size_t)n)
 		exit(2);
 	fclose(fp);
-	u32 phoff = *(u32*)(b + 28), shoff = *(u32*)(b + 32);
-	int phn = *(uint16_t*)(b + 44), shn = *(uint16_t*)(b + 48);
-	for(int i = 0; i < phn; i++) {
-		u32* p = (u32*)(b + phoff + 32 * i);
-		if(p[0] == 1)
-			memcpy(mem + (p[2] & MASK), b + p[1], p[4]);
-	}
+	u32 shoff = *(u32*)(b + 32);
+	int shn = *(uint16_t*)(b + 48);
 	for(int i = 0; i < shn; i++) {
 		u32* h = (u32*)(b + shoff + 40 * i);
 		if(h[1] != 2)
@@ -326,7 +345,8 @@ static u32 load(const char* f) {
 		u32* st = (u32*)(b + shoff + 40 * h[6]);
 		char* str = (char*)b + st[4];
 		int c = h[5] / 16;
-		S = calloc(c + 1, sizeof *S);
+		S = realloc(S, (nS + c + 1) * sizeof *S);
+		memset(S + nS, 0, (c + 1) * sizeof *S);
 		for(int k = 0; k < c; k++) {
 			uint8_t* y = b + h[4] + 16 * k;
 			if((y[12] & 15) == 2) {
@@ -337,6 +357,19 @@ static u32 load(const char* f) {
 			}
 		}
 	}
+	return b;
+}
+static u32 load(const char* f, const char* second) {
+	uint8_t* b = read_program(f);
+	u32 phoff = *(u32*)(b + 28);
+	int phn = *(uint16_t*)(b + 44);
+	for(int i = 0; i < phn; i++) {
+		u32* p = (u32*)(b + phoff + 32 * i);
+		if(p[0] == 1)
+			memcpy(mem + (p[2] & MASK), b + p[1], p[4]);
+	}
+	if(second)
+		read_program(second);
 	qsort(S, nS, sizeof *S, cmp);
 	if(nS) {
 		tbase = S[0].a;
@@ -344,7 +377,7 @@ static u32 load(const char* f) {
 		owner = calloc((tend - tbase) / 4 + 1, 2);
 		for(int i = 0; i < nS; i++) {
 			u32 e = i + 1 < nS ? S[i + 1].a : tend;
-			for(u32 a = S[i].a; a < e; a += 4)
+			for(u32 a = S[i].a; a < e && a - S[i].a < 1 << 20; a += 4)
 				owner[(a - tbase) / 4] = i + 1;
 		}
 	}
@@ -378,7 +411,14 @@ static void report(void) {
 		cyc = t + 1; \
 	} while(0)
 
+/* Option -c : la console n'a rien à cette adresse. Le banc met ses propres programmes à 0x00400000. */
+static void check_memory(const char* m, u32 a) {
+	if(ram && (a < 0x00100000u || a >= 0xc0000000u))
+		die(m, a);
+}
+
 int main(int ac, char** av) {
+	const char* second = 0;
 	int i = 1;
 	for(; i < ac && av[i][0] == '-'; i++) {
 		switch(av[i][1]) {
@@ -386,21 +426,28 @@ int main(int ac, char** av) {
 		case 'w': T_WB = atoi(av[++i]); break;
 		case 'm': MDU_LAT = atoi(av[++i]); break;
 		case 'd': no_prefetch = 1; break;
+		case 'l': lcd = 1; break;
 		case 'p': profile = 25; break;
+		case 'P': profile = atoi(av[++i]); break;
+		case 's': second = av[++i]; break;
 		case 'c': ram = calloc(1, MASK + 1 + 64); break;
 		case 'n': budget = strtoull(av[++i], 0, 10); break;
 		}
 	}
 	if(i >= ac) {
-		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-c] [-p] programme\n");
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-c] [-l] [-p | -P N] [-s programme] programme\n");
 		return 2;
 	}
 	mem = calloc(1, MASK + 1 + 64);
-	pc = load(av[i]);
+	pc = load(av[i], second);
 	if(ram)
 		memcpy(ram, mem, MASK + 1);
 	npc = pc + 4;
 	R[29] = 0x03f00000;
+	if(lcd) {
+		*(u32*)(mem + 0x03050000) = 1u << 31;       /* LCD_CFG : écran de la console, et non sortie TV */
+		*(u32*)(mem + 0x03020010) = 1u << 31 | 8 | 1; /* DCCSR(0) : le firmware a déjà envoyé une image */
+	}
 	for(;;) {
 		u32 p = pc;
 		if((p & 3) || p < 0x1000) {
@@ -870,7 +917,10 @@ int main(int ac, char** av) {
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
+			check_memory("TLB ERROR load", a);
 			dacc(a, 0);
+			if(a >> 29 == 5)
+				dma_channels();
 			uint8_t* m = mem + (a & MASK);
 			u32 v = 0;
 			switch(op) {
@@ -922,6 +972,7 @@ int main(int ac, char** av) {
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
+			check_memory("TLB ERROR store", a);
 			dacc(a, 1);
 			uint8_t* m = mem + (a & MASK);
 			u32 v = R[rt];
@@ -953,6 +1004,8 @@ int main(int ac, char** av) {
 				break;
 			}
 			}
+			if(a >> 29 == 5)
+				dma_channels();
 			break;
 		}
 		case 47:
