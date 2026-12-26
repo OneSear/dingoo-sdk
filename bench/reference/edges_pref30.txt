@@ -1,5 +1,0 @@
-tex_draw    8640 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-rect_fill  12168 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-font_print 10368 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-sprite      6912 dessins, ecarts=0, dessins hors de la cible : SDK=0 reecrit=0
-rc=0

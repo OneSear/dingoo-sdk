@@ -1,2 +1,0 @@
-trames=78 decode=421851 synth=479592 cycles/trame  crc=73c44a42
-rc=0
