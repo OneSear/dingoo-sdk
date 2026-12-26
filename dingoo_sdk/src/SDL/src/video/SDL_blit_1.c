@@ -465,6 +465,34 @@ static void Blit1toNAlphaKey(SDL_BlitInfo *info)
 	}
 }
 
+/* The same with an RGB 5-6-5 screen, with or without a transparent color */
+static void Blit1to565AlphaKey(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	int srcskip = info->s_skip;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	const Uint8 *srcpal = (Uint8 *)info->src->palette->colors;
+	const Uint32 A = info->src->alpha;
+	/* No pixel has this one if there is no transparent color */
+	Uint32 ckey = (info->aux_data != NULL) ? info->src->colorkey : 256;
+
+	while ( height-- ) {
+		int n;
+		for ( n = width; n > 0; --n, ++src, ++dst ) {
+			Uint32 pixel = *src;
+			if ( pixel != ckey ) {
+				pixel = __word_at(srcpal, pixel);
+				BGR888_BLEND_565(dst, pixel, A);
+			}
+		}
+		src += srcskip;
+		dst += dstskip;
+	}
+}
+
 static SDL_loblit one_blit[] = {
 	NULL, Blit1to1, Blit1to2, Blit1to3, Blit1to4
 };
@@ -492,12 +520,20 @@ SDL_loblit SDL_CalculateBlit1(SDL_Surface *surface, int blit_index)
 	    return one_blitkey[which];
 
 	case 2:			/* alpha */
+	    if ( IS_RGB565(dstfmt) ) {
+		surface->map->sw_data->aux_data = NULL;
+		return Blit1to565AlphaKey;
+	    }
 	    /* Supporting 8bpp->8bpp alpha is doable but requires lots of
 	       tables which consume space and takes time to precompute,
 	       so is better left to the user */
 	    return which >= 2 ? Blit1toNAlpha : NULL;
 
 	case 3:			/* alpha + colorkey */
+	    if ( IS_RGB565(dstfmt) ) {
+		surface->map->sw_data->aux_data = surface;
+		return Blit1to565AlphaKey;
+	    }
 	    return which >= 2 ? Blit1toNAlphaKey : NULL;
 
 	}

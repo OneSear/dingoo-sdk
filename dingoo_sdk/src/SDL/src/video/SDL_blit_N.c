@@ -2205,6 +2205,41 @@ static void BlitNtoNKey(SDL_BlitInfo *info)
 	}
 }
 
+/* The same from 24 or 32-bit pixels, with 8 bits per component, to RGB 5-6-5 */
+static void BlitRGB888to565Key(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	int srcskip = info->s_skip;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	SDL_PixelFormat *srcfmt = info->src;
+	int srcbpp = srcfmt->BytesPerPixel;
+	Uint32 rgbmask = ~srcfmt->Amask;
+	Uint32 ckey = srcfmt->colorkey & rgbmask;
+	int rshift = srcfmt->Rshift + 3;
+	int gshift = srcfmt->Gshift + 2;
+	int bshift = srcfmt->Bshift + 3;
+
+	while ( height-- ) {
+		int n;
+		for ( n = width; n > 0; --n, src += srcbpp, ++dst ) {
+			Uint32 Pixel;
+			if ( srcbpp == 4 )
+				Pixel = *(Uint32 *)src;
+			else
+				Pixel = src[0] | src[1] << 8 | src[2] << 16;
+			if ( (Pixel & rgbmask) != ckey )
+				*dst = (Pixel >> rshift & 0x1f) << 11 |
+				       (Pixel >> gshift & 0x3f) << 5 |
+				       (Pixel >> bshift & 0x1f);
+		}
+		src += srcskip;
+		dst += dstskip;
+	}
+}
+
 static void BlitNtoNKeyCopyAlpha(SDL_BlitInfo *info)
 {
 	int width = info->d_width;
@@ -2390,7 +2425,12 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
         } else
 #endif
 
-		if(srcfmt->Amask && dstfmt->Amask)
+		if(srcfmt->BytesPerPixel >= 3 && IS_RGB565(dstfmt) &&
+		   srcfmt->Rmask >> srcfmt->Rshift == 0xff &&
+		   srcfmt->Gmask >> srcfmt->Gshift == 0xff &&
+		   srcfmt->Bmask >> srcfmt->Bshift == 0xff && !dstfmt->Amask)
+		    return BlitRGB888to565Key;
+		else if(srcfmt->Amask && dstfmt->Amask)
 		    return BlitNtoNKeyCopyAlpha;
 		else
 		    return BlitNtoNKey;

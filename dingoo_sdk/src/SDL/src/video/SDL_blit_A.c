@@ -2841,6 +2841,29 @@ static void BlitNtoNPixelAlpha(SDL_BlitInfo *info)
 }
 
 
+/* The same for the images that come from a PNG file */
+static void BlitABGRto565PixelAlpha(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint32 *srcp = (Uint32 *)info->s_pixels;
+	int srcskip = info->s_skip >> 2;
+	Uint16 *dstp = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip >> 1;
+
+	while(height--) {
+		int n;
+		for(n = width; n > 0; --n, ++srcp, ++dstp) {
+			Uint32 s = *srcp;
+			Uint32 a = s >> 24;
+			if(a)
+				BGR888_BLEND_565(dstp, s, a);
+		}
+		srcp += srcskip;
+		dstp += dstskip;
+	}
+}
+
 SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)
 {
     SDL_PixelFormat *sf = surface->format;
@@ -2949,6 +2972,10 @@ SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)
 		else if(df->Gmask == 0x3e0)
 		    return BlitARGBto555PixelAlpha;
 	    }
+	    if(sf->BytesPerPixel == 4 && sf->Amask == 0xff000000
+	       && sf->Rmask == 0xff && sf->Gmask == 0xff00
+	       && sf->Bmask == 0xff0000 && IS_RGB565(df))
+		return BlitABGRto565PixelAlpha;
 	    return BlitNtoNPixelAlpha;
 
 	case 4:

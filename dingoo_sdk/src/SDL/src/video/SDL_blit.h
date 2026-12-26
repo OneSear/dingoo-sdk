@@ -403,6 +403,23 @@ do {						\
 	dB = (((sB-dB)*(A)+255)>>8)+dB;		\
 } while(0)
 
+/* The same thing from a pixel of 8 bits per component, red first, to an RGB
+   5-6-5 one.  Red and blue are blended together. */
+#define BGR888_BLEND_565(dst, pixel, A)					\
+do {									\
+	Uint32 _d = *(dst);						\
+	Uint32 _rb = ((pixel) & 0xff00ff) * (A) + 0xff00ff;		\
+	Uint32 _g = ((pixel) >> 8 & 0xff) * (A) + 0xff;			\
+	Uint32 _i = 256 - (A);						\
+	_rb = (_rb >> 3 & 0x1fff1fff) + (_d >> 11 | (_d & 0x1f) << 16) * _i; \
+	_g = (_g >> 2) + (_d >> 5 & 0x3f) * _i;				\
+	*(dst) = (_rb << 3 & 0xf800) | (_g >> 3 & 0x7e0) | (_rb >> 24 & 0x1f); \
+} while(0)
+
+/* Is this format RGB 5-6-5? */
+#define IS_RGB565(fmt)	((fmt)->BytesPerPixel == 2 && (fmt)->Rmask == 0xf800 && \
+			 (fmt)->Gmask == 0x7e0 && (fmt)->Bmask == 0x1f)
+
 
 /*
  * Tools for the 16-bit blitters.  On this CPU a value read from memory can only
