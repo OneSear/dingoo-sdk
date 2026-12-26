@@ -31,6 +31,8 @@
 #include "SDL_mixer_MMX_VC.h"
 #include "SDL_mixer_m68k.h"
 
+#include <dingoo/cache.h>
+
 /* This table is used to add two sound values together and pin
  * the value to avoid overflow.  (used with permission from ARDI)
  * Changed to use 0xFE instead of 0xFF for better sound quality.
@@ -90,16 +92,9 @@ static const Uint8 mix8[] =
 #define ADJUST_VOLUME(s, v)	(s = (s*v)/SDL_MIX_MAXVOLUME)
 #define ADJUST_VOLUME_U8(s, v)	(s = (((s-128)*v)/SDL_MIX_MAXVOLUME)+128)
 
-/* s = s * volume.  On MIPS the multiplier can only start again after 4 cycles:
-   the compiler keeps what is written between two of these where it is. */
-#if defined(__mips__) && defined(__GNUC__)
-#define SCALE_S16(s, volume)						\
-	__asm__ __volatile__("mul %0, %1, %2" : "=r" (s) : "r" (s), "r" (volume) : "hi", "lo")
-#else
-#define SCALE_S16(s, volume)	((s) *= (volume))
-#endif
-/* s / SDL_MIX_MAXVOLUME, rounded towards zero */
-#define UNSCALE_S16(s)		(((s) + (int)((Uint32)((s) >> 31) >> 25)) >> 7)
+/* A sample of 16 bits * volume / SDL_MIX_MAXVOLUME, rounded towards zero: the
+   bits 25 to 31 of the sample are all 1 if it is negative, and all 0 if not */
+#define SCALE_S16(s, volume)	((s) = ((s) * (volume) + (int)((Uint32)(s) >> 25)) >> 7)
 /* Not zero if one of these samples is out of range */
 #define OUT_OF_RANGE_S16(a, b, c, d)					\
 	((((Uint32)(a) + 32768) | ((Uint32)(b) + 32768) |		\
@@ -110,50 +105,164 @@ do {									\
 		(s) = ((s) >> 31) ^ 32767;				\
 } while(0)
 
-/* Mixes samples in the byte order of the CPU, four at a time */
+/* Mixes samples in the byte order of the CPU */
 static void SDL_MixAudio_S16(Sint16 *dst, const Sint16 *src, Uint32 len, int volume)
 {
-	for ( ; len >= 4; len -= 4 ) {
-		int s0, s1, s2, s3, d0, d1, d2, d3;
-		s0 = src[0];
-		s1 = src[1];
-		d0 = dst[0];
-		d1 = dst[1];
-		if ( volume == SDL_MIX_MAXVOLUME ) {
-			s2 = src[2];
-			s3 = src[3];
-			d2 = dst[2];
-			d3 = dst[3];
+	if ( volume == SDL_MIX_MAXVOLUME ) {
+		for ( ; len >= 8; len -= 8 ) {
+			int d0, d1, d2, d3, d4, d5, d6, d7;
+			if ( len >= 40 ) {
+				__dcache_line_fetch(&src[32]);
+			}
+			d0 = dst[0]; d1 = dst[1]; d2 = dst[2]; d3 = dst[3];
+			d0 += src[0];
+			d1 += src[1];
+			d2 += src[2];
+			d3 += src[3];
+			d4 = dst[4]; d5 = dst[5]; d6 = dst[6]; d7 = dst[7];
+			d4 += src[4];
+			d5 += src[5];
+			d6 += src[6];
+			d7 += src[7];
+			if ( OUT_OF_RANGE_S16(d0, d1, d2, d3) |
+			     OUT_OF_RANGE_S16(d4, d5, d6, d7) ) {
+				CLIP_S16(d0);
+				CLIP_S16(d1);
+				CLIP_S16(d2);
+				CLIP_S16(d3);
+				CLIP_S16(d4);
+				CLIP_S16(d5);
+				CLIP_S16(d6);
+				CLIP_S16(d7);
+			}
+			dst[0] = d0; dst[1] = d1; dst[2] = d2; dst[3] = d3;
+			dst[4] = d4; dst[5] = d5; dst[6] = d6; dst[7] = d7;
+			src += 8;
+			dst += 8;
+		}
+	} else if ( (volume > 0) && (volume <= 65535) ) {
+#if defined(__mips__) && defined(__GNUC__)
+		/* Products and samples can only be used 4 cycles after they are asked
+		   for: this order never waits for them.  It also starts to read the
+		   samples that come 64 bytes later, except for the last ones. */
+		while ( len >= 4 ) {
+			Uint32 count = len & ~3, ahead = 0;
+			int x0, x1, x2, x3, d0, d1, d2, d3, r0, r1, r2, r3, q;
+			if ( count > 32 ) {
+				count -= 32;
+				ahead = 64;
+			}
+			len -= count;
+			__asm__ __volatile__(
+			"	.set	push\n"
+			"	.set	noreorder\n"
+			"1:	lh	%[x0], 0(%[src])\n"
+			"	lh	%[x3], 6(%[src])\n"
+			"	lh	%[x1], 2(%[src])\n"
+			"	lh	%[x2], 4(%[src])\n"
+			"	lh	%[d3], 6(%[dest])\n"
+			"	srl	%[r0], %[x0], 25\n"
+			"	mul	%[x0], %[x0], %[vol]\n"
+			"	srl	%[r1], %[x1], 25\n"
+			"	srl	%[r2], %[x2], 25\n"
+			"	addiu	%[dest], %[dest], 8\n"
+			"	mul	%[x1], %[x1], %[vol]\n"
+			"	srl	%[r3], %[x3], 25\n"
+			"	addu	%[x0], %[x0], %[r0]\n"
+			"	sra	%[x0], %[x0], 7\n"
+			"	addu	%[q], %[src], %[ahead]\n"
+			"	mul	%[x3], %[x3], %[vol]\n"
+			"	addu	%[x1], %[x1], %[r1]\n"
+			"	lh	%[d0], -8(%[dest])\n"
+			"	lh	%[d1], -6(%[dest])\n"
+			"	lh	%[d2], -4(%[dest])\n"
+			"	addu	%[x3], %[x3], %[r3]\n"
+			"	sra	%[x1], %[x1], 7\n"
+			"	mul	%[x2], %[x2], %[vol]\n"
+			"	addu	%[d1], %[d1], %[x1]\n"
+			"	sra	%[x3], %[x3], 7\n"
+			"	addu	%[d0], %[d0], %[x0]\n"
+			"	addu	%[x2], %[x2], %[r2]\n"
+			"	sra	%[x2], %[x2], 7\n"
+			"	addu	%[d2], %[d2], %[x2]\n"
+			"	addu	%[r1], %[d1], %[bias]\n"
+			"	addu	%[r2], %[d2], %[bias]\n"
+			"	addu	%[d3], %[d3], %[x3]\n"
+			"	addu	%[r0], %[d0], %[bias]\n"
+			"	addu	%[r3], %[d3], %[bias]\n"
+			"	or	%[r2], %[r2], %[r3]\n"
+			"	or	%[r0], %[r0], %[r1]\n"
+			"	or	%[r0], %[r0], %[r2]\n"
+			"	srl	%[r0], %[r0], 16\n"
+			"	bnez	%[r0], 2f\n"
+			"	addiu	%[src], %[src], 8\n"
+			"3:\n"
+#ifndef NO_PREF4
+			"	pref	4, 0(%[q])\n"
+#endif
+			"	sh	%[d0], -8(%[dest])\n"
+			"	sh	%[d1], -6(%[dest])\n"
+			"	sh	%[d3], -2(%[dest])\n"
+			"	bne	%[dest], %[end], 1b\n"
+			"	sh	%[d2], -4(%[dest])\n"
+			"	b	4f\n"
+			"	nop\n"
+			"2:	addu	%[r1], %[d0], %[bias]\n"
+			"	srl	%[r1], %[r1], 16\n"
+			"	sra	%[r2], %[d0], 31\n"
+			"	xori	%[r2], %[r2], 0x7fff\n"
+			"	movn	%[d0], %[r2], %[r1]\n"
+			"	addu	%[r1], %[d1], %[bias]\n"
+			"	srl	%[r1], %[r1], 16\n"
+			"	sra	%[r2], %[d1], 31\n"
+			"	xori	%[r2], %[r2], 0x7fff\n"
+			"	movn	%[d1], %[r2], %[r1]\n"
+			"	addu	%[r1], %[d2], %[bias]\n"
+			"	srl	%[r1], %[r1], 16\n"
+			"	sra	%[r2], %[d2], 31\n"
+			"	xori	%[r2], %[r2], 0x7fff\n"
+			"	movn	%[d2], %[r2], %[r1]\n"
+			"	addu	%[r1], %[d3], %[bias]\n"
+			"	srl	%[r1], %[r1], 16\n"
+			"	sra	%[r2], %[d3], 31\n"
+			"	xori	%[r2], %[r2], 0x7fff\n"
+			"	movn	%[d3], %[r2], %[r1]\n"
+			"	b	3b\n"
+			"	nop\n"
+			"4:	.set	pop\n"
+			: [x0]"=&r"(x0), [x1]"=&r"(x1), [x2]"=&r"(x2), [x3]"=&r"(x3),
+			  [d0]"=&r"(d0), [d1]"=&r"(d1), [d2]"=&r"(d2), [d3]"=&r"(d3),
+			  [r0]"=&r"(r0), [r1]"=&r"(r1), [r2]"=&r"(r2), [r3]"=&r"(r3),
+			  [q]"=&r"(q), [dest]"+r"(dst), [src]"+r"(src)
+			: [vol]"r"(volume), [ahead]"r"(ahead), [end]"r"(dst + count), [bias]"r"(32768)
+			: "memory", "hi", "lo");
+		}
+#else
+		for ( ; len >= 4; len -= 4 ) {
+			int s0 = src[0], s1 = src[1], s2 = src[2], s3 = src[3];
+			int d0 = dst[0], d1 = dst[1], d2 = dst[2], d3 = dst[3];
+			SCALE_S16(s0, volume);
+			SCALE_S16(s1, volume);
+			SCALE_S16(s2, volume);
+			SCALE_S16(s3, volume);
 			d0 += s0;
 			d1 += s1;
 			d2 += s2;
 			d3 += s3;
-		} else {
-			SCALE_S16(s0, volume);
-			s2 = src[2];
-			s3 = src[3];
-			d2 = dst[2];
-			d3 = dst[3];
-			SCALE_S16(s1, volume);
-			d0 += UNSCALE_S16(s0);
-			SCALE_S16(s2, volume);
-			d1 += UNSCALE_S16(s1);
-			SCALE_S16(s3, volume);
-			d2 += UNSCALE_S16(s2);
-			d3 += UNSCALE_S16(s3);
+			if ( OUT_OF_RANGE_S16(d0, d1, d2, d3) ) {
+				CLIP_S16(d0);
+				CLIP_S16(d1);
+				CLIP_S16(d2);
+				CLIP_S16(d3);
+			}
+			dst[0] = d0;
+			dst[1] = d1;
+			dst[2] = d2;
+			dst[3] = d3;
+			src += 4;
+			dst += 4;
 		}
-		if ( OUT_OF_RANGE_S16(d0, d1, d2, d3) ) {
-			CLIP_S16(d0);
-			CLIP_S16(d1);
-			CLIP_S16(d2);
-			CLIP_S16(d3);
-		}
-		dst[0] = d0;
-		dst[1] = d1;
-		dst[2] = d2;
-		dst[3] = d3;
-		src += 4;
-		dst += 4;
+#endif
 	}
 	for ( ; len > 0; --len ) {
 		int d = *dst + *src++ * volume / SDL_MIX_MAXVOLUME;
