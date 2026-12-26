@@ -55,6 +55,7 @@ unsigned short FAR *work;
     const unsigned short FAR *base;     /* base value table to use */
     const unsigned short FAR *extra;    /* extra bits table to use */
     int end;                    /* use base and extra for symbol > end */
+    unsigned literal;           /* mark of the literals */
     unsigned short count[MAXBITS+1];    /* number of codes of each length */
     unsigned short offs[MAXBITS+1];     /* offsets in table for each length */
     static const unsigned short lbase[31] = { /* Length codes 257..285 base */
@@ -182,6 +183,7 @@ unsigned short FAR *work;
     case CODES:
         base = extra = work;    /* dummy value--not used */
         end = 19;
+        literal = 0;
         break;
     case LENS:
         base = lbase;
@@ -189,11 +191,13 @@ unsigned short FAR *work;
         extra = lext;
         extra -= 257;
         end = 256;
+        literal = LITERAL;
         break;
     default:            /* DISTS */
         base = dbase;
         extra = dext;
         end = -1;
+        literal = 0;
     }
 
     /* initialize state for loop */
@@ -218,7 +222,7 @@ unsigned short FAR *work;
         here.bits = (unsigned char)(len - drop);
         if ((int)(work[sym]) < end) {
             here.op = (unsigned char)0;
-            here.val = work[sym];
+            here.val = (unsigned short)(work[sym] | literal);
         }
         else if ((int)(work[sym]) > end) {
             here.op = (unsigned char)(extra[work[sym]]);

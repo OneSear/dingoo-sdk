@@ -47,7 +47,10 @@ SRC_H = zlib.h zconf.h
 # Find all source files
 
 SRC_C   = $(foreach dir, $(SOURCE), $(wildcard $(dir)/*.c))
-OBJ     = $(notdir $(patsubst %.c, %.o, $(SRC_C)))
+SRC_S   = $(foreach dir, $(SOURCE), $(wildcard $(dir)/*.S))
+OBJ_C   = $(notdir $(patsubst %.c, %.o, $(SRC_C)))
+OBJ_S   = $(notdir $(patsubst %.S, %.o, $(SRC_S)))
+OBJ     = $(OBJ_C) $(OBJ_S)
 
 
 
@@ -63,8 +66,11 @@ $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
 	$(AR) rcs $(LIB_PATH)/lib$(LIB_NAME).a $^
 	make headers
 
-$(OBJ) : %.o : %.c
+$(OBJ_C) : %.o : %.c
 	$(CC) $(CC_OPTS) -o $@ $<
+
+$(OBJ_S) : %.o : %.S
+	$(CC) $(CC_OPTS_A) -o $@ $<
 
 
 

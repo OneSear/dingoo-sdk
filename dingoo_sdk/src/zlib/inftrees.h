@@ -20,12 +20,16 @@
    the number of bits in this code or part of the code to drop off
    of the bit buffer.  val is the actual byte to output in the case
    of a literal, the base length or distance, or the offset from
-   the current table to the next table.  Each entry is four bytes. */
+   the current table to the next table.  Each entry is four bytes, that
+   inflate_fast() reads in one word (little endian). */
 typedef struct {
-    unsigned char op;           /* operation, extra bits, table bits */
     unsigned char bits;         /* bits in this part of the code */
+    unsigned char op;           /* operation, extra bits, table bits */
     unsigned short val;         /* offset in table or code value */
-} code;
+} __attribute__((aligned(4))) code;
+
+/* Set in val for a literal: the word is then negative */
+#define LITERAL 0x8000
 
 /* op values as set by inflate_table():
     00000000 - literal

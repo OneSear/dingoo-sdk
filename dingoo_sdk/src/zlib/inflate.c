@@ -320,8 +320,8 @@ void makefixed()
     printf("    static const code lenfix[%u] = {", size);
     low = 0;
     for (;;) {
-        if ((low % 7) == 0) printf("\n        ");
-        printf("{%u,%u,%d}", state.lencode[low].op, state.lencode[low].bits,
+        if ((low % 6) == 0) printf("\n        ");
+        printf("{%u,%u,%d}", state.lencode[low].bits, state.lencode[low].op,
                state.lencode[low].val);
         if (++low == size) break;
         putchar(',');
@@ -332,7 +332,7 @@ void makefixed()
     low = 0;
     for (;;) {
         if ((low % 6) == 0) printf("\n        ");
-        printf("{%u,%u,%d}", state.distcode[low].op, state.distcode[low].bits,
+        printf("{%u,%u,%d}", state.distcode[low].bits, state.distcode[low].op,
                state.distcode[low].val);
         if (++low == size) break;
         putchar(',');
@@ -1004,7 +1004,7 @@ int flush;
         case LEN_:
             state->mode = LEN;
         case LEN:
-            if (have >= 6 && left) {
+            if (have >= INFLATE_FAST_IN && left) {
                 RESTORE();
                 inflate_fast(strm, out);
                 LOAD();

@@ -365,4 +365,58 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
    - Moving len -= 3 statement into middle of loop
  */
 
+#else /* ASMINF */
+
+/* The offsets written in inffast_mips.S */
+#define OFFSET(name, type, field, offset) \
+    typedef char name[offsetof(type, field) == offset ? 1 : -1]
+OFFSET(next_in, z_stream, next_in, 0);
+OFFSET(avail_in, z_stream, avail_in, 4);
+OFFSET(next_out, z_stream, next_out, 12);
+OFFSET(avail_out, z_stream, avail_out, 16);
+OFFSET(state, z_stream, state, 28);
+OFFSET(wsize, struct inflate_state, wsize, 40);
+OFFSET(whave, struct inflate_state, whave, 44);
+OFFSET(wnext, struct inflate_state, wnext, 48);
+OFFSET(window, struct inflate_state, window, 52);
+OFFSET(hold, struct inflate_state, hold, 56);
+OFFSET(bits, struct inflate_state, bits, 60);
+OFFSET(length, struct inflate_state, length, 64);
+OFFSET(offset, struct inflate_state, offset, 68);
+OFFSET(lencode, struct inflate_state, lencode, 76);
+OFFSET(distcode, struct inflate_state, distcode, 80);
+OFFSET(lenbits, struct inflate_state, lenbits, 84);
+OFFSET(distbits, struct inflate_state, distbits, 88);
+OFFSET(back, struct inflate_state, back, 7108);
+OFFSET(was, struct inflate_state, was, 7112);
+
+int ZLIB_INTERNAL inflate_fast_mips OF((z_streamp strm, unsigned start));
+
+void ZLIB_INTERNAL inflate_fast(strm, start)
+z_streamp strm;
+unsigned start;         /* inflate()'s starting value for strm->avail_out */
+{
+    struct inflate_state FAR *state = (struct inflate_state FAR *)strm->state;
+
+    switch (inflate_fast_mips(strm, start)) {
+    case 1:
+        state->mode = TYPE;
+        break;
+    case 2:
+        state->mode = MATCH;
+        break;
+    case 3:
+        strm->msg = (char *)"invalid literal/length code";
+        state->mode = BAD;
+        break;
+    case 4:
+        strm->msg = (char *)"invalid distance code";
+        state->mode = BAD;
+        break;
+    case 5:
+        strm->msg = (char *)"invalid distance too far back";
+        state->mode = BAD;
+    }
+}
+
 #endif /* !ASMINF */

@@ -473,7 +473,7 @@ void FAR *out_desc;
 
         case LEN:
             /* use inflate_fast() if we have enough input and output */
-            if (have >= 6 && left >= 258) {
+            if (have >= INFLATE_FAST_IN && left >= 258) {
                 RESTORE();
                 inflate_fast(strm, state->wsize);
                 LOAD();
