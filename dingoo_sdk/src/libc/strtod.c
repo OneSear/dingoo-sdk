@@ -16,21 +16,20 @@
 #include <ctype.h>
 #include <errno.h>
 
-const
-static int maxExponent = 511;   /* Largest possible base 10 exponent.  Any
+static const int maxExponent = 511;   /* Largest possible base 10 exponent.  Any
                                  * exponent larger than this will already
                                  * produce underflow or overflow, so there's
                                  * no need to worry about additional digits.
                                  */
 
-const
-static double powersOf10[] = {  /* Table giving binary powers of 10.  Entry */
-    10.,                        /* is 10^2^i.  Used to convert decimal */
-    100.,                       /* exponents into floating-point numbers. */
-    1.0e4,
-    1.0e8,
-    1.0e16,
-    1.0e32,
+static const double smallPowersOf10[] = { /* The first 16 powers of 10, all exact. */
+    1.0e0, 1.0e1, 1.0e2, 1.0e3, 1.0e4, 1.0e5, 1.0e6, 1.0e7,
+    1.0e8, 1.0e9, 1.0e10, 1.0e11, 1.0e12, 1.0e13, 1.0e14, 1.0e15
+};
+
+static const double powersOf10[] = {  /* Table giving binary powers of 10.  Entry */
+    1.0e16,                     /* is 10^2^(i + 4).  Used to convert decimal */
+    1.0e32,                     /* exponents into floating-point numbers. */
     1.0e64,
     1.0e128,
     1.0e256
@@ -75,7 +74,8 @@ strtod(string, endPtr)
                              * address here. */
 {
     int sign, expSign = 0;
-    double fraction, dblExp, *d;
+    double fraction, dblExp;
+    const double *d;
     register const char *p;
     register int c;
     int exp = 0;            /* Exponent read from "EX" field. */
@@ -178,7 +178,10 @@ strtod(string, endPtr)
             }
             frac2 = 10*frac2 + (c - '0');
         }
-        fraction = (1.0e9 * frac1) + frac2;
+        fraction = frac2;
+        if (frac1 != 0) {
+            fraction += 1.0e9 * frac1;
+        }
     }
 
     /*
@@ -214,8 +217,8 @@ strtod(string, endPtr)
     /*
      * Generate a floating-point number that represents the exponent.
      * Do this by processing the exponent one bit at a time to combine
-     * many powers of 2 of 10. Then combine the exponent with the
-     * fraction.
+     * many powers of 2 of 10 (the first four bits at once: these powers
+     * are exact). Then combine the exponent with the fraction.
      */
 
     if (exp < 0) {
@@ -228,16 +231,18 @@ strtod(string, endPtr)
         exp = maxExponent;
         errno = ERANGE;
     }
-    dblExp = 1.0;
-    for (d = (double *) powersOf10; exp != 0; exp >>= 1, d += 1) {
-        if (exp & 01) {
-            dblExp *= *d;
+    if (exp != 0) {
+        dblExp = smallPowersOf10[exp & 15];
+        for (d = powersOf10, exp >>= 4; exp != 0; exp >>= 1, d += 1) {
+            if (exp & 01) {
+                dblExp *= *d;
+            }
         }
-    }
-    if (expSign) {
-        fraction /= dblExp;
-    } else {
-        fraction *= dblExp;
+        if (expSign) {
+            fraction /= dblExp;
+        } else {
+            fraction *= dblExp;
+        }
     }
 
 done:

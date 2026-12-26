@@ -214,6 +214,14 @@ struct dp_out {
 	size_t maxlen;
 };
 
+struct dp_state {
+	struct dp_out out;
+	struct dp_args args;
+	const char *base; /* the format */
+	int pfirst; /* no argument yet */
+	int pflag; /* they are given by position */
+};
+
 DP_FUNCTION void dopr_text(struct dp_out *out, const char *text, size_t len)
 {
 	size_t room = (out->currlen < out->maxlen) ? (out->maxlen - out->currlen) : 0;
@@ -222,17 +230,28 @@ DP_FUNCTION void dopr_text(struct dp_out *out, const char *text, size_t len)
 	out->currlen += len;
 	if (len > room)
 		len = room;
-	if (len)
+	if (len > 8)
 		memcpy(dest, text, len);
+	else
+		for ( ; len; len--)
+			*dest++ = *text++;
 }
 
-DP_FUNCTION void dopr_pad(struct dp_out *out, char c, int len)
+DP_FUNCTION void dopr_pad_more(struct dp_out *out, char c, int len)
 {
-	for ( ; len > 0; len--) {
-		if (out->currlen < out->maxlen)
-			out->buffer[out->currlen] = c;
-		out->currlen++;
+	size_t currlen = out->currlen;
+
+	out->currlen += len;
+	for ( ; len > 0; len--, currlen++) {
+		if (currlen < out->maxlen)
+			out->buffer[currlen] = c;
 	}
+}
+
+static inline void dopr_pad(struct dp_out *out, char c, int len)
+{
+	if (len > 0)
+		dopr_pad_more(out, c, len);
 }
 
 static int dopr_number(const char **format)
@@ -277,66 +296,67 @@ DP_FUNCTION const char *dopr_star(const char *format, int *num)
 /* Reads what follows a '%', returns NULL if it is not supported */
 static const char *dopr_spec(const char *format, struct dp_spec *spec)
 {
+	char type = *format;
+
 	spec->cflags = 0;
 	spec->flags = 0;
+	spec->min = 0;
 	spec->max = -1;
 	spec->num = 0;
 	spec->min_num = -1;
 	spec->max_num = -1;
 
-	format = dopr_flags(format, &spec->flags);
-	spec->min = dopr_number(&format);
-	if (*format == '$') {
-		spec->num = spec->min;
-		if (spec->num == 0) /* what ?? */
-			return NULL;
-		format = dopr_flags(format + 1, &spec->flags);
+	/* Nothing to read before the letter, most of the time */
+	if ((unsigned char)type <= '9' || type == 'I') {
+		format = dopr_flags(format, &spec->flags);
 		spec->min = dopr_number(&format);
-	}
-	if (*format == '*') {
-		format = dopr_star(format, &spec->min_num);
-		if (!format)
-			return NULL;
-	}
-	if (*format == '.') {
-		format++;
+		if (*format == '$') {
+			spec->num = spec->min;
+			if (spec->num == 0) /* what ?? */
+				return NULL;
+			format = dopr_flags(format + 1, &spec->flags);
+			spec->min = dopr_number(&format);
+		}
 		if (*format == '*') {
-			format = dopr_star(format, &spec->max_num);
+			format = dopr_star(format, &spec->min_num);
 			if (!format)
 				return NULL;
-		} else
-			spec->max = dopr_number(&format);
+		}
+		if (*format == '.') {
+			format++;
+			if (*format == '*') {
+				format = dopr_star(format, &spec->max_num);
+				if (!format)
+					return NULL;
+			} else
+				spec->max = dopr_number(&format);
+		}
+		type = *format;
 	}
 
-	switch (*format) {
-	case 'h':
+	if (type == 'h') {
 		spec->cflags = DP_C_SHORT;
-		if (*++format == 'h') {
+		type = *++format;
+		if (type == 'h') {
 			spec->cflags = DP_C_CHAR;
-			format++;
+			type = *++format;
 		}
-		break;
-	case 'l':
+	} else if (type == 'l') {
 		spec->cflags = DP_C_LONG;
-		if (*++format == 'l') {	/* It's a long long */
+		type = *++format;
+		if (type == 'l') {	/* It's a long long */
 			spec->cflags = DP_C_LLONG;
-			format++;
+			type = *++format;
 		}
-		break;
-	case 'L':
-		spec->cflags = DP_C_LDOUBLE;
-		format++;
-		break;
-	case 'z':
-		spec->cflags = DP_C_SIZET;
-		format++;
-		break;
+	} else if (type == 'L' || type == 'z') {
+		spec->cflags = (type == 'L') ? DP_C_LDOUBLE : DP_C_SIZET;
+		type = *++format;
 	}
 
-	spec->type = *format;
-	switch (*format) {
+	switch (type) {
 	case '\0': /* the end of the format */
-		return format;
+		format--;
+		break;
 	case 'd':
 	case 'u':
 	case 'o':
@@ -348,14 +368,14 @@ static const char *dopr_spec(const char *format, struct dp_spec *spec)
 	case '%':
 		break;
 	case 'i':
-		spec->type = 'd';
+		type = 'd';
 		break;
 	case 'X':
-		spec->type = 'x';
+		type = 'x';
 		spec->flags |= DP_F_UP;
 		break;
 	case 'p':
-		spec->type = 'x';
+		type = 'x';
 		spec->cflags = DP_C_LONG;
 		break;
 	case 'A':
@@ -366,12 +386,13 @@ static const char *dopr_spec(const char *format, struct dp_spec *spec)
 	case 'e':
 	case 'g':
 		/* hex and scientific notations not supported yet */
-		spec->type = 'f';
+		type = 'f';
 		break;
 	default:
 		/* Unknown, bail out*/
 		return NULL;
 	}
+	spec->type = type;
 	return format + 1;
 }
 
@@ -527,12 +548,14 @@ DP_FUNCTION char *dopr_digits(char *end, unsigned LLONG value, int type, int fla
  */
 DP_FUNCTION int dopr_sign(struct dp_out *out, const char *sign, int len, int min, int flags)
 {
-	int signlen = strlen(sign);
-	int padlen = min - len - signlen;
+	int padlen = min - len;
 
+	if (sign[0])
+		padlen -= sign[1] ? 2 : 1;
 	if (!(flags & (DP_F_MINUS | DP_F_ZERO)))
 		dopr_pad(out, ' ', padlen);
-	dopr_text(out, sign, signlen);
+	for ( ; *sign; sign++)
+		dopr_pad(out, *sign, 1);
 	if (flags & DP_F_MINUS)
 		return padlen; /* Left Justify */
 	if (flags & DP_F_ZERO)
@@ -669,113 +692,187 @@ static void fmtfp(struct dp_out *out, double fvalue, int min, int max, int flags
 	dopr_pad(out, ' ', spadlen);
 }
 
-static int dopr(char *buffer, size_t maxlen, const char *format, va_list args_in)
+/* Writes what a '%' asks for. Returns the rest of the format, or NULL if it is not supported */
+DP_FUNCTION const char *dopr_conversion(struct dp_state *state, const char *format)
 {
-	const char *base = format;
-	struct dp_args args;
-	struct dp_out out;
+	struct dp_out *out = &state->out;
+	struct dp_args *args = &state->args;
 	struct dp_spec spec;
 	union dp_arg arg;
 	char character;
 	int len;
-	int pfirst = 1; /* no argument yet */
-	int pflag = 0; /* they are given by position */
-	int ret = -1;
 
-	VA_COPY(args.ap, args_in);
-	out.buffer = buffer;
-	out.currlen = 0;
-	out.maxlen = maxlen;
+	format = dopr_spec(format, &spec);
+	if (!format)
+		return NULL;
+	if (spec.type == '%') {
+		dopr_pad(out, '%', 1);
+		return format;
+	}
+	if (spec.type == '\0')
+		return format;
 
-	for ( ; ; ) {
-		const char *text = format;
+	if (state->pfirst) {
+		state->pfirst = 0;
+		state->pflag = (spec.num > 0);
+		if (state->pflag && !dopr_table(args, state->base))
+			return NULL;
+	}
+	if (state->pflag != (spec.num > 0) || (!state->pflag && (spec.min_num > 0 || spec.max_num > 0))) {
+		/* parameters must be all positioned or none */
+		return NULL;
+	}
 
-		while (*format != '\0' && *format != '%')
-			format++;
-		dopr_text(&out, text, format - text);
-		if (*format == '\0')
-			break;
-
-		format = dopr_spec(format + 1, &spec);
-		if (!format)
-			goto done;
-		if (spec.type == '%') {
-			dopr_text(&out, "%", 1);
-			continue;
-		}
-		if (spec.type == '\0')
-			break;
-
-		if (pfirst) {
-			pfirst = 0;
-			pflag = (spec.num > 0);
-			if (pflag && !dopr_table(&args, base))
-				goto done;
-		}
-		if (pflag != (spec.num > 0) || (!pflag && (spec.min_num > 0 || spec.max_num > 0))) {
-			/* parameters must be all positioned or none */
-			goto done;
-		}
-
-		if (spec.min_num >= 0) {
-			dopr_arg(&args, &arg, spec.min_num, 'd', 0);
-			spec.min = (int)arg.value;
-			if (spec.min < 0) {
-				spec.min = -spec.min;
-				spec.flags |= DP_F_MINUS;
-			}
-		}
-		if (spec.max_num >= 0) {
-			dopr_arg(&args, &arg, spec.max_num, 'd', 0);
-			spec.max = (int)arg.value;
-			if (spec.max < 0)
-				spec.max = -1;
-		}
-		dopr_arg(&args, &arg, spec.num, spec.type, spec.cflags);
-
-		switch (spec.type) {
-		case 'f':
-			fmtfp(&out, arg.fvalue, spec.min, spec.max, spec.flags);
-			break;
-
-		case 'c':
-			character = (char)arg.value;
-			fmtstr(&out, &character, 1, spec.min, spec.flags);
-			break;
-
-		case 's':
-			if (!arg.strvalue)
-				arg.strvalue = "(NULL)";
-			for (len = 0; len != spec.max && arg.strvalue[len]; len++);
-			fmtstr(&out, arg.strvalue, len, spec.min, spec.flags);
-			break;
-
-		case 'n':
-			if (spec.cflags == DP_C_CHAR)
-				*((char *)(arg.pnum)) = (char)out.currlen;
-			else if (spec.cflags == DP_C_SHORT)
-				*((short int *)(arg.pnum)) = (short int)out.currlen;
-			else if (spec.cflags == DP_C_LONG)
-				*((long int *)(arg.pnum)) = (long int)out.currlen;
-			else if (spec.cflags == DP_C_LLONG)
-				*((LLONG *)(arg.pnum)) = (LLONG)out.currlen;
-			else if (spec.cflags == DP_C_SIZET)
-				*((ssize_t *)(arg.pnum)) = (ssize_t)out.currlen;
-			else
-				*((int *)(arg.pnum)) = (int)out.currlen;
-			break;
-
-		default:
-			fmtint(&out, arg.value, spec.type, spec.min, spec.max, spec.flags);
-			break;
+	if (spec.min_num >= 0) {
+		dopr_arg(args, &arg, spec.min_num, 'd', 0);
+		spec.min = (int)arg.value;
+		if (spec.min < 0) {
+			spec.min = -spec.min;
+			spec.flags |= DP_F_MINUS;
 		}
 	}
-	ret = out.currlen;
+	if (spec.max_num >= 0) {
+		dopr_arg(args, &arg, spec.max_num, 'd', 0);
+		spec.max = (int)arg.value;
+		if (spec.max < 0)
+			spec.max = -1;
+	}
+	dopr_arg(args, &arg, spec.num, spec.type, spec.cflags);
+
+	switch (spec.type) {
+	case 'f':
+		fmtfp(out, arg.fvalue, spec.min, spec.max, spec.flags);
+		break;
+
+	case 'c':
+		character = (char)arg.value;
+		fmtstr(out, &character, 1, spec.min, spec.flags);
+		break;
+
+	case 's':
+		if (!arg.strvalue)
+			arg.strvalue = "(NULL)";
+		if (spec.max < 0)
+			len = strlen(arg.strvalue);
+		else
+			for (len = 0; len != spec.max && arg.strvalue[len]; len++);
+		fmtstr(out, arg.strvalue, len, spec.min, spec.flags);
+		break;
+
+	case 'n':
+		if (spec.cflags == DP_C_CHAR)
+			*((char *)(arg.pnum)) = (char)out->currlen;
+		else if (spec.cflags == DP_C_SHORT)
+			*((short int *)(arg.pnum)) = (short int)out->currlen;
+		else if (spec.cflags == DP_C_LONG)
+			*((long int *)(arg.pnum)) = (long int)out->currlen;
+		else if (spec.cflags == DP_C_LLONG)
+			*((LLONG *)(arg.pnum)) = (LLONG)out->currlen;
+		else if (spec.cflags == DP_C_SIZET)
+			*((ssize_t *)(arg.pnum)) = (ssize_t)out->currlen;
+		else
+			*((int *)(arg.pnum)) = (int)out->currlen;
+		break;
+
+	default:
+		fmtint(out, arg.value, spec.type, spec.min, spec.max, spec.flags);
+		break;
+	}
+	return format;
+}
+
+static int dopr(char *buffer, size_t maxlen, const char *format, va_list args_in)
+{
+	struct dp_state state;
+	size_t currlen = 0;
+	int ret = -1;
+	char c;
+
+	VA_COPY(state.args.ap, args_in);
+	state.out.buffer = buffer;
+	state.out.maxlen = maxlen;
+	state.base = format;
+	state.pfirst = 1;
+	state.pflag = 0;
+
+	while ((c = *format++) != '\0') {
+		if (c != '%') {
+			if (currlen < maxlen)
+				buffer[currlen] = c;
+			currlen++;
+			continue;
+		}
+
+		/* The most common ones do not need everything that dopr_conversion() does: "%d", "%u", "%5d", "%05d", "%s" */
+		if (!state.pflag) {
+			const char *p = format;
+			int width = 0;
+			char pad = ' ';
+
+			if (*p == '0')
+				pad = *p++;
+			if (is_digit(*p))
+				width = *p++ - '0';
+			c = *p++;
+			if ((c == 'd' || c == 'u') && currlen + 20 <= maxlen) {
+				uint32_t value = va_arg (state.args.ap, int);
+				uint32_t power = 10;
+				char *dest = buffer + currlen;
+				int negative = (c == 'd' && (int32_t)value < 0);
+				int len = 1;
+
+				if (negative)
+					value = -value;
+				for ( ; len < 10 && value >= power; len++)
+					power *= 10;
+				width -= len + negative;
+				if (negative && pad == '0')
+					*dest++ = '-';
+				for ( ; width > 0; width--)
+					*dest++ = pad;
+				if (negative && pad != '0')
+					*dest++ = '-';
+				dest += len;
+				currlen = dest - buffer;
+				while (value >= 10) {
+					uint32_t next = value / 10;
+
+					*--dest = '0' + (value - next * 10);
+					value = next;
+				}
+				*--dest = '0' + value;
+				state.pfirst = 0;
+				format = p;
+				continue;
+			}
+			if (c == 's' && p == format + 1) {
+				const char *text = va_arg (state.args.ap, const char *);
+
+				if (!text)
+					text = "(NULL)";
+				while ((c = *text++) != '\0') {
+					if (currlen < maxlen)
+						buffer[currlen] = c;
+					currlen++;
+				}
+				state.pfirst = 0;
+				format = p;
+				continue;
+			}
+		}
+
+		state.out.currlen = currlen;
+		format = dopr_conversion(&state, format);
+		currlen = state.out.currlen;
+		if (!format)
+			goto done;
+	}
+	ret = currlen;
 
 done:
-	va_end(args.ap);
+	va_end(state.args.ap);
 	if (maxlen != 0)
-		out.buffer[(out.currlen < maxlen) ? out.currlen : (maxlen - 1)] = '\0';
+		buffer[(currlen < maxlen) ? currlen : (maxlen - 1)] = '\0';
 	return ret;
 }
 

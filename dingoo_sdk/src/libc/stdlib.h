@@ -32,6 +32,30 @@ extern char* getenv(const char* name);
 extern int      abs(int n);
 extern long int labs(long int n);
 
+#ifndef __cplusplus
+
+// In C these functions are put in place of the calls, stdlib.c builds them for C++ and for the pointers to them.
+#ifndef __stdlib_inline
+#ifdef __GNUC_STDC_INLINE__
+#define __stdlib_inline extern __inline__ __attribute__((__gnu_inline__))
+#else
+#define __stdlib_inline extern __inline__
+#endif
+#endif
+
+// No branch: its sign can rarely be foreseen.
+__stdlib_inline int abs(int n) {
+	int tempSign = (n >> 31);
+	return ((n ^ tempSign) - tempSign);
+}
+
+__stdlib_inline long int labs(long int n) {
+	long int tempSign = (n >> 31);
+	return ((n ^ tempSign) - tempSign);
+}
+
+#endif
+
 extern div_t  div(int numerator, int denominator);
 extern ldiv_t ldiv(long int numerator, long int denominator);
 

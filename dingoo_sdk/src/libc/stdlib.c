@@ -1,3 +1,4 @@
+#define __stdlib_inline // abs() and labs() are in the header
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -65,20 +66,6 @@ __attribute__((weak)) void* bsearch(const void* key, const void* base, size_t nu
 
 
 
-int abs(int n) {
-	if(n >= 0)
-		return n;
-	return -n;
-}
-
-long int labs(long int n) {
-	if(n >= 0)
-		return n;
-	return -n;
-}
-
-
-
 #ifdef MPU_JZ4740
 div_t div(int numerator, int denominator) {
 	div_t tempOut;
@@ -138,7 +125,7 @@ int rand() {
 	return (((tempOut >> 22) ^ tempOut) & RAND_MAX);
 }
 
-static const char* _ato_prepare(const char* str, bool* m)
+static inline const char* _ato_prepare(const char* str, bool* m)
 {
 	*m = false;
 	while(isspace(*str))
@@ -160,11 +147,10 @@ long atol(const char* str) {
 		return 0;
 	bool minus;
 	str = _ato_prepare(str, &minus);
-	long out = 0;
-	for(; isdigit(*str); ++str) {
-		out *= 10;
-		out += (*str - '0');
-	}
+	unsigned long out = 0;
+	unsigned int digit;
+	while((digit = ((unsigned int)*str++ - '0')) < 10)
+		out = (out * 10) + digit;
 	return minus ? -out : out;
 }
 
@@ -238,15 +224,13 @@ static unsigned long strtoxl(const char *nptr, const char **endptr, int ibase, i
         }
     }
 
-    maxval = ULONG_MAX / ibase;
-
     for (;;) {
-        if (isdigit((int)(unsigned char)c)) {
-            digval = c - '0';
-        } else if (isalpha((int)(unsigned char)c)) {
-            digval = toupper(c) - 'A' + 10;
-        } else {
-            break;
+        digval = (unsigned)c - '0';
+        if (digval >= 10) {
+            if (!isalpha((int)(unsigned char)c)) {
+                break;
+            }
+            digval = (c | 0x20) - 'a' + 10;
         }
 
         if (digval >= (unsigned)ibase) {
@@ -255,7 +239,8 @@ static unsigned long strtoxl(const char *nptr, const char **endptr, int ibase, i
 
         flags |= FL_READDIGIT;
 
-        if (number < maxval || (number == maxval && (unsigned long)digval <= ULONG_MAX % ibase)) {
+        /* The first test avoids the divisions: no base goes over from there */
+        if (number < ULONG_MAX / 36 || number < (maxval = ULONG_MAX / ibase) || (number == maxval && (unsigned long)digval <= ULONG_MAX % ibase)) {
             number = number * ibase + digval;
         } else {
             flags |= FL_OVERFLOW;
