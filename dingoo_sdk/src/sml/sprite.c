@@ -2,6 +2,7 @@
 #include <sml/graphics.h>
 #include <dingoo/cache.h>
 #include <dingoo/fastmem.h>
+#include <dingoo/fastblit.h>
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -397,16 +398,19 @@ static inline void _sprite_copy_reverse(gfx_color* outDest, const uint16_t* inSr
 	#endif
 }
 
-// Same as _sprite_copy(), with a level from 0, invisible, to 32, opaque.
-extern void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uint32_t inLevel);
-static inline void _sprite_blend(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel) {
+// Same as _sprite_copy_ahead(), with a level from 0, invisible, to 32, opaque.
+static inline void _sprite_blend(gfx_color* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, int32_t inNext) {
 	#ifdef SML_COLOR_32BIT
-	for(; inCount > 0; inCount--) {
-		gfx_color tempColor = *(inSrc++);
-		_gfx_blend(outDest++, &tempColor, 1, inLevel);
+	for(; inCount > 0; inCount--, outDest++, inSrc++) { // Same as _gfx_mix().
+		uint32_t tempA = (*outDest & 0x00FF00FF);
+		uint32_t tempB = ((*outDest >> 8) & 0x000000FF);
+		tempA += ((((*inSrc & 0x00FF00FF) - tempA) * inLevel) >> 5);
+		tempB += (((((*inSrc >> 8) & 0x000000FF) - tempB) * inLevel) >> 5);
+		*outDest = ((tempA & 0x00FF00FF) | ((tempB & 0x000000FF) << 8));
 	}
 	#else
-	_gfx_blend(outDest, inSrc, inCount, inLevel);
+	__dcache_line_fetch(&inSrc[inCount - 1]);
+	__blend_rgb565(outDest, inSrc, inCount, inLevel, inNext, 0);
 	#endif
 }
 
@@ -434,24 +438,25 @@ static inline void _sprite_skip(_sprite_reader* inReader, int32_t inCount) {
 		inReader->ptr += inCount;
 }
 
-// Draws each group of opaque pixels, line by line. This is always inlined, for the compiler to remove what is not used.
-static inline __attribute__((always_inline)) void _sprite_draw_lines(sprite* inSprite, int32_t inX, int32_t inY, uint16_t inFrame, uint8_t inFlip, uint32_t inLevel) {
+// Draws each group of opaque pixels, line by line.
+void sprite_draw_flip(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inFlip) {
 	if((inSprite == NULL) || (inFrame >= inSprite->frame_count))
 		return;
 
 	int32_t tempWidth     = inSprite->width;
 	int32_t tempDestWidth = gfx_render_target->width;
+	int32_t tempY         = inY;
 	int32_t tempNextY     = 1;
 	if(inFlip & GFX_FLIP_Y) {
-		inY      += (inSprite->height - 1);
+		tempY    += (inSprite->height - 1);
 		tempNextY = -1;
 	}
 
 	_sprite_reader tempReader = { inSprite->frame_data[inFrame], 0, false };
 	int32_t        tempHeight, tempX, tempCount;
-	for(tempHeight = inSprite->height; tempHeight != 0; tempHeight--, inY += tempNextY) {
-		gfx_color* tempLine    = &((gfx_color*)gfx_render_target->address)[inY * tempDestWidth];
-		bool       tempVisible = ((inY >= 0) && (inY < gfx_render_target->height));
+	for(tempHeight = inSprite->height; tempHeight != 0; tempHeight--, tempY += tempNextY) {
+		gfx_color* tempLine    = &((gfx_color*)gfx_render_target->address)[tempY * tempDestWidth];
+		bool       tempVisible = ((tempY >= 0) && (tempY < gfx_render_target->height));
 		for(tempX = 0; tempX < tempWidth; tempX += tempCount) {
 			tempCount = _sprite_read(&tempReader, (tempWidth - tempX));
 			if(tempReader.solid && tempVisible) {
@@ -461,8 +466,6 @@ static inline __attribute__((always_inline)) void _sprite_draw_lines(sprite* inS
 				if(tempStart < tempEnd) {
 					if(inFlip & GFX_FLIP_X)
 						_sprite_copy_reverse(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempCount - tempEnd], (tempEnd - tempStart));
-					else if(inLevel != 32)
-						_sprite_blend(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempStart], (tempEnd - tempStart), inLevel);
 					else
 						_sprite_copy(&tempLine[tempDestX + tempStart], &tempReader.ptr[tempStart], (tempEnd - tempStart));
 				}
@@ -472,16 +475,64 @@ static inline __attribute__((always_inline)) void _sprite_draw_lines(sprite* inS
 	}
 }
 
-void sprite_draw_flip(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inFlip) {
-	_sprite_draw_lines(inSprite, inX, inY, inFrame, inFlip, 32);
-}
-
 void sprite_draw_alpha(sprite* inSprite, int16_t inX, int16_t inY, uint16_t inFrame, uint8_t inAlpha) {
 	uint32_t tempLevel = ((inAlpha + 4) >> 3); // Same as in gfx_tex_draw_alpha().
-	if(tempLevel == 32)
+	if(tempLevel == 32) {
 		sprite_draw(inSprite, inX, inY, inFrame);
-	else if(tempLevel != 0)
-		_sprite_draw_lines(inSprite, inX, inY, inFrame, 0, tempLevel);
+		return;
+	}
+	if((tempLevel == 0) || (inSprite == NULL) || (inFrame >= inSprite->frame_count) || (inSprite->width == 0))
+		return;
+
+	int32_t tempWidth      = inSprite->width;
+	int32_t tempHeight     = inSprite->height;
+	int32_t tempDestWidth  = gfx_render_target->width;
+	int32_t tempDestHeight = gfx_render_target->height;
+	bool    tempWhole      = ((inX >= 0) && (inY >= 0) && ((inX + tempWidth) <= tempDestWidth) && ((inY + tempHeight) <= tempDestHeight));
+
+	const uint16_t* tempPtr  = inSprite->frame_data[inFrame];
+	gfx_color*      tempLine = &((gfx_color*)gfx_render_target->address)[inY * tempDestWidth];
+	int32_t         tempY    = inY;
+	int32_t         tempX    = inX;
+	int32_t         tempLeft = tempWidth; // Pixels left on this line.
+	int32_t         tempNext = ((tempWhole && (tempHeight > 1)) ? tempDestWidth : 0); // To the next line, if there is one.
+	while(tempHeight != 0) {
+		// A group of transparent pixels, or of opaque ones that follow it. It may run on to the next lines.
+		int32_t tempChunk = *(tempPtr++);
+		bool    tempSolid = ((tempChunk & 0x8000) != 0);
+		tempChunk &= 0x7FFF;
+		do {
+			int32_t tempCount = _min(tempChunk, tempLeft);
+			if(tempSolid) {
+				int32_t tempStart = 0;
+				int32_t tempEnd   = tempCount;
+				if(!tempWhole) {
+					if(tempX < 0)
+						tempStart = -tempX;
+					if(tempEnd > (tempDestWidth - tempX))
+						tempEnd = (tempDestWidth - tempX);
+					if((tempY < 0) || (tempY >= tempDestHeight))
+						tempEnd = 0;
+				}
+				if(tempStart < tempEnd)
+					_sprite_blend(&tempLine[tempX + tempStart], &tempPtr[tempStart], (tempEnd - tempStart), tempLevel, tempNext);
+				tempPtr += tempCount;
+			}
+			tempX     += tempCount;
+			tempChunk -= tempCount;
+			tempLeft  -= tempCount;
+			if(tempLeft == 0) {
+				if(--tempHeight == 0)
+					return;
+				if(tempHeight == 1)
+					tempNext = 0;
+				tempX     = inX;
+				tempLeft  = tempWidth;
+				tempLine += tempDestWidth;
+				tempY++;
+			}
+		} while(tempChunk != 0);
+	}
 }
 
 

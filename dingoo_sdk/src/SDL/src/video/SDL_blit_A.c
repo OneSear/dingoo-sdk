@@ -1761,50 +1761,9 @@ static void BlitRGBtoRGBPixelAlphaMMX3DNOW(SDL_BlitInfo *info)
 
 /* 16bpp special case for per-surface alpha=50%: blend 2 pixels in parallel */
 
-/* The average of one or two pixels: "mask" leaves out the lowest bits */
-#define BLEND_HALF(s, d, mask)	(((s) & (d)) + ((((s) ^ (d)) & (mask)) >> 1))
-
-/* When "fetch" is set, "srcnext" and "dstnext" lead to the next row, which is read from memory meanwhile */
-static __inline__ void AveragePixels16(Uint16 *dstp, const Uint16 *srcp, int n,
-                                       Uint32 mask, int fetch, int srcnext, int dstnext)
-{
-	mask |= mask << 16;
-	if(((uintptr_t)dstp & 2) && n > 0) {
-		Uint32 s = *srcp++;
-		Uint32 d = *dstp;
-		*dstp++ = BLEND_HALF(s, d, mask);
-		n--;
-	}
-	for(; n >= 4; n -= 4, srcp += 4, dstp += 4) {
-		Uint32 s0, s1;
-		Uint32 d0 = __word_at(dstp, 0);
-		Uint32 d1 = __word_at(dstp, 1);
-		if(fetch)
-			__dcache_line_fetch(srcp + srcnext);
-		__read_2_words(srcp, s0, s1);
-		if(fetch)
-			__dcache_line_fetch(dstp + dstnext);
-		__word_at(dstp, 0) = BLEND_HALF(s0, d0, mask);
-		__word_at(dstp, 1) = BLEND_HALF(s1, d1, mask);
-	}
-	if(n >= 2) {
-		Uint32 s = __word_anywhere(srcp, 0);
-		Uint32 d = __word_at(dstp, 0);
-		__word_at(dstp, 0) = BLEND_HALF(s, d, mask);
-		srcp += 2;
-		dstp += 2;
-		n -= 2;
-	}
-	if(n > 0) {
-		Uint32 s = *srcp;
-		Uint32 d = *dstp;
-		*dstp = BLEND_HALF(s, d, mask);
-	}
-}
-
 void SDL_AveragePixels16(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 mask)
 {
-	AveragePixels16(dstp, srcp, n, mask, 0, 0, 0);
+	__average_16bit(dstp, srcp, n, mask << 16 | mask, 0, 0, 0);
 }
 
 #if GCC_ASMBLIT
@@ -2363,103 +2322,7 @@ static void Blit555to555SurfaceAlphaMMX(SDL_BlitInfo *info)
 }
 #endif /* GCC_ASMBLIT, MSVC_ASMBLIT */
 
-/*
- * Blending of two 16-bit pixels at a time.  Their six components are split
- * between two words, with enough room between them for the products: "low" keeps
- * the components that are already far enough from each other, "high" the others,
- * once shifted by 5 bits.  Every component gets (s * alpha + d * (32 - alpha)) / 32.
- */
-#if defined(__mips__) && defined(__GNUC__)
-/* The multiplier can only start again after 4 cycles: something else is done
-   meanwhile, which the compiler does not see to */
-#define BLEND_PAIR(s, d, alpha, low, high)				\
-do {									\
-	Uint32 t0, t1, t2;						\
-	__asm__ __volatile__(						\
-		"and	%2, %0, %6\n\t"					\
-		"and	%3, %1, %6\n\t"					\
-		"subu	%2, %2, %3\n\t"					\
-		"mul	%2, %2, %5\n\t"					\
-		"srl	%0, %0, 5\n\t"					\
-		"and	%0, %0, %7\n\t"					\
-		"and	%1, %1, %8\n\t"					\
-		"srl	%4, %1, 5\n\t"					\
-		"subu	%0, %0, %4\n\t"					\
-		"mul	%0, %0, %5\n\t"					\
-		"srl	%2, %2, 5\n\t"					\
-		"addu	%2, %2, %3\n\t"					\
-		"and	%2, %2, %6\n\t"					\
-		"addu	%1, %1, %0\n\t"					\
-		"and	%1, %1, %8\n\t"					\
-		"or	%1, %1, %2"					\
-		: "+r" (s), "+r" (d), "=&r" (t0), "=&r" (t1), "=&r" (t2)	\
-		: "r" (alpha), "r" (low), "r" (high), "r" ((high) << 5)	\
-		: "hi", "lo");						\
-} while(0)
-#else
-#define BLEND_PAIR(s, d, alpha, low, high)				\
-do {									\
-	Uint32 dl = (d) & (low);					\
-	Uint32 dh = (d) & (high) << 5;					\
-	Uint32 pl = (((s) & (low)) - dl) * (alpha);			\
-	Uint32 ph = (((s) >> 5 & (high)) - (dh >> 5)) * (alpha);	\
-	(d) = ((dl + (pl >> 5)) & (low)) | ((dh + ph) & (high) << 5);	\
-} while(0)
-#endif
-
-/* The same for a single pixel, whose components are spread over a word */
-#define BLEND_PIXEL(s, d, alpha, low)					\
-do {									\
-	Uint32 sl = ((s) | (s) << 16) & (low);				\
-	Uint32 dl = ((d) | (d) << 16) & (low);				\
-	dl += (sl - dl) * (alpha) >> 5;					\
-	dl &= (low);							\
-	(d) = (dl | dl >> 16) & 0xffff;					\
-} while(0)
-
-/* RGB565->RGB565 or RGB555->RGB555 blending with a surface alpha from 0 to 31 */
-static __inline__ void BlendPixels16(Uint16 *dstp, const Uint16 *srcp, int n,
-                                     Uint32 alpha, Uint32 low, Uint32 high,
-                                     int fetch, int srcnext, int dstnext)
-{
-	if(((uintptr_t)dstp & 2) && n > 0) {
-		Uint32 s = *srcp++;
-		Uint32 d = *dstp;
-		BLEND_PIXEL(s, d, alpha, low);
-		*dstp++ = d;
-		n--;
-	}
-	for(; n >= 4; n -= 4, srcp += 4, dstp += 4) {
-		Uint32 s0, s1;
-		Uint32 d0 = __word_at(dstp, 0);
-		Uint32 d1 = __word_at(dstp, 1);
-		if(fetch)
-			__dcache_line_fetch(srcp + srcnext);
-		__read_2_words(srcp, s0, s1);
-		if(fetch)
-			__dcache_line_fetch(dstp + dstnext);
-		BLEND_PAIR(s0, d0, alpha, low, high);
-		BLEND_PAIR(s1, d1, alpha, low, high);
-		__word_at(dstp, 0) = d0;
-		__word_at(dstp, 1) = d1;
-	}
-	if(n >= 2) {
-		Uint32 s = __word_anywhere(srcp, 0);
-		Uint32 d = __word_at(dstp, 0);
-		BLEND_PAIR(s, d, alpha, low, high);
-		__word_at(dstp, 0) = d;
-		srcp += 2;
-		dstp += 2;
-		n -= 2;
-	}
-	if(n > 0) {
-		Uint32 s = *srcp;
-		Uint32 d = *dstp;
-		BLEND_PIXEL(s, d, alpha, low);
-		*dstp = d;
-	}
-}
-
+/* The components that __blend_16bit() keeps in each word */
 #define RGB565_LOW	0x07e0f81f
 #define RGB565_HIGH	0x07c0f83f
 #define RGB555_LOW	0x03e07c1f
@@ -2467,12 +2330,12 @@ static __inline__ void BlendPixels16(Uint16 *dstp, const Uint16 *srcp, int n,
 
 void SDL_BlendPixels565(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
 {
-	BlendPixels16(dstp, srcp, n, alpha, RGB565_LOW, RGB565_HIGH, 0, 0, 0);
+	__blend_16bit(dstp, srcp, n, alpha, RGB565_LOW, RGB565_HIGH, 0, 0, 0);
 }
 
 void SDL_BlendPixels555(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
 {
-	BlendPixels16(dstp, srcp, n, alpha, RGB555_LOW, RGB555_HIGH, 0, 0, 0);
+	__blend_16bit(dstp, srcp, n, alpha, RGB555_LOW, RGB555_HIGH, 0, 0, 0);
 }
 
 /* Stores two pixels, once blended, except those of the transparent color */
@@ -2510,7 +2373,7 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 			Uint32 s = *srcp++;
 			if(s != ckey) {
 				Uint32 d = *dstp;
-				BLEND_PIXEL(s, d, alpha, low);
+				__blend_16bit_one(d, s, alpha, low);
 				*dstp = d;
 			}
 			dstp++;
@@ -2525,12 +2388,12 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 			__dcache_line_fetch(dstp + dstnext);
 			if(s0 != ckey2) {
 				Uint32 s = s0;
-				BLEND_PAIR(s, d0, alpha, low, high);
+				__blend_16bit_pair(d0, s, alpha, low, high);
 				STORE_PAIR_KEYED(dstp, s0, d0, ckey);
 			}
 			if(s1 != ckey2) {
 				Uint32 s = s1;
-				BLEND_PAIR(s, d1, alpha, low, high);
+				__blend_16bit_pair(d1, s, alpha, low, high);
 				STORE_PAIR_KEYED(dstp + 2, s1, d1, ckey);
 			}
 		}
@@ -2541,7 +2404,7 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 				Uint32 s0 = s & 0xffff;
 				Uint32 s1 = s >> 16;
 				Uint32 d1;
-				BLEND_PAIR(s, d, alpha, low, high);
+				__blend_16bit_pair(d, s, alpha, low, high);
 				d1 = d >> 16;
 				STORE_KEYED(dstp[0], s0, d, ckey);
 				STORE_KEYED(dstp[1], s1, d1, ckey);
@@ -2551,7 +2414,7 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 			Uint32 s = *srcp++;
 			if(s != ckey) {
 				Uint32 d = *dstp;
-				BLEND_PIXEL(s, d, alpha, low);
+				__blend_16bit_one(d, s, alpha, low);
 				*dstp = d;
 			}
 			dstp++;
@@ -2588,7 +2451,7 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 		if(four && ((uintptr_t)dstp & 2) && n > 0) {
 			Uint32 s = *srcp++;
 			Uint32 d = *dstp;
-			d = BLEND_HALF(s, d, mask);
+			d = __average_16bit_pair(s, d, mask);
 			STORE_KEYED(*dstp, s, d, ckey);
 			dstp++;
 			n--;
@@ -2601,11 +2464,11 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 			d1 = __word_at(dstp, 1);
 			__dcache_line_fetch(dstp + dstnext);
 			if(s0 != ckey2) {
-				d0 = BLEND_HALF(s0, d0, mask2);
+				d0 = __average_16bit_pair(s0, d0, mask2);
 				STORE_PAIR_KEYED(dstp, s0, d0, ckey);
 			}
 			if(s1 != ckey2) {
-				d1 = BLEND_HALF(s1, d1, mask2);
+				d1 = __average_16bit_pair(s1, d1, mask2);
 				STORE_PAIR_KEYED(dstp + 2, s1, d1, ckey);
 			}
 		}
@@ -2614,8 +2477,8 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 			Uint32 s1 = srcp[1];
 			Uint32 d0 = dstp[0];
 			Uint32 d1 = dstp[1];
-			d0 = BLEND_HALF(s0, d0, mask);
-			d1 = BLEND_HALF(s1, d1, mask);
+			d0 = __average_16bit_pair(s0, d0, mask);
+			d1 = __average_16bit_pair(s1, d1, mask);
 			STORE_KEYED(dstp[0], s0, d0, ckey);
 			STORE_KEYED(dstp[1], s1, d1, ckey);
 		}
@@ -2623,7 +2486,7 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 			Uint32 s = *srcp++;
 			Uint32 d = *dstp;
 			if(s != ckey)
-				*dstp = BLEND_HALF(s, d, mask);
+				*dstp = __average_16bit_pair(s, d, mask);
 			dstp++;
 		}
 		srcp += srcskip;
@@ -2662,10 +2525,10 @@ static void Blit565to565SurfaceAlpha(SDL_BlitInfo *info)
 		if(height == 1)
 			srcnext = dstnext = 0;
 		if(alpha == 128) {
-			AveragePixels16(dstp, srcp, width, 0xf7de, 1, srcnext, dstnext);
+			__average_16bit(dstp, srcp, width, 0xf7def7de, 1, dstnext, srcnext);
 		} else {
 			/* downscale alpha to 5 bits */
-			BlendPixels16(dstp, srcp, width, alpha >> 3, RGB565_LOW, RGB565_HIGH, 1, srcnext, dstnext);
+			__blend_16bit(dstp, srcp, width, alpha >> 3, RGB565_LOW, RGB565_HIGH, 1, dstnext, srcnext);
 		}
 	}
 }

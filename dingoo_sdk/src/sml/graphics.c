@@ -130,11 +130,6 @@ static inline void _gfx_copy_reverse(gfx_color* outDest, const gfx_color* inSrc,
 	#define _GFX_HALF   0xF7DEF7DE
 #endif
 
-// Words of a line of the cache, and how many must be left to ask for the next one in advance. Small images are mostly in the
-// cache already.
-#define _GFX_LINE_WORDS (DCACHE_LINE_SIZE >> 2)
-#define _GFX_FETCH_MIN  (3 * _GFX_LINE_WORDS)
-
 // The level goes from 0, invisible, to 32, opaque.
 #define _GFX_LEVEL(inAlpha) (((inAlpha) + 4) >> 3)
 
@@ -154,22 +149,17 @@ static inline uint32_t _gfx_mix_half(uint32_t inSrc, uint32_t inDest) {
 	return ((inSrc & inDest) + (((inSrc ^ inDest) & _GFX_HALF) >> 1));
 }
 
-// Blends inCount pixels that follow each other with the ones of outDest.
-void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uint32_t inLevel) {
-	if(inCount <= 0)
-		return;
+#ifdef SML_COLOR_32BIT
+// Words of a line of the cache, and how many must be left to ask for the next one in advance. Small images are mostly in the
+// cache already.
+#define _GFX_LINE_WORDS (DCACHE_LINE_SIZE >> 2)
+#define _GFX_FETCH_MIN  (3 * _GFX_LINE_WORDS)
 
-	#ifndef SML_COLOR_32BIT
-	if((uintptr_t)outDest & 2) {
-		*outDest = _gfx_mix(*(inSrc++), *outDest, inLevel);
-		outDest++;
-		inCount--;
-	}
-	#endif
-
+// Blends inCount pixels that follow each other with the ones of outDest. __blend_rgb565() does it for 16-bit pixels.
+static void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uint32_t inLevel) {
 	_gfx_word_t*       tempDest  = (_gfx_word_t*)outDest;
-	const _gfx_word_t* tempSrc   = (const _gfx_word_t*)inSrc; // This one may not be aligned.
-	int32_t            tempCount = ((inCount * sizeof(gfx_color)) >> 2);
+	const _gfx_word_t* tempSrc   = (const _gfx_word_t*)inSrc;
+	int32_t            tempCount = inCount;
 	uint32_t           a, b, c, d;
 	while(tempCount >= 2) {
 		int32_t tempBlock = (tempCount & ~1);
@@ -197,20 +187,60 @@ void _gfx_blend(gfx_color* outDest, const gfx_color* inSrc, int32_t inCount, uin
 			}
 		}
 	}
-	if(tempCount != 0) {
-		*tempDest = _gfx_mix(__word_anywhere(tempSrc, 0), *tempDest, inLevel);
-		tempDest++;
-		tempSrc++;
-	}
-
-	#ifndef SML_COLOR_32BIT
-	if(inCount & 1)
-		*(gfx_color*)tempDest = _gfx_mix(*(const gfx_color*)tempSrc, *(gfx_color*)tempDest, inLevel);
-	#endif
+	if(tempCount > 0)
+		*tempDest = _gfx_mix(*tempSrc, *tempDest, inLevel);
 }
+#endif
 
-// Same with a single color.
-static void _gfx_blend_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount, uint32_t inLevel) {
+// Blends two words with a color: inAddA and inAddB are its two halves times the level, inKeep is 32 minus the level.
+#if defined(__mips__) && !defined(SML_COLOR_32BIT)
+	// The multiplier can only start again after 4 cycles: something else is done meanwhile, which the compiler does not see to.
+	#define _gfx_mix_color(ioA, ioB, inKeep, inAddA, inAddB)                                           \
+		do {                                                                                           \
+			uint32_t tempA, tempB;                                                                     \
+			__asm__ __volatile__(                                                                      \
+				"and  %2, %0, %7\n\t"                                                                  \
+				"and  %3, %1, %7\n\t"                                                                  \
+				"mul  %2, %2, %4\n\t"                                                                  \
+				"srl  %0, %0, 5\n\t"                                                                   \
+				"srl  %1, %1, 5\n\t"                                                                   \
+				"and  %0, %0, %8\n\t"                                                                  \
+				"mul  %3, %3, %4\n\t"                                                                  \
+				"and  %1, %1, %8\n\t"                                                                  \
+				"addu %2, %2, %5\n\t"                                                                  \
+				"srl  %2, %2, 5\n\t"                                                                   \
+				"mul  %0, %0, %4\n\t"                                                                  \
+				"and  %2, %2, %7\n\t"                                                                  \
+				"addu %3, %3, %5\n\t"                                                                  \
+				"srl  %3, %3, 5\n\t"                                                                   \
+				"mul  %1, %1, %4\n\t"                                                                  \
+				"and  %3, %3, %7\n\t"                                                                  \
+				"addu %0, %0, %6\n\t"                                                                  \
+				"and  %0, %0, %9\n\t"                                                                  \
+				"addu %1, %1, %6\n\t"                                                                  \
+				"or   %0, %0, %2\n\t"                                                                  \
+				"and  %1, %1, %9\n\t"                                                                  \
+				"or   %1, %1, %3"                                                                      \
+				: "+&r"(ioA), "+&r"(ioB), "=&r"(tempA), "=&r"(tempB)                                   \
+				: "r"(inKeep), "r"(inAddA), "r"(inAddB),                                               \
+				  "r"(_GFX_MASK_A), "r"(_GFX_MASK_B), "r"((uint32_t)_GFX_MASK_B << _GFX_SHIFT)         \
+				: "hi", "lo");                                                                         \
+		} while(0)
+#else
+	#define _gfx_mix_color(ioA, ioB, inKeep, inAddA, inAddB)                                           \
+		do {                                                                                           \
+			uint32_t tempA = (((ioA & _GFX_MASK_A) * inKeep) + inAddA);                                \
+			uint32_t tempB = (((ioB & _GFX_MASK_A) * inKeep) + inAddA);                                \
+			ioA = ((((ioA >> _GFX_SHIFT) & _GFX_MASK_B) * inKeep) + inAddB);                           \
+			ioB = ((((ioB >> _GFX_SHIFT) & _GFX_MASK_B) * inKeep) + inAddB);                           \
+			ioA = (((tempA >> 5) & _GFX_MASK_A) | (((ioA >> 5) & _GFX_MASK_B) << _GFX_SHIFT));         \
+			ioB = (((tempB >> 5) & _GFX_MASK_A) | (((ioB >> 5) & _GFX_MASK_B) << _GFX_SHIFT));         \
+		} while(0)
+#endif
+
+// Blends inCount pixels that follow each other with a single color. The ones that are inNext further are read from memory
+// meanwhile.
+static inline void _gfx_blend_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount, uint32_t inLevel, int32_t inNext) {
 	if(inCount <= 0)
 		return;
 
@@ -230,32 +260,23 @@ static void _gfx_blend_fill(gfx_color* outDest, gfx_color inColor, int32_t inCou
 	uint32_t     tempAddA  = ((tempColor & _GFX_MASK_A) * inLevel);
 	uint32_t     tempAddB  = (((tempColor >> _GFX_SHIFT) & _GFX_MASK_B) * inLevel);
 	uint32_t     tempKeep  = (32 - inLevel);
-	uint32_t     a, b, c, d;
-	while(tempCount >= 2) {
-		int32_t tempBlock = (tempCount & ~1);
-		if(tempCount >= _GFX_FETCH_MIN) {
-			tempBlock = _GFX_LINE_WORDS;
-			__dcache_line_fetch(tempDest + _GFX_LINE_WORDS);
+	uint32_t     a, b;
+	if(inLevel == 16) {
+		for(; tempCount >= 2; tempCount -= 2, tempDest += 2) {
+			a = tempDest[0];
+			b = tempDest[1];
+			__dcache_line_fetch((gfx_color*)tempDest + inNext);
+			tempDest[0] = _gfx_mix_half(tempColor, a);
+			tempDest[1] = _gfx_mix_half(tempColor, b);
 		}
-		tempCount -= tempBlock;
-		if(inLevel == 16) {
-			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2) {
-				a = tempDest[0];
-				b = tempDest[1];
-				tempDest[0] = _gfx_mix_half(tempColor, a);
-				tempDest[1] = _gfx_mix_half(tempColor, b);
-			}
-		} else {
-			for(; tempBlock != 0; tempBlock -= 2, tempDest += 2) {
-				a = tempDest[0];
-				c = tempDest[1];
-				b = (((((a >> _GFX_SHIFT) & _GFX_MASK_B) * tempKeep) + tempAddB) >> 5);
-				d = (((((c >> _GFX_SHIFT) & _GFX_MASK_B) * tempKeep) + tempAddB) >> 5);
-				a = ((((a & _GFX_MASK_A) * tempKeep) + tempAddA) >> 5);
-				c = ((((c & _GFX_MASK_A) * tempKeep) + tempAddA) >> 5);
-				tempDest[0] = ((a & _GFX_MASK_A) | ((b & _GFX_MASK_B) << _GFX_SHIFT));
-				tempDest[1] = ((c & _GFX_MASK_A) | ((d & _GFX_MASK_B) << _GFX_SHIFT));
-			}
+	} else {
+		for(; tempCount >= 2; tempCount -= 2, tempDest += 2) {
+			a = tempDest[0];
+			b = tempDest[1];
+			__dcache_line_fetch((gfx_color*)tempDest + inNext);
+			_gfx_mix_color(a, b, tempKeep, tempAddA, tempAddB);
+			tempDest[0] = a;
+			tempDest[1] = b;
 		}
 	}
 	if(tempCount != 0) {
@@ -763,8 +784,12 @@ void gfx_rect_fill_draw_alpha(int16_t inX, int16_t inY, int16_t inWidth, int16_t
 		return;
 
 	gfx_color* tempLine = &((gfx_color*)gfx_render_target->address)[((tempY + tempArea.top) * gfx_render_target->width) + (tempX + tempArea.left)];
-	for(; tempArea.height != 0; tempArea.height--, tempLine += gfx_render_target->width)
-		_gfx_blend_fill(tempLine, inColor, tempArea.width, tempLevel);
+	int32_t    tempNext = gfx_render_target->width; // To the next line, if there is one.
+	for(; tempArea.height != 0; tempArea.height--, tempLine += tempNext) {
+		if(tempArea.height == 1)
+			tempNext = 0;
+		_gfx_blend_fill(tempLine, inColor, tempArea.width, tempLevel, tempNext);
+	}
 }
 
 
@@ -1003,8 +1028,17 @@ void gfx_tex_draw_alpha(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_
 
 	gfx_color* tempDest = &((gfx_color*)gfx_render_target->address)[((inY + tempArea.top) * gfx_render_target->width) + (inX + tempArea.left)];
 	gfx_color* tempSrc  = &((gfx_color*)inTexture->address)[(tempArea.top * inTexture->width) + tempArea.left];
-	for(; tempArea.height != 0; tempArea.height--, tempDest += gfx_render_target->width, tempSrc += inTexture->width)
+	int32_t    tempDestNext = gfx_render_target->width; // To the next line, if there is one.
+	int32_t    tempSrcNext  = inTexture->width;
+	for(; tempArea.height != 0; tempArea.height--, tempDest += tempDestNext, tempSrc += tempSrcNext) {
+		if(tempArea.height == 1)
+			tempDestNext = tempSrcNext = 0;
+		#ifdef SML_COLOR_32BIT
 		_gfx_blend(tempDest, tempSrc, tempArea.width, tempLevel);
+		#else
+		__blend_rgb565(tempDest, tempSrc, tempArea.width, tempLevel, tempDestNext, tempSrcNext);
+		#endif
+	}
 }
 
 

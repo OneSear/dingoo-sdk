@@ -168,4 +168,141 @@ static __inline__ void __copy_16bit_image(void* outDest, const void* inSrc, int3
 		__copy_16bit_rows(tempDest, tempSrc, inWidth, inHeight, inDestPitch, inSrcPitch);
 }
 
+// Blending of 16-bit pixels, two at a time. Their six components are split between two words, with enough room between them for
+// the products: inLow keeps the components that are already far enough from each other, inHigh the other ones, once shifted by
+// 5 bits. Each component becomes ((inSrc * inLevel) + (ioDest * (32 - inLevel))) / 32, rounded down. inSrc is lost.
+#if defined(__mips__)
+	// The multiplier can only start again after 4 cycles: something else is done meanwhile, which the compiler does not see to.
+	#define __blend_16bit_pair(ioDest, inSrc, inLevel, inLow, inHigh)                                  \
+		do {                                                                                           \
+			uint32_t tempLow, tempDest, tempHigh;                                                      \
+			__asm__ __volatile__(                                                                      \
+				"and  %2, %0, %6\n\t"                                                                  \
+				"and  %3, %1, %6\n\t"                                                                  \
+				"subu %2, %2, %3\n\t"                                                                  \
+				"mul  %2, %2, %5\n\t"                                                                  \
+				"srl  %0, %0, 5\n\t"                                                                   \
+				"and  %0, %0, %7\n\t"                                                                  \
+				"and  %1, %1, %8\n\t"                                                                  \
+				"srl  %4, %1, 5\n\t"                                                                   \
+				"subu %0, %0, %4\n\t"                                                                  \
+				"mul  %0, %0, %5\n\t"                                                                  \
+				"srl  %2, %2, 5\n\t"                                                                   \
+				"addu %2, %2, %3\n\t"                                                                  \
+				"and  %2, %2, %6\n\t"                                                                  \
+				"addu %1, %1, %0\n\t"                                                                  \
+				"and  %1, %1, %8\n\t"                                                                  \
+				"or   %1, %1, %2"                                                                      \
+				: "+r"(inSrc), "+r"(ioDest), "=&r"(tempLow), "=&r"(tempDest), "=&r"(tempHigh)          \
+				: "r"(inLevel), "r"(inLow), "r"(inHigh), "r"((inHigh) << 5)                            \
+				: "hi", "lo");                                                                         \
+		} while(0)
+#else
+	#define __blend_16bit_pair(ioDest, inSrc, inLevel, inLow, inHigh)                                  \
+		do {                                                                                           \
+			uint32_t tempLow  = ((ioDest) & (inLow));                                                  \
+			uint32_t tempHigh = ((ioDest) & ((inHigh) << 5));                                          \
+			tempLow  += (((((inSrc) & (inLow)) - tempLow) * (inLevel)) >> 5);                          \
+			tempHigh += ((((inSrc) >> 5) & (inHigh)) - (tempHigh >> 5)) * (inLevel);                   \
+			ioDest = ((tempLow & (inLow)) | (tempHigh & ((inHigh) << 5)));                             \
+		} while(0)
+#endif
+
+// Same for a single pixel, whose components fit in one word.
+#define __blend_16bit_one(ioDest, inSrc, inLevel, inLow)                                               \
+	do {                                                                                               \
+		inSrc  = (((inSrc) | ((inSrc) << 16)) & (inLow));                                              \
+		ioDest = (((ioDest) | ((ioDest) << 16)) & (inLow));                                            \
+		ioDest += ((((inSrc) - (ioDest)) * (inLevel)) >> 5);                                           \
+		ioDest &= (inLow);                                                                             \
+		ioDest |= (ioDest) >> 16;                                                                      \
+	} while(0)
+
+// The average of two words of one or two pixels, rounded down. inMask leaves out the lowest bit of each component.
+#define __average_16bit_pair(inA, inB, inMask) (((inA) & (inB)) + ((((inA) ^ (inB)) & (inMask)) >> 1))
+
+// Blends a row of pixels with those of outDest. When inFetch is set, the pixels that are inDestNext and inSrcNext further, those
+// of the next row, are read from memory meanwhile.
+static __inline__ void __blend_16bit(uint16_t* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, uint32_t inLow, uint32_t inHigh, int inFetch, int32_t inDestNext, int32_t inSrcNext) {
+	uint32_t a, b, c, d;
+	if(((uintptr_t)outDest & 2) && (inCount > 0)) {
+		a = *(inSrc++);
+		c = *outDest;
+		__blend_16bit_one(c, a, inLevel, inLow);
+		*(outDest++) = c;
+		inCount--;
+	}
+	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
+		c = __word_at(outDest, 0);
+		d = __word_at(outDest, 1);
+		if(inFetch)
+			__dcache_line_fetch(inSrc + inSrcNext);
+		__read_2_words(inSrc, a, b);
+		if(inFetch)
+			__dcache_line_fetch(outDest + inDestNext);
+		__blend_16bit_pair(c, a, inLevel, inLow, inHigh);
+		__blend_16bit_pair(d, b, inLevel, inLow, inHigh);
+		__word_at(outDest, 0) = c;
+		__word_at(outDest, 1) = d;
+	}
+	if(inCount >= 2) {
+		a = __word_anywhere(inSrc, 0);
+		c = __word_at(outDest, 0);
+		__blend_16bit_pair(c, a, inLevel, inLow, inHigh);
+		__word_at(outDest, 0) = c;
+		outDest += 2;
+		inSrc   += 2;
+		inCount -= 2;
+	}
+	if(inCount > 0) {
+		a = *inSrc;
+		c = *outDest;
+		__blend_16bit_one(c, a, inLevel, inLow);
+		*outDest = c;
+	}
+}
+
+// Same for level 16.
+static __inline__ void __average_16bit(uint16_t* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inMask, int inFetch, int32_t inDestNext, int32_t inSrcNext) {
+	uint32_t a, b, c, d;
+	if(((uintptr_t)outDest & 2) && (inCount > 0)) {
+		a = *(inSrc++);
+		c = *outDest;
+		*(outDest++) = __average_16bit_pair(a, c, inMask);
+		inCount--;
+	}
+	for(; inCount >= 4; inCount -= 4, outDest += 4, inSrc += 4) {
+		c = __word_at(outDest, 0);
+		d = __word_at(outDest, 1);
+		if(inFetch)
+			__dcache_line_fetch(inSrc + inSrcNext);
+		__read_2_words(inSrc, a, b);
+		if(inFetch)
+			__dcache_line_fetch(outDest + inDestNext);
+		__word_at(outDest, 0) = __average_16bit_pair(a, c, inMask);
+		__word_at(outDest, 1) = __average_16bit_pair(b, d, inMask);
+	}
+	if(inCount >= 2) {
+		a = __word_anywhere(inSrc, 0);
+		c = __word_at(outDest, 0);
+		__word_at(outDest, 0) = __average_16bit_pair(a, c, inMask);
+		outDest += 2;
+		inSrc   += 2;
+		inCount -= 2;
+	}
+	if(inCount > 0) {
+		a = *inSrc;
+		c = *outDest;
+		*outDest = __average_16bit_pair(a, c, inMask);
+	}
+}
+
+// Same for RGB565 pixels, with any level from 0, invisible, to 32, opaque.
+static __inline__ void __blend_rgb565(uint16_t* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, int32_t inDestNext, int32_t inSrcNext) {
+	if(inLevel == 16)
+		__average_16bit(outDest, inSrc, inCount, 0xF7DEF7DE, 1, inDestNext, inSrcNext);
+	else
+		__blend_16bit(outDest, inSrc, inCount, inLevel, 0x07E0F81F, 0x07C0F83F, 1, inDestNext, inSrcNext);
+}
+
 #endif
