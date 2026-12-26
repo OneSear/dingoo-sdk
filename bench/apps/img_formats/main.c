@@ -142,6 +142,34 @@ static int differences(SDL_Surface* s, const u8* p) {
 	return n;
 }
 
+/* PNG à palette dont les numéros, les couleurs et les opacités sont au hasard. Rend le nombre de pixels faux. */
+static u32 load_cycles;
+static int random_palette(int w, int h, int bits) {
+	static u8 rows[5000], expected[5000 * 4];
+	u8 palette[768], trns[256];
+	int pitch = (w * bits + 7) / 8, colors = 1 << bits, count = bits == 1 ? 2 : colors - 1, x, n;
+	SDL_Surface* s;
+	for(n = 0; n < pitch * h; n++)
+		rows[n] = rnd() >> 24;
+	for(n = 0; n < 3 * colors; n++)
+		palette[n] = rnd() >> 24;
+	for(n = 0; n < count; n++)
+		trns[n] = n ? rnd() >> 24 : 100;
+	for(n = 0; n < w * h; n++) {
+		x = n % w * bits;
+		x = rows[n / w * pitch + x / 8] >> (8 - bits - x % 8) & (colors - 1);
+		memcpy(expected + 4 * n, palette + 3 * x, 3);
+		expected[4 * n + 3] = x < count ? trns[x] : 255;
+	}
+	make_png(w, h, bits, 3, (char*)palette, colors, (char*)trns, count, rows, pitch);
+	load_cycles = CYC();
+	s = load();
+	load_cycles = CYC() - load_cycles;
+	n = s && s->format->BytesPerPixel == 4 ? differences(s, expected) : w * h;
+	SDL_FreeSurface(s);
+	return n;
+}
+
 int main(int argc, char** argv) {
 	static const u32 rgb565[3] = {0xf800, 0x07e0, 0x001f}, argb[4] = {0xff0000, 0xff00, 0xff, 0xff000000};
 	static const char colors[] = "\xff\0\0\0\xff\0\xff\xff\xff";
@@ -153,7 +181,7 @@ int main(int argc, char** argv) {
 	SDL_Rect r = {0, 0, 0, 0};
 	char t[100];
 	u32 c, sum[2];
-	int i, k;
+	int i, k, w;
 
 	SDL_Init(SDL_INIT_VIDEO);
 	screen = SDL_SetVideoMode(320, 240, 16, SDL_SWSURFACE);
@@ -194,6 +222,13 @@ int main(int argc, char** argv) {
 	draw("PNG gris avec transparence", "ffff 001f");
 	make_png(2, 1, 8, 6, NULL, 0, NULL, 0, "\xff\0\0\xff\0\xff\0\0", 8);
 	draw("PNG RVB avec transparence", "f800 001f");
+
+	for(i = 1, k = 0; i <= 8; i *= 2)
+		for(w = 1; w <= 70; w++)
+			k += random_palette(w, 2, i);
+	check_int("PNG a palette transparente, largeurs de 1 a 70 : pixels faux", k, 0);
+	random_palette(64, 64, 8);
+	row("PNG a palette transparente 64x64, sans compression", load_cycles);
 
 	/* Image de 32 x 32 : couleurs et opacités au hasard */
 	for(i = 0; i < (int)sizeof(sprite); i++)

@@ -72,6 +72,7 @@
 #define MACOS
 #endif
 #include <png.h>
+#include <dingoo/cache.h>
 
 
 static struct {
@@ -86,6 +87,7 @@ static struct {
 	png_uint_32 (*png_get_valid) (png_structp png_ptr, png_infop info_ptr, png_uint_32 flag);
 	void (*png_read_image) (png_structp png_ptr, png_bytepp image);
 	void (*png_read_info) (png_structp png_ptr, png_infop info_ptr);
+	void (*png_read_row) (png_structp png_ptr, png_bytep row, png_bytep display_row);
 	void (*png_read_update_info) (png_structp png_ptr, png_infop info_ptr);
 	void (*png_set_bgr) (png_structp png_ptr);
 	void (*png_set_expand) (png_structp png_ptr);
@@ -164,6 +166,13 @@ int IMG_InitPNG()
 			(void (*) (png_structp, png_infop))
 			SDL_LoadFunction(lib.handle, "png_read_info");
 		if ( lib.png_read_info == NULL ) {
+			SDL_UnloadObject(lib.handle);
+			return -1;
+		}
+		lib.png_read_row =
+			(void (*) (png_structp, png_bytep, png_bytep))
+			SDL_LoadFunction(lib.handle, "png_read_row");
+		if ( lib.png_read_row == NULL ) {
 			SDL_UnloadObject(lib.handle);
 			return -1;
 		}
@@ -251,6 +260,7 @@ int IMG_InitPNG()
 		lib.png_get_valid = png_get_valid;
 		lib.png_read_image = png_read_image;
 		lib.png_read_info = png_read_info;
+		lib.png_read_row = png_read_row;
 		lib.png_read_update_info = png_read_update_info;
 		lib.png_set_bgr = png_set_bgr;
 		lib.png_set_expand = png_set_expand;
@@ -309,6 +319,37 @@ static void png_read_data(png_structp ctx, png_bytep area, png_size_t size)
 		longjmp(ctx->jmpbuf, 1);
 	}
 }
+/* The palette indices of a row are at its end: they become colors from left to
+   right. The lines of the cache are reserved, not read, but the last ones. */
+#define EXPAND4(i) \
+	{ \
+		int i0 = src[i], i1 = src[i+1], i2 = src[i+2], i3 = src[i+3]; \
+		Uint32 c0 = colors[i0], c1 = colors[i1]; \
+		Uint32 c2 = colors[i2], c3 = colors[i3]; \
+		dst[i] = c0; \
+		dst[i+1] = c1; \
+		dst[i+2] = c2; \
+		dst[i+3] = c3; \
+	}
+static void IMG_ExpandRow(Uint32 *dst, int width, const Uint32 *colors)
+{
+	const Uint8 *src = (const Uint8 *)dst + 3*width;
+
+	for ( ; width && ((size_t)dst & (DCACHE_LINE_SIZE-1)); --width ) {
+		*dst++ = colors[*src++];
+	}
+	for ( ; width >= 8; width -= 8, src += 8, dst += 8 ) {
+		if ( (const Uint8 *)dst + DCACHE_LINE_SIZE <= src ) {
+			__dcache_line_prepare(dst);
+		}
+		EXPAND4(0)
+		EXPAND4(4)
+	}
+	for ( ; width; --width ) {
+		*dst++ = colors[*src++];
+	}
+}
+
 SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 {
 	int start;
@@ -325,7 +366,10 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	SDL_Palette *palette;
 	png_bytep *volatile row_pointers;
 	int row, i;
-	int alpha;
+	int alpha, channels;
+	int expand = 0;
+	int num_trans = 0;
+	Uint8 *trans = NULL;
 	volatile int ckey = -1;
 	png_color_16 *transv;
 
@@ -384,7 +428,8 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	lib.png_set_packing(png_ptr);
 
 	/* scale greyscale values to the range 0..255 */
-	if(color_type == PNG_COLOR_TYPE_GRAY)
+	if(color_type == PNG_COLOR_TYPE_GRAY &&
+	   (bit_depth < 8 || lib.png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS)))
 		lib.png_set_expand(png_ptr);
 
 	/* For images with a single "transparent colour", set colour key;
@@ -392,8 +437,6 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	   entries exist, use full alpha channel */
 	alpha = (color_type & PNG_COLOR_MASK_ALPHA);
 	if (lib.png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS)) {
-	        int num_trans;
-		Uint8 *trans;
 		lib.png_get_tRNS(png_ptr, info_ptr, &trans, &num_trans,
 			     &transv);
 		if(color_type == PNG_COLOR_TYPE_PALETTE) {
@@ -411,7 +454,10 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 			ckey = t;
 		    } else {
 			/* more than one transparent index, or translucency */
-			lib.png_set_expand(png_ptr);
+			if(interlace_type == PNG_INTERLACE_NONE)
+			    expand = 1; /* with a table: this is much faster */
+			else
+			    lib.png_set_expand(png_ptr);
 			alpha = 1;
 		    }
 		} else if(color_type == PNG_COLOR_TYPE_GRAY) {
@@ -426,7 +472,7 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 		lib.png_set_gray_to_rgb(png_ptr);
 
 	/* SDL only has fast blitters for an alpha channel with blue first */
-	if ( alpha && SDL_BYTEORDER == SDL_LIL_ENDIAN )
+	if ( alpha && !expand && SDL_BYTEORDER == SDL_LIL_ENDIAN )
 		lib.png_set_bgr(png_ptr);
 
 	lib.png_read_update_info(png_ptr, info_ptr);
@@ -436,14 +482,15 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 
 	/* Allocate the SDL surface to hold the image */
 	Rmask = Gmask = Bmask = Amask = 0 ; 
-	if ( color_type != PNG_COLOR_TYPE_PALETTE ) {
+	channels = expand ? 4 : info_ptr->channels;
+	if ( color_type != PNG_COLOR_TYPE_PALETTE || expand ) {
 		if ( SDL_BYTEORDER == SDL_LIL_ENDIAN ) {
 			Rmask = alpha ? 0x00FF0000 : 0x000000FF;
 			Gmask = 0x0000FF00;
 			Bmask = alpha ? 0x000000FF : 0x00FF0000;
-			Amask = (info_ptr->channels == 4) ? 0xFF000000 : 0;
+			Amask = (channels == 4) ? 0xFF000000 : 0;
 		} else {
-		        int s = (info_ptr->channels == 4) ? 0 : 8;
+		        int s = (channels == 4) ? 0 : 8;
 			Rmask = 0xFF000000 >> s;
 			Gmask = 0x00FF0000 >> s;
 			Bmask = 0x0000FF00 >> s;
@@ -451,7 +498,7 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 		}
 	}
 	surface = SDL_AllocSurface(SDL_SWSURFACE, width, height,
-			bit_depth*info_ptr->channels, Rmask,Gmask,Bmask,Amask);
+			bit_depth*channels, Rmask,Gmask,Bmask,Amask);
 	if ( surface == NULL ) {
 		error = "Out of memory";
 		goto done;
@@ -478,8 +525,26 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 				(Uint8 *)surface->pixels + row*surface->pitch;
 	}
 
-	/* Read the entire image in one go */
-	lib.png_read_image(png_ptr, row_pointers);
+	if ( expand ) {
+		SDL_PixelFormat *format = surface->format;
+		Uint32 colors[256];
+
+		/* libpng always has 256 colors, the ones after num_palette are black */
+		for(i = 0; i < 256; i++) {
+			png_colorp color = &info_ptr->palette[i];
+			colors[i] = (color->red << format->Rshift) |
+			            (color->green << format->Gshift) |
+			            (color->blue << format->Bshift) |
+			            ((i < num_trans ? trans[i] : 255) << format->Ashift);
+		}
+		for (row = 0; row < (int)height; row++) {
+			lib.png_read_row(png_ptr, row_pointers[row] + 3*width, NULL);
+			IMG_ExpandRow((Uint32 *)row_pointers[row], width, colors);
+		}
+	} else {
+		/* Read the entire image in one go */
+		lib.png_read_image(png_ptr, row_pointers);
+	}
 
 	/* and we're done!  (png_read_end() can be omitted if no processing of
 	 * post-IDAT text/time/etc. is desired)
