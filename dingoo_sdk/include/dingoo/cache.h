@@ -1,6 +1,7 @@
 #ifndef __cache_h__
 #define __cache_h__
 
+#ifndef __ASSEMBLER__
 #ifdef __cplusplus
 extern "C"
 {
@@ -8,6 +9,11 @@ extern "C"
 
 extern void __dcache_writeback_all();
 extern void __icache_invalidate_all();
+
+#ifdef __cplusplus
+}
+#endif
+#endif
 
 #define DCACHE_LINE_SIZE 32
 
@@ -30,10 +36,6 @@ extern void __icache_invalidate_all();
 	#define __dcache_line_fetch(inPtr) __asm__ __volatile__("pref 4, 0(%0)" : : "r"(inPtr))
 #else
 	#define __dcache_line_fetch(inPtr)
-#endif
-
-#ifdef __cplusplus
-}
 #endif
 
 #endif

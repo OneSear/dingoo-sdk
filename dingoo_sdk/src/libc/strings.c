@@ -1,11 +1,5 @@
 #include <strings.h>
 
 int ffs(int i) {
-	int j;
-	for (j = 0; j < 32; j++) {
-		if (((1 << j) & i) != 0)
-			return j + 1;
-	}
-
-	return 0;
+	return (i != 0 ? (32 - __builtin_clz(i & -(unsigned int)i)) : 0);
 }

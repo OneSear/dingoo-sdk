@@ -7,11 +7,25 @@
 
 
 
-typedef fastmem_word_t     _word_t;
-typedef fastmem_anywhere_t _word_packed_t;
+typedef fastmem_word_t _word_t;
+
+#ifdef MPU_JZ4740
+// The usual names belong to the firmware: entry_point.c makes them lead to these functions.
+extern void* _memcpy(void* outDest, const void* inSrc, size_t inLength);
+extern void* _memset(void* outDest, int inValue, size_t inLength);
+#define memcpy _memcpy
+#define memset _memset
+#endif
+
+// Length of a string, or inMax if it is longer.
+static inline size_t _length(const char* inStr, size_t inMax) {
+	const char* tempEnd = (const char*)memchr(inStr, '\0', inMax);
+	return (tempEnd != NULL ? (size_t)(tempEnd - inStr) : inMax);
+}
 
 
 
+#ifndef __mips__ // Those of mips32_string.S are quicker.
 size_t strlen(const char* inStr) {
 	const char* tempPtr;
 	for(tempPtr = inStr; (uintptr_t)tempPtr & 3; tempPtr++) {
@@ -35,28 +49,29 @@ char* strchr(const char* inStr, int inChar) {
 		return NULL;
 	char tempChar = (char)inChar;
 	if(tempChar == '\0')
-		return &inStr[strlen(inStr)];
+		return (char*)&inStr[strlen(inStr)];
 	uintptr_t i;
 	for(i = 0; inStr[i] != '\0'; i++) {
 		if(inStr[i] == tempChar)
-			return &inStr[i];
+			return (char*)&inStr[i];
 	}
 	return NULL;
 }
+#endif
 
 char* strrchr(const char* inStr, int inChar) {
 	if(inStr == NULL)
 		return NULL;
 	char tempChar = (char)inChar;
 	if(tempChar == '\0')
-		return &inStr[strlen(inStr)];
-	uintptr_t i;
+		return (char*)&inStr[strlen(inStr)];
 	const char* tempOut = NULL;
-	for(i = 0; inStr[i] != '\0'; i++) {
-		if(inStr[i] == tempChar)
-			tempOut = &inStr[i];
+	char        tempRead;
+	for(; (tempRead = *inStr) != '\0'; inStr++) {
+		if(tempRead == tempChar)
+			tempOut = inStr;
 	}
-	return tempOut;
+	return (char*)tempOut;
 }
 
 char* strstr(const char* inStr, const char* inFind) {
@@ -69,7 +84,7 @@ char* strstr(const char* inStr, const char* inFind) {
 		if(inStr[i] == inFind[0]) {
 			for(j = 0; inStr[i + j] == inFind[j]; j++) {
 				if(inFind[j + 1] == '\0')
-					return &inStr[i];
+					return (char*)&inStr[i];
 			}
 		}
 	}
@@ -78,6 +93,7 @@ char* strstr(const char* inStr, const char* inFind) {
 
 
 
+#ifndef __mips__
 char* strcpy(char* outDest, const char* inSrc) {
 	if((outDest == NULL) || (inSrc == NULL))
 		return NULL;
@@ -87,15 +103,14 @@ char* strcpy(char* outDest, const char* inSrc) {
 	outDest[i] = '\0';
 	return outDest;
 }
+#endif
 
-char* strncpy(char* outDest, const const char* inSrc, size_t inLength) {
+char* strncpy(char* outDest, const char* inSrc, size_t inLength) {
 	if((outDest == NULL) || (inSrc == NULL))
 		return NULL;
-	size_t i;
-	for(i = 0; (i < inLength) && (inSrc[i] != '\0'); i++)
-		outDest[i] = inSrc[i];
-	for(; i < inLength; i++)
-		outDest[i] = '\0';
+	size_t tempLen = _length(inSrc, inLength);
+	memcpy(outDest, inSrc, tempLen);
+	memset(&outDest[tempLen], 0, (inLength - tempLen));
 	return outDest;
 }
 
@@ -114,16 +129,13 @@ char* strdup(const char* inStr) {
 char* strcat(char* outDest, const char* inSrc) {
 	if((outDest == NULL) || (inSrc == NULL))
 		return outDest;
-
-	uintptr_t i, j;
-	for(i = 0, j = strlen(outDest); inSrc[i] != '\0'; i++, j++)
-		outDest[j] = inSrc[i];
-	outDest[j] = '\0';
+	strcpy(&outDest[strlen(outDest)], inSrc);
 	return outDest;
 }
 
 
 
+#ifndef __mips__
 int _strcmp(const char* inStr0, const char* inStr1) {
 	if(inStr0 == NULL) {
 		if(inStr1 == NULL)
@@ -142,6 +154,7 @@ int _strcmp(const char* inStr0, const char* inStr1) {
 
 // The functions that are "weak" in the SDK came late: an application that already has its own keeps it.
 int strcmp(const char* inStr0, const char* inStr1) __attribute__((weak, alias("_strcmp")));
+#endif
 
 // The order of the letters is that of their codes, as in the "C" locale.
 __attribute__((weak)) int strcoll(const char* inStr0, const char* inStr1) {
@@ -163,63 +176,50 @@ int strncmp(const char* inStr0, const char* inStr1, size_t inLength) {
 	}
 	if(inStr1 == NULL)
 		return (unsigned char)inStr0[0];
-	uintptr_t i;
-	for(i = 0; (i < inLength); i++) {
-		if(inStr0[i] != inStr1[i])
-			return ((unsigned char)inStr0[i] - (unsigned char)inStr1[i]);
-		if(inStr0[i] == '\0')
+	for(; inLength != 0; inLength--) {
+		int tempChar0 = (unsigned char)*(inStr0++);
+		int tempChar1 = (unsigned char)*(inStr1++);
+		if(tempChar0 != tempChar1)
+			return (tempChar0 - tempChar1);
+		if(tempChar0 == '\0')
 			return 0;
 	}
 	return 0;
 }
 
-int _stricmp(const char *s1, const char *s2)
-{
-	while (tolower(*s1) == tolower(*s2))
-	{
-		if (*s1 == 0)
-			return 0;
-		s1++;
-		s2++;
-	}
-	return tolower(*(unsigned const char *)s1) - tolower(*(unsigned const char *)(s2));
-}
-
-int _strnicmp(const char *s1, const char *s2, size_t n)
-{
-	if (n == 0)
-		return 0;
-	do
-	{
-		if (tolower(*s1) != tolower(*s2++))
-			return tolower(*(unsigned const char *)s1) - tolower(*(unsigned const char *)--s2);
-		if (*s1++ == 0)
+// Compares at most inLength characters. Only the letters without an accent have two cases.
+static inline int _compare_letters(const char* inStr0, const char* inStr1, size_t inLength) {
+	for(; inLength != 0; inLength--) {
+		unsigned int tempChar0 = (unsigned char)*(inStr0++);
+		unsigned int tempChar1 = (unsigned char)*(inStr1++);
+		if(tempChar0 != tempChar1) {
+			if((tempChar0 - 'A') < 26)
+				tempChar0 += ('a' - 'A');
+			if((tempChar1 - 'A') < 26)
+				tempChar1 += ('a' - 'A');
+			if(tempChar0 != tempChar1)
+				return (int)(tempChar0 - tempChar1);
+		}
+		if(tempChar0 == '\0')
 			break;
 	}
-	while (--n != 0);
 	return 0;
 }
 
-char *strncat(char *dst, const char *src, size_t n)
-{
-	if (n != 0)
-	{
-		char *d = dst;
-		const char *s = src;
+int _stricmp(const char* inStr0, const char* inStr1) {
+	return _compare_letters(inStr0, inStr1, SIZE_MAX);
+}
 
-		while (*d != 0)
-			d++;
-		do
-		{
-			if ((*d = *s++) == 0)
-				break;
-			d++;
-		}
-		while (--n != 0);
-		*d = 0;
-	}
+int _strnicmp(const char* inStr0, const char* inStr1, size_t inLength) {
+	return _compare_letters(inStr0, inStr1, inLength);
+}
 
-	return dst;
+char* strncat(char* outDest, const char* inSrc, size_t inLength) {
+	char*  tempDest = &outDest[strlen(outDest)];
+	size_t tempLen  = _length(inSrc, inLength);
+	memcpy(tempDest, inSrc, tempLen);
+	tempDest[tempLen] = '\0';
+	return outDest;
 }
 
 size_t strspn(const char *s1, const char *s2)
@@ -266,7 +266,8 @@ char *strpbrk(const char *s1, const char *s2)
   return 0;
 }
 
-void* memchr (const void* inPtr, int inChar, size_t inLength) {
+#ifndef __mips__
+void* memchr(const void* inPtr, int inChar, size_t inLength) {
 	if(inPtr == NULL)
 		return NULL;
 	unsigned char tempChar = (unsigned char)inChar;
@@ -323,11 +324,7 @@ static inline void _copy_16_anywhere(uint8_t* outDest, const uint8_t* inSrc) {
 	__word_anywhere(outDest, 3) = d;
 }
 
-#ifdef MPU_JZ4740
-void* _memcpy(void* outDest, const void* inSrc, size_t inLength) {
-#else
 void* memcpy(void* outDest, const void* inSrc, size_t inLength) {
-#endif
 	if((outDest == NULL) || (inSrc == NULL))
 		return NULL;
 
@@ -446,6 +443,7 @@ void* memcpy(void* outDest, const void* inSrc, size_t inLength) {
 
 	return outDest;
 }
+#endif
 
 void* memmove(void* outDest, const void* inSrc, size_t inLength) {
 	if((uintptr_t)outDest < (uintptr_t)inSrc)
@@ -479,10 +477,20 @@ void* memmove(void* outDest, const void* inSrc, size_t inLength) {
 				*(--tempDest32) = *(--tempSrc32);
 			tempSrc = (const uint8_t*)tempSrc32;
 		} else {
-			const _word_packed_t* tempSrc32 = (const _word_packed_t*)tempSrc;
-			for(; inLength >= 4; inLength -= 4)
-				*(--tempDest32) = (--tempSrc32)->word;
-			tempSrc = (const uint8_t*)tempSrc32;
+			uint32_t a, b, c, d;
+			for(; inLength >= 16; inLength -= 16) {
+				tempDest32 -= 4;
+				tempSrc    -= 16;
+				__read_4_words(tempSrc, a, b, c, d);
+				tempDest32[0] = a;
+				tempDest32[1] = b;
+				tempDest32[2] = c;
+				tempDest32[3] = d;
+			}
+			for(; inLength >= 4; inLength -= 4) {
+				tempSrc -= 4;
+				*(--tempDest32) = __word_anywhere(tempSrc, 0);
+			}
 		}
 		tempDest = (uint8_t*)tempDest32;
 	}
@@ -495,11 +503,8 @@ void* memmove(void* outDest, const void* inSrc, size_t inLength) {
 	return outDest;
 }
 
-#ifdef MPU_JZ4740
-void* _memset(void* outDest, int inValue, size_t inLength) {
-#else
+#ifndef __mips__
 void* memset(void* outDest, int inValue, size_t inLength) {
-#endif
 	if(outDest == NULL)
 		return NULL;
 
@@ -549,3 +554,4 @@ void* memset(void* outDest, int inValue, size_t inLength) {
 
 	return outDest;
 }
+#endif

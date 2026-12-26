@@ -5,6 +5,8 @@
  * Licensed under the LGPL v2.1, see the file COPYING.LIB in this tarball.
  */
 
+#ifndef __mips__ /* The one of mips32_string.S is quicker. */
+
 #include "string.h"
 #include <stdint.h>
 
@@ -29,3 +31,5 @@ int memcmp(const void *s1, const void *s2, size_t n)
 
 	return r;
 }
+
+#endif

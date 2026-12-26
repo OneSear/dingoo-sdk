@@ -87,11 +87,18 @@ define asm_rules
 $B/o/$1/%.o: src/%.S
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) $(EXTRA) -c $$< -o $$@
+$B/o/$1/%.o: $(SDK_$1)/src/libc/%.S Makefile | $(HEADERS_$1)
+	@mkdir -p $$(@D)
+	@$(CC412) $(ARCH) $(INC_$1) $(EXTRA) -c $$< -o $$@
 $B/o/$1/media_%.o: src/media.S media/t.%
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) -DMEDIA='"media/t.$$*"' -c $$< -o $$@
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
+# Dans le SDK d'origine, tout est dans string.c
+$B/o/avant/mips32_string.o: Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
 # $(call variant,objet,source,options) : programme de test compilé une seconde fois avec d'autres options
 variant = $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,$1,$2,$3)))
@@ -149,10 +156,12 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 	$(word 2,$2),awk -f merge.awk,cat) $(2:%=$B/out/%/$1))
 
 # Fonctions mémoire, dessin, image type
-LIBC  := string uclibc_memcmp
+MEM   := string mips32_string
+LIBC  := $(MEM) uclibc_memcmp
 DRAW  := graphics sprite display fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
 $(call test,string,start t_string $(LIBC))
+$(call test,string_all,start t_string_all strings $(LIBC),-c,,apres)
 $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
@@ -173,6 +182,7 @@ $(call test,frame_nopref4,$(FRAME),-d,,apres)
 # Sans l'instruction pref 30
 NOPREF = $(patsubst graphics,graphics_nopref30,$(1:string=string_nopref30))
 $(eval $(call variant_rules,apres,string_nopref30,$(SDK_apres)/src/libc/string.c,-O3 -DNO_PREF30))
+$(eval $(call variant_rules,apres,mips32_string_nopref30,$(SDK_apres)/src/libc/mips32_string.S,-DNO_PREF30))
 $(eval $(call variant_rules,apres,graphics_nopref30,$(SDK_apres)/src/sml/graphics.c,-DNO_PREF30))
 $(call test,string_nopref30,start t_string $(call NOPREF,$(LIBC)),,,apres)
 $(call test,gfx_nopref30,start t_gfx $(call NOPREF,$(DRAW)),,,apres)
@@ -195,7 +205,7 @@ $(call variant,stubs_noos,src/stubs.c,-DNO_OS)
 $(call test,wav,start stdio_names t_wav wav stdio stubs $(LIBC))
 $(call test,fixmath,start t_fix fixmath stubs $(LIBC))
 $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC))
-$(call test,trig,start t_trig fixmath string stubs_strict,-n 100000000)
+$(call test,trig,start t_trig fixmath $(MEM) stubs_strict,-n 100000000)
 $(call test,tga,start stdio_names t_tga graphics sprite fixmath display stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
 $(call test,resource,start stdio_names t_resource stdio ctype $(LIBC),,,apres)
@@ -208,12 +218,12 @@ $(call test,sdlgame,start t_sdlgame stubs $(LIBC))
 $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,t_sdlgame_rle,src/t_sdlgame.c,-DRLE -DSHIFT=1 $$(OPTIONS))))
 $(call test,sdlgame_rle,start t_sdlgame_rle stubs $(LIBC))
 $(call test,slcd,start t_slcd control timer time malloc snprintf stubs_strict $(LIBC))
-$(call test,misc,start t_misc malloc snprintf stubs_libc string)
+$(call test,misc,start t_misc malloc snprintf stubs_libc $(MEM))
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
-$(call test,printf,start t_printf malloc snprintf stubs_libc string)
+$(call test,printf,start t_printf malloc snprintf stubs_libc $(MEM))
 $(call test,fprintf,start stdio_names t_fprintf stdio snprintf stubs $(LIBC))
-$(call test,float,start t_float string)
-$(call test,float2,start t_float2 string)
+$(call test,float,start t_float $(MEM))
+$(call test,float2,start t_float2 $(MEM))
 
 # Les calculs de float2 suivent-ils la norme IEEE 754 ?
 TESTS += float_ieee
@@ -282,18 +292,18 @@ $(foreach v,$(VERSIONS),$(eval $(call fixall_rules,$v)))
 $(eval $(call result_rules,fix_all,$(VERSIONS)))
 
 # Bugs
-BUGS := display fixmath malloc uclibc_memcmp string stubs_bugs
+BUGS := display fixmath malloc $(LIBC) stubs_bugs
 $(call test,bugs,start t_bugs $(BUGS))
 $(call test,bugs_sqrt,start t_bugs_neg $(BUGS),-n 60000000)
 $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG)
 $(call variant,stubs_bugs,src/stubs.c,-DREAL_LIBC -DNO_LCD)
-$(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath mtaudio malloc stdio string sys_time \
-	uclibc_memcmp emc stubs_strict)
+$(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath mtaudio malloc stdio $(LIBC) sys_time \
+	emc stubs_strict)
 $(call test,bugs3,start t_bugs3 display graphics sprite fixmath malloc time $(LIBC) stubs_strict)
 $(call test,bugs_mixer,start t_mixbug stubs $(LIBC),-n 300000000)
 $(call test,clip,start t_clip graphics sprite display fixmath stubs $(LIBC))
-$(call test,exit,start t_exit malloc string stubs_strict)
-$(call test,malloc,start t_malloc malloc string stubs_strict)
+$(call test,exit,start t_exit malloc $(MEM) stubs_strict)
+$(call test,malloc,start t_malloc malloc $(MEM) stubs_strict)
 $(call test,time,start t_time time sys_time stubs_strict)
 $(call test,hw,start t_hw cpm cpu emc dma stubs_nodelay $(LIBC),-c)
 $(call variant,stubs_nodelay,src/stubs.c,-DNO_OS)
@@ -308,7 +318,7 @@ $B/old_memcpy.inc: $(SDK_avant)/src/libc/string.c
 # assert() dans une application : édition de liens sans NDEBUG, puis avec
 $(call variant,t_assert_ndebug,src/t_assert.c,-DNDEBUG)
 define assert_rules
-ASSERT_$1 := $(addprefix $B/o/$1/,start.o assert.o string.o)
+ASSERT_$1 := $(addprefix $B/o/$1/,start.o assert.o string.o mips32_string.o)
 $B/out/$1/assert.out: $B/o/$1/t_assert.o $B/o/$1/t_assert_ndebug.o $$(ASSERT_$1) bench.ld
 	@mkdir -p $$(@D) $B/bin/$1 $B/log/$1
 	@for t in t_assert t_assert_ndebug; do \
@@ -326,7 +336,7 @@ $(eval $(call result_rules,assert,$(VERSIONS)))
 
 # $(call option,nom,compilateur et options,éditeur de liens) : image type compilée avec d'autres options
 option = $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call option_rules,$v,$d,opt_$1,$2))))$(call \
-	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display fixmath string) stubs uclibc_memcmp,,$3)
+	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display fixmath string) stubs mips32_string uclibc_memcmp,,$3)
 define option_rules
 $B/o/$1/$3/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
@@ -540,7 +550,7 @@ gcc12: $(HEADERS_apres)
 	@grep -oE '[^ /]*:[0-9]*:[0-9]*: (fatal )?error: .*' $B/log/gcc12.txt | sort | uniq -c
 	@echo "Boucles de string.c remplacées par un appel à memset :"
 	@for o in -fno-builtin -fbuiltin; do \
-		$(CC12) $(ARCH) $(INC_apres) -O3 $$o -w -S -o - $(SDK_apres)/src/libc/string.c \
+		$(CC12) $(ARCH) $(INC_apres) -U__mips__ -O3 $$o -w -S -o - $(SDK_apres)/src/libc/string.c \
 			| awk -v o=$$o -F: '/^[a-z_]+:/ { f = $$1 } /\tmemset$$/ { n = n " " f "()" } \
 				END { print "  " o " :" (n ? n : " aucune") }'; \
 	done
