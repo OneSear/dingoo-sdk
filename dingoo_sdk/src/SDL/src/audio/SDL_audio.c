@@ -511,12 +511,14 @@ int SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained)
 		SDL_CalculateAudioSpec(desired);
 	}
 
-	/* Allocate a fake audio memory buffer */
-	audio->fake_stream = SDL_AllocAudioMem(audio->spec.size);
-	if ( audio->fake_stream == NULL ) {
-		SDL_CloseAudio();
-		SDL_OutOfMemory();
-		return(-1);
+	/* Allocate a fake audio memory buffer, for the audio thread */
+	if ( audio->opened == 1 ) {
+		audio->fake_stream = SDL_AllocAudioMem(audio->spec.size);
+		if ( audio->fake_stream == NULL ) {
+			SDL_CloseAudio();
+			SDL_OutOfMemory();
+			return(-1);
+		}
 	}
 
 	/* See if we need to do any conversion */

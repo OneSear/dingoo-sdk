@@ -67,10 +67,18 @@ static void my_free(void* p) {
 }
 static int (*real_write)(void*, char*, int);
 static u32 last, repeated;
+static int converted; /* valeur attendue, après conversion, de ce qu'écrit callback() */
+static u32 wrong, right;
 static int my_write(waveout_inst* instance, char* data, int size) {
 	u32 number = *(u32*)data;
+	int i;
 	repeated += number && number <= last;
 	last = number;
+	for(i = 8; converted && ((short*)data)[size / 2 - 1] && i < size / 2; i++)
+		if(((short*)data)[i] == converted)
+			right++;
+		else
+			wrong++;
 	return real_write(instance, data, size);
 }
 static void open(int rate, u16 format, int channels, int samples) {
@@ -163,14 +171,20 @@ int main(int argc, char** argv) {
 	check("Mix_HaltChannel() avec Mix_ChannelFinished(), duree en ms", SDL_GetTicks() - start, 0, 30);
 	Mix_CloseAudio();
 
+	converted = -127 * 256;
 	open(22050, AUDIO_U8, 1, 512);
 	SDL_Delay(300);
 	SDL_CloseAudio();
 	check("tampon a remplir, 8 bits : octets differents du silence", noise, 0, 0);
+	check("  conversion en 16 bits : echantillons faux", right ? wrong : 1, 0, 0);
+	converted = 0x0101;
+	right = wrong = 0;
 	open(22050, AUDIO_S16, 4, 512);
 	SDL_Delay(300);
 	SDL_CloseAudio();
 	check("tampon a remplir, 4 voies : octets differents du silence", noise, 0, 0);
+	check("  conversion en stereo : echantillons faux", right ? wrong : 1, 0, 0);
+	converted = 0;
 	slow = 1;
 	open(22050, AUDIO_S16, 4, 512);
 	SDL_Delay(200);

@@ -112,38 +112,47 @@ static void DINGOO_UnlockAudio(_THIS)
 		OSSemPost(audio_sem);
 }
 
+/* Ask the application for its sound */
+static void CallBack(_THIS, Uint8 *stream, int len)
+{
+	Uint8 tempError;
+
+	OSSemPend(audio_sem, 0, &tempError);
+	(*this->spec.callback)(this->spec.userdata, stream, len);
+	OSSemPost(audio_sem);
+}
+
 /* The Dingoo callback for handling the audio buffer */
 static void FillSound(void *stream, uint32_t len)
 {
 	SDL_AudioDevice *this = (SDL_AudioDevice *)sdl_dingoo_audiodevice;
-	Uint8 tempError;
-
-	/* Silence the buffer, since it's ours */
-	SDL_memset(stream, this->spec.silence, len);
-
+	SDL_AudioCVT *convert = &this->convert;
+	Uint8 *buf = convert->buf;
+	uint32_t size;
 	/* Only do something if audio is enabled */
-	if ( ! this->enabled )
-		return;
+	int silent = ! this->enabled || this->paused;
 
-	if ( ! this->paused ) {
-		if ( this->convert.needed ) {
-			SDL_memset(this->convert.buf,
-				(this->convert.src_format == AUDIO_U8) ? 0x80 : 0,
-				this->convert.len);
-			OSSemPend(audio_sem, 0, &tempError);
-			(*this->spec.callback)(this->spec.userdata,
-				(Uint8 *)this->convert.buf,this->convert.len);
-			OSSemPost(audio_sem);
-			SDL_ConvertAudio(&this->convert);
-			SDL_memcpy(stream,this->convert.buf,this->convert.len_cvt);
-		} else {
-			OSSemPend(audio_sem, 0, &tempError);
-			(*this->spec.callback)(this->spec.userdata,
-						(Uint8 *)stream, len);
-			OSSemPost(audio_sem);
-		}
+	if ( silent || ! convert->needed ) {
+		/* Silence the buffer, since it's ours */
+		SDL_memset(stream, this->spec.silence, len);
+		if ( ! silent )
+			CallBack(this, (Uint8 *)stream, len);
+		return;
 	}
-	return;
+
+	/* Convert the sound at its place if there is enough room */
+	if ( (uint32_t)(convert->len * convert->len_mult) <= len )
+		convert->buf = (Uint8 *)stream;
+	SDL_memset(convert->buf, (convert->src_format == AUDIO_U8) ? 0x80 : 0,
+		convert->len);
+	CallBack(this, convert->buf, convert->len);
+	SDL_ConvertAudio(convert);
+	size = convert->len_cvt;
+	if ( convert->buf != stream )
+		SDL_memcpy(stream, convert->buf, size);
+	if ( size < len )
+		SDL_memset((Uint8 *)stream + size, this->spec.silence, len - size);
+	convert->buf = buf;
 }
 
 /* Dummy functions -- we don't use thread-based audio */
