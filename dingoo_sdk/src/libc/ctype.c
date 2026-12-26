@@ -48,11 +48,11 @@ int ispunct(int chr) {
 }
 
 int isgraph(int chr) {
-	return ((chr >= 0x20) && (chr != 0x7F));
+	return ((chr > 0x20) && (chr < 0x7F));
 }
 
 int isprint(int chr) {
-	return ((chr >= 0x1F) && (chr != 0x7F));
+	return ((chr >= 0x20) && (chr < 0x7F));
 }
 
 

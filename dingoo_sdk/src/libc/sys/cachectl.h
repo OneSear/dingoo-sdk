@@ -11,8 +11,9 @@ static inline int cacheflush(void* addr, const int size, int op)
 {
 	(void)addr; /* Not used. */
 	(void)size; /* Not used. */
-	if (op != DCACHE) _icache_flush_all();
-	if (op != ICACHE) _dcache_flush_all();
+	if (op != ICACHE) __dcache_writeback_all();
+	if (op != DCACHE) __icache_invalidate_all();
+	return 0;
 }
 
 #endif

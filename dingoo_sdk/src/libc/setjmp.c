@@ -40,7 +40,8 @@ int setjmp(jmp_buf env) {
 
 void longjmp(jmp_buf env, int value) {
 	asm (
-		"or  $2, $0, %1;"
+		"li   $2, 1;"
+		"movn $2, %1, %1;" // setjmp() must not return 0 again.
 		"lw  $3,   8(%0);"
 		"lw  $4,  12(%0);"
 		"lw  $5,  16(%0);"
@@ -89,7 +90,8 @@ int setjmp(jmp_buf env) {
 void longjmp(jmp_buf env, int value) {
 	asm (
 		"ldmia   r0, {r4, r5, r6, r7, r8, r9, r10, fp, sp, lr};"
-        "mov     r0, r1;"
+        "movs    r0, r1;"
+        "moveq   r0, #1;" // setjmp() must not return 0 again.
         "mov     pc, lr;"
 		);
 }

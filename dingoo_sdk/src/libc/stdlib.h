@@ -27,6 +27,8 @@ extern void abort() __attribute__ ((noreturn));
 extern void exit(int status) __attribute__ ((noreturn));
 extern int  atexit(void (*func)(void));
 
+extern char* getenv(const char* name);
+
 extern int      abs(int n);
 extern long int labs(long int n);
 
@@ -44,6 +46,8 @@ extern long long atoll(const char* str);
 extern double    atof(const char* str);
 
 extern void qsort(void* base, size_t num, size_t size, int(* comparator) (const void*, const void*));
+
+extern void* bsearch(const void* key, const void* base, size_t num, size_t size, int(* comparator) (const void*, const void*));
 
 extern double strtod(const char *string, char **endPtr);
 

@@ -809,6 +809,17 @@ int vfprintf(FILE *stream, const char *format, va_list ap)
 	return ret;
 }
 
+__attribute__((weak)) int vprintf(const char *format, va_list ap)
+{
+	return vfprintf(stdout, format, ap);
+}
+
+/* vsprintf() is a function of the firmware: stdio.h gives this name to this one. */
+__attribute__((weak)) int _vsprintf(char *str, const char *format, va_list ap)
+{
+	return vsnprintf(str, 0x7fffffff, format, ap);
+}
+
 #endif
 
 /* yes this really must be a ||. Don't muck with this (tridge)

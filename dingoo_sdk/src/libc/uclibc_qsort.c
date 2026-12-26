@@ -12,6 +12,9 @@
  * bcc and gcc. */
 
 #include <stdlib.h>
+#include <stdint.h>
+
+typedef uint32_t __attribute__((may_alias)) _qsort_word_t;
 
 void qsort(void  *base,
            size_t nel,
@@ -46,6 +49,17 @@ void qsort(void  *base,
 						break;
 					}
 					k = width;
+					/* Pointers, integers and most of the structures are swapped by words. */
+					if ((((uintptr_t)a | width) & 3) == 0) {
+						do {
+							uint32_t wtmp = *(_qsort_word_t *)a;
+							*(_qsort_word_t *)a = *(_qsort_word_t *)b;
+							*(_qsort_word_t *)b = wtmp;
+							a += 4;
+							b += 4;
+						} while (k -= 4);
+						continue;
+					}
 					do {
 						tmp = *a;
 						*a++ = *b;

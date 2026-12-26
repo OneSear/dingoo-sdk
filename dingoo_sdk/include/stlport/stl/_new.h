@@ -103,6 +103,10 @@ using ::set_new_handler;
 using _STLP_VENDOR_EXCEPT_STD::new_handler;
 using _STLP_VENDOR_EXCEPT_STD::set_new_handler;
 #    endif
+#  elif defined (_DINGOO)
+// The <new> of the SDK only lacks bad_alloc and the handlers.
+using _STLP_VENDOR_EXCEPT_STD::nothrow_t;
+using _STLP_VENDOR_EXCEPT_STD::nothrow;
 #  endif /* !_STLP_NO_BAD_ALLOC */
 
 _STLP_END_NAMESPACE
@@ -112,6 +116,9 @@ _STLP_END_NAMESPACE
 #  if !defined (_STLP_USE_EXCEPTIONS)
 #    ifndef _STLP_INTERNAL_CSTDIO
 #      include <stl/_cstdio.h>
+#    endif
+#    ifndef _STLP_INTERNAL_CSTDLIB
+#      include <stl/_cstdlib.h>
 #    endif
 #    define _STLP_THROW_BAD_ALLOC puts("out of memory\n"); exit(1)
 #  else

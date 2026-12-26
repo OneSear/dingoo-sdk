@@ -1,5 +1,7 @@
 #include <time.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #ifdef MPU_JZ4740
 #include <dingoo/jz4740.h>
 #endif
@@ -106,4 +108,95 @@ time_t mktime(struct tm *tm)
 		return -1;
 	*tm = *localtime(&tempOut);
 	return tempOut;
+}
+
+__attribute__((weak)) double difftime(time_t time1, time_t time0) {
+	return ((double)time1 - (double)time0);
+}
+
+
+
+static const char _day_names[7][10] = {
+	"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+};
+static const char _month_names[12][10] = {
+	"January", "February", "March", "April", "May", "June",
+	"July", "August", "September", "October", "November", "December"
+};
+
+__attribute__((weak)) char* asctime(const struct tm* tm) {
+	static char tempText[32];
+	snprintf(tempText, sizeof(tempText), "%.3s %.3s%3d %.2d:%.2d:%.2d %d\n", _day_names[tm->tm_wday],
+		_month_names[tm->tm_mon], tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec, (tm->tm_year + 1900));
+	return tempText;
+}
+
+__attribute__((weak)) char* ctime(const time_t* timer) {
+	return asctime(localtime(timer));
+}
+
+// The names are in English, as in the "C" locale. There is no time zone: %Z writes nothing.
+__attribute__((weak)) size_t strftime(char* s, size_t max, const char* format, const struct tm* tm) {
+	size_t tempLen = 0;
+	for(; *format != '\0'; format++) {
+		char        tempText[32];
+		const char* tempFormat = NULL; // For the conversions made of several others.
+		int         tempValue  = 0;
+		int         tempDigits = 0;
+
+		tempText[0] = *format;
+		tempText[1] = '\0';
+		if(*format == '%') {
+			format++;
+			tempText[0] = '\0';
+			switch(*format) {
+				case 'a': snprintf(tempText, sizeof(tempText), "%.3s", _day_names[tm->tm_wday]); break;
+				case 'A': strcpy(tempText, _day_names[tm->tm_wday]); break;
+				case 'b':
+				case 'h': snprintf(tempText, sizeof(tempText), "%.3s", _month_names[tm->tm_mon]); break;
+				case 'B': strcpy(tempText, _month_names[tm->tm_mon]); break;
+				case 'p': strcpy(tempText, (tm->tm_hour < 12 ? "AM" : "PM")); break;
+				case 'e': snprintf(tempText, sizeof(tempText), "%2d", tm->tm_mday); break;
+				case 'n': strcpy(tempText, "\n"); break;
+				case 't': strcpy(tempText, "\t"); break;
+				case '%': strcpy(tempText, "%"); break;
+
+				case 'd': tempDigits = 2; tempValue = tm->tm_mday; break;
+				case 'H': tempDigits = 2; tempValue = tm->tm_hour; break;
+				case 'I': tempDigits = 2; tempValue = (((tm->tm_hour + 11) % 12) + 1); break;
+				case 'j': tempDigits = 3; tempValue = (tm->tm_yday + 1); break;
+				case 'm': tempDigits = 2; tempValue = (tm->tm_mon + 1); break;
+				case 'M': tempDigits = 2; tempValue = tm->tm_min; break;
+				case 'S': tempDigits = 2; tempValue = tm->tm_sec; break;
+				case 'U': tempDigits = 2; tempValue = ((tm->tm_yday + 7 - tm->tm_wday) / 7); break;
+				case 'w': tempDigits = 1; tempValue = tm->tm_wday; break;
+				case 'W': tempDigits = 2; tempValue = ((tm->tm_yday + 7 - ((tm->tm_wday + 6) % 7)) / 7); break;
+				case 'y': tempDigits = 2; tempValue = (tm->tm_year % 100); break;
+				case 'Y': tempDigits = 4; tempValue = (tm->tm_year + 1900); break;
+
+				case 'c': tempFormat = "%a %b %e %H:%M:%S %Y"; break;
+				case 'x':
+				case 'D': tempFormat = "%m/%d/%y"; break;
+				case 'F': tempFormat = "%Y-%m-%d"; break;
+				case 'R': tempFormat = "%H:%M"; break;
+				case 'X':
+				case 'T': tempFormat = "%H:%M:%S"; break;
+				case '\0': format--; break;
+			}
+			if(tempDigits != 0)
+				snprintf(tempText, sizeof(tempText), "%.*d", tempDigits, tempValue);
+			if(tempFormat != NULL)
+				strftime(tempText, sizeof(tempText), tempFormat, tm);
+		}
+
+		size_t tempAdd = strlen(tempText);
+		if((tempLen + tempAdd) >= max)
+			return 0;
+		memcpy(&s[tempLen], tempText, tempAdd);
+		tempLen += tempAdd;
+	}
+	if(max == 0)
+		return 0;
+	s[tempLen] = '\0';
+	return tempLen;
 }

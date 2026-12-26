@@ -76,10 +76,12 @@ using _STLP_VENDOR_CSTD::fprintf;
 using _STLP_VENDOR_CSTD::fputc;
 using _STLP_VENDOR_CSTD::fputs;
 using _STLP_VENDOR_CSTD::fread;
-#    if !defined (_WIN32_WCE) || (_WIN32_WCE < 400)
+#    if !defined (_DINGOO) // The functions under _DINGOO do not exist in the SDK.
+#      if !defined (_WIN32_WCE) || (_WIN32_WCE < 400)
 using _STLP_VENDOR_CSTD::freopen;
-#    endif
+#      endif
 using _STLP_VENDOR_CSTD::fscanf;
+#    endif
 using _STLP_VENDOR_CSTD::fseek;
 using _STLP_VENDOR_CSTD::fsetpos;
 using _STLP_VENDOR_CSTD::ftell;
@@ -105,10 +107,14 @@ using _STLP_VENDOR_CSTD::remove;
 using _STLP_VENDOR_CSTD::rename;
 using _STLP_VENDOR_CSTD::rewind;
 using _STLP_VENDOR_CSTD::setbuf;
+#      if !defined (_DINGOO)
 using _STLP_VENDOR_CSTD::tmpfile;
 using _STLP_VENDOR_CSTD::tmpnam;
+#      endif
 #    endif
+#    if !defined (_DINGOO)
 using _STLP_VENDOR_CSTD::scanf;
+#    endif
 using _STLP_VENDOR_CSTD::setvbuf;
 using _STLP_VENDOR_CSTD::sprintf;
 using _STLP_VENDOR_CSTD::sscanf;

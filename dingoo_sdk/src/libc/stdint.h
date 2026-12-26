@@ -6,36 +6,36 @@ extern "C"
 {
 #endif
 
-#define INT64_MIN (int64_t)0x8000000000000000ULL
-#define INT64_MAX (int64_t)0x7FFFFFFFFFFFFFFFULL
-#define INT64_C(value) ((int64_t)value ## LL)
+#define INT64_MIN (-INT64_MAX - 1)
+#define INT64_MAX 9223372036854775807LL
+#define INT64_C(value) value ## LL
 typedef signed long long int int64_t;
-#define UINT64_MAX (uint64_t)0xFFFFFFFFFFFFFFFFULL
-#define UINT64_C(value) ((uint64_t)value ## ULL)
+#define UINT64_MAX 0xFFFFFFFFFFFFFFFFULL
+#define UINT64_C(value) value ## ULL
 typedef unsigned long long int uint64_t;
 
-#define INT32_MIN (int32_t)0x80000000
-#define INT32_MAX (int32_t)0x7FFFFFFF
-#define INT32_C(value) ((int32_t)value ## L)
+#define INT32_MIN (-INT32_MAX - 1)
+#define INT32_MAX 0x7FFFFFFF
+#define INT32_C(value) value
 typedef signed int int32_t;
-#define UINT32_MAX (uint32_t)0xFFFFFFFF
-#define UINT32_C(value) ((uint32_t)value ## UL)
+#define UINT32_MAX 0xFFFFFFFFU
+#define UINT32_C(value) value ## U
 typedef unsigned int uint32_t;
 
-#define INT16_MIN (int16_t)0x8000
-#define INT16_MAX (int16_t)0x7FFF
-#define INT16_C(value) ((int16_t)value)
+#define INT16_MIN (-0x8000)
+#define INT16_MAX 0x7FFF
+#define INT16_C(value) value
 typedef signed short int int16_t;
-#define UINT16_MAX (uint16_t)0xFFFF
-#define UINT16_C(value) ((int16_t)value ## U)
+#define UINT16_MAX 0xFFFF
+#define UINT16_C(value) value
 typedef unsigned short int uint16_t;
 
-#define INT8_MIN (int8_t)0x80
-#define INT8_MAX (int8_t)0x7F
-#define INT8_C(value) ((int8_t)value)
+#define INT8_MIN (-0x80)
+#define INT8_MAX 0x7F
+#define INT8_C(value) value
 typedef signed char int8_t;
-#define UINT8_MAX (uint8_t)0xFF
-#define UINT8_C(value) ((int8_t)value ## U)
+#define UINT8_MAX 0xFF
+#define UINT8_C(value) value
 typedef unsigned char uint8_t;
 
 
@@ -139,9 +139,9 @@ typedef uint8_t uintmin_t;
 
 #define PTRDIFF_MAX INT32_MAX
 #define PTRDIFF_MIN INT32_MIN
-#define SIG_ATOMIC_MAX INT8_MAX
-#define SIG_ATOMIC_MIN INT8_MIN
-#define SIZE_MAX INT32_MAX
+#define SIG_ATOMIC_MAX INT32_MAX
+#define SIG_ATOMIC_MIN INT32_MIN
+#define SIZE_MAX UINT32_MAX
 
 #ifdef __cplusplus
 }

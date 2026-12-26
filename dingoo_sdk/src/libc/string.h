@@ -20,6 +20,7 @@ extern char* strdup(const char *inStr);
 
 extern char *strtok(char *s, const char *delim);
 
+extern int strcmp(const char *inStr0, const char *inStr1);
 extern int _strcmp(const char *inStr0, const char *inStr1);
 extern int strncmp(const char *inStr0, const char *inStr1, size_t inLength);
 extern int _stricmp(const char *s1, const char *s2);
@@ -39,7 +40,10 @@ extern void *memmove(void *outDest, const void *inSrc, size_t inLength);
 extern void *memset(void *outDest, int inValue, size_t inLength);
 extern int  memcmp(const void *s1, const void *s2, size_t n);
 
-#define strcmp(x, y) _strcmp((x), (y))
+extern int    strcoll(const char *inStr0, const char *inStr1);
+extern size_t strxfrm(char *outDest, const char *inSrc, size_t inLength);
+extern char*  strerror(int inError);
+
 #define stricmp(x, y) _stricmp((x), (y))
 #define strnicmp(x, y, z) _strnicmp((x), (y), (z))
 #define bzero(x,y) memset((x), 0, (y))

@@ -5,10 +5,22 @@
 
 #pragma once
 
-void* operator new(size_t size);
-void* operator new[](size_t size);
-void operator delete(void* p);
-void operator delete[](void* p);
+// There are no exceptions: without memory, new returns NULL. throw() says so to the compiler, which would otherwise build the
+// object at the address 0, and remove the tests of the application.
+void* operator new(size_t size) throw();
+void* operator new[](size_t size) throw();
+void operator delete(void* p) throw();
+void operator delete[](void* p) throw();
+
+namespace std {
+	struct nothrow_t {};
+	extern const nothrow_t nothrow;
+}
+
+inline void* operator new(size_t size, const std::nothrow_t&) throw()	{ return operator new(size); }
+inline void* operator new[](size_t size, const std::nothrow_t&) throw()	{ return operator new[](size); }
+inline void  operator delete(void* p, const std::nothrow_t&) throw()	{ operator delete(p); }
+inline void  operator delete[](void* p, const std::nothrow_t&) throw()	{ operator delete[](p); }
 
 //placement new/delete
 inline void* operator new(size_t, void* __p)	{ return __p; }

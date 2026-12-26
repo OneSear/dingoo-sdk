@@ -3,11 +3,10 @@
 #include <errno.h>
 
 uint32_t _SIG_IGN;
-uint32_t _SIG_DFL;
 uint32_t _SIG_ERR;
 
 void* SIG_IGN = (void*)&_SIG_IGN;
-void* SIG_DFL = (void*)&_SIG_DFL;
+void* SIG_DFL = NULL; // The value that _signal_func holds before any call of signal()
 void* SIG_ERR = (void*)&_SIG_ERR;
 
 void (*_signal_func[_SIGCOUNT])(int);

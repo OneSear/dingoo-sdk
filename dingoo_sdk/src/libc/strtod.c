@@ -197,6 +197,9 @@ strtod(string, endPtr)
             }
             expSign = 0;
         }
+        if (!isdigit(*p)) {
+            p = pExp;           /* "1em" is 1, followed by "em" */
+        }
         while (isdigit(*p)) {
             exp = exp * 10 + (*p - '0');
             p += 1;

@@ -9,8 +9,6 @@
 extern char* _file_path(const char* inPath); /* from stdio.c  */
 
 uint32_t _rand_x = 0x12345678UL;
-uint32_t _rand_a = 39916801UL;
-uint32_t _rand_c = 479001599UL;
 
 extern jmp_buf _libc_exit_jmp_buf;
 extern int     _libc_exit_status;
@@ -38,6 +36,31 @@ int atexit(void (*func)(void)) {
 	_atexit_table[_atexit_count] = (_atexit_func_t)func;
 	_atexit_count++;
 	return 0;
+}
+
+
+
+// The firmware has no environment.
+__attribute__((weak)) char* getenv(const char* name) {
+	(void)name;
+	return NULL;
+}
+
+__attribute__((weak)) void* bsearch(const void* key, const void* base, size_t num, size_t size,
+		int(* comparator) (const void*, const void*)) {
+	const char* tempBase = (const char*)base;
+	while(num != 0) {
+		const char* tempMid = &tempBase[(num >> 1) * size];
+		int         tempCmp = comparator(key, tempMid);
+		if(tempCmp == 0)
+			return (void*)tempMid;
+		if(tempCmp > 0) {
+			tempBase = &tempMid[size];
+			num--;
+		}
+		num >>= 1;
+	}
+	return NULL;
 }
 
 
@@ -106,10 +129,13 @@ void srand(unsigned int inSeed) {
 	_rand_x = inSeed;
 }
 
+// The low bits of the state repeat after a few calls: they must not be returned as they are.
+// This mix is the one of the PCG generators (PCG-RXS-M-XS-32).
 int rand() {
-	_rand_x *= _rand_a;
-	_rand_x += _rand_c;
-	return (_rand_x & RAND_MAX);
+	uint32_t tempOut = _rand_x;
+	_rand_x = ((_rand_x * 747796405UL) + 2891336453UL);
+	tempOut = (((tempOut >> ((tempOut >> 28) + 4)) ^ tempOut) * 277803737UL);
+	return (((tempOut >> 22) ^ tempOut) & RAND_MAX);
 }
 
 static const char* _ato_prepare(const char* str, bool* m)
@@ -158,21 +184,7 @@ long long atoll(const char* str) {
 double atof(const char* str) {
 	if(str == NULL)
 		return 0;
-	bool minus;
-	str = _ato_prepare(str, &minus);
-	double out = 0.0;
-	for(; isdigit(*str); ++str) {
-		out *= 10.0;
-		out += (*str - '0');
-	}
-	//@todo : parse exponent chars
-	if(*str == '.') {
-		++str;
-		double j = 0.1;
-		for(; isdigit(*str); ++str, j *= 0.1)
-			out += (double)(*str - '0') * j;
-	}
-	return minus ? -out : out;
+	return strtod(str, NULL);
 }
 
 
@@ -220,7 +232,7 @@ static unsigned long strtoxl(const char *nptr, const char **endptr, int ibase, i
     }
 
     if (ibase == 16) {
-        if (c == '0' && (*p == 'x' || *p == 'X')) {
+        if (c == '0' && (*p == 'x' || *p == 'X') && isxdigit((int)(unsigned char)p[1])) {
             ++p;
             c = *p++;
         }
@@ -259,13 +271,13 @@ static unsigned long strtoxl(const char *nptr, const char **endptr, int ibase, i
             p = nptr;
         }
         number = 0L;
-    } else if ((flags & FL_OVERFLOW) || (!(flags & FL_UNSIGNED) && (((flags & FL_NEG) && (number > -LONG_MAX)) || (!(flags & FL_NEG) && (number > LONG_MAX))))) {
+    } else if ((flags & FL_OVERFLOW) || (!(flags & FL_UNSIGNED) && (((flags & FL_NEG) && (number > (0UL + LONG_MAX + 1))) || (!(flags & FL_NEG) && (number > LONG_MAX))))) {
         errno = ERANGE;
 
         if (flags & FL_UNSIGNED) {
             number = ULONG_MAX;
         } else if (flags & FL_NEG) {
-            number = (unsigned long)(-LONG_MAX);
+            number = (0UL + LONG_MAX + 1);
         } else {
             number = LONG_MAX;
         }
@@ -275,8 +287,8 @@ static unsigned long strtoxl(const char *nptr, const char **endptr, int ibase, i
         *endptr = p;
     }
 
-    if (flags & FL_NEG) {
-        number = (unsigned long)(-(long)number);
+    if ((flags & FL_NEG) && !((flags & FL_OVERFLOW) && (flags & FL_UNSIGNED))) {
+        number = 0UL - number;
     }
 
     return number;
@@ -348,12 +360,16 @@ char * realpath(const char * file_name, char *resolved_name)
         ** to _file_path()
         */
         temp_path = malloc(tmp_len + 2);
+        if (temp_path == NULL)
+            return NULL;
         strcpy(temp_path, file_name);
-        temp_path[2] = '\\';
+        strcat(temp_path, "\\");
     }
     else if (tmp_len == 3 && file_name[1] == ':' && file_name[2] == '\\')
     {
         temp_path = malloc(tmp_len + 1);
+        if (temp_path == NULL)
+            return NULL;
         strcpy(temp_path, file_name);
     }
     else

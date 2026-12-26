@@ -34,6 +34,11 @@ extern time_t time(time_t* timer);
 extern struct tm* localtime(const time_t* timer);
 extern struct tm* gmtime(const time_t* timer);
 extern time_t mktime(struct tm *tm);
+extern double difftime(time_t time1, time_t time0);
+
+extern char*  asctime(const struct tm* tm);
+extern char*  ctime(const time_t* timer);
+extern size_t strftime(char* s, size_t max, const char* format, const struct tm* tm);
 
 #ifdef __cplusplus
 }

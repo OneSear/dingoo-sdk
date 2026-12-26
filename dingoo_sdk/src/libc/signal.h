@@ -36,6 +36,8 @@ extern "C"
 #define SIGXFSZ   28
 #define _SIGCOUNT SIGXFSZ
 
+typedef int sig_atomic_t;
+
 extern int   raise(int sig);
 extern void* signal(int sig, void (*func)(int));
 

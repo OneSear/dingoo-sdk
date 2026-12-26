@@ -92,7 +92,7 @@ char* strncpy(char* outDest, const const char* inSrc, size_t inLength) {
 	if((outDest == NULL) || (inSrc == NULL))
 		return NULL;
 	size_t i;
-	for(i = 0; (inSrc[i] != '\0') && (i < inLength); i++)
+	for(i = 0; (i < inLength) && (inSrc[i] != '\0'); i++)
 		outDest[i] = inSrc[i];
 	for(; i < inLength; i++)
 		outDest[i] = '\0';
@@ -138,6 +138,21 @@ int _strcmp(const char* inStr0, const char* inStr1) {
 			return 0;
 	}
 	return ((unsigned char)inStr0[i] - (unsigned char)inStr1[i]);
+}
+
+// The functions that are "weak" in the SDK came late: an application that already has its own keeps it.
+int strcmp(const char* inStr0, const char* inStr1) __attribute__((weak, alias("_strcmp")));
+
+// The order of the letters is that of their codes, as in the "C" locale.
+__attribute__((weak)) int strcoll(const char* inStr0, const char* inStr1) {
+	return strcmp(inStr0, inStr1);
+}
+
+__attribute__((weak)) size_t strxfrm(char* outDest, const char* inSrc, size_t inLength) {
+	size_t tempLen = strlen(inSrc);
+	if(tempLen < inLength)
+		memcpy(outDest, inSrc, (tempLen + 1));
+	return tempLen;
 }
 
 int strncmp(const char* inStr0, const char* inStr1, size_t inLength) {
