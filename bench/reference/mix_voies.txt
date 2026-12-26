@@ -20,11 +20,11 @@ Mix_SetPosition(270), son a gauche : gauche : ok
 Mix_SetPosition(270), son a gauche : droite : ok
 Mix_SetPosition(-90), pareil : gauche : ok
 Mix_SetPosition(-90), pareil : droite : ok
-ROW|4 voies, 1024 echantillons|73550
-ROW|4 voies avec panoramique, 1024 echantillons|143547
+ROW|4 voies, 1024 echantillons|73523
+ROW|4 voies avec panoramique, 1024 echantillons|143338
 mono, 1001 echantillons, Mix_SetDistance() : ecritures apres le son : ok
 Mix_AllocateChannels(0) : ok
 Mix_Volume(-1, 64) sans voie : ok
   1 images 784ffd1f, son : 432128 octets c5ef6e9f, 0 fichiers lus, 4 taches
-  memoire : 435420 octets de code et de variables, 92575 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 435516 octets de code et de variables, 92575 reserves au plus, 0 a la fin en 0 blocs
   fin normale
