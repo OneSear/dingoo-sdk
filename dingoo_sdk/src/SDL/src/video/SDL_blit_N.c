@@ -146,7 +146,7 @@ static vector unsigned char calc_swizzle32(const SDL_PixelFormat *srcfmt,
     return(vswiz);
 }
 
-static void Blit_RGB888_RGB565(SDL_BlitInfo *info);
+static void BlitBGR32to565(SDL_BlitInfo *info);
 static void Blit_RGB888_RGB565Altivec(SDL_BlitInfo *info) {
     int height = info->d_height;
     Uint8 *src = (Uint8 *) info->s_pixels;
@@ -538,7 +538,6 @@ static void Blit_RGB555_32Altivec(SDL_BlitInfo *info) {
 }
 
 static void BlitNtoNKey(SDL_BlitInfo *info);
-static void BlitNtoNKeyCopyAlpha(SDL_BlitInfo *info);
 static void Blit32to32KeyAltivec(SDL_BlitInfo *info)
 {
     int height = info->d_height;
@@ -561,11 +560,7 @@ static void Blit32to32KeyAltivec(SDL_BlitInfo *info)
     vector unsigned int vrgbmask;
     vpermute = calc_swizzle32(srcfmt, dstfmt);
     if (info->d_width < 16) {
-        if(copy_alpha) {
-            BlitNtoNKeyCopyAlpha(info);
-        } else {
-            BlitNtoNKey(info);
-        }
+        BlitNtoNKey(info);
         return;
     }
     vzero = vec_splat_u8(0);
@@ -861,363 +856,153 @@ static Uint32 GetBlitFeatures( void )
 #include "../hermes/HeadMMX.h"
 #include "../hermes/HeadX86.h"
 
-#else
+#endif /* SDL_HERMES_BLITTERS */
 
-/* Special optimized blit for RGB 8-8-8 --> RGB 3-3-2 */
-#define RGB888_RGB332(dst, src) { \
-	dst = (Uint8)((((src)&0x00E00000)>>16)| \
-	              (((src)&0x0000E000)>>11)| \
-	              (((src)&0x000000C0)>>6)); \
-}
-static void Blit_RGB888_index8(SDL_BlitInfo *info)
+/* When the pixels of both surfaces share some memory, they have to be converted
+   one by one, from the first one to the last one */
+static int PixelsApart(const SDL_BlitInfo *info)
 {
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint32 *src;
-	const Uint8 *map;
-	Uint8 *dst;
-	int srcskip, dstskip;
+	int srcpitch = info->d_width * info->src->BytesPerPixel + info->s_skip;
+	int dstpitch = info->d_width * info->dst->BytesPerPixel + info->d_skip;
 
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = (Uint32 *)info->s_pixels;
-	srcskip = info->s_skip/4;
-	dst = info->d_pixels;
-	dstskip = info->d_skip;
-	map = info->table;
+	return __blocks_apart(info->s_pixels, info->d_height * srcpitch,
+			      info->d_pixels, info->d_height * dstpitch);
+}
+static void BlitNtoN(SDL_BlitInfo *info);
 
-	if ( map == NULL ) {
-		while ( height-- ) {
-#ifdef USE_DUFFS_LOOP
-			DUFFS_LOOP(
-				RGB888_RGB332(*dst++, *src);
-			, width);
-#else
-			for ( c=width/4; c; --c ) {
-				/* Pack RGB into 8bit pixel */
-				++src;
-				RGB888_RGB332(*dst++, *src);
-				++src;
-				RGB888_RGB332(*dst++, *src);
-				++src;
-				RGB888_RGB332(*dst++, *src);
-				++src;
-			}
-			switch ( width & 3 ) {
-				case 3:
-					RGB888_RGB332(*dst++, *src);
-					++src;
-				case 2:
-					RGB888_RGB332(*dst++, *src);
-					++src;
-				case 1:
-					RGB888_RGB332(*dst++, *src);
-					++src;
-			}
-#endif /* USE_DUFFS_LOOP */
-			src += srcskip;
-			dst += dstskip;
+/*
+ * Conversions of 24 or 32-bit pixels, with 8 bits per component, to RGB 5-6-5:
+ * most images are loaded in one of these formats, and the screen has this one.
+ */
+#define PACK_565(r, g, b)	(((r) & 0xf800) | ((g) & 0x07e0) | ((b) & 0x001f))
+
+/* Converts 4 pixels: either red or blue is in their lowest bits.  Four pixels
+   of 24 bits are in three words, that must be aligned. */
+static __inline__ void ConvertFourTo565(Uint16 *dst, const Uint8 *src, int srcbpp,
+							int red_first)
+{
+	Uint32 a = __word_at(src, 0);
+	Uint32 b = __word_at(src, 1);
+	Uint32 c = __word_at(src, 2);
+
+	if ( srcbpp == 4 ) {
+		Uint32 d = __word_at(src, 3);
+		if ( red_first ) {
+			dst[0] = PACK_565(a << 8, a >> 5, a >> 19);
+			dst[1] = PACK_565(b << 8, b >> 5, b >> 19);
+			dst[2] = PACK_565(c << 8, c >> 5, c >> 19);
+			dst[3] = PACK_565(d << 8, d >> 5, d >> 19);
+		} else {
+			dst[0] = PACK_565(a >> 8, a >> 5, a >> 3);
+			dst[1] = PACK_565(b >> 8, b >> 5, b >> 3);
+			dst[2] = PACK_565(c >> 8, c >> 5, c >> 3);
+			dst[3] = PACK_565(d >> 8, d >> 5, d >> 3);
 		}
+	} else if ( red_first ) {
+		dst[0] = PACK_565(a << 8, a >> 5, a >> 19);
+		dst[1] = PACK_565(a >> 16, b << 3, b >> 11);
+		dst[2] = PACK_565(b >> 8, b >> 21, c >> 3);
+		dst[3] = PACK_565(c, c >> 13, c >> 27);
 	} else {
-		int Pixel;
-
-		while ( height-- ) {
-#ifdef USE_DUFFS_LOOP
-			DUFFS_LOOP(
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-			, width);
-#else
-			for ( c=width/4; c; --c ) {
-				/* Pack RGB into 8bit pixel */
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-			}
-			switch ( width & 3 ) {
-				case 3:
-					RGB888_RGB332(Pixel, *src);
-					*dst++ = map[Pixel];
-					++src;
-				case 2:
-					RGB888_RGB332(Pixel, *src);
-					*dst++ = map[Pixel];
-					++src;
-				case 1:
-					RGB888_RGB332(Pixel, *src);
-					*dst++ = map[Pixel];
-					++src;
-			}
-#endif /* USE_DUFFS_LOOP */
-			src += srcskip;
-			dst += dstskip;
-		}
+		dst[0] = PACK_565(a >> 8, a >> 5, a >> 3);
+		dst[1] = PACK_565(b, b << 3, a >> 27);
+		dst[2] = PACK_565(c << 8, b >> 21, b >> 19);
+		dst[3] = PACK_565(c >> 16, c >> 13, c >> 11);
 	}
 }
-/* Special optimized blit for RGB 8-8-8 --> RGB 5-5-5 */
-#define RGB888_RGB555(dst, src) { \
-	*(Uint16 *)(dst) = (Uint16)((((*src)&0x00F80000)>>9)| \
-	                            (((*src)&0x0000F800)>>6)| \
-	                            (((*src)&0x000000F8)>>3)); \
-}
-#define RGB888_RGB555_TWO(dst, src) { \
-	*(Uint32 *)(dst) = (((((src[HI])&0x00F80000)>>9)| \
-	                     (((src[HI])&0x0000F800)>>6)| \
-	                     (((src[HI])&0x000000F8)>>3))<<16)| \
-	                     (((src[LO])&0x00F80000)>>9)| \
-	                     (((src[LO])&0x0000F800)>>6)| \
-	                     (((src[LO])&0x000000F8)>>3); \
-}
-static void Blit_RGB888_RGB555(SDL_BlitInfo *info)
-{
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint32 *src;
-	Uint16 *dst;
-	int srcskip, dstskip;
 
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = (Uint32 *)info->s_pixels;
-	srcskip = info->s_skip/4;
-	dst = (Uint16 *)info->d_pixels;
-	dstskip = info->d_skip/2;
-
-#ifdef USE_DUFFS_LOOP
-	while ( height-- ) {
-		DUFFS_LOOP(
-			RGB888_RGB555(dst, src);
-			++src;
-			++dst;
-		, width);
-		src += srcskip;
-		dst += dstskip;
-	}
-#else
-	/* Memory align at 4-byte boundary, if necessary */
-	if ( (long)dst & 0x03 ) {
-		/* Don't do anything if width is 0 */
-		if ( width == 0 ) {
-			return;
-		}
-		--width;
-
-		while ( height-- ) {
-			/* Perform copy alignment */
-			RGB888_RGB555(dst, src);
-			++src;
-			++dst;
-
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				RGB888_RGB555_TWO(dst, src);
-				src += 2;
-				dst += 2;
-				RGB888_RGB555_TWO(dst, src);
-				src += 2;
-				dst += 2;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					RGB888_RGB555(dst, src);
-					++src;
-					++dst;
-				case 2:
-					RGB888_RGB555_TWO(dst, src);
-					src += 2;
-					dst += 2;
-					break;
-				case 1:
-					RGB888_RGB555(dst, src);
-					++src;
-					++dst;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	} else { 
-		while ( height-- ) {
-			/* Copy in 4 pixel chunks */
-			for ( c=width/4; c; --c ) {
-				RGB888_RGB555_TWO(dst, src);
-				src += 2;
-				dst += 2;
-				RGB888_RGB555_TWO(dst, src);
-				src += 2;
-				dst += 2;
-			}
-			/* Get any leftovers */
-			switch (width & 3) {
-				case 3:
-					RGB888_RGB555(dst, src);
-					++src;
-					++dst;
-				case 2:
-					RGB888_RGB555_TWO(dst, src);
-					src += 2;
-					dst += 2;
-					break;
-				case 1:
-					RGB888_RGB555(dst, src);
-					++src;
-					++dst;
-					break;
-			}
-			src += srcskip;
-			dst += dstskip;
-		}
-	}
-#endif /* USE_DUFFS_LOOP */
-}
-/* Special optimized blit for RGB 8-8-8 --> RGB 5-6-5 */
-#define RGB888_RGB565(dst, src) { \
-	*(Uint16 *)(dst) = (Uint16)((((*src)&0x00F80000)>>8)| \
-	                            (((*src)&0x0000FC00)>>5)| \
-	                            (((*src)&0x000000F8)>>3)); \
-}
-/* Converts 4 pixels */
-#define RGB888_RGB565_FOUR(dst, src)					\
-do {									\
-	Uint32 a = __word_at(src, 0);				\
-	Uint32 b = __word_at(src, 1);				\
-	Uint32 c = __word_at(src, 2);				\
-	Uint32 d = __word_at(src, 3);				\
-	(dst)[0] = (a >> 8 & 0xf800) | (a >> 5 & 0x07e0) | (a >> 3 & 0x001f); \
-	(dst)[1] = (b >> 8 & 0xf800) | (b >> 5 & 0x07e0) | (b >> 3 & 0x001f); \
-	(dst)[2] = (c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x001f); \
-	(dst)[3] = (d >> 8 & 0xf800) | (d >> 5 & 0x07e0) | (d >> 3 & 0x001f); \
-} while(0)
-static void Blit_RGB888_RGB565(SDL_BlitInfo *info)
+static __inline__ void ConvertTo565(SDL_BlitInfo *info, int srcbpp, int red_first)
 {
 	int width = info->d_width;
 	int height = info->d_height;
-	Uint32 *src = (Uint32 *)info->s_pixels;
-	int srcskip = info->s_skip / 4;
+	Uint8 *src = info->s_pixels;
+	int srcskip = info->s_skip;
 	Uint16 *dst = (Uint16 *)info->d_pixels;
 	int dstskip = info->d_skip / 2;
 	/* Read the next row from memory while one is converted, if there is one */
-	int srcnext = width + srcskip;
+	int srcnext = width * srcbpp + srcskip;
 	int dstnext = width + dstskip;
-	int apart = __blocks_apart(src, height * srcnext * 4, dst, height * dstnext * 2);
 
+	if ( !PixelsApart(info) ) {
+		BlitNtoN(info);
+		return;
+	}
 	while ( height-- ) {
 		int n = width;
-		int head = (-(uintptr_t)dst & (DCACHE_LINE_SIZE - 1)) / 2;
 		if ( !height )
 			srcnext = dstnext = 0;
-		if ( apart && n - head >= 16 ) {
-			/* Whole cache lines: no need to read what they hold */
-			for ( n -= head; head > 0; --head, ++src, ++dst )
-				RGB888_RGB565(dst, src);
-			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
+		while ( n > 0 ) {
+			if ( n < 4 || (srcbpp == 3 ? ((uintptr_t)src & 3)
+						   : ((uintptr_t)dst & 7)) ) {
+				Uint32 red = src[red_first ? 0 : 2];
+				Uint32 green = src[1];
+				Uint32 blue = src[red_first ? 2 : 0];
+				*dst = PACK_565(red << 8, green << 3, blue >> 3);
+				--n;
+				src += srcbpp;
+				++dst;
+			} else if ( n < 16 || ((uintptr_t)dst & (DCACHE_LINE_SIZE-1)) ) {
 				__dcache_line_fetch(src + srcnext);
+				__dcache_line_fetch(dst + dstnext);
+				ConvertFourTo565(dst, src, srcbpp, red_first);
+				n -= 4;
+				src += 4 * srcbpp;
+				dst += 4;
+			} else do {
+				/* A whole cache line: no need to read what it holds */
 				__dcache_line_prepare(dst);
-				RGB888_RGB565_FOUR(dst, src);
-				RGB888_RGB565_FOUR(dst + 4, src + 4);
-				__dcache_line_fetch(src + srcnext + 8);
-				RGB888_RGB565_FOUR(dst + 8, src + 8);
-				RGB888_RGB565_FOUR(dst + 12, src + 12);
-			}
+				__dcache_line_fetch(src + srcnext);
+				ConvertFourTo565(dst, src, srcbpp, red_first);
+				ConvertFourTo565(dst + 4, src + 4*srcbpp, srcbpp, red_first);
+				__dcache_line_fetch(src + srcnext + 8*srcbpp);
+				ConvertFourTo565(dst + 8, src + 8*srcbpp, srcbpp, red_first);
+				ConvertFourTo565(dst + 12, src + 12*srcbpp, srcbpp, red_first);
+				n -= 16;
+				src += 16 * srcbpp;
+				dst += 16;
+			} while ( n >= 16 );
 		}
-		if ( n )
-			__dcache_line_fetch(dst + dstnext);
-		for ( ; n >= 4; n -= 4, src += 4, dst += 4 ) {
-			__dcache_line_fetch(src + srcnext + 3);
-			RGB888_RGB565_FOUR(dst, src);
-			__dcache_line_fetch(dst + dstnext + 3);
-		}
-		for ( ; n > 0; --n, ++src, ++dst )
-			RGB888_RGB565(dst, src);
 		src += srcskip;
 		dst += dstskip;
 	}
 }
 
-#endif /* SDL_HERMES_BLITTERS */
-
-
-/* Special optimized blit for RGB 5-6-5 --> 32-bit RGB surfaces */
-#define RGB565_32(dst, src, map) (map[src[LO]*2] + map[src[HI]*2+1])
-static void Blit_RGB565_32(SDL_BlitInfo *info, const Uint32 *map)
+static void BlitBGR24to565(SDL_BlitInfo *info)
 {
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint8 *src;
-	Uint32 *dst;
-	int srcskip, dstskip;
-
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = (Uint8 *)info->s_pixels;
-	srcskip = info->s_skip;
-	dst = (Uint32 *)info->d_pixels;
-	dstskip = info->d_skip/4;
-
-#ifdef USE_DUFFS_LOOP
-	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-			*dst++ = RGB565_32(dst, src, map);
-			src += 2;
-		},
-		width);
-		src += srcskip;
-		dst += dstskip;
-	}
-#else
-	while ( height-- ) {
-		/* Copy in 4 pixel chunks */
-		for ( c=width/4; c; --c ) {
-			*dst++ = RGB565_32(dst, src, map);
-			src += 2;
-			*dst++ = RGB565_32(dst, src, map);
-			src += 2;
-			*dst++ = RGB565_32(dst, src, map);
-			src += 2;
-			*dst++ = RGB565_32(dst, src, map);
-			src += 2;
-		}
-		/* Get any leftovers */
-		switch (width & 3) {
-			case 3:
-				*dst++ = RGB565_32(dst, src, map);
-				src += 2;
-			case 2:
-				*dst++ = RGB565_32(dst, src, map);
-				src += 2;
-			case 1:
-				*dst++ = RGB565_32(dst, src, map);
-				src += 2;
-				break;
-		}
-		src += srcskip;
-		dst += dstskip;
-	}
-#endif /* USE_DUFFS_LOOP */
+	ConvertTo565(info, 3, 0);
+}
+static void BlitRGB24to565(SDL_BlitInfo *info)
+{
+	ConvertTo565(info, 3, 1);
+}
+static void BlitBGR32to565(SDL_BlitInfo *info)
+{
+	ConvertTo565(info, 4, 0);
+}
+static void BlitRGB32to565(SDL_BlitInfo *info)
+{
+	ConvertTo565(info, 4, 1);
 }
 
-/* Special optimized blit for RGB 5-6-5 --> ARGB 8-8-8-8 */
+/* Is there a function above for these formats? */
+static SDL_loblit Find565Blit(const SDL_PixelFormat *srcfmt, const SDL_PixelFormat *dstfmt)
+{
+	int red_first = (srcfmt->Rmask == 0xff);
+
+	if ( srcfmt->BytesPerPixel < 3 || !IS_RGB565(dstfmt) || dstfmt->Amask ||
+	     srcfmt->Gmask != 0xff00 || srcfmt->Rmask + srcfmt->Bmask != 0xff00ff ||
+	     (!red_first && srcfmt->Bmask != 0xff) ) {
+		return NULL;
+	}
+	if ( srcfmt->BytesPerPixel == 3 ) {
+		return red_first ? BlitRGB24to565 : BlitBGR24to565;
+	}
+	return red_first ? BlitRGB32to565 : BlitBGR32to565;
+}
+
+
+/* RGB 5-6-5 --> ARGB 8-8-8-8: what the low byte and the high byte of a pixel
+   give, to be added.  Red and blue go up to 255, and green up to 254. */
 static const Uint32 RGB565_ARGB8888_LUT[512] = {
 		0x00000000, 0xff000000, 0x00000008, 0xff002000,
 		0x00000010, 0xff004000, 0x00000018, 0xff006100,
@@ -1348,753 +1133,462 @@ static const Uint32 RGB565_ARGB8888_LUT[512] = {
 		0x00001ce6, 0xffff8100, 0x00001cee, 0xffffa100,
 		0x00001cf6, 0xffffc200, 0x00001cff, 0xffffe200
 };
-static void Blit_RGB565_ARGB8888(SDL_BlitInfo *info)
-{
-    Blit_RGB565_32(info, RGB565_ARGB8888_LUT);
-}
-
-/* Special optimized blit for RGB 5-6-5 --> ABGR 8-8-8-8 */
-static const Uint32 RGB565_ABGR8888_LUT[512] = {
-		0xff000000, 0x00000000, 0xff080000, 0x00002000,
-		0xff100000, 0x00004000, 0xff180000, 0x00006100,
-		0xff200000, 0x00008100, 0xff290000, 0x0000a100,
-		0xff310000, 0x0000c200, 0xff390000, 0x0000e200,
-		0xff410000, 0x00000008, 0xff4a0000, 0x00002008,
-		0xff520000, 0x00004008, 0xff5a0000, 0x00006108,
-		0xff620000, 0x00008108, 0xff6a0000, 0x0000a108,
-		0xff730000, 0x0000c208, 0xff7b0000, 0x0000e208,
-		0xff830000, 0x00000010, 0xff8b0000, 0x00002010,
-		0xff940000, 0x00004010, 0xff9c0000, 0x00006110,
-		0xffa40000, 0x00008110, 0xffac0000, 0x0000a110,
-		0xffb40000, 0x0000c210, 0xffbd0000, 0x0000e210,
-		0xffc50000, 0x00000018, 0xffcd0000, 0x00002018,
-		0xffd50000, 0x00004018, 0xffde0000, 0x00006118,
-		0xffe60000, 0x00008118, 0xffee0000, 0x0000a118,
-		0xfff60000, 0x0000c218, 0xffff0000, 0x0000e218,
-		0xff000400, 0x00000020, 0xff080400, 0x00002020,
-		0xff100400, 0x00004020, 0xff180400, 0x00006120,
-		0xff200400, 0x00008120, 0xff290400, 0x0000a120,
-		0xff310400, 0x0000c220, 0xff390400, 0x0000e220,
-		0xff410400, 0x00000029, 0xff4a0400, 0x00002029,
-		0xff520400, 0x00004029, 0xff5a0400, 0x00006129,
-		0xff620400, 0x00008129, 0xff6a0400, 0x0000a129,
-		0xff730400, 0x0000c229, 0xff7b0400, 0x0000e229,
-		0xff830400, 0x00000031, 0xff8b0400, 0x00002031,
-		0xff940400, 0x00004031, 0xff9c0400, 0x00006131,
-		0xffa40400, 0x00008131, 0xffac0400, 0x0000a131,
-		0xffb40400, 0x0000c231, 0xffbd0400, 0x0000e231,
-		0xffc50400, 0x00000039, 0xffcd0400, 0x00002039,
-		0xffd50400, 0x00004039, 0xffde0400, 0x00006139,
-		0xffe60400, 0x00008139, 0xffee0400, 0x0000a139,
-		0xfff60400, 0x0000c239, 0xffff0400, 0x0000e239,
-		0xff000800, 0x00000041, 0xff080800, 0x00002041,
-		0xff100800, 0x00004041, 0xff180800, 0x00006141,
-		0xff200800, 0x00008141, 0xff290800, 0x0000a141,
-		0xff310800, 0x0000c241, 0xff390800, 0x0000e241,
-		0xff410800, 0x0000004a, 0xff4a0800, 0x0000204a,
-		0xff520800, 0x0000404a, 0xff5a0800, 0x0000614a,
-		0xff620800, 0x0000814a, 0xff6a0800, 0x0000a14a,
-		0xff730800, 0x0000c24a, 0xff7b0800, 0x0000e24a,
-		0xff830800, 0x00000052, 0xff8b0800, 0x00002052,
-		0xff940800, 0x00004052, 0xff9c0800, 0x00006152,
-		0xffa40800, 0x00008152, 0xffac0800, 0x0000a152,
-		0xffb40800, 0x0000c252, 0xffbd0800, 0x0000e252,
-		0xffc50800, 0x0000005a, 0xffcd0800, 0x0000205a,
-		0xffd50800, 0x0000405a, 0xffde0800, 0x0000615a,
-		0xffe60800, 0x0000815a, 0xffee0800, 0x0000a15a,
-		0xfff60800, 0x0000c25a, 0xffff0800, 0x0000e25a,
-		0xff000c00, 0x00000062, 0xff080c00, 0x00002062,
-		0xff100c00, 0x00004062, 0xff180c00, 0x00006162,
-		0xff200c00, 0x00008162, 0xff290c00, 0x0000a162,
-		0xff310c00, 0x0000c262, 0xff390c00, 0x0000e262,
-		0xff410c00, 0x0000006a, 0xff4a0c00, 0x0000206a,
-		0xff520c00, 0x0000406a, 0xff5a0c00, 0x0000616a,
-		0xff620c00, 0x0000816a, 0xff6a0c00, 0x0000a16a,
-		0xff730c00, 0x0000c26a, 0xff7b0c00, 0x0000e26a,
-		0xff830c00, 0x00000073, 0xff8b0c00, 0x00002073,
-		0xff940c00, 0x00004073, 0xff9c0c00, 0x00006173,
-		0xffa40c00, 0x00008173, 0xffac0c00, 0x0000a173,
-		0xffb40c00, 0x0000c273, 0xffbd0c00, 0x0000e273,
-		0xffc50c00, 0x0000007b, 0xffcd0c00, 0x0000207b,
-		0xffd50c00, 0x0000407b, 0xffde0c00, 0x0000617b,
-		0xffe60c00, 0x0000817b, 0xffee0c00, 0x0000a17b,
-		0xfff60c00, 0x0000c27b, 0xffff0c00, 0x0000e27b,
-		0xff001000, 0x00000083, 0xff081000, 0x00002083,
-		0xff101000, 0x00004083, 0xff181000, 0x00006183,
-		0xff201000, 0x00008183, 0xff291000, 0x0000a183,
-		0xff311000, 0x0000c283, 0xff391000, 0x0000e283,
-		0xff411000, 0x0000008b, 0xff4a1000, 0x0000208b,
-		0xff521000, 0x0000408b, 0xff5a1000, 0x0000618b,
-		0xff621000, 0x0000818b, 0xff6a1000, 0x0000a18b,
-		0xff731000, 0x0000c28b, 0xff7b1000, 0x0000e28b,
-		0xff831000, 0x00000094, 0xff8b1000, 0x00002094,
-		0xff941000, 0x00004094, 0xff9c1000, 0x00006194,
-		0xffa41000, 0x00008194, 0xffac1000, 0x0000a194,
-		0xffb41000, 0x0000c294, 0xffbd1000, 0x0000e294,
-		0xffc51000, 0x0000009c, 0xffcd1000, 0x0000209c,
-		0xffd51000, 0x0000409c, 0xffde1000, 0x0000619c,
-		0xffe61000, 0x0000819c, 0xffee1000, 0x0000a19c,
-		0xfff61000, 0x0000c29c, 0xffff1000, 0x0000e29c,
-		0xff001400, 0x000000a4, 0xff081400, 0x000020a4,
-		0xff101400, 0x000040a4, 0xff181400, 0x000061a4,
-		0xff201400, 0x000081a4, 0xff291400, 0x0000a1a4,
-		0xff311400, 0x0000c2a4, 0xff391400, 0x0000e2a4,
-		0xff411400, 0x000000ac, 0xff4a1400, 0x000020ac,
-		0xff521400, 0x000040ac, 0xff5a1400, 0x000061ac,
-		0xff621400, 0x000081ac, 0xff6a1400, 0x0000a1ac,
-		0xff731400, 0x0000c2ac, 0xff7b1400, 0x0000e2ac,
-		0xff831400, 0x000000b4, 0xff8b1400, 0x000020b4,
-		0xff941400, 0x000040b4, 0xff9c1400, 0x000061b4,
-		0xffa41400, 0x000081b4, 0xffac1400, 0x0000a1b4,
-		0xffb41400, 0x0000c2b4, 0xffbd1400, 0x0000e2b4,
-		0xffc51400, 0x000000bd, 0xffcd1400, 0x000020bd,
-		0xffd51400, 0x000040bd, 0xffde1400, 0x000061bd,
-		0xffe61400, 0x000081bd, 0xffee1400, 0x0000a1bd,
-		0xfff61400, 0x0000c2bd, 0xffff1400, 0x0000e2bd,
-		0xff001800, 0x000000c5, 0xff081800, 0x000020c5,
-		0xff101800, 0x000040c5, 0xff181800, 0x000061c5,
-		0xff201800, 0x000081c5, 0xff291800, 0x0000a1c5,
-		0xff311800, 0x0000c2c5, 0xff391800, 0x0000e2c5,
-		0xff411800, 0x000000cd, 0xff4a1800, 0x000020cd,
-		0xff521800, 0x000040cd, 0xff5a1800, 0x000061cd,
-		0xff621800, 0x000081cd, 0xff6a1800, 0x0000a1cd,
-		0xff731800, 0x0000c2cd, 0xff7b1800, 0x0000e2cd,
-		0xff831800, 0x000000d5, 0xff8b1800, 0x000020d5,
-		0xff941800, 0x000040d5, 0xff9c1800, 0x000061d5,
-		0xffa41800, 0x000081d5, 0xffac1800, 0x0000a1d5,
-		0xffb41800, 0x0000c2d5, 0xffbd1800, 0x0000e2d5,
-		0xffc51800, 0x000000de, 0xffcd1800, 0x000020de,
-		0xffd51800, 0x000040de, 0xffde1800, 0x000061de,
-		0xffe61800, 0x000081de, 0xffee1800, 0x0000a1de,
-		0xfff61800, 0x0000c2de, 0xffff1800, 0x0000e2de,
-		0xff001c00, 0x000000e6, 0xff081c00, 0x000020e6,
-		0xff101c00, 0x000040e6, 0xff181c00, 0x000061e6,
-		0xff201c00, 0x000081e6, 0xff291c00, 0x0000a1e6,
-		0xff311c00, 0x0000c2e6, 0xff391c00, 0x0000e2e6,
-		0xff411c00, 0x000000ee, 0xff4a1c00, 0x000020ee,
-		0xff521c00, 0x000040ee, 0xff5a1c00, 0x000061ee,
-		0xff621c00, 0x000081ee, 0xff6a1c00, 0x0000a1ee,
-		0xff731c00, 0x0000c2ee, 0xff7b1c00, 0x0000e2ee,
-		0xff831c00, 0x000000f6, 0xff8b1c00, 0x000020f6,
-		0xff941c00, 0x000040f6, 0xff9c1c00, 0x000061f6,
-		0xffa41c00, 0x000081f6, 0xffac1c00, 0x0000a1f6,
-		0xffb41c00, 0x0000c2f6, 0xffbd1c00, 0x0000e2f6,
-		0xffc51c00, 0x000000ff, 0xffcd1c00, 0x000020ff,
-		0xffd51c00, 0x000040ff, 0xffde1c00, 0x000061ff,
-		0xffe61c00, 0x000081ff, 0xffee1c00, 0x0000a1ff,
-		0xfff61c00, 0x0000c2ff, 0xffff1c00, 0x0000e2ff
+/*
+ * Conversions between any pixels of 16, 24 and 32 bits, and to 8 bits
+ *
+ * The bits of a component move by the same distance in every pixel, and
+ * components that move by the same distance go together: with alpha or not,
+ * three moves are enough for the usual formats.
+ *
+ * Pixels are first put at the top of a 32-bit word, so that at most one of these
+ * moves is to the left.
+ */
+struct pixel_moves {
+	Uint32 mask[4];		/* the bits, in this word... */
+	int left[4], right[4];	/* ...and how far they go, one way or the other */
+	Uint32 set;		/* the bits that are always set: alpha */
 };
-static void Blit_RGB565_ABGR8888(SDL_BlitInfo *info)
+
+/* How far the pixels are moved to be at the top of a word */
+#define TOP_BITS(bpp)	(32 - 8*(bpp))
+
+/* Finds how to convert pixels that are 'top' bits higher than usual.
+   Returns 1 if there are three moves, and only the last one may go left.
+   Otherwise there are four, for red, green, blue and alpha: returns 0. */
+static int FindMoves(struct pixel_moves *moves, const SDL_PixelFormat *srcfmt,
+				const SDL_PixelFormat *dstfmt, int top)
 {
-    Blit_RGB565_32(info, RGB565_ABGR8888_LUT);
-}
+	Uint32 srcmask[4], dstmask[4];
+	struct pixel_moves few;
+	int i, k;
 
-/* Special optimized blit for RGB 5-6-5 --> RGBA 8-8-8-8 */
-static const Uint32 RGB565_RGBA8888_LUT[512] = {
-		0x000000ff, 0x00000000, 0x000008ff, 0x00200000,
-		0x000010ff, 0x00400000, 0x000018ff, 0x00610000,
-		0x000020ff, 0x00810000, 0x000029ff, 0x00a10000,
-		0x000031ff, 0x00c20000, 0x000039ff, 0x00e20000,
-		0x000041ff, 0x08000000, 0x00004aff, 0x08200000,
-		0x000052ff, 0x08400000, 0x00005aff, 0x08610000,
-		0x000062ff, 0x08810000, 0x00006aff, 0x08a10000,
-		0x000073ff, 0x08c20000, 0x00007bff, 0x08e20000,
-		0x000083ff, 0x10000000, 0x00008bff, 0x10200000,
-		0x000094ff, 0x10400000, 0x00009cff, 0x10610000,
-		0x0000a4ff, 0x10810000, 0x0000acff, 0x10a10000,
-		0x0000b4ff, 0x10c20000, 0x0000bdff, 0x10e20000,
-		0x0000c5ff, 0x18000000, 0x0000cdff, 0x18200000,
-		0x0000d5ff, 0x18400000, 0x0000deff, 0x18610000,
-		0x0000e6ff, 0x18810000, 0x0000eeff, 0x18a10000,
-		0x0000f6ff, 0x18c20000, 0x0000ffff, 0x18e20000,
-		0x000400ff, 0x20000000, 0x000408ff, 0x20200000,
-		0x000410ff, 0x20400000, 0x000418ff, 0x20610000,
-		0x000420ff, 0x20810000, 0x000429ff, 0x20a10000,
-		0x000431ff, 0x20c20000, 0x000439ff, 0x20e20000,
-		0x000441ff, 0x29000000, 0x00044aff, 0x29200000,
-		0x000452ff, 0x29400000, 0x00045aff, 0x29610000,
-		0x000462ff, 0x29810000, 0x00046aff, 0x29a10000,
-		0x000473ff, 0x29c20000, 0x00047bff, 0x29e20000,
-		0x000483ff, 0x31000000, 0x00048bff, 0x31200000,
-		0x000494ff, 0x31400000, 0x00049cff, 0x31610000,
-		0x0004a4ff, 0x31810000, 0x0004acff, 0x31a10000,
-		0x0004b4ff, 0x31c20000, 0x0004bdff, 0x31e20000,
-		0x0004c5ff, 0x39000000, 0x0004cdff, 0x39200000,
-		0x0004d5ff, 0x39400000, 0x0004deff, 0x39610000,
-		0x0004e6ff, 0x39810000, 0x0004eeff, 0x39a10000,
-		0x0004f6ff, 0x39c20000, 0x0004ffff, 0x39e20000,
-		0x000800ff, 0x41000000, 0x000808ff, 0x41200000,
-		0x000810ff, 0x41400000, 0x000818ff, 0x41610000,
-		0x000820ff, 0x41810000, 0x000829ff, 0x41a10000,
-		0x000831ff, 0x41c20000, 0x000839ff, 0x41e20000,
-		0x000841ff, 0x4a000000, 0x00084aff, 0x4a200000,
-		0x000852ff, 0x4a400000, 0x00085aff, 0x4a610000,
-		0x000862ff, 0x4a810000, 0x00086aff, 0x4aa10000,
-		0x000873ff, 0x4ac20000, 0x00087bff, 0x4ae20000,
-		0x000883ff, 0x52000000, 0x00088bff, 0x52200000,
-		0x000894ff, 0x52400000, 0x00089cff, 0x52610000,
-		0x0008a4ff, 0x52810000, 0x0008acff, 0x52a10000,
-		0x0008b4ff, 0x52c20000, 0x0008bdff, 0x52e20000,
-		0x0008c5ff, 0x5a000000, 0x0008cdff, 0x5a200000,
-		0x0008d5ff, 0x5a400000, 0x0008deff, 0x5a610000,
-		0x0008e6ff, 0x5a810000, 0x0008eeff, 0x5aa10000,
-		0x0008f6ff, 0x5ac20000, 0x0008ffff, 0x5ae20000,
-		0x000c00ff, 0x62000000, 0x000c08ff, 0x62200000,
-		0x000c10ff, 0x62400000, 0x000c18ff, 0x62610000,
-		0x000c20ff, 0x62810000, 0x000c29ff, 0x62a10000,
-		0x000c31ff, 0x62c20000, 0x000c39ff, 0x62e20000,
-		0x000c41ff, 0x6a000000, 0x000c4aff, 0x6a200000,
-		0x000c52ff, 0x6a400000, 0x000c5aff, 0x6a610000,
-		0x000c62ff, 0x6a810000, 0x000c6aff, 0x6aa10000,
-		0x000c73ff, 0x6ac20000, 0x000c7bff, 0x6ae20000,
-		0x000c83ff, 0x73000000, 0x000c8bff, 0x73200000,
-		0x000c94ff, 0x73400000, 0x000c9cff, 0x73610000,
-		0x000ca4ff, 0x73810000, 0x000cacff, 0x73a10000,
-		0x000cb4ff, 0x73c20000, 0x000cbdff, 0x73e20000,
-		0x000cc5ff, 0x7b000000, 0x000ccdff, 0x7b200000,
-		0x000cd5ff, 0x7b400000, 0x000cdeff, 0x7b610000,
-		0x000ce6ff, 0x7b810000, 0x000ceeff, 0x7ba10000,
-		0x000cf6ff, 0x7bc20000, 0x000cffff, 0x7be20000,
-		0x001000ff, 0x83000000, 0x001008ff, 0x83200000,
-		0x001010ff, 0x83400000, 0x001018ff, 0x83610000,
-		0x001020ff, 0x83810000, 0x001029ff, 0x83a10000,
-		0x001031ff, 0x83c20000, 0x001039ff, 0x83e20000,
-		0x001041ff, 0x8b000000, 0x00104aff, 0x8b200000,
-		0x001052ff, 0x8b400000, 0x00105aff, 0x8b610000,
-		0x001062ff, 0x8b810000, 0x00106aff, 0x8ba10000,
-		0x001073ff, 0x8bc20000, 0x00107bff, 0x8be20000,
-		0x001083ff, 0x94000000, 0x00108bff, 0x94200000,
-		0x001094ff, 0x94400000, 0x00109cff, 0x94610000,
-		0x0010a4ff, 0x94810000, 0x0010acff, 0x94a10000,
-		0x0010b4ff, 0x94c20000, 0x0010bdff, 0x94e20000,
-		0x0010c5ff, 0x9c000000, 0x0010cdff, 0x9c200000,
-		0x0010d5ff, 0x9c400000, 0x0010deff, 0x9c610000,
-		0x0010e6ff, 0x9c810000, 0x0010eeff, 0x9ca10000,
-		0x0010f6ff, 0x9cc20000, 0x0010ffff, 0x9ce20000,
-		0x001400ff, 0xa4000000, 0x001408ff, 0xa4200000,
-		0x001410ff, 0xa4400000, 0x001418ff, 0xa4610000,
-		0x001420ff, 0xa4810000, 0x001429ff, 0xa4a10000,
-		0x001431ff, 0xa4c20000, 0x001439ff, 0xa4e20000,
-		0x001441ff, 0xac000000, 0x00144aff, 0xac200000,
-		0x001452ff, 0xac400000, 0x00145aff, 0xac610000,
-		0x001462ff, 0xac810000, 0x00146aff, 0xaca10000,
-		0x001473ff, 0xacc20000, 0x00147bff, 0xace20000,
-		0x001483ff, 0xb4000000, 0x00148bff, 0xb4200000,
-		0x001494ff, 0xb4400000, 0x00149cff, 0xb4610000,
-		0x0014a4ff, 0xb4810000, 0x0014acff, 0xb4a10000,
-		0x0014b4ff, 0xb4c20000, 0x0014bdff, 0xb4e20000,
-		0x0014c5ff, 0xbd000000, 0x0014cdff, 0xbd200000,
-		0x0014d5ff, 0xbd400000, 0x0014deff, 0xbd610000,
-		0x0014e6ff, 0xbd810000, 0x0014eeff, 0xbda10000,
-		0x0014f6ff, 0xbdc20000, 0x0014ffff, 0xbde20000,
-		0x001800ff, 0xc5000000, 0x001808ff, 0xc5200000,
-		0x001810ff, 0xc5400000, 0x001818ff, 0xc5610000,
-		0x001820ff, 0xc5810000, 0x001829ff, 0xc5a10000,
-		0x001831ff, 0xc5c20000, 0x001839ff, 0xc5e20000,
-		0x001841ff, 0xcd000000, 0x00184aff, 0xcd200000,
-		0x001852ff, 0xcd400000, 0x00185aff, 0xcd610000,
-		0x001862ff, 0xcd810000, 0x00186aff, 0xcda10000,
-		0x001873ff, 0xcdc20000, 0x00187bff, 0xcde20000,
-		0x001883ff, 0xd5000000, 0x00188bff, 0xd5200000,
-		0x001894ff, 0xd5400000, 0x00189cff, 0xd5610000,
-		0x0018a4ff, 0xd5810000, 0x0018acff, 0xd5a10000,
-		0x0018b4ff, 0xd5c20000, 0x0018bdff, 0xd5e20000,
-		0x0018c5ff, 0xde000000, 0x0018cdff, 0xde200000,
-		0x0018d5ff, 0xde400000, 0x0018deff, 0xde610000,
-		0x0018e6ff, 0xde810000, 0x0018eeff, 0xdea10000,
-		0x0018f6ff, 0xdec20000, 0x0018ffff, 0xdee20000,
-		0x001c00ff, 0xe6000000, 0x001c08ff, 0xe6200000,
-		0x001c10ff, 0xe6400000, 0x001c18ff, 0xe6610000,
-		0x001c20ff, 0xe6810000, 0x001c29ff, 0xe6a10000,
-		0x001c31ff, 0xe6c20000, 0x001c39ff, 0xe6e20000,
-		0x001c41ff, 0xee000000, 0x001c4aff, 0xee200000,
-		0x001c52ff, 0xee400000, 0x001c5aff, 0xee610000,
-		0x001c62ff, 0xee810000, 0x001c6aff, 0xeea10000,
-		0x001c73ff, 0xeec20000, 0x001c7bff, 0xeee20000,
-		0x001c83ff, 0xf6000000, 0x001c8bff, 0xf6200000,
-		0x001c94ff, 0xf6400000, 0x001c9cff, 0xf6610000,
-		0x001ca4ff, 0xf6810000, 0x001cacff, 0xf6a10000,
-		0x001cb4ff, 0xf6c20000, 0x001cbdff, 0xf6e20000,
-		0x001cc5ff, 0xff000000, 0x001ccdff, 0xff200000,
-		0x001cd5ff, 0xff400000, 0x001cdeff, 0xff610000,
-		0x001ce6ff, 0xff810000, 0x001ceeff, 0xffa10000,
-		0x001cf6ff, 0xffc20000, 0x001cffff, 0xffe20000,
-};
-static void Blit_RGB565_RGBA8888(SDL_BlitInfo *info)
-{
-    Blit_RGB565_32(info, RGB565_RGBA8888_LUT);
-}
-
-/* Special optimized blit for RGB 5-6-5 --> BGRA 8-8-8-8 */
-static const Uint32 RGB565_BGRA8888_LUT[512] = {
-		0x00000000, 0x000000ff, 0x08000000, 0x002000ff,
-		0x10000000, 0x004000ff, 0x18000000, 0x006100ff,
-		0x20000000, 0x008100ff, 0x29000000, 0x00a100ff,
-		0x31000000, 0x00c200ff, 0x39000000, 0x00e200ff,
-		0x41000000, 0x000008ff, 0x4a000000, 0x002008ff,
-		0x52000000, 0x004008ff, 0x5a000000, 0x006108ff,
-		0x62000000, 0x008108ff, 0x6a000000, 0x00a108ff,
-		0x73000000, 0x00c208ff, 0x7b000000, 0x00e208ff,
-		0x83000000, 0x000010ff, 0x8b000000, 0x002010ff,
-		0x94000000, 0x004010ff, 0x9c000000, 0x006110ff,
-		0xa4000000, 0x008110ff, 0xac000000, 0x00a110ff,
-		0xb4000000, 0x00c210ff, 0xbd000000, 0x00e210ff,
-		0xc5000000, 0x000018ff, 0xcd000000, 0x002018ff,
-		0xd5000000, 0x004018ff, 0xde000000, 0x006118ff,
-		0xe6000000, 0x008118ff, 0xee000000, 0x00a118ff,
-		0xf6000000, 0x00c218ff, 0xff000000, 0x00e218ff,
-		0x00040000, 0x000020ff, 0x08040000, 0x002020ff,
-		0x10040000, 0x004020ff, 0x18040000, 0x006120ff,
-		0x20040000, 0x008120ff, 0x29040000, 0x00a120ff,
-		0x31040000, 0x00c220ff, 0x39040000, 0x00e220ff,
-		0x41040000, 0x000029ff, 0x4a040000, 0x002029ff,
-		0x52040000, 0x004029ff, 0x5a040000, 0x006129ff,
-		0x62040000, 0x008129ff, 0x6a040000, 0x00a129ff,
-		0x73040000, 0x00c229ff, 0x7b040000, 0x00e229ff,
-		0x83040000, 0x000031ff, 0x8b040000, 0x002031ff,
-		0x94040000, 0x004031ff, 0x9c040000, 0x006131ff,
-		0xa4040000, 0x008131ff, 0xac040000, 0x00a131ff,
-		0xb4040000, 0x00c231ff, 0xbd040000, 0x00e231ff,
-		0xc5040000, 0x000039ff, 0xcd040000, 0x002039ff,
-		0xd5040000, 0x004039ff, 0xde040000, 0x006139ff,
-		0xe6040000, 0x008139ff, 0xee040000, 0x00a139ff,
-		0xf6040000, 0x00c239ff, 0xff040000, 0x00e239ff,
-		0x00080000, 0x000041ff, 0x08080000, 0x002041ff,
-		0x10080000, 0x004041ff, 0x18080000, 0x006141ff,
-		0x20080000, 0x008141ff, 0x29080000, 0x00a141ff,
-		0x31080000, 0x00c241ff, 0x39080000, 0x00e241ff,
-		0x41080000, 0x00004aff, 0x4a080000, 0x00204aff,
-		0x52080000, 0x00404aff, 0x5a080000, 0x00614aff,
-		0x62080000, 0x00814aff, 0x6a080000, 0x00a14aff,
-		0x73080000, 0x00c24aff, 0x7b080000, 0x00e24aff,
-		0x83080000, 0x000052ff, 0x8b080000, 0x002052ff,
-		0x94080000, 0x004052ff, 0x9c080000, 0x006152ff,
-		0xa4080000, 0x008152ff, 0xac080000, 0x00a152ff,
-		0xb4080000, 0x00c252ff, 0xbd080000, 0x00e252ff,
-		0xc5080000, 0x00005aff, 0xcd080000, 0x00205aff,
-		0xd5080000, 0x00405aff, 0xde080000, 0x00615aff,
-		0xe6080000, 0x00815aff, 0xee080000, 0x00a15aff,
-		0xf6080000, 0x00c25aff, 0xff080000, 0x00e25aff,
-		0x000c0000, 0x000062ff, 0x080c0000, 0x002062ff,
-		0x100c0000, 0x004062ff, 0x180c0000, 0x006162ff,
-		0x200c0000, 0x008162ff, 0x290c0000, 0x00a162ff,
-		0x310c0000, 0x00c262ff, 0x390c0000, 0x00e262ff,
-		0x410c0000, 0x00006aff, 0x4a0c0000, 0x00206aff,
-		0x520c0000, 0x00406aff, 0x5a0c0000, 0x00616aff,
-		0x620c0000, 0x00816aff, 0x6a0c0000, 0x00a16aff,
-		0x730c0000, 0x00c26aff, 0x7b0c0000, 0x00e26aff,
-		0x830c0000, 0x000073ff, 0x8b0c0000, 0x002073ff,
-		0x940c0000, 0x004073ff, 0x9c0c0000, 0x006173ff,
-		0xa40c0000, 0x008173ff, 0xac0c0000, 0x00a173ff,
-		0xb40c0000, 0x00c273ff, 0xbd0c0000, 0x00e273ff,
-		0xc50c0000, 0x00007bff, 0xcd0c0000, 0x00207bff,
-		0xd50c0000, 0x00407bff, 0xde0c0000, 0x00617bff,
-		0xe60c0000, 0x00817bff, 0xee0c0000, 0x00a17bff,
-		0xf60c0000, 0x00c27bff, 0xff0c0000, 0x00e27bff,
-		0x00100000, 0x000083ff, 0x08100000, 0x002083ff,
-		0x10100000, 0x004083ff, 0x18100000, 0x006183ff,
-		0x20100000, 0x008183ff, 0x29100000, 0x00a183ff,
-		0x31100000, 0x00c283ff, 0x39100000, 0x00e283ff,
-		0x41100000, 0x00008bff, 0x4a100000, 0x00208bff,
-		0x52100000, 0x00408bff, 0x5a100000, 0x00618bff,
-		0x62100000, 0x00818bff, 0x6a100000, 0x00a18bff,
-		0x73100000, 0x00c28bff, 0x7b100000, 0x00e28bff,
-		0x83100000, 0x000094ff, 0x8b100000, 0x002094ff,
-		0x94100000, 0x004094ff, 0x9c100000, 0x006194ff,
-		0xa4100000, 0x008194ff, 0xac100000, 0x00a194ff,
-		0xb4100000, 0x00c294ff, 0xbd100000, 0x00e294ff,
-		0xc5100000, 0x00009cff, 0xcd100000, 0x00209cff,
-		0xd5100000, 0x00409cff, 0xde100000, 0x00619cff,
-		0xe6100000, 0x00819cff, 0xee100000, 0x00a19cff,
-		0xf6100000, 0x00c29cff, 0xff100000, 0x00e29cff,
-		0x00140000, 0x0000a4ff, 0x08140000, 0x0020a4ff,
-		0x10140000, 0x0040a4ff, 0x18140000, 0x0061a4ff,
-		0x20140000, 0x0081a4ff, 0x29140000, 0x00a1a4ff,
-		0x31140000, 0x00c2a4ff, 0x39140000, 0x00e2a4ff,
-		0x41140000, 0x0000acff, 0x4a140000, 0x0020acff,
-		0x52140000, 0x0040acff, 0x5a140000, 0x0061acff,
-		0x62140000, 0x0081acff, 0x6a140000, 0x00a1acff,
-		0x73140000, 0x00c2acff, 0x7b140000, 0x00e2acff,
-		0x83140000, 0x0000b4ff, 0x8b140000, 0x0020b4ff,
-		0x94140000, 0x0040b4ff, 0x9c140000, 0x0061b4ff,
-		0xa4140000, 0x0081b4ff, 0xac140000, 0x00a1b4ff,
-		0xb4140000, 0x00c2b4ff, 0xbd140000, 0x00e2b4ff,
-		0xc5140000, 0x0000bdff, 0xcd140000, 0x0020bdff,
-		0xd5140000, 0x0040bdff, 0xde140000, 0x0061bdff,
-		0xe6140000, 0x0081bdff, 0xee140000, 0x00a1bdff,
-		0xf6140000, 0x00c2bdff, 0xff140000, 0x00e2bdff,
-		0x00180000, 0x0000c5ff, 0x08180000, 0x0020c5ff,
-		0x10180000, 0x0040c5ff, 0x18180000, 0x0061c5ff,
-		0x20180000, 0x0081c5ff, 0x29180000, 0x00a1c5ff,
-		0x31180000, 0x00c2c5ff, 0x39180000, 0x00e2c5ff,
-		0x41180000, 0x0000cdff, 0x4a180000, 0x0020cdff,
-		0x52180000, 0x0040cdff, 0x5a180000, 0x0061cdff,
-		0x62180000, 0x0081cdff, 0x6a180000, 0x00a1cdff,
-		0x73180000, 0x00c2cdff, 0x7b180000, 0x00e2cdff,
-		0x83180000, 0x0000d5ff, 0x8b180000, 0x0020d5ff,
-		0x94180000, 0x0040d5ff, 0x9c180000, 0x0061d5ff,
-		0xa4180000, 0x0081d5ff, 0xac180000, 0x00a1d5ff,
-		0xb4180000, 0x00c2d5ff, 0xbd180000, 0x00e2d5ff,
-		0xc5180000, 0x0000deff, 0xcd180000, 0x0020deff,
-		0xd5180000, 0x0040deff, 0xde180000, 0x0061deff,
-		0xe6180000, 0x0081deff, 0xee180000, 0x00a1deff,
-		0xf6180000, 0x00c2deff, 0xff180000, 0x00e2deff,
-		0x001c0000, 0x0000e6ff, 0x081c0000, 0x0020e6ff,
-		0x101c0000, 0x0040e6ff, 0x181c0000, 0x0061e6ff,
-		0x201c0000, 0x0081e6ff, 0x291c0000, 0x00a1e6ff,
-		0x311c0000, 0x00c2e6ff, 0x391c0000, 0x00e2e6ff,
-		0x411c0000, 0x0000eeff, 0x4a1c0000, 0x0020eeff,
-		0x521c0000, 0x0040eeff, 0x5a1c0000, 0x0061eeff,
-		0x621c0000, 0x0081eeff, 0x6a1c0000, 0x00a1eeff,
-		0x731c0000, 0x00c2eeff, 0x7b1c0000, 0x00e2eeff,
-		0x831c0000, 0x0000f6ff, 0x8b1c0000, 0x0020f6ff,
-		0x941c0000, 0x0040f6ff, 0x9c1c0000, 0x0061f6ff,
-		0xa41c0000, 0x0081f6ff, 0xac1c0000, 0x00a1f6ff,
-		0xb41c0000, 0x00c2f6ff, 0xbd1c0000, 0x00e2f6ff,
-		0xc51c0000, 0x0000ffff, 0xcd1c0000, 0x0020ffff,
-		0xd51c0000, 0x0040ffff, 0xde1c0000, 0x0061ffff,
-		0xe61c0000, 0x0081ffff, 0xee1c0000, 0x00a1ffff,
-		0xf61c0000, 0x00c2ffff, 0xff1c0000, 0x00e2ffff
-};
-static void Blit_RGB565_BGRA8888(SDL_BlitInfo *info)
-{
-    Blit_RGB565_32(info, RGB565_BGRA8888_LUT);
-}
-
-/* Special optimized blit for RGB 8-8-8 --> RGB 3-3-2 */
-#ifndef RGB888_RGB332
-#define RGB888_RGB332(dst, src) { \
-	dst = (((src)&0x00E00000)>>16)| \
-	      (((src)&0x0000E000)>>11)| \
-	      (((src)&0x000000C0)>>6); \
-}
-#endif
-static void Blit_RGB888_index8_map(SDL_BlitInfo *info)
-{
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int Pixel;
-	int width, height;
-	Uint32 *src;
-	const Uint8 *map;
-	Uint8 *dst;
-	int srcskip, dstskip;
-
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = (Uint32 *)info->s_pixels;
-	srcskip = info->s_skip/4;
-	dst = info->d_pixels;
-	dstskip = info->d_skip;
-	map = info->table;
-
-#ifdef USE_DUFFS_LOOP
-	while ( height-- ) {
-		DUFFS_LOOP(
-			RGB888_RGB332(Pixel, *src);
-			*dst++ = map[Pixel];
-			++src;
-		, width);
-		src += srcskip;
-		dst += dstskip;
-	}
-#else
-	while ( height-- ) {
-		for ( c=width/4; c; --c ) {
-			/* Pack RGB into 8bit pixel */
-			RGB888_RGB332(Pixel, *src);
-			*dst++ = map[Pixel];
-			++src;
-			RGB888_RGB332(Pixel, *src);
-			*dst++ = map[Pixel];
-			++src;
-			RGB888_RGB332(Pixel, *src);
-			*dst++ = map[Pixel];
-			++src;
-			RGB888_RGB332(Pixel, *src);
-			*dst++ = map[Pixel];
-			++src;
-		}
-		switch ( width & 3 ) {
-			case 3:
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-			case 2:
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-			case 1:
-				RGB888_RGB332(Pixel, *src);
-				*dst++ = map[Pixel];
-				++src;
-		}
-		src += srcskip;
-		dst += dstskip;
-	}
-#endif /* USE_DUFFS_LOOP */
-}
-static void BlitNto1(SDL_BlitInfo *info)
-{
-#ifndef USE_DUFFS_LOOP
-	int c;
-#endif
-	int width, height;
-	Uint8 *src;
-	const Uint8 *map;
-	Uint8 *dst;
-	int srcskip, dstskip;
-	int srcbpp;
-	Uint32 Pixel;
-	int  sR, sG, sB;
-	SDL_PixelFormat *srcfmt;
-
-	/* Set up some basic variables */
-	width = info->d_width;
-	height = info->d_height;
-	src = info->s_pixels;
-	srcskip = info->s_skip;
-	dst = info->d_pixels;
-	dstskip = info->d_skip;
-	map = info->table;
-	srcfmt = info->src;
-	srcbpp = srcfmt->BytesPerPixel;
-
-	if ( map == NULL ) {
-		while ( height-- ) {
-#ifdef USE_DUFFS_LOOP
-			DUFFS_LOOP(
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( 1 ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = ((sR>>5)<<(3+2))|
-					        ((sG>>5)<<(2)) |
-					        ((sB>>6)<<(0)) ;
-				}
-				dst++;
-				src += srcbpp;
-			, width);
-#else
-			for ( c=width; c; --c ) {
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( 1 ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = ((sR>>5)<<(3+2))|
-					        ((sG>>5)<<(2)) |
-					        ((sB>>6)<<(0)) ;
-				}
-				dst++;
-				src += srcbpp;
-			}
-#endif
-			src += srcskip;
-			dst += dstskip;
-		}
+	srcmask[0] = srcfmt->Rmask;
+	srcmask[1] = srcfmt->Gmask;
+	srcmask[2] = srcfmt->Bmask;
+	srcmask[3] = srcfmt->Amask;
+	if ( dstfmt->BytesPerPixel == 1 ) {
+		/* RGB 3-3-2, to be changed by the table of the palette */
+		dstmask[0] = 0xe0;
+		dstmask[1] = 0x1c;
+		dstmask[2] = 0x03;
+		dstmask[3] = 0;
 	} else {
-		while ( height-- ) {
-#ifdef USE_DUFFS_LOOP
-			DUFFS_LOOP(
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( 1 ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = map[((sR>>5)<<(3+2))|
-						   ((sG>>5)<<(2))  |
-						   ((sB>>6)<<(0))  ];
-				}
-				dst++;
-				src += srcbpp;
-			, width);
-#else
-			for ( c=width; c; --c ) {
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( 1 ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = map[((sR>>5)<<(3+2))|
-						   ((sG>>5)<<(2))  |
-						   ((sB>>6)<<(0))  ];
-				}
-				dst++;
-				src += srcbpp;
+		dstmask[0] = dstfmt->Rmask;
+		dstmask[1] = dstfmt->Gmask;
+		dstmask[2] = dstfmt->Bmask;
+		dstmask[3] = dstfmt->Amask;
+	}
+
+	SDL_memset(moves, 0, sizeof(*moves));
+	if ( dstmask[3] && !srcmask[3] ) {
+		moves->set = (Uint32)(srcfmt->alpha >> dstfmt->Aloss) << dstfmt->Ashift;
+	}
+	few = *moves;
+
+	for ( i = 0; i < 4; ++i ) {
+		/* The highest bit of a component stays the highest one */
+		Uint32 mask = srcmask[i] << top;
+		if ( mask && dstmask[i] ) {
+			int left = __builtin_clz(mask) - __builtin_clz(dstmask[i]);
+			if ( left > 0 ) {
+				moves->left[i] = left;
+				mask &= dstmask[i] >> left;
+			} else {
+				moves->right[i] = -left;
+				mask &= dstmask[i] << -left;
 			}
-#endif /* USE_DUFFS_LOOP */
-			src += srcskip;
-			dst += dstskip;
+			moves->mask[i] = mask;
 		}
+	}
+
+	/* Use the first place that is free or has the same move */
+	for ( i = 0; i < 4; ++i ) {
+		if ( !moves->mask[i] ) {
+			continue;
+		}
+		for ( k = moves->left[i] ? 2 : 0; k < 3; ++k ) {
+			if ( !few.mask[k] || (few.left[k] == moves->left[i] &&
+					      few.right[k] == moves->right[i]) ) {
+				break;
+			}
+		}
+		if ( k == 3 ) {
+			return 0;
+		}
+		few.mask[k] |= moves->mask[i];
+		few.left[k] = moves->left[i];
+		few.right[k] = moves->right[i];
+	}
+	*moves = few;
+	return 1;
+}
+
+/* The local variables for MOVE_PIXEL() */
+#define DECLARE_MOVES(moves)						\
+	Uint32 mask0 = (moves)->mask[0];				\
+	Uint32 mask1 = (moves)->mask[1];				\
+	Uint32 mask2 = (moves)->mask[2];				\
+	int right0 = (moves)->right[0];					\
+	int right1 = (moves)->right[1];					\
+	int right2 = (moves)->right[2];					\
+	int left2 = (moves)->left[2];					\
+	Uint32 set = (moves)->set
+
+#define MOVE_PIXEL(p)	((((p) & mask0) >> right0) |			\
+			 (((p) & mask1) >> right1) |			\
+			 (((p) & mask2) << left2 >> right2) | set)
+
+/* Reads 4 pixels from aligned words.  Other bits are left below them. */
+#define LOAD_FOUR(src, bpp, a, b, c, d)					\
+do {									\
+	a = __word_at(src, 0);						\
+	b = __word_at(src, 1);						\
+	if ( bpp == 2 ) {						\
+		d = b;							\
+		c = b << 16;						\
+		b = a;							\
+		a <<= 16;						\
+	} else if ( bpp == 3 ) {					\
+		d = __word_at(src, 2);					\
+		c = b >> 8 | d << 24;					\
+		b = a >> 16 | b << 16;					\
+		a <<= 8;						\
+	} else {							\
+		c = __word_at(src, 2);					\
+		d = __word_at(src, 3);					\
+	}								\
+} while(0)
+
+#define STORE_PIXEL(dst, bpp, i, pixel)					\
+do {									\
+	Uint32 _p = pixel;						\
+	if ( bpp == 1 ) {						\
+		dst[i] = map ? map[_p] : _p;				\
+	} else if ( bpp == 2 ) {					\
+		((Uint16 *)(dst))[i] = _p;				\
+	} else if ( bpp == 3 ) {					\
+		(dst)[3*(i)] = _p;					\
+		(dst)[3*(i)+1] = _p >> 8;				\
+		(dst)[3*(i)+2] = _p >> 16;				\
+	} else {							\
+		((Uint32 *)(dst))[i] = _p;				\
+	}								\
+} while(0)
+
+/* The bits of 'keymask' are compared with the transparent color.  When there is
+   not any, 'keymask' is 0 and 'ckey' is not. */
+static __inline__ void MovePixels(SDL_BlitInfo *info,
+			const struct pixel_moves *moves, Uint32 ckey,
+			Uint32 keymask, int srcbpp, int dstbpp)
+{
+	DECLARE_MOVES(moves);
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	Uint8 *dst = info->d_pixels;
+	const Uint8 *map = info->table;
+	/* Read the next row from memory while one is converted, if there is one */
+	int srcnext = info->d_width * srcbpp + info->s_skip;
+	int dstnext = info->d_width * dstbpp + info->d_skip;
+
+	while ( height-- ) {
+		int n = info->d_width;
+		if ( !height )
+			srcnext = dstnext = 0;
+		while ( n > 0 ) {
+			Uint32 a, b, c, d;
+			if ( (dstbpp == 2 || dstbpp == 4) && n >= 4 &&
+			     (srcbpp == 4 || !((uintptr_t)src & 3)) ) do {
+				__dcache_line_fetch(src + srcnext);
+				LOAD_FOUR(src, srcbpp, a, b, c, d);
+				if ( (a & keymask) != ckey )
+					STORE_PIXEL(dst, dstbpp, 0, MOVE_PIXEL(a));
+				if ( (b & keymask) != ckey )
+					STORE_PIXEL(dst, dstbpp, 1, MOVE_PIXEL(b));
+				__dcache_line_fetch(dst + dstnext);
+				if ( (c & keymask) != ckey )
+					STORE_PIXEL(dst, dstbpp, 2, MOVE_PIXEL(c));
+				if ( (d & keymask) != ckey )
+					STORE_PIXEL(dst, dstbpp, 3, MOVE_PIXEL(d));
+				n -= 4;
+				src += 4*srcbpp;
+				dst += 4*dstbpp;
+			} while ( n >= 4 );
+			if ( n <= 0 )
+				break;
+			RETRIEVE_RGB_PIXEL(src, srcbpp, a);
+			a <<= TOP_BITS(srcbpp);
+			if ( (a & keymask) != ckey )
+				STORE_PIXEL(dst, dstbpp, 0, MOVE_PIXEL(a));
+			--n;
+			src += srcbpp;
+			dst += dstbpp;
+		}
+		src += info->s_skip;
+		dst += info->d_skip;
 	}
 }
 
-/* blits 32 bit RGB<->RGBA with both surfaces having the same R,G,B fields */
+typedef void (*move_func)(SDL_BlitInfo *, const struct pixel_moves *, Uint32, Uint32);
+#define MOVE_FUNC(name, srcbpp, dstbpp)					\
+static void name(SDL_BlitInfo *info, const struct pixel_moves *moves,	\
+						Uint32 ckey, Uint32 keymask) \
+{									\
+	MovePixels(info, moves, ckey, keymask, srcbpp, dstbpp);		\
+}
+MOVE_FUNC(Move16to8, 2, 1)
+MOVE_FUNC(Move16to16, 2, 2)
+MOVE_FUNC(Move16to24, 2, 3)
+MOVE_FUNC(Move16to32, 2, 4)
+MOVE_FUNC(Move24to8, 3, 1)
+MOVE_FUNC(Move24to16, 3, 2)
+MOVE_FUNC(Move24to24, 3, 3)
+MOVE_FUNC(Move24to32, 3, 4)
+MOVE_FUNC(Move32to8, 4, 1)
+MOVE_FUNC(Move32to16, 4, 2)
+MOVE_FUNC(Move32to24, 4, 3)
+MOVE_FUNC(Move32to32, 4, 4)
+
+/* The same with four moves, for any other format, and one pixel at a time */
+static void MoveAny(SDL_BlitInfo *info, const struct pixel_moves *moves,
+						Uint32 ckey, Uint32 keymask)
+{
+	Uint32 mask3 = moves->mask[3];
+	int left0 = moves->left[0], left1 = moves->left[1], left3 = moves->left[3];
+	int right3 = moves->right[3];
+	DECLARE_MOVES(moves);
+	int srcbpp = info->src->BytesPerPixel;
+	int dstbpp = info->dst->BytesPerPixel;
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	Uint8 *dst = info->d_pixels;
+	const Uint8 *map = info->table;
+
+	while ( height-- ) {
+		int n;
+		for ( n = info->d_width; n > 0; --n, src += srcbpp, dst += dstbpp ) {
+			Uint32 a, moved;
+			RETRIEVE_RGB_PIXEL(src, srcbpp, a);
+			a <<= TOP_BITS(srcbpp);
+			if ( (a & keymask) == ckey )
+				continue;
+			moved = ((a & mask0) << left0 >> right0) |
+				((a & mask1) << left1 >> right1) |
+				((a & mask2) << left2 >> right2) |
+				((a & mask3) << left3 >> right3) | set;
+			STORE_PIXEL(dst, dstbpp, 0, moved);
+		}
+		src += info->s_skip;
+		dst += info->d_skip;
+	}
+}
+
+static void BlitMoves(SDL_BlitInfo *info, int keyed)
+{
+	static const move_func funcs[3][4] = {
+		{ Move16to8, Move16to16, Move16to24, Move16to32 },
+		{ Move24to8, Move24to16, Move24to24, Move24to32 },
+		{ Move32to8, Move32to16, Move32to24, Move32to32 }
+	};
+	const SDL_PixelFormat *srcfmt = info->src, *dstfmt = info->dst;
+	int srcbpp = srcfmt->BytesPerPixel, dstbpp = dstfmt->BytesPerPixel;
+	int top = TOP_BITS(srcbpp);
+	struct pixel_moves moves;
+	move_func func = MoveAny;
+	Uint32 ckey = 1, keymask = 0;
+
+	if ( FindMoves(&moves, srcfmt, dstfmt, top) && PixelsApart(info) ) {
+		func = funcs[srcbpp - 2][dstbpp - 1];
+	}
+	if ( keyed ) {
+		/* A color with too many bits is never found */
+		Uint32 color = srcfmt->colorkey & ~srcfmt->Amask;
+		if ( color <= 0xffffffff >> top ) {
+			ckey = color << top;
+			keymask = ~srcfmt->Amask << top;
+		}
+	}
+	func(info, &moves, ckey, keymask);
+}
+
+static void BlitNtoN(SDL_BlitInfo *info)
+{
+	BlitMoves(info, 0);
+}
+
+static void BlitNtoNKey(SDL_BlitInfo *info)
+{
+	BlitMoves(info, 1);
+}
+
+/* The same between 16-bit pixels, without a transparent color: two at a time.
+   They cannot be moved to the top first: FindMoves() may not find three moves. */
+static void Blit2to2(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint16 *src = (Uint16 *)info->s_pixels;
+	int srcskip = info->s_skip / 2;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	/* Read the next row from memory while one is converted, if there is one */
+	int srcnext = width + srcskip;
+	struct pixel_moves moves;
+
+	if ( !PixelsApart(info) ) {
+		BlitNtoN(info);
+		return;
+	}
+	FindMoves(&moves, info->src, info->dst, 0);
+	moves.mask[0] *= 0x10001;
+	moves.mask[1] *= 0x10001;
+	moves.mask[2] *= 0x10001;
+	moves.set *= 0x10001;
+	{
+	DECLARE_MOVES(&moves);
+	while ( height-- ) {
+		int n = width;
+		if ( !height )
+			srcnext = 0;
+		while ( n > 0 ) {
+			if ( n < 16 || ((uintptr_t)dst & (DCACHE_LINE_SIZE-1)) ) {
+				Uint32 a = *src;
+				*dst = MOVE_PIXEL(a);
+				--n;
+				++src;
+				++dst;
+			} else do {
+				/* A whole cache line: no need to read what it holds */
+				int k;
+				__dcache_line_prepare(dst);
+				__dcache_line_fetch(src + srcnext);
+				for ( k = 2; k; --k, src += 8, dst += 8 ) {
+					Uint32 a, b, c, d;
+					__read_4_words(src, a, b, c, d);
+					__word_at(dst, 0) = MOVE_PIXEL(a);
+					__word_at(dst, 1) = MOVE_PIXEL(b);
+					__word_at(dst, 2) = MOVE_PIXEL(c);
+					__word_at(dst, 3) = MOVE_PIXEL(d);
+				}
+				n -= 16;
+			} while ( n >= 16 );
+		}
+		src += srcskip;
+		dst += dstskip;
+	}
+	}
+}
+
+/* 32-bit pixels whose red, green and blue are at the same place: only alpha
+   changes */
 static void Blit4to4MaskAlpha(SDL_BlitInfo *info)
 {
 	int width = info->d_width;
 	int height = info->d_height;
 	Uint32 *src = (Uint32 *)info->s_pixels;
-	int srcskip = info->s_skip;
+	int srcskip = info->s_skip / 4;
 	Uint32 *dst = (Uint32 *)info->d_pixels;
-	int dstskip = info->d_skip;
+	int dstskip = info->d_skip / 4;
 	SDL_PixelFormat *srcfmt = info->src;
 	SDL_PixelFormat *dstfmt = info->dst;
+	Uint32 keep = 0xffffffff, set = 0;
+	/* Read the next row from memory while one is converted, if there is one */
+	int srcnext = width + srcskip;
+	int apart = PixelsApart(info);
 
-	if (dstfmt->Amask) {
+	if ( dstfmt->Amask ) {
 		/* RGB->RGBA, SET_ALPHA */
-		Uint32 mask = (srcfmt->alpha >> dstfmt->Aloss) << dstfmt->Ashift;
-
-		while ( height-- ) {
-			DUFFS_LOOP(
-			{
-				*dst = *src | mask;
-				++dst;
-				++src;
-			},
-			width);
-			src = (Uint32*)((Uint8*)src + srcskip);
-			dst = (Uint32*)((Uint8*)dst + dstskip);
-		}
+		set = (Uint32)(srcfmt->alpha >> dstfmt->Aloss) << dstfmt->Ashift;
 	} else {
 		/* RGBA->RGB, NO_ALPHA */
-		Uint32 mask = srcfmt->Rmask | srcfmt->Gmask | srcfmt->Bmask;
+		keep = srcfmt->Rmask | srcfmt->Gmask | srcfmt->Bmask;
+	}
 
-		while ( height-- ) {
-			DUFFS_LOOP(
-			{
-				*dst = *src & mask;
-				++dst;
-				++src;
-			},
-			width);
-			src = (Uint32*)((Uint8*)src + srcskip);
-			dst = (Uint32*)((Uint8*)dst + dstskip);
+	while ( height-- ) {
+		int n = width;
+		int head = (-(uintptr_t)dst & (DCACHE_LINE_SIZE - 1)) / 4;
+		if ( !height )
+			srcnext = 0;
+		if ( !apart || n - head < 8 )
+			head = n;
+		n -= head;
+		for ( ; ; ) {
+			/* What is before and after the whole cache lines */
+			for ( ; head > 0; --head )
+				*dst++ = (*src++ & keep) | set;
+			if ( !n )
+				break;
+			/* Whole cache lines: no need to read what they hold */
+			for ( ; n >= 8; n -= 8, src += 8, dst += 8 ) {
+				int k;
+				__dcache_line_prepare(dst);
+				__dcache_line_fetch(src + srcnext);
+				for ( k = 0; k < 8; k += 4 ) {
+					Uint32 a = src[k];
+					Uint32 b = src[k+1];
+					Uint32 c = src[k+2];
+					Uint32 d = src[k+3];
+					dst[k] = (a & keep) | set;
+					dst[k+1] = (b & keep) | set;
+					dst[k+2] = (c & keep) | set;
+					dst[k+3] = (d & keep) | set;
+				}
+			}
+			head = n;
+			n = 0;
 		}
+		src += srcskip;
+		dst += dstskip;
 	}
 }
 
-static void BlitNtoN(SDL_BlitInfo *info)
+/* RGB 5-6-5 --> 32-bit pixels with alpha, by the table above.  The components
+   then move to their place, unless they are those of the table. */
+#define RGB565_32(src, map)	(map[(src)[LO]*2] + map[(src)[HI]*2+1])
+static void Blit_RGB565_32(SDL_BlitInfo *info)
 {
-	int width = info->d_width;
+	/* What the table gives, without alpha */
+	static const SDL_PixelFormat rgb888 = {
+		NULL, 24, 3, 0, 0, 0, 8, 16, 8, 0, 0,
+		0xff0000, 0xff00, 0xff, 0, 0, SDL_ALPHA_OPAQUE
+	};
+	const Uint32 *map = RGB565_ARGB8888_LUT;
 	int height = info->d_height;
 	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
-	int srcbpp = srcfmt->BytesPerPixel;
-	SDL_PixelFormat *dstfmt = info->dst;
-	int dstbpp = dstfmt->BytesPerPixel;
-	unsigned alpha = dstfmt->Amask ? srcfmt->alpha : 0;
+	Uint32 *dst = (Uint32 *)info->d_pixels;
+	int n, apart;
 
-	while ( height-- ) {
-		DUFFS_LOOP(
+	if ( info->dst->Rmask != 0xff0000 ) {
+		struct pixel_moves moves;
+		FindMoves(&moves, &rgb888, info->dst, 8);
 		{
-		        Uint32 Pixel;
-			unsigned sR;
-			unsigned sG;
-			unsigned sB;
-			DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
-			ASSEMBLE_RGBA(dst, dstbpp, dstfmt, sR, sG, sB, alpha);
-			dst += dstbpp;
-			src += srcbpp;
-		},
-		width);
-		src += srcskip;
-		dst += dstskip;
+		DECLARE_MOVES(&moves);
+		while ( height-- ) {
+			for ( n = info->d_width; n > 0; --n, src += 2 ) {
+				Uint32 a = RGB565_32(src, map) << 8;
+				*dst++ = MOVE_PIXEL(a);
+			}
+			src += info->s_skip;
+			dst += info->d_skip / 4;
+		}
+		}
+		return;
 	}
-}
 
-static void BlitNtoNCopyAlpha(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
-	int srcbpp = srcfmt->BytesPerPixel;
-	SDL_PixelFormat *dstfmt = info->dst;
-	int dstbpp = dstfmt->BytesPerPixel;
-	int c;
-
-	/* FIXME: should map alpha to [0..255] correctly! */
+	apart = PixelsApart(info);
 	while ( height-- ) {
-		for ( c=width; c; --c ) {
-		        Uint32 Pixel;
-			unsigned sR, sG, sB, sA;
-			DISEMBLE_RGBA(src, srcbpp, srcfmt, Pixel,
-				      sR, sG, sB, sA);
-			ASSEMBLE_RGBA(dst, dstbpp, dstfmt,
-				      sR, sG, sB, sA);
-			dst += dstbpp;
-			src += srcbpp;
+		for ( n = info->d_width; n >= 2 && apart; n -= 2, src += 4, dst += 2 ) {
+			Uint32 a = src[LO], b = src[HI];
+			Uint32 c = src[2+LO], d = src[2+HI];
+			a = map[a*2] + map[b*2+1];
+			c = map[c*2] + map[d*2+1];
+			dst[0] = a;
+			dst[1] = c;
 		}
-		src += srcskip;
-		dst += dstskip;
-	}
-}
-
-static void BlitNto1Key(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
-	const Uint8 *palmap = info->table;
-	Uint32 ckey = srcfmt->colorkey;
-	Uint32 rgbmask = ~srcfmt->Amask;
-	int srcbpp;
-	Uint32 Pixel;
-	unsigned sR, sG, sB;
-
-	/* Set up some basic variables */
-	srcbpp = srcfmt->BytesPerPixel;
-	ckey &= rgbmask;
-
-	if ( palmap == NULL ) {
-		while ( height-- ) {
-			DUFFS_LOOP(
-			{
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( (Pixel & rgbmask) != ckey ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = (Uint8)(((sR>>5)<<(3+2))|
-						           ((sG>>5)<<(2)) |
-						           ((sB>>6)<<(0)));
-				}
-				dst++;
-				src += srcbpp;
-			},
-			width);
-			src += srcskip;
-			dst += dstskip;
+		for ( ; n > 0; --n, src += 2 ) {
+			*dst++ = RGB565_32(src, map);
 		}
-	} else {
-		while ( height-- ) {
-			DUFFS_LOOP(
-			{
-				DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel,
-								sR, sG, sB);
-				if ( (Pixel & rgbmask) != ckey ) {
-				  	/* Pack RGB into 8bit pixel */
-				  	*dst = (Uint8)palmap[((sR>>5)<<(3+2))|
-							             ((sG>>5)<<(2))  |
-							             ((sB>>6)<<(0))  ];
-				}
-				dst++;
-				src += srcbpp;
-			},
-			width);
-			src += srcskip;
-			dst += dstskip;
-		}
+		src += info->s_skip;
+		dst += info->d_skip / 4;
 	}
 }
 
@@ -2164,143 +1658,6 @@ static void Blit2to2Key(SDL_BlitInfo *info)
 	}
 }
 
-static void BlitNtoNKey(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint32 ckey = info->src->colorkey;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
-	int srcbpp = srcfmt->BytesPerPixel;
-	int dstbpp = dstfmt->BytesPerPixel;
-	unsigned alpha = dstfmt->Amask ? srcfmt->alpha : 0;
-	Uint32 rgbmask = ~srcfmt->Amask;
-
-	/* Set up some basic variables */
-	ckey &= rgbmask;
-
-	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-		        Uint32 Pixel;
-			unsigned sR;
-			unsigned sG;
-			unsigned sB;
-			RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
-			if ( (Pixel & rgbmask) != ckey ) {
-			        RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
-				ASSEMBLE_RGBA(dst, dstbpp, dstfmt,
-					      sR, sG, sB, alpha);
-			}
-			dst += dstbpp;
-			src += srcbpp;
-		},
-		width);
-		src += srcskip;
-		dst += dstskip;
-	}
-}
-
-/* The same from 24 or 32-bit pixels, with 8 bits per component, to RGB 5-6-5 */
-static __inline__ void ConvertRGB888to565(SDL_BlitInfo *info, int keyed)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint16 *dst = (Uint16 *)info->d_pixels;
-	int dstskip = info->d_skip / 2;
-	SDL_PixelFormat *srcfmt = info->src;
-	int srcbpp = srcfmt->BytesPerPixel;
-	Uint32 rgbmask = ~srcfmt->Amask;
-	Uint32 ckey = srcfmt->colorkey & rgbmask;
-	int rshift = srcfmt->Rshift + 3;
-	int gshift = srcfmt->Gshift + 2;
-	int bshift = srcfmt->Bshift + 3;
-
-	while ( height-- ) {
-		int n;
-		for ( n = width; n > 0; --n, src += srcbpp, ++dst ) {
-			Uint32 Pixel;
-			if ( srcbpp == 4 )
-				Pixel = *(Uint32 *)src;
-			else
-				Pixel = src[0] | src[1] << 8 | src[2] << 16;
-			if ( !keyed || (Pixel & rgbmask) != ckey )
-				*dst = (Pixel >> rshift & 0x1f) << 11 |
-				       (Pixel >> gshift & 0x3f) << 5 |
-				       (Pixel >> bshift & 0x1f);
-		}
-		src += srcskip;
-		dst += dstskip;
-	}
-}
-
-static void BlitRGB888to565(SDL_BlitInfo *info)
-{
-	ConvertRGB888to565(info, 0);
-}
-
-static void BlitRGB888to565Key(SDL_BlitInfo *info)
-{
-	ConvertRGB888to565(info, 1);
-}
-
-/* Can ConvertRGB888to565() draw these pixels? */
-static int IsRGB888to565(SDL_PixelFormat *srcfmt, SDL_PixelFormat *dstfmt)
-{
-	return srcfmt->BytesPerPixel >= 3 && IS_RGB565(dstfmt) &&
-	       srcfmt->Rmask >> srcfmt->Rshift == 0xff &&
-	       srcfmt->Gmask >> srcfmt->Gshift == 0xff &&
-	       srcfmt->Bmask >> srcfmt->Bshift == 0xff && !dstfmt->Amask;
-}
-
-static void BlitNtoNKeyCopyAlpha(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint32 ckey = info->src->colorkey;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
-	Uint32 rgbmask = ~srcfmt->Amask;
-
-	Uint8 srcbpp;
-	Uint8 dstbpp;
-	Uint32 Pixel;
-	unsigned sR, sG, sB, sA;
-
-	/* Set up some basic variables */
-	srcbpp = srcfmt->BytesPerPixel;
-	dstbpp = dstfmt->BytesPerPixel;
-	ckey &= rgbmask;
-
-	/* FIXME: should map alpha to [0..255] correctly! */
-	while ( height-- ) {
-		DUFFS_LOOP(
-		{
-			DISEMBLE_RGBA(src, srcbpp, srcfmt, Pixel,
-				      sR, sG, sB, sA);
-			if ( (Pixel & rgbmask) != ckey ) {
-				  ASSEMBLE_RGBA(dst, dstbpp, dstfmt,
-						sR, sG, sB, sA);
-			}
-			dst += dstbpp;
-			src += srcbpp;
-		},
-		width);
-		src += srcskip;
-		dst += dstskip;
-	}
-}
-
 /* Normal N to N optimized blitters */
 struct blit_table {
 	Uint32 srcR, srcG, srcB;
@@ -2331,19 +1688,19 @@ static const struct blit_table normal_blit_2[] = {
       2, NULL, Blit_RGB555_32Altivec, NO_ALPHA | COPY_ALPHA | SET_ALPHA },
 #endif
     { 0x0000F800,0x000007E0,0x0000001F, 4, 0x00FF0000,0x0000FF00,0x000000FF,
-      0, NULL, Blit_RGB565_ARGB8888, SET_ALPHA },
+      0, NULL, Blit_RGB565_32, SET_ALPHA },
     { 0x0000F800,0x000007E0,0x0000001F, 4, 0x000000FF,0x0000FF00,0x00FF0000,
-      0, NULL, Blit_RGB565_ABGR8888, SET_ALPHA },
+      0, NULL, Blit_RGB565_32, SET_ALPHA },
     { 0x0000F800,0x000007E0,0x0000001F, 4, 0xFF000000,0x00FF0000,0x0000FF00,
-      0, NULL, Blit_RGB565_RGBA8888, SET_ALPHA },
+      0, NULL, Blit_RGB565_32, SET_ALPHA },
     { 0x0000F800,0x000007E0,0x0000001F, 4, 0x0000FF00,0x00FF0000,0xFF000000,
-      0, NULL, Blit_RGB565_BGRA8888, SET_ALPHA },
+      0, NULL, Blit_RGB565_32, SET_ALPHA },
 
     /* Default for 16-bit RGB source, used if no other blitter matches */
     { 0,0,0, 0, 0,0,0, 0, NULL, BlitNtoN, 0 }
 };
 static const struct blit_table normal_blit_3[] = {
-	/* Default for 24-bit RGB source, never optimized */
+	/* Default for 24-bit RGB source */
     { 0,0,0, 0, 0,0,0, 0, NULL, BlitNtoN, 0 }
 };
 static const struct blit_table normal_blit_4[] = {
@@ -2388,10 +1745,6 @@ static const struct blit_table normal_blit_4[] = {
     { 0x00000000,0x00000000,0x00000000, 2, 0x0000F800,0x000007E0,0x0000001F,
       2, NULL, Blit_RGB888_RGB565Altivec, NO_ALPHA },
 #endif
-    { 0x00FF0000,0x0000FF00,0x000000FF, 2, 0x0000F800,0x000007E0,0x0000001F,
-      0, NULL, Blit_RGB888_RGB565, NO_ALPHA },
-    { 0x00FF0000,0x0000FF00,0x000000FF, 2, 0x00007C00,0x000003E0,0x0000001F,
-      0, NULL, Blit_RGB888_RGB555, NO_ALPHA },
 #endif
 	/* Default for 32-bit RGB source, used if no other blitter matches */
 	{ 0,0,0, 0, 0,0,0, 0, NULL, BlitNtoN, 0 }
@@ -2410,6 +1763,7 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	SDL_PixelFormat *dstfmt;
 	const struct blit_table *table;
 	int which;
+	struct pixel_moves moves;
 	SDL_loblit blitfun;
 
 	/* Set up data for choosing the blit */
@@ -2435,8 +1789,6 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	    if(srcfmt->BytesPerPixel == 2
 	       && surface->map->identity)
 		return Blit2to2Key;
-	    else if(dstfmt->BytesPerPixel == 1)
-		return BlitNto1Key;
 	    else {
 #if SDL_ALTIVEC_BLITTERS
         if((srcfmt->BytesPerPixel == 4) && (dstfmt->BytesPerPixel == 4) && SDL_HasAltiVec()) {
@@ -2444,35 +1796,14 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
         } else
 #endif
 
-		if(IsRGB888to565(srcfmt, dstfmt))
-		    return BlitRGB888to565Key;
-		else if(srcfmt->Amask && dstfmt->Amask)
-		    return BlitNtoNKeyCopyAlpha;
-		else
-		    return BlitNtoNKey;
+		return BlitNtoNKey;
 	    }
 	}
 
 	blitfun = NULL;
 	if ( dstfmt->BitsPerPixel == 8 ) {
 		/* We assume 8-bit destinations are palettized */
-		if ( (srcfmt->BytesPerPixel == 4) &&
-		     (srcfmt->Rmask == 0x00FF0000) &&
-		     (srcfmt->Gmask == 0x0000FF00) &&
-		     (srcfmt->Bmask == 0x000000FF) ) {
-			if ( surface->map->table ) {
-				blitfun = Blit_RGB888_index8_map;
-			} else {
-#if SDL_HERMES_BLITTERS
-				sdata->aux_data = ConvertX86p32_8RGB332;
-				blitfun = ConvertX86;
-#else
-				blitfun = Blit_RGB888_index8;
-#endif
-			}
-		} else {
-			blitfun = BlitNto1;
-		}
+		blitfun = BlitNtoN;
 	} else {
 		/* Now the meat, choose the blitter we want */
 		int a_need = NO_ALPHA;
@@ -2494,17 +1825,19 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 		sdata->aux_data = table[which].aux_data;
 		blitfun = table[which].blitfunc;
 
-		if(blitfun == BlitNtoN) {  /* default C fallback catch-all. Slow! */
+		if(blitfun == BlitNtoN) {  /* default C fallback catch-all */
 			/* Fastpath C fallback: 32bit RGB<->RGBA blit with matching RGB */
 			if ( srcfmt->BytesPerPixel == 4 && dstfmt->BytesPerPixel == 4 &&
 			     srcfmt->Rmask == dstfmt->Rmask &&
 			     srcfmt->Gmask == dstfmt->Gmask &&
 			     srcfmt->Bmask == dstfmt->Bmask ) {
 				blitfun = Blit4to4MaskAlpha;
-			} else if ( IsRGB888to565(srcfmt, dstfmt) ) {
-				blitfun = BlitRGB888to565;
-			} else if ( a_need == COPY_ALPHA ) {
-			    blitfun = BlitNtoNCopyAlpha;
+			} else if ( Find565Blit(srcfmt, dstfmt) ) {
+				blitfun = Find565Blit(srcfmt, dstfmt);
+			} else if ( srcfmt->BytesPerPixel == 2 &&
+				    dstfmt->BytesPerPixel == 2 &&
+				    FindMoves(&moves, srcfmt, dstfmt, 0) ) {
+				blitfun = Blit2to2;
 			}
 		}
 	}
@@ -2518,7 +1851,7 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 		fprintf(stderr, "Using asm blit\n");
 	else
 #endif
-	if ( (blitfun == BlitNtoN) || (blitfun == BlitNto1) )
+	if ( blitfun == BlitNtoN )
 		fprintf(stderr, "Using C blit\n");
 	else
 		fprintf(stderr, "Using optimized C blit\n");
