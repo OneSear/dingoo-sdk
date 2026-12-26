@@ -6,7 +6,8 @@ cycles than those of FDLIBM, which they replace.
     d_*.c   sin cos tan asin acos atan atan2 exp log log10 pow sqrt hypot
             (the error is at most 0.56 in the last digit, and the result of sqrt is exact)
             floor ceil rint modf fmod ldexp scalbn (exact)
-    f_*.c   the same ones for the float type, except hypot and rint
+    f_*.c   the same ones for the float type, except hypot and rint. They take 2 to 4 times fewer cycles than the double ones,
+            and the error is at most 0.59. f_sine.S is the MIPS version of sinf and cosf.
 
 All the other functions come from FDLIBM, described below. bench/doubleall.c and bench/floatall.c measure the errors.
 

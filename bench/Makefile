@@ -236,12 +236,16 @@ $B/out/printf_linux.txt: $B/printf_host $(VERSIONS:%=$B/out/%/printf.out)
 
 # Fonctions de libm : durée dans le simulateur, puis précision sur l'ordinateur. Les cas spéciaux des fonctions double sont
 # comparés à ceux des fonctions d'origine.
-LIBM := d_atan d_explog d_fmod d_hypot d_round d_scale d_sqrt d_trig f_asin f_atan2 f_exp f_fmod f_log f_log10 f_pow f_round \
+LIBM := d_atan d_explog d_fmod d_hypot d_round d_scale d_sqrt d_trig f_asin f_atan2 f_exp f_fmod f_log f_log2 f_pow f_round \
         f_scale f_sqrt f_trig
-$(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libm_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT))))
-$(call test,libm,start t_libm $(LIBM:%=libm_%) stubs $(LIBC),,,apres)
 FLOATS   := sinf cosf tanf sqrtf atanf atan2f asinf acosf floorf ceilf fabsf expf logf log10f powf fmodf frexpf ldexpf modff
 DOUBLES  := sin cos tan exp log log10 atan asin acos pow atan2 hypot sqrt floor ceil rint modf fmod ldexp scalbn
+# Le même code sans l'assembleur (celui des autres processeurs), dont les fonctions s'appellent c_* : t_libm les compare.
+LIBM_C := -U__mips__ $(foreach f,$(FLOATS) $(DOUBLES) _exp2f _inverse_root _log2_table _other_sinef,-D$f=c_$f)
+$(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libm_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT))))
+$(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libmc_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT) $(LIBM_C))))
+$(eval $(call variant_rules,apres,libm_f_sine,$(SDK_apres)/src/libm/f_sine.S,))
+$(call test,libm,start t_libm $(LIBM:%=libm_%) libm_f_sine $(LIBM:%=libmc_%) stubs $(LIBC),,,apres)
 OLD_LIBM := $(foreach f,acos asin atan2 exp fmod hypot log log10 pow sqrt,e_$f w_$f) e_rem_pio2 k_cos k_rem_pio2 k_sin k_standard \
             k_tan s_atan s_ceil s_copysign s_cos s_fabs s_finite s_floor s_isnan s_ldexp s_lib_version s_matherr s_modf s_rint \
             s_scalbn s_sin s_tan

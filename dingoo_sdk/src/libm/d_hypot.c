@@ -61,7 +61,7 @@ double hypot(double x, double y)
 		if (++ex == 2047)
 			return HUGE_VAL * 1.0;
 	}
-	a = d_root(a, (int32_t)a.high < 0 ? (a.high >> 25) & 63 : 64 + ((a.high >> 24) & 63));
+	a = d_root(a, d_root_place(a.high));
 	if ((int32_t)a.high >= 0) {
 		/* just below 1/2 */
 		a.high = 0x80000000u;

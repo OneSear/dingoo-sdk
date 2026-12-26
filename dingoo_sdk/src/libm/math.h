@@ -90,8 +90,7 @@ extern int signgam;
 extern long lrint(double x);
 
 /*
- * float versions. Those of the first list compute with integers and are 10 to 20 times faster than the double ones. The
- * others call the double ones.
+ * float versions: 2 to 4 times faster than the double ones, except coshf, sinhf and tanhf, which call them.
  */
 extern float acosf(float);
 extern float asinf(float);

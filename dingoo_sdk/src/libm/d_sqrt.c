@@ -26,7 +26,7 @@ double sqrt(double x)
 	m.low = v.low << 11;
 	if (v.high & 0x00100000)
 		m = d_shift_right(m, 1);
-	p = d_root(m, (v.high >> 14) & 127);
+	p = d_root(m, v.high);
 
 	/* 53 bits of the root, then what follows. If this is almost one half, the remainder tells how to round. */
 	half = (p.low >> 10) & 1;

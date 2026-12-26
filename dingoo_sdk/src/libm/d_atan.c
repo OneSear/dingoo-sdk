@@ -213,19 +213,16 @@ static __inline__ int other_side(uint32_t high, uint32_t low, d_fix *r)
 	a = d_mul(d_shift_left(a, t), b);
 
 	/* 1 - x^2 = 2 * a / 2^n. a has to be between 1/4 and 1, and n odd. */
-	if (n & 1) {
-		/* a is between 1/4 and 1 */
-		t = (int32_t)a.high < 0 ? (a.high >> 25) & 63 : 64 + ((a.high >> 24) & 63);
-	} else if ((int32_t)a.high < 0) {
-		a = d_shift_right(a, 1);
-		n--;
-		t = 64 + ((a.high >> 24) & 63);
-	} else {
-		a = d_shift_left(a, 1);
-		n++;
-		t = (a.high >> 25) & 63;
+	if (!(n & 1)) {
+		if ((int32_t)a.high < 0) {
+			a = d_shift_right(a, 1);
+			n--;
+		} else {
+			a = d_shift_left(a, 1);
+			n++;
+		}
 	}
-	*r = d_root(a, t);
+	*r = d_root(a, d_root_place(a.high));
 	if ((int32_t)r->high >= 0) {
 		r->high = 0x80000000u;
 		r->low = 0;
