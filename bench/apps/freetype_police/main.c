@@ -2,6 +2,7 @@
  * celles de la version d'avant le retrait des parties inutiles de FreeType (polices PostScript, polices variables). */
 #include "bench.h"
 #include <ft2build.h>
+#include <stdlib.h>
 #include <string.h>
 #include FT_FREETYPE_H
 #include FT_MODULE_H
@@ -216,6 +217,31 @@ static u32 draw_all(FT_Face f, int flags, FT_Render_Mode mode, int* errors) {
 	return h;
 }
 
+/* Les calculs de FreeType contre les mêmes sur 64 bits */
+typedef unsigned long long u64;
+static int number(void) {
+	int v = rnd() >> 1;
+	v >>= rnd() % 31;
+	return rnd() & 1 ? -v : v;
+}
+static int quotient(u64 a, u32 b, int negative) {
+	u64 q = (a + b / 2) / b;
+	u32 r = q >> 32 ? 0x7FFFFFFF : q;
+	return negative ? -r : r;
+}
+static u32 wrong_results(void) {
+	u32 i, m, wrong = 0;
+	for(i = 0; i < 3000; i++) {
+		int a = number(), b = number(), c = number() | 1, d = c % 0x20000;
+		u64 p = (u64)abs(a) * abs(b);
+		m = (p + 0x8000) >> 16;
+		wrong += FT_MulFix(a, b) != ((a ^ b) < 0 ? -m : m);
+		wrong += FT_MulDiv(a, b, c) != (b == c ? a : quotient(p, abs(c), (a ^ b ^ c) < 0));
+		wrong += FT_DivFix(a, d) != quotient((u64)abs(a) << 16, abs(d), (a ^ d) < 0);
+	}
+	return wrong;
+}
+
 int main(void) {
 	static const struct {
 		const char* name;
@@ -237,6 +263,7 @@ int main(void) {
 	FT_MM_Var* mm;
 	FT_Fixed bold = 0x10000;
 	u32 size, i, k, t, errors = 0, memory = _end - (char*)0x80A00000;
+	result("FT_MulFix(), FT_MulDiv() et FT_DivFix() : resultats faux", wrong_results(), 0, 0);
 	COLDRUN(t, errors += FT_Init_FreeType(&lib) != 0);
 	row("FreeType : FT_Init_FreeType()", t);
 	for(k = 0; k < 2; k++) {

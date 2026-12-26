@@ -258,30 +258,11 @@
               FT_UInt32  y,
               FT_Int64  *z )
   {
-    FT_UInt32  lo1, hi1, lo2, hi2, lo, hi, i1, i2;
+    unsigned long long  p = (unsigned long long)x * y;
 
 
-    lo1 = x & 0x0000FFFFU;  hi1 = x >> 16;
-    lo2 = y & 0x0000FFFFU;  hi2 = y >> 16;
-
-    lo = lo1 * lo2;
-    i1 = lo1 * hi2;
-    i2 = lo2 * hi1;
-    hi = hi1 * hi2;
-
-    /* Check carry overflow of i1 + i2 */
-    i1 += i2;
-    hi += (FT_UInt32)( i1 < i2 ) << 16;
-
-    hi += i1 >> 16;
-    i1  = i1 << 16;
-
-    /* Check carry overflow of i1 + lo */
-    lo += i1;
-    hi += ( lo < i1 );
-
-    z->lo = lo;
-    z->hi = hi;
+    z->lo = (FT_UInt32)p;
+    z->hi = (FT_UInt32)( p >> 32 );
   }
 
 
@@ -290,32 +271,49 @@
                 FT_UInt32  lo,
                 FT_UInt32  y )
   {
-    FT_UInt32  r, q;
-    FT_Int     i;
+    FT_UInt32  r, q, qh, yh, yl, m;
+    FT_Int     s;
 
 
-    q = 0;
-    r = hi;
-
-    if ( r >= y )
+    if ( hi >= y )
       return (FT_UInt32)0x7FFFFFFFL;
 
-    i = 32;
-    do
+    /* Two digits of 16 bits, with the highest bit of y set: the quotient */
+    /* by the 16 high bits of y is too large by 2 at most.                */
+    s   = __builtin_clz( y );
+    y <<= s;
+    hi  = ( hi << s ) | ( ( lo >> 1 ) >> ( 31 - s ) );
+    lo <<= s;
+    yh  = y >> 16;
+    yl  = y & 0xFFFFU;
+
+    qh = hi / yh;
+    r  = ( ( hi % yh ) << 16 ) | ( lo >> 16 );
+    m  = qh * yl;
+    if ( r < m )
     {
-      r <<= 1;
-      q <<= 1;
-      r  |= lo >> 31;
-
-      if ( r >= (FT_UInt32)y )
+      qh--;
+      r += y;
+      if ( r >= y && r < m )
       {
-        r -= y;
-        q |= 1;
+        qh--;
+        r += y;
       }
-      lo <<= 1;
-    } while ( --i );
+    }
+    r -= m;
 
-    return q;
+    q  = r / yh;
+    r  = ( ( r % yh ) << 16 ) | ( lo & 0xFFFFU );
+    m  = q * yl;
+    if ( r < m )
+    {
+      q--;
+      r += y;
+      if ( r >= y && r < m )
+        q--;
+    }
+
+    return ( qh << 16 ) + q;
   }
 
 
@@ -499,31 +497,11 @@
 
 #else /* 0 */
 
-    FT_Long   s;
-    FT_ULong  ua, ub;
+    long long  p = (long long)a * b;
 
 
-    if ( a == 0 || b == 0x10000L )
-      return a;
-
-    s  = a; a = FT_ABS( a );
-    s ^= b; b = FT_ABS( b );
-
-    ua = (FT_ULong)a;
-    ub = (FT_ULong)b;
-
-    if ( ua <= 2048 && ub <= 1048576L )
-      ua = ( ua * ub + 0x8000UL ) >> 16;
-    else
-    {
-      FT_ULong  al = ua & 0xFFFFUL;
-
-
-      ua = ( ua >> 16 ) * ub +  al * ( ub >> 16 ) +
-           ( ( al * ( ub & 0xFFFFUL ) + 0x8000UL ) >> 16 );
-    }
-
-    return ( s < 0 ? -(FT_Long)ua : (FT_Long)ua );
+    /* a half is rounded away from 0 */
+    return (FT_Long)( ( p + 0x8000L + ( p >> 63 ) ) >> 16 );
 
 #endif /* 0 */
 
