@@ -6,6 +6,7 @@ extern "C"
 {
 #endif
 
+#include <stddef.h>
 #include <dingoo/entry.h>
 
 typedef void FSYS_FILE;

@@ -1,6 +1,9 @@
 #ifndef __fgl_image_h__
 #define __fgl_image_h__
 
+// This library is not finished, and it is not installed with the SDK. fgl_image_encode() does nothing. The RLE files, the
+// palettes of 16 colors or fewer (they write past the end of the image) and the changes of size are wrong.
+
 #ifdef __cplusplus
 extern "C"
 {

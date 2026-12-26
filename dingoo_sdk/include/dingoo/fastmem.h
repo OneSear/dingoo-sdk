@@ -16,18 +16,26 @@ typedef struct {
 #define __word_at(inPtr, inIndex)      (((fastmem_word_t*)(inPtr))[inIndex])
 #define __word_anywhere(inPtr, inIndex) (((fastmem_anywhere_t*)(inPtr))[inIndex].word)
 
+// What the functions below read.
+typedef struct {
+	char data[8];
+} fastmem_2_words_t;
+typedef struct {
+	char data[16];
+} fastmem_4_words_t;
+
 // Reads the first two or four words at inPtr, whatever its alignment. On MIPS each one takes two instructions, lwl and lwr,
 // and the second one waits 3 cycles for the first one: here other words are read meanwhile, which the compiler does not do.
 #if defined(__mips__) && defined(__MIPSEL__)
 	#define __read_2_words(inPtr, outA, outB)                                                          \
 		__asm__("lwl %0, 3(%2)\n\tlwl %1, 7(%2)\n\tlwr %0, 0(%2)\n\tlwr %1, 4(%2)"                   \
 			: "=&r"(outA), "=&r"(outB)                                                                 \
-			: "r"(inPtr), "m"(*(const struct { char data[8]; }*)(inPtr)))
+			: "r"(inPtr), "m"(*(const fastmem_2_words_t*)(inPtr)))
 	#define __read_4_words(inPtr, outA, outB, outC, outD)                                              \
 		__asm__("lwl %0, 3(%4)\n\tlwl %1, 7(%4)\n\tlwl %2, 11(%4)\n\tlwl %3, 15(%4)\n\t"             \
 			"lwr %0, 0(%4)\n\tlwr %1, 4(%4)\n\tlwr %2, 8(%4)\n\tlwr %3, 12(%4)"                      \
 			: "=&r"(outA), "=&r"(outB), "=&r"(outC), "=&r"(outD)                                       \
-			: "r"(inPtr), "m"(*(const struct { char data[16]; }*)(inPtr)))
+			: "r"(inPtr), "m"(*(const fastmem_4_words_t*)(inPtr)))
 #else
 	#define __read_2_words(inPtr, outA, outB)                                                          \
 		do {                                                                                           \

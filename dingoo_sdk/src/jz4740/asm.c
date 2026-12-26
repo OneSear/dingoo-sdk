@@ -53,7 +53,6 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 	uint8_t  function = (inWord & 0x3F);
 	uint32_t laddr = (((inWord << 2) & 0x0FFFFFFF) | (inAddr & 0xF0000000));
 	int32_t  raddrb = (si << 0);
-	int32_t  raddrh = (si << 1);
 	int32_t  raddrw = (si << 2);
 	uint32_t code   = ((inWord >> 6) & 0x000FFFFF);
 
@@ -70,7 +69,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 				case 0x02: // 0b000010:
 					if((s & 1) == 0) sprintf(str, "srl $%s, $%s, %"PRIu8, d_name, t_name, h);
 					else             sprintf(str, "rotr $%s, $%s, %"PRIu8, d_name, t_name, h);
-					umask |= _USED_D | _USED_T | _USED_H | (_USED_S & 1);
+					umask |= _USED_D | _USED_T | _USED_H | (1 << 21);
 					break;
 				case 0x03: // 0b000011
 					sprintf(str, "sra $%s, $%s, %"PRIu8, d_name, t_name, h);
@@ -83,7 +82,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 				case 0x06: // 0b000110
 					if((h & 1) == 0) sprintf(str, "srlv $%s, $%s, $%s", d_name, t_name, s_name);
 					else             sprintf(str, "rotrv $%s, $%s, $%s", d_name, t_name, s_name);
-					umask |= _USED_D | _USED_T | _USED_S | (_USED_H & 1);
+					umask |= _USED_D | _USED_T | _USED_S | (1 << 6);
 					break;
 				case 0x07: // 0b000111
 					sprintf(str, "srav $%s, $%s, $%s", d_name, t_name, s_name);
@@ -258,26 +257,26 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_F;
 			switch(function) {
 				case 0x00: // 0b000000:
-					sprintf("EXT $%s, $%s, %"PRIu8", %"PRIu8, t_name, s_name, h, (d + 1));
+					sprintf(str, "EXT $%s, $%s, %"PRIu8", %"PRIu8, t_name, s_name, h, (d + 1));
 					umask = _USED_A;
 					break;
 				case 0x04: // 0b000100:
-					sprintf("INS $%s, $%s, %"PRIu8", %"PRIu8, t_name, s_name, h, ((d + 1) - h));
+					sprintf(str, "INS $%s, $%s, %"PRIu8", %"PRIu8, t_name, s_name, h, ((d + 1) - h));
 					umask = _USED_A;
 					break;
 				case 0x20: // 0b100000:
 					umask |= _USED_H;
 					switch(h) {
 						case 0x02: // 0b00010:
-							sprintf("WSBH $%s, $%s", d_name, t_name);
+							sprintf(str, "WSBH $%s, $%s", d_name, t_name);
 							umask |= _USED_D | _USED_T;
 							break;
 						case 0x10: // 0b10000:
-							sprintf("SEB $%s, $%s", d_name, t_name);
+							sprintf(str, "SEB $%s, $%s", d_name, t_name);
 							umask |= _USED_D | _USED_T;
 							break;
 						case 0x18: // 0b11000:
-							sprintf("SEH $%s, $%s", d_name, t_name);
+							sprintf(str, "SEH $%s, $%s", d_name, t_name);
 							umask |= _USED_D | _USED_T;
 							break;
 						default:
@@ -286,7 +285,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 					}
 					break;
 				case 0x3B: // 0b111011:
-					sprintf("RDHWR $%s, $%"PRIu8, t_name, d);
+					sprintf(str, "RDHWR $%s, $%"PRIu8, t_name, d);
 					umask |= _USED_T | _USED_D;
 					break;
 				default:
@@ -296,11 +295,11 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			break;
 		case 0x02: //0b000010:
 			sprintf(str, "j 0x%08"PRIX32, laddr);
-			umask |= _USED_I;
+			umask = _USED_A;
 			break;
 		case 0x03: //0b000011:
 			sprintf(str, "jal 0x%08"PRIX32, laddr);
-			umask |= _USED_I;
+			umask = _USED_A;
 			break;
 		case 0x04: //0b000100:
 			sprintf(str, "beq $%s, $%s, %"PRIi16, s_name, t_name, raddrw);
@@ -323,7 +322,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x09: //0b001001:
-			sprintf(str, "addiu $%s, $%s, %"PRIu16, t_name, s_name, ui);
+			sprintf(str, "addiu $%s, $%s, %"PRIi16, t_name, s_name, si);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x0A: //0b001010:
@@ -331,7 +330,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x0B: //0b001011:
-			sprintf(str, "sltiu $%s, $%s, %"PRIu16, t_name, s_name, ui);
+			sprintf(str, "sltiu $%s, $%s, %"PRIi16, t_name, s_name, si);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x0C: //0b001100:
@@ -352,7 +351,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			break;
 		case 0x10: //0b010000:
 			if((s >> 4) != 0) {
-				umask |= ((_USED_S & 1) << 4);
+				umask |= (1 << 25);
 				umask |= _USED_F;
 				switch(function) {
 					case 0x01: // 0b000001:
@@ -398,7 +397,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 						break;
 					case 0x0B: // 0b01011
 						umask |= _USED_F;
-						if(ui == 0x6010) {
+						if(ui == 0x6020) {
 							sprintf(str, "EI $%s", t_name);
 							umask = _USED_A;
 						} else if(ui == 0x6000) {
@@ -423,11 +422,11 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x21: //0b100001:
-			sprintf(str, "lh $%s, %"PRIi16"($%s)", t_name, raddrh, s_name);
+			sprintf(str, "lh $%s, %"PRIi16"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x23: //0b100011:
-			sprintf(str, "lw $%s, %"PRIi16"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "lw $%s, %"PRIi16"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x24: //0b100100:
@@ -435,7 +434,7 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x25: //0b100101:
-			sprintf(str, "lhu $%s, %"PRIi16"($%s)", t_name, raddrh, s_name);
+			sprintf(str, "lhu $%s, %"PRIi16"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x28: //0b101000:
@@ -443,11 +442,11 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x29: //0b101001:
-			sprintf(str, "sh $%s, %"PRIi16"($%s)", t_name, raddrh, s_name);
+			sprintf(str, "sh $%s, %"PRIi16"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x2B: //0b101011:
-			sprintf(str, "sw $%s, %"PRIi16"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "sw $%s, %"PRIi16"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x2F: //0b101111:
@@ -455,19 +454,19 @@ char* asm_disassemble(uint32_t inAddr, uint32_t inWord) {
 			umask = _USED_A;
 			break;
 		case 0x31: //0b110001:
-			sprintf(str, "lwc1 $%s, %"PRIi32"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "lwc1 $%s, %"PRIi32"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x32: //0b110010:
-			sprintf(str, "lwc2 $%s, %"PRIi32"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "lwc2 $%s, %"PRIi32"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x39: //0b111001:
-			sprintf(str, "swc1 $%s, %"PRIi32"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "swc1 $%s, %"PRIi32"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		case 0x3A: //0b111010:
-			sprintf(str, "swc2 $%s, %"PRIi32"($%s)", t_name, raddrw, s_name);
+			sprintf(str, "swc2 $%s, %"PRIi32"($%s)", t_name, raddrb, s_name);
 			umask |= _USED_T | _USED_S | _USED_I;
 			break;
 		default:

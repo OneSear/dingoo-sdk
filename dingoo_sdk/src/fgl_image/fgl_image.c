@@ -438,7 +438,7 @@ bool fgl_image_flip_horizontal(fgl_image_basic* inImage) {
 	uint32_t* tempRow = inImage->data;
 	for(j = 0; j < inImage->height; j++, tempRow += inImage->width) {
 		for(i = 0; i < (inImage->width >> 1); i++)
-			swap(tempRow[i], tempRow[inImage->width - i]);
+			swap(tempRow[i], tempRow[inImage->width - 1 - i]);
 	}
 
 	return true;
@@ -451,7 +451,7 @@ bool fgl_image_flip_vertical(fgl_image_basic* inImage) {
 	uintptr_t i, j;
 	for(j = 0; j < (inImage->height >> 1); j++) {
 		for(i = 0; i < inImage->width; i++)
-			swap(inImage->data[(j * inImage->width) + i], inImage->data[((inImage->height - j) * inImage->width) + i]);
+			swap(inImage->data[(j * inImage->width) + i], inImage->data[((inImage->height - 1 - j) * inImage->width) + i]);
 	}
 
 	return true;
@@ -467,7 +467,7 @@ bool fgl_image_scale_half_horizontal(fgl_image_basic* inImage) {
 	_fgl_pixel_t* tempRow = (_fgl_pixel_t*)inImage->data;
 	for(j = 0; j < inImage->height; j++, tempRow += inImage->width) {
 		for(i = 0; i < ((inImage->width + 1) >> 1); i++)
-			tempRow[i] = _fgl_pixel_blend2(tempRow[i], tempRow[inImage->width - i]);
+			tempRow[i] = _fgl_pixel_blend2(tempRow[i], tempRow[inImage->width - 1 - i]);
 	}
 
 	inImage->width = (inImage->width + 1) >> 1;
@@ -507,7 +507,7 @@ bool fgl_image_scale_half(fgl_image_basic* inImage) {
 	_fgl_pixel_t* tempRow[2] = { (_fgl_pixel_t*)inImage->data, (_fgl_pixel_t*)&inImage->data[(inImage->height - 1) * inImage->width] };
 	for(j = 0; j < ((inImage->height + 1) >> 1); j++, tempRow[0] += inImage->width, tempRow[1] -= inImage->width) {
 		for(i = 0; i < ((inImage->width + 1) >> 1); i++)
-			tempRow[0][i] = _fgl_pixel_blend4(tempRow[0][i], tempRow[1][i], tempRow[0][inImage->width - i], tempRow[1][inImage->width - i]);
+			tempRow[0][i] = _fgl_pixel_blend4(tempRow[0][i], tempRow[1][i], tempRow[0][inImage->width - 1 - i], tempRow[1][inImage->width - 1 - i]);
 	}
 
 	inImage->width  = (inImage->width + 1) >> 1;

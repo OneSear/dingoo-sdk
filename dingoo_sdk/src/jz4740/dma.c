@@ -147,9 +147,9 @@ bool dma_wait(uintptr_t inChannel, uintptr_t inTimeout) {
 	}
 
 	for(i = 0; _dma_busy(inChannel); i++) {
-		OSTimeDly(1);
 		if((inTimeout != 0) && (i >= inTimeout))
 			return false;
+		OSTimeDly(1);
 	}
 
 	return !(REG_DMAC_DCCSR(inChannel) & (DMAC_DCCSR_AR | DMAC_DCCSR_HLT));

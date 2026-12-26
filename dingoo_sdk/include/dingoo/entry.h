@@ -6,6 +6,8 @@ extern "C"
 {
 #endif
 
+#include <stddef.h>
+
 extern int _sys_judge_event(void*);
 
 extern wchar_t* __to_unicode_le(char*);

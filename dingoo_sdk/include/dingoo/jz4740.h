@@ -2219,7 +2219,7 @@ static inline void jz_sync(void)
 #define LCD_CFG_DEP		(1 << 9)  /* DE pority:0-active high,1-active low */
 #define LCD_CFG_VSP		(1 << 8)  /* VSYNC pority:0-rising,1-falling */
 #define LCD_CFG_PDW_BIT		4  /* STN pins utilization */
-#define LCD_CFG_PDW_MASK	(0x3 << LCD_DEV_PDW_BIT)
+#define LCD_CFG_PDW_MASK	(0x3 << LCD_CFG_PDW_BIT)
 #define LCD_CFG_PDW_1		(0 << LCD_CFG_PDW_BIT) /* LCD_D[0] */
   #define LCD_CFG_PDW_2		(1 << LCD_CFG_PDW_BIT) /* LCD_D[0:1] */
   #define LCD_CFG_PDW_4		(2 << LCD_CFG_PDW_BIT) /* LCD_D[0:3]/LCD_D[8:11] */
@@ -2249,7 +2249,7 @@ static inline void jz_sync(void)
 #define LCD_VSYNC_VPS_BIT	16  /* VSYNC pulse start in line clock, fixed to 0 */
 #define LCD_VSYNC_VPS_MASK	(0xffff << LCD_VSYNC_VPS_BIT)
 #define LCD_VSYNC_VPE_BIT	0   /* VSYNC pulse end in line clock */
-#define LCD_VSYNC_VPE_MASK	(0xffff << LCD_VSYNC_VPS_BIT)
+#define LCD_VSYNC_VPE_MASK	(0xffff << LCD_VSYNC_VPE_BIT)
 
 /* Horizontal Synchronize Register */
 #define LCD_HSYNC_HPS_BIT	16  /* HSYNC pulse start position in dot clock */
@@ -3247,7 +3247,7 @@ do {						\
 	((REG_CPM_SCR & CPM_SCR_O1ST_MASK) >> CPM_SCR_O1ST_BIT)
 #define __cpm_set_o1st(v) \
 	(REG_CPM_SCR = (REG_CPM_SCR & ~CPM_SCR_O1ST_MASK) | ((v) << (CPM_SCR_O1ST_BIT)))
-#define __cpm_suspend_usbphy()		(REG_CPM_SCR |= CPM_SCR_USBPHY_SUSPEND)
+#define __cpm_suspend_usbphy()		(REG_CPM_SCR &= ~CPM_SCR_USBPHY_ENABLE)
 #define __cpm_enable_osc_in_sleep()	(REG_CPM_SCR |= CPM_SCR_OSC_ENABLE)
 
 
@@ -3497,39 +3497,39 @@ static inline void __cpm_select_msc_hs_clk(int sd)
  * UART
  ***************************************************************************/
 
-#define __uart_enable()			( REG8(UART0_FCR) |= UARTFCR_UUE | UARTFCR_FE )
-#define __uart_disable()		( REG8(UART0_FCR) = ~UARTFCR_UUE )
+#define __uart_enable()			( REG8(UART0_FCR) |= UART_FCR_UUE | UART_FCR_FE )
+#define __uart_disable()		( REG8(UART0_FCR) = ~UART_FCR_UUE )
 
-#define __uart_enable_transmit_irq()	( REG8(UART0_IER) |= UARTIER_TIE )
-#define __uart_disable_transmit_irq()	( REG8(UART0_IER) &= ~UARTIER_TIE )
+#define __uart_enable_transmit_irq()	( REG8(UART0_IER) |= UART_IER_TIE )
+#define __uart_disable_transmit_irq()	( REG8(UART0_IER) &= ~UART_IER_TIE )
 
 #define __uart_enable_receive_irq() \
-  ( REG8(UART0_IER) |= UARTIER_RIE | UARTIER_RLIE | UARTIER_RTIE )
+  ( REG8(UART0_IER) |= UART_IER_RIE | UART_IER_RLIE | UART_IER_RTIE )
 #define __uart_disable_receive_irq() \
-  ( REG8(UART0_IER) &= ~(UARTIER_RIE | UARTIER_RLIE | UARTIER_RTIE) )
+  ( REG8(UART0_IER) &= ~(UART_IER_RIE | UART_IER_RLIE | UART_IER_RTIE) )
 
-#define __uart_enable_loopback()  	( REG8(UART0_MCR) |= UARTMCR_LOOP )
-#define __uart_disable_loopback() 	( REG8(UART0_MCR) &= ~UARTMCR_LOOP )
+#define __uart_enable_loopback()  	( REG8(UART0_MCR) |= UART_MCR_LOOP )
+#define __uart_disable_loopback() 	( REG8(UART0_MCR) &= ~UART_MCR_LOOP )
 
-#define __uart_set_8n1()		( REG8(UART0_LCR) = UARTLCR_WLEN_8 )
+#define __uart_set_8n1()		( REG8(UART0_LCR) = UART_LCR_WLEN_8 )
 
 #define __uart_set_baud(devclk, baud)				\
   do {								\
-	REG8(UART0_LCR) |= UARTLCR_DLAB;			\
-	REG8(UART0_DLLR) = (devclk / 16 / baud) & 0xff;		\
-	REG8(UART0_DLHR) = ((devclk / 16 / baud) >> 8) & 0xff;	\
-	REG8(UART0_LCR) &= ~UARTLCR_DLAB;			\
+	REG8(UART0_LCR) |= UART_LCR_DLAB;			\
+	REG8(UART0_DLLR) = ((devclk) / 16 / (baud)) & 0xff;		\
+	REG8(UART0_DLHR) = (((devclk) / 16 / (baud)) >> 8) & 0xff;	\
+	REG8(UART0_LCR) &= ~UART_LCR_DLAB;			\
   } while (0)
 
-#define __uart_parity_error()		( (REG8(UART0_LSR) & UARTLSR_PER) != 0 )
+#define __uart_parity_error()		( (REG8(UART0_LSR) & UART_LSR_PER) != 0 )
 #define __uart_clear_errors() \
-  ( REG8(UART0_LSR) &= ~(UARTLSR_ORER | UARTLSR_BRK | UARTLSR_FER | UARTLSR_PER | UARTLSR_RFER) )
+  ( REG8(UART0_LSR) &= ~(UART_LSR_ORER | UART_LSR_BRK | UART_LSR_FER | UART_LSR_PER | UART_LSR_RFER) )
 
-#define __uart_transmit_fifo_empty()	( (REG8(UART0_LSR) & UARTLSR_TDRQ) != 0 )
-#define __uart_transmit_end()		( (REG8(UART0_LSR) & UARTLSR_TEMT) != 0 )
+#define __uart_transmit_fifo_empty()	( (REG8(UART0_LSR) & UART_LSR_TDRQ) != 0 )
+#define __uart_transmit_end()		( (REG8(UART0_LSR) & UART_LSR_TEMT) != 0 )
 #define __uart_transmit_char(ch)	( REG8(UART0_TDR) = (ch) )
-#define __uart_receive_fifo_full()	( (REG8(UART0_LSR) & UARTLSR_DR) != 0 )
-#define __uart_receive_ready()		( (REG8(UART0_LSR) & UARTLSR_DR) != 0 )
+#define __uart_receive_fifo_full()	( (REG8(UART0_LSR) & UART_LSR_DR) != 0 )
+#define __uart_receive_ready()		( (REG8(UART0_LSR) & UART_LSR_DR) != 0 )
 #define __uart_receive_char()		REG8(UART0_RDR)
 #define __uart_disable_irda()		( REG8(UART0_SIRCR) &= ~(SIRCR_TSIRE | SIRCR_RSIRE) )
 #define __uart_enable_irda() \
@@ -3650,7 +3650,7 @@ do {							\
 #define __dmac_channel_set_rdil(n,v)				\
 do {								\
 	REG_DMAC_DCMD((n)) &= ~DMAC_DCMD_RDIL_MASK;		\
-	REG_DMAC_DCMD((n) |= ((v) << DMAC_DCMD_RDIL_BIT);	\
+	REG_DMAC_DCMD((n)) |= ((v) << DMAC_DCMD_RDIL_BIT);	\
 } while (0)
 
 #define __dmac_channel_dest_addr_fixed(n) \
@@ -4046,21 +4046,21 @@ do { 							\
 #define __msc_set_cmdat_busy() 	( REG_MSC_CMDAT |= MSC_CMDAT_BUSY )
 #define __msc_set_cmdat_stream() ( REG_MSC_CMDAT |= MSC_CMDAT_STREAM_BLOCK )
 #define __msc_set_cmdat_block() ( REG_MSC_CMDAT &= ~MSC_CMDAT_STREAM_BLOCK )
-#define __msc_set_cmdat_read() 	( REG_MSC_CMDAT &= ~MSC_CMDAT_WRITE_READ )
-#define __msc_set_cmdat_write() ( REG_MSC_CMDAT |= MSC_CMDAT_WRITE_READ )
+#define __msc_set_cmdat_read() 	( REG_MSC_CMDAT &= ~MSC_CMDAT_WRITE )
+#define __msc_set_cmdat_write() ( REG_MSC_CMDAT |= MSC_CMDAT_WRITE )
 #define __msc_set_cmdat_data_en() ( REG_MSC_CMDAT |= MSC_CMDAT_DATA_EN )
 
-/* r is MSC_CMDAT_RESPONSE_FORMAT_Rx or MSC_CMDAT_RESPONSE_FORMAT_NONE */
+/* r is MSC_CMDAT_RESPONSE_Rx or MSC_CMDAT_RESPONSE_NONE */
 #define __msc_set_cmdat_res_format(r) 				\
 do { 								\
-	REG_MSC_CMDAT &= ~MSC_CMDAT_RESPONSE_FORMAT_MASK; 	\
+	REG_MSC_CMDAT &= ~MSC_CMDAT_RESPONSE_MASK; 	\
 	REG_MSC_CMDAT |= (r); 					\
 } while(0)
 
 #define __msc_clear_cmdat() \
   REG_MSC_CMDAT &= ~( MSC_CMDAT_IO_ABORT | MSC_CMDAT_DMA_EN | MSC_CMDAT_INIT| \
-  MSC_CMDAT_BUSY | MSC_CMDAT_STREAM_BLOCK | MSC_CMDAT_WRITE_READ | \
-  MSC_CMDAT_DATA_EN | MSC_CMDAT_RESPONSE_FORMAT_MASK )
+  MSC_CMDAT_BUSY | MSC_CMDAT_STREAM_BLOCK | MSC_CMDAT_WRITE | \
+  MSC_CMDAT_DATA_EN | MSC_CMDAT_RESPONSE_MASK )
 
 #define __msc_get_imask() 		( REG_MSC_IMASK )
 #define __msc_mask_all_intrs() 		( REG_MSC_IMASK = 0xff )
@@ -4095,10 +4095,10 @@ do { 				\
 #define __msc_get_stat() 		( REG_MSC_STAT )
 #define __msc_stat_not_end_cmd_res() 	( (REG_MSC_STAT & MSC_STAT_END_CMD_RES) == 0)
 #define __msc_stat_crc_err() \
-  ( REG_MSC_STAT & (MSC_STAT_CRC_RES_ERR | MSC_STAT_CRC_READ_ERROR | MSC_STAT_CRC_WRITE_ERROR_YES) )
+  ( REG_MSC_STAT & (MSC_STAT_CRC_RES_ERR | MSC_STAT_CRC_READ_ERROR | MSC_STAT_CRC_WRITE_ERROR) )
 #define __msc_stat_res_crc_err() 	( REG_MSC_STAT & MSC_STAT_CRC_RES_ERR )
 #define __msc_stat_rd_crc_err() 	( REG_MSC_STAT & MSC_STAT_CRC_READ_ERROR )
-#define __msc_stat_wr_crc_err() 	( REG_MSC_STAT & MSC_STAT_CRC_WRITE_ERROR_YES )
+#define __msc_stat_wr_crc_err() 	( REG_MSC_STAT & MSC_STAT_CRC_WRITE_ERROR )
 #define __msc_stat_resto_err() 		( REG_MSC_STAT & MSC_STAT_TIME_OUT_RES )
 #define __msc_stat_rdto_err() 		( REG_MSC_STAT & MSC_STAT_TIME_OUT_READ )
 
@@ -4129,10 +4129,10 @@ do { 								\
 #define __msc_calc_clk_divisor(type,dev_clk,msc_clk,lv)		\
 do {								\
 	unsigned int rate, pclk, i;				\
-	pclk = dev_clk;						\
-	rate = type?SD_CLK:MMC_CLK;				\
-  	if (msc_clk && msc_clk < pclk)				\
-    		pclk = msc_clk;					\
+	pclk = (dev_clk);					\
+	rate = (type)?SD_CLK:MMC_CLK;				\
+  	if ((msc_clk) && (msc_clk) < pclk)			\
+    		pclk = (msc_clk);				\
 	i = 0;							\
   	while (pclk < rate)					\
     	{							\
@@ -4146,7 +4146,7 @@ do {								\
 #define __msc_calc_slow_clk_divisor(type, lv)			\
 do {								\
 	unsigned int rate, i;					\
-	rate = (type?SD_CLK:MMC_CLK)/1000/400;			\
+	rate = ((type)?SD_CLK:MMC_CLK)/1000/400;		\
 	i = 0;							\
 	while (rate > 0)					\
     	{							\
@@ -4266,11 +4266,11 @@ do { 								\
 
 /* Set the clock phase for SPI */
 #define __ssi_set_spi_clock_phase(n) \
-    ( REG_SSI_CR1 = ((REG_SSI_CR1 & ~SSI_CR1_PHA) | (n&0x1)) )
+    ( REG_SSI_CR1 = ((REG_SSI_CR1 & ~SSI_CR1_PHA) | (((n)&0x1) << 1)) )
 
 /* Set the clock polarity for SPI */
 #define __ssi_set_spi_clock_polarity(n) \
-    ( REG_SSI_CR1 = ((REG_SSI_CR1 & ~SSI_CR1_POL) | (n&0x1)) )
+    ( REG_SSI_CR1 = ((REG_SSI_CR1 & ~SSI_CR1_POL) | ((n)&0x1)) )
 
 /* n = ix8 */
 #define __ssi_set_tx_trigger(n) 		\
@@ -4517,9 +4517,6 @@ do {						\
 #define __lcd_clr_sof()			( REG_LCD_STATE &= ~LCD_STATE_SOF )
 #define __lcd_clr_eof()			( REG_LCD_STATE &= ~LCD_STATE_EOF )
 
-#define __lcd_panel_white()		( REG_LCD_CFG |= LCD_CFG_WHITE )
-#define __lcd_panel_black()		( REG_LCD_CFG &= ~LCD_CFG_WHITE )
-
 /* n=1,2,4,8 for single mono-STN 
  * n=4,8 for dual mono-STN
  */
@@ -4535,29 +4532,6 @@ do {						\
 	REG_LCD_CFG &= ~LCD_CFG_MODE_MASK;	\
 	REG_LCD_CFG |= (m);			\
 } while(0)
-
-/* n = 0-255 */
-#define __lcd_disable_ac_bias()		( REG_LCD_IO = 0xff )
-#define __lcd_set_ac_bias(n) 			\
-do {						\
-	REG_LCD_IO &= ~LCD_IO_ACB_MASK;		\
-	REG_LCD_IO |= ((n) << LCD_IO_ACB_BIT);	\
-} while(0)
-
-#define __lcd_io_set_dir()		( REG_LCD_IO |= LCD_IO_DIR )
-#define __lcd_io_clr_dir()		( REG_LCD_IO &= ~LCD_IO_DIR )
-
-#define __lcd_io_set_dep()		( REG_LCD_IO |= LCD_IO_DEP )
-#define __lcd_io_clr_dep()		( REG_LCD_IO &= ~LCD_IO_DEP )
-
-#define __lcd_io_set_vsp()		( REG_LCD_IO |= LCD_IO_VSP )
-#define __lcd_io_clr_vsp()		( REG_LCD_IO &= ~LCD_IO_VSP )
-
-#define __lcd_io_set_hsp()		( REG_LCD_IO |= LCD_IO_HSP )
-#define __lcd_io_clr_hsp()		( REG_LCD_IO &= ~LCD_IO_HSP )
-
-#define __lcd_io_set_pcp()		( REG_LCD_IO |= LCD_IO_PCP )
-#define __lcd_io_clr_pcp()		( REG_LCD_IO &= ~LCD_IO_PCP )
 
 #define __lcd_vsync_get_vps() \
   ( (REG_LCD_VSYNC & LCD_VSYNC_VPS_MASK) >> LCD_VSYNC_VPS_BIT )
@@ -4579,7 +4553,7 @@ do {							\
 } while (0)
 
 #define __lcd_hsync_get_hpe() \
-  ( (REG_LCD_HSYNC & LCD_HSYNC_HPE_MASK) >> LCD_VSYNC_HPE_BIT )
+  ( (REG_LCD_HSYNC & LCD_HSYNC_HPE_MASK) >> LCD_HSYNC_HPE_BIT )
 #define __lcd_hsync_set_hpe(n) 				\
 do {							\
 	REG_LCD_HSYNC &= ~LCD_HSYNC_HPE_MASK;		\
@@ -4703,30 +4677,30 @@ do{                          \
       REG_RTC_RCR &= ~RTC_RCR_HZIE; \
 }while(0)
 #define __rtc_get_1Hz_flag()     \
-do{                                 \
+({                                  \
       while(!__rtc_write_ready());  \
-      ((REG_RTC_RCR >> RTC_RCR_HZ) & 0x1); \
-}while(0)
+      ((REG_RTC_RCR & RTC_RCR_HZ) != 0); \
+})
 #define __rtc_clear_1Hz_flag()      \
 do{                                 \
       while(!__rtc_write_ready());  \
       REG_RTC_RCR &= ~RTC_RCR_HZ;   \
 }while(0)
 #define __rtc_get_alarm_flag()       \
-do{                                  \
+({                                   \
        while(!__rtc_write_ready());  \
-      ((REG_RTC_RCR >> RTC_RCR_AF) & 0x1) \
-while(0)
+      ((REG_RTC_RCR & RTC_RCR_AF) != 0); \
+})
 #define __rtc_clear_alarm_flag()    \
 do{                                 \
       while(!__rtc_write_ready());  \
       REG_RTC_RCR &= ~RTC_RCR_AF;   \
 }while(0)
 #define  __rtc_get_second()        \
-do{                                \
+({                                 \
        while(!__rtc_write_ready());\
 	   REG_RTC_RSR;                \
-}while(0)
+})
  
 #define __rtc_set_second(v)         \
 do{                                 \
@@ -4735,10 +4709,10 @@ do{                                 \
 }while(0)
 
 #define  __rtc_get_alarm_second()  \
-do{                                \
+({                                 \
       while(!__rtc_write_ready()); \
 	  REG_RTC_RSAR;                \
-}while(0)
+})
 
 	  
 #define __rtc_set_alarm_second(v)   \
@@ -4748,10 +4722,10 @@ do{                                 \
 }while(0)
 
 #define __rtc_RGR_is_locked()       \
-do{                                 \
+({                                  \
       while(!__rtc_write_ready());  \
-      REG_RTC_RGR >> RTC_RGR_LOCK;  \
-}while(0)
+      ((REG_RTC_RGR & RTC_RGR_LOCK) != 0); \
+})
 #define __rtc_lock_RGR()            \
 do{                                 \
       while(!__rtc_write_ready());  \
@@ -4765,24 +4739,25 @@ do{                                 \
 }while(0)
 
 #define __rtc_get_adjc_val()       \
-do{                                \
+({                                 \
       while(!__rtc_write_ready());  \
       ( (REG_RTC_RGR & RTC_RGR_ADJC_MASK) >> RTC_RGR_ADJC_BIT ); \
-}while(0)
+})
 #define __rtc_set_adjc_val(v)      \
 do{                                 \
       while(!__rtc_write_ready());  \
-      ( REG_RTC_RGR = ( (REG_RTC_RGR & ~RTC_RGR_ADJC_MASK) | (v << RTC_RGR_ADJC_BIT) )) \
+      ( REG_RTC_RGR = ( (REG_RTC_RGR & ~RTC_RGR_ADJC_MASK) | ((v) << RTC_RGR_ADJC_BIT) )); \
 }while(0)
 
 #define __rtc_get_nc1Hz_val()       \
+({                                  \
       while(!__rtc_write_ready());  \
-      ( (REG_RTC_RGR & RTC_RGR_NC1HZ_MASK) >> RTC_RGR_NC1HZ_BIT )
-      
+      ( (REG_RTC_RGR & RTC_RGR_NC1HZ_MASK) >> RTC_RGR_NC1HZ_BIT ); \
+})
 #define __rtc_set_nc1Hz_val(v)      \
 do{                                 \
       while(!__rtc_write_ready());  \
-      ( REG_RTC_RGR = ( (REG_RTC_RGR & ~RTC_RGR_NC1HZ_MASK) | (v << RTC_RGR_NC1HZ_BIT) )) \
+      ( REG_RTC_RGR = ( (REG_RTC_RGR & ~RTC_RGR_NC1HZ_MASK) | ((v) << RTC_RGR_NC1HZ_BIT) )); \
 }while(0)
 #define __rtc_power_down()          \
 do{                                 \
@@ -4791,10 +4766,10 @@ do{                                 \
 }while(0)
 
 #define __rtc_get_hwfcr_val()       \
-do{                                 \
+({                                  \
       while(!__rtc_write_ready());  \
       REG_RTC_HWFCR & RTC_HWFCR_MASK;  \
-}while(0)
+})
 #define __rtc_set_hwfcr_val(v)      \
 do{                                 \
       while(!__rtc_write_ready());  \
@@ -4802,10 +4777,10 @@ do{                                 \
 }while(0)
 
 #define __rtc_get_hrcr_val()      \
-do{                               \
+({                                \
       while(!__rtc_write_ready());  \
       ( REG_RTC_HRCR & RTC_HRCR_MASK ); \
-}while(0)
+})
 #define __rtc_set_hrcr_val(v)        \
 do{                                 \
       while(!__rtc_write_ready());  \
@@ -4825,25 +4800,25 @@ do{                                 \
 }while(0)
 
 #define __rtc_status_hib_reset_occur()    \
-do{                                       \
+({                                        \
       while(!__rtc_write_ready());        \
-    ( (REG_RTC_HWRSR >> RTC_HWRSR_HR) & 0x1 ); \
-}while(0)
+    ( (REG_RTC_HWRSR & RTC_HWRSR_HR) != 0 ); \
+})
 #define __rtc_status_ppr_reset_occur()     \
-do{                                        \
+({                                         \
       while(!__rtc_write_ready());        \
-   ( (REG_RTC_HWRSR >> RTC_HWRSR_PPR) & 0x1 ); \
-}while(0)
+   ( (REG_RTC_HWRSR & RTC_HWRSR_PPR) != 0 ); \
+})
 #define __rtc_status_wakeup_pin_waken_up() \
-do{                                        \
+({                                         \
       while(!__rtc_write_ready());        \
-   ( (REG_RTC_HWRSR >> RTC_HWRSR_PIN) & 0x1 ); \
-}while(0)
+   ( (REG_RTC_HWRSR & RTC_HWRSR_PIN) != 0 ); \
+})
 #define __rtc_status_alarm_waken_up()      \
-do{                                       \
+({                                        \
       while(!__rtc_write_ready());        \
-  ( (REG_RTC_HWRSR >> RTC_HWRSR_ALM) & 0x1 ); \
-}while(0)
+  ( (REG_RTC_HWRSR & RTC_HWRSR_ALM) != 0 ); \
+})
 #define __rtc_clear_hib_stat_all()  \
 do{                                 \
       while(!__rtc_write_ready());  \
@@ -4851,8 +4826,10 @@ do{                                 \
 }while(0)
 
 #define __rtc_get_scratch_pattern() \
+({                                  \
       while(!__rtc_write_ready());  \
-		  (REG_RTC_HSPR)
+      (REG_RTC_HSPR);               \
+})
 #define __rtc_set_scratch_pattern(n) 		\
 do{                                 \
       while(!__rtc_write_ready());  \
