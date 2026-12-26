@@ -1,6 +1,8 @@
 /* OGG faits de plusieurs morceaux mis bout à bout, dont deux d'une seule page de son : durée, lecture en continu, sauts et temps écoulé
- * doivent donner le son de t.ogg, d'où viennent les morceaux. À la fin, la même lecture sans pouvoir sauter dans le fichier. */
+ * doivent donner le son de t.ogg, d'où viennent les morceaux. À la fin, la même lecture sans pouvoir sauter dans le fichier, puis
+ * un fichier abîmé. */
 #include "bench.h"
+#include "mod_essai.h"
 #include <tremor/ivorbiscodec.h>
 #include <tremor/ivorbisfile.h>
 #include <stdio.h>
@@ -161,5 +163,16 @@ int main(void) {
 	start(&vf, 0);
 	result("Trois morceaux, fichier sans ov_*_seek() : lecture en continu", good(&vf, 0, sizeof buffer / 4), first[3]);
 	ov_clear(&vf);
+
+	/* La mémoire des morceaux déjà trouvés était perdue */
+	made_size = 0;
+	add_piece(1, 3, CUT);
+	add_piece(2, 4, CUT);
+	i = made_size;
+	add_piece(1, 5, CUT);
+	made[i + page_length(made + i) + 100] ^= 1;
+	k = memory();
+	result("Trois morceaux, en-tete du dernier abime : refuse", start(&vf, 1) != 0, 1);
+	result("Trois morceaux, en-tete du dernier abime : memoire perdue", memory() - k, 0);
 	return 0;
 }

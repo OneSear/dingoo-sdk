@@ -9,8 +9,8 @@ t.ogg par morceaux au hasard  ok
 t.ogg par blocs de 4096 octets  ok
 ROW|transformee de 256 valeurs|9778
 ROW|transformee de 2048 valeurs|95230
-ROW|ouverture de t.ogg|1559787
+ROW|ouverture de t.ogg|1561908
 ROW|t.ogg, un echantillon stereo|473
   0 images 00000000, 8 fichiers lus, 0 taches
-  memoire : 176744 octets de code et de variables, 123452 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 176840 octets de code et de variables, 123452 reserves au plus, 0 a la fin en 0 blocs
   fin normale
