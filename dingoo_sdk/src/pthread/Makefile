@@ -82,7 +82,8 @@ $(OBJ_S) : %.o : %.S
 clean :
 	rm -f $(OBJ)
 	rm -f $(LIB_PATH)/lib$(LIB_NAME).a
-	rm -f $(DINGOO_SDK)/include/$(LIB_NAME)
+	-rm -f $(DINGOO_SDK)/include/pthread.h
+	-rm -rf $(DINGOO_SDK)/include/$(LIB_NAME)
 
 
 
@@ -94,3 +95,4 @@ headers:
 	rm -rf $(DINGOO_SDK)/include/$(LIB_NAME)
 	mkdir $(DINGOO_SDK)/include/$(LIB_NAME)
 	cp $(SRC_H) $(DINGOO_SDK)/include/$(LIB_NAME)
+	cp pthread.h $(DINGOO_SDK)/include
