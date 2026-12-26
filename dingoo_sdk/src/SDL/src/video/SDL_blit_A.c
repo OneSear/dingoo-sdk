@@ -2500,7 +2500,7 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 	/* Four pixels at a time, unless what is written may be read later, or
 	   no pixel can be of the transparent color */
 	int four = ckey <= 0xffff &&
-		   SDL_Apart(srcp, height * srcnext * 2, dstp, height * dstnext * 2);
+		   __blocks_apart(srcp, height * srcnext * 2, dstp, height * dstnext * 2);
 
 	while(height--) {
 		int n = width;
@@ -2579,7 +2579,7 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 	/* Four pixels at a time, unless what is written may be read later, or
 	   no pixel can be of the transparent color */
 	int four = ckey <= 0xffff &&
-		   SDL_Apart(srcp, height * srcnext * 2, dstp, height * dstnext * 2);
+		   __blocks_apart(srcp, height * srcnext * 2, dstp, height * dstnext * 2);
 
 	while(height--) {
 		int n = width;

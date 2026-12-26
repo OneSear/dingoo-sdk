@@ -3,6 +3,7 @@
 #include <string.h>
 #include <dingoo/cache.h>
 #include <dingoo/fastmem.h>
+#include <dingoo/fastblit.h>
 #include <sml/graphics.h>
 #include <sml/display.h>
 #include <sml/fixmath.h>
@@ -908,10 +909,8 @@ void gfx_tex_draw(int16_t inX, int16_t inY, gfx_texture* inTexture) {
 		tempHeight = 1;
 	}
 
-	int32_t tempDestStride = gfx_render_target->width;
-	int32_t tempSrcStride  = inTexture->width;
-	for(; tempHeight != 0; tempHeight--, tempDest += tempDestStride, tempSrc += tempSrcStride)
-		_gfx_copy(tempDest, tempSrc, tempWidth);
+	__copy_16bit_image(tempDest, tempSrc, (tempWidth * (sizeof(gfx_color) >> 1)), tempHeight,
+		(gfx_render_target->width * sizeof(gfx_color)), (inTexture->width * sizeof(gfx_color)));
 }
 
 void gfx_tex_draw_flip(int16_t inX, int16_t inY, gfx_texture* inTexture, uint8_t inFlip) {

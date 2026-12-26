@@ -103,7 +103,7 @@ static void Blit1to2(SDL_BlitInfo *info)
 	/* Read the next row from memory while one is converted, if there is one */
 	int srcnext = width + srcskip;
 	int dstnext = width + dstskip;
-	int apart = SDL_Apart(src, height * srcnext, dst, height * dstnext * 2);
+	int apart = __blocks_apart(src, height * srcnext, dst, height * dstnext * 2);
 
 	while ( height-- ) {
 		int n = width;

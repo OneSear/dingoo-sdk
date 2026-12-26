@@ -152,173 +152,6 @@ static __inline__ void SDL_memcpySSE(Uint8 *to, const Uint8 *from, int len)
 #endif
 #endif
 
-/* Copies an image of 16-bit pixels.  Most often, neither the image nor the part
-   of the screen that it covers are in the cache: while a row is copied, the
-   next one is read from memory.  Nothing past the last row is asked for: the
-   DMA may be writing there. */
-static void SDL_CopyRows16(Uint8 *dst, const Uint8 *src, int w, int h,
-			   int dstpitch, int srcpitch)
-{
-	for ( ; h > 0; --h, dst += dstpitch, src += srcpitch ) {
-		Uint8 *dstp = dst;
-		const Uint8 *srcp = src;
-		int n = w;
-		Uint32 a, b, c, d;
-
-		if ( h == 1 )
-			dstpitch = srcpitch = 0;
-		if ( (uintptr_t)dstp & 2 ) {
-			*(Uint16 *)dstp = *(const Uint16 *)srcp;
-			dstp += 2;
-			srcp += 2;
-			--n;
-		}
-		if ( (uintptr_t)srcp & 2 ) {
-			for ( ; n >= 8; n -= 8, dstp += 16, srcp += 16 ) {
-				__dcache_line_fetch(srcp + srcpitch);
-				__read_4_words(srcp, a, b, c, d);
-				__dcache_line_fetch(dstp + dstpitch);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-			}
-		} else {
-			for ( ; n >= 8; n -= 8, dstp += 16, srcp += 16 ) {
-				__dcache_line_fetch(srcp + srcpitch);
-				a = __word_at(srcp, 0);
-				b = __word_at(srcp, 1);
-				c = __word_at(srcp, 2);
-				d = __word_at(srcp, 3);
-				__dcache_line_fetch(dstp + dstpitch);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-			}
-		}
-		if ( n > 0 ) {
-			__dcache_line_fetch(srcp + srcpitch + n * 2 - 1);
-			__dcache_line_fetch(dstp + dstpitch + n * 2 - 1);
-			__copy_16bit(dstp, srcp, n);
-		}
-	}
-}
-
-/* The same for an image that covers whole cache lines: what they hold does not
-   have to be read.  The destination has "head" pixels before the first one. */
-static void SDL_CopyLines16(Uint8 *dst, const Uint8 *src, int w, int h,
-			    int dstpitch, int srcpitch, int head)
-{
-	int lines = (w - head) / (DCACHE_LINE_SIZE / 2);
-	int tail = (w - head) % (DCACHE_LINE_SIZE / 2);
-
-	for ( ; h > 0; --h, dst += dstpitch, src += srcpitch ) {
-		Uint8 *dstp = dst;
-		const Uint8 *srcp = src;
-		int n = lines;
-		Uint32 a, b, c, d;
-
-		if ( h == 1 )
-			dstpitch = srcpitch = 0;
-		if ( head ) {
-			__dcache_line_fetch(srcp + srcpitch);
-			__dcache_line_fetch(dstp + dstpitch);
-			if ( head & 1 ) {
-				*(Uint16 *)dstp = *(const Uint16 *)srcp;
-				dstp += 2;
-				srcp += 2;
-			}
-			if ( head & 2 ) {
-				__word_at(dstp, 0) = __word_anywhere(srcp, 0);
-				dstp += 4;
-				srcp += 4;
-			}
-			if ( head & 4 ) {
-				__read_2_words(srcp, a, b);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				dstp += 8;
-				srcp += 8;
-			}
-			if ( head & 8 ) {
-				__read_4_words(srcp, a, b, c, d);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-				dstp += 16;
-				srcp += 16;
-			}
-		}
-		if ( (uintptr_t)srcp & 2 ) {
-			for ( ; n > 0; --n, dstp += 32, srcp += 32 ) {
-				__dcache_line_fetch(srcp + srcpitch);
-				__read_4_words(srcp, a, b, c, d);
-				__dcache_line_prepare(dstp);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-				__read_4_words(srcp + 16, a, b, c, d);
-				__word_at(dstp, 4) = a;
-				__word_at(dstp, 5) = b;
-				__word_at(dstp, 6) = c;
-				__word_at(dstp, 7) = d;
-			}
-		} else {
-			for ( ; n > 0; --n, dstp += 32, srcp += 32 ) {
-				__dcache_line_fetch(srcp + srcpitch);
-				a = __word_at(srcp, 0);
-				b = __word_at(srcp, 1);
-				c = __word_at(srcp, 2);
-				d = __word_at(srcp, 3);
-				__dcache_line_prepare(dstp);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-				a = __word_at(srcp, 4);
-				b = __word_at(srcp, 5);
-				c = __word_at(srcp, 6);
-				d = __word_at(srcp, 7);
-				__word_at(dstp, 4) = a;
-				__word_at(dstp, 5) = b;
-				__word_at(dstp, 6) = c;
-				__word_at(dstp, 7) = d;
-			}
-		}
-		if ( tail ) {
-			__dcache_line_fetch(srcp + srcpitch + tail * 2 - 1);
-			__dcache_line_fetch(dstp + dstpitch);
-			if ( tail & 8 ) {
-				__read_4_words(srcp, a, b, c, d);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				__word_at(dstp, 2) = c;
-				__word_at(dstp, 3) = d;
-				dstp += 16;
-				srcp += 16;
-			}
-			if ( tail & 4 ) {
-				__read_2_words(srcp, a, b);
-				__word_at(dstp, 0) = a;
-				__word_at(dstp, 1) = b;
-				dstp += 8;
-				srcp += 8;
-			}
-			if ( tail & 2 ) {
-				__word_at(dstp, 0) = __word_anywhere(srcp, 0);
-				dstp += 4;
-				srcp += 4;
-			}
-			if ( tail & 1 ) {
-				*(Uint16 *)dstp = *(const Uint16 *)srcp;
-			}
-		}
-	}
-}
-
 static void SDL_BlitCopy(SDL_BlitInfo *info)
 {
 	Uint8 *src, *dst;
@@ -333,7 +166,7 @@ static void SDL_BlitCopy(SDL_BlitInfo *info)
 	dstskip = w+info->d_skip;
 
 	/* The rows follow each other in memory */
-	if ( w == srcskip && w == dstskip && SDL_Apart(src, w * h, dst, w * h) ) {
+	if ( w == srcskip && w == dstskip && __blocks_apart(src, w * h, dst, w * h) ) {
 		w *= h;
 		h = 1;
 	}
@@ -375,23 +208,8 @@ static void SDL_BlitCopy(SDL_BlitInfo *info)
 
 static void SDL_BlitCopy16(SDL_BlitInfo *info)
 {
-	Uint8 *src = info->s_pixels;
-	Uint8 *dst = info->d_pixels;
-	int w = info->d_width;
-	int h = info->d_height;
-	int srcpitch = w * 2 + info->s_skip;
-	int dstpitch = w * 2 + info->d_skip;
-	int head = (-(uintptr_t)dst & (DCACHE_LINE_SIZE - 1)) / 2;
-	int apart = SDL_Apart(src, h * srcpitch, dst, h * dstpitch);
-
-	if ( w >= 256 || (w >= __COPY_16BIT_MAX && !apart) ) {
-		SDL_BlitCopy(info);
-	} else if ( apart && w - head >= DCACHE_LINE_SIZE / 2 &&
-	            !(dstpitch & (DCACHE_LINE_SIZE - 1)) ) {
-		SDL_CopyLines16(dst, src, w, h, dstpitch, srcpitch, head);
-	} else {
-		SDL_CopyRows16(dst, src, w, h, dstpitch, srcpitch);
-	}
+	__copy_16bit_image(info->d_pixels, info->s_pixels, info->d_width, info->d_height,
+			info->d_width * 2 + info->d_skip, info->d_width * 2 + info->s_skip);
 }
 
 static void SDL_BlitCopyOverlap(SDL_BlitInfo *info)
