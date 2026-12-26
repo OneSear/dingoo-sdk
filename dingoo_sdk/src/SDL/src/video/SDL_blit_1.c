@@ -385,87 +385,41 @@ static void Blit1to4Key(SDL_BlitInfo *info)
 	}
 }
 
-static void Blit1toNAlpha(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *dstfmt = info->dst;
-	const SDL_Color *srcpal	= info->src->palette->colors;
-	int dstbpp;
-	const int A = info->src->alpha;
-
-	/* Set up some basic variables */
-	dstbpp = dstfmt->BytesPerPixel;
-
-	while ( height-- ) {
-	        int sR, sG, sB;
-		int dR, dG, dB;
-	    	DUFFS_LOOP4(
-			{
-			        Uint32 pixel;
-				sR = srcpal[*src].r;
-				sG = srcpal[*src].g;
-				sB = srcpal[*src].b;
-				DISEMBLE_RGB(dst, dstbpp, dstfmt,
-					     pixel, dR, dG, dB);
-				ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-			  	ASSEMBLE_RGB(dst, dstbpp, dstfmt, dR, dG, dB);
-				src++;
-				dst += dstbpp;
-			},
-			width);
-		src += srcskip;
-		dst += dstskip;
-	}
-}
-
+/* Blending with the alpha of the surface, with or without a transparent color */
 static void Blit1toNAlphaKey(SDL_BlitInfo *info)
 {
-	int width = info->d_width;
 	int height = info->d_height;
 	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
 	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
 	SDL_PixelFormat *dstfmt = info->dst;
+	int dstbpp = dstfmt->BytesPerPixel;
 	const SDL_Color *srcpal	= info->src->palette->colors;
-	Uint32 ckey = srcfmt->colorkey;
-	int dstbpp;
-	const int A = srcfmt->alpha;
-
-	/* Set up some basic variables */
-	dstbpp = dstfmt->BytesPerPixel;
+	const int A = info->src->alpha;
+	const int dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
+	/* No pixel has this one if there is no transparent color */
+	Uint32 ckey = (info->aux_data != NULL) ? info->src->colorkey : 256;
 
 	while ( height-- ) {
-	        int sR, sG, sB;
-		int dR, dG, dB;
-		DUFFS_LOOP(
-		{
+		int n;
+		for ( n = info->d_width; n > 0; --n, ++src, dst += dstbpp ) {
 			if ( *src != ckey ) {
-			        Uint32 pixel;
-				sR = srcpal[*src].r;
-				sG = srcpal[*src].g;
-				sB = srcpal[*src].b;
+				Uint32 pixel;
+				int sR = srcpal[*src].r;
+				int sG = srcpal[*src].g;
+				int sB = srcpal[*src].b;
+				int dR, dG, dB;
 				DISEMBLE_RGB(dst, dstbpp, dstfmt,
 							pixel, dR, dG, dB);
 				ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-			  	ASSEMBLE_RGB(dst, dstbpp, dstfmt, dR, dG, dB);
+				ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
 			}
-			src++;
-			dst += dstbpp;
-		},
-		width);
-		src += srcskip;
-		dst += dstskip;
+		}
+		src += info->s_skip;
+		dst += info->d_skip;
 	}
 }
 
-/* The same with an RGB 5-6-5 screen, with or without a transparent color */
+/* The same with an RGB 5-6-5 screen */
 static void Blit1to565AlphaKey(SDL_BlitInfo *info)
 {
 	int width = info->d_width;
@@ -485,7 +439,7 @@ static void Blit1to565AlphaKey(SDL_BlitInfo *info)
 			Uint32 pixel = *src;
 			if ( pixel != ckey ) {
 				pixel = __word_at(srcpal, pixel);
-				BGR888_BLEND_565(dst, pixel, A);
+				*dst = SDL_Blend565(pixel, *dst, A, 1);
 			}
 		}
 		src += srcskip;
@@ -520,20 +474,14 @@ SDL_loblit SDL_CalculateBlit1(SDL_Surface *surface, int blit_index)
 	    return one_blitkey[which];
 
 	case 2:			/* alpha */
+	case 3:			/* alpha + colorkey */
+	    surface->map->sw_data->aux_data = (blit_index == 3) ? surface : NULL;
 	    if ( IS_RGB565(dstfmt) ) {
-		surface->map->sw_data->aux_data = NULL;
 		return Blit1to565AlphaKey;
 	    }
 	    /* Supporting 8bpp->8bpp alpha is doable but requires lots of
 	       tables which consume space and takes time to precompute,
 	       so is better left to the user */
-	    return which >= 2 ? Blit1toNAlpha : NULL;
-
-	case 3:			/* alpha + colorkey */
-	    if ( IS_RGB565(dstfmt) ) {
-		surface->map->sw_data->aux_data = surface;
-		return Blit1to565AlphaKey;
-	    }
 	    return which >= 2 ? Blit1toNAlphaKey : NULL;
 
 	}

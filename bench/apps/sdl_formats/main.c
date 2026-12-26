@@ -1,6 +1,7 @@
 /* Conversions de SDL entre deux formats de points : tous les formats de 15 à 32 bits et 8 bits avec une palette, avec ou sans
- * couleur transparente. Chaque point est comparé à un modèle, puis les conversions courantes sont chronométrées sur une image de
- * la taille de l'écran, et sur une petite image. */
+ * couleur transparente, puis les mêmes copies avec de la transparence (celle de l'image entière ou celle de chaque point). Chaque
+ * point est comparé à un modèle, puis les copies courantes sont chronométrées sur une image de la taille de l'écran, et sur une
+ * petite image. */
 #include "bench.h"
 #include <SDL.h>
 #include <string.h>
@@ -113,21 +114,109 @@ static void test(void) {
 	} else out(2, "ok\n");
 	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
 }
-/* Durée d'une copie d'une image de w x h points */
-static void measure(int from, int to, int w, int h, int key) {
+/* Une composante d'un point, sur 8 bits */
+static int part(u32 pixel, u32 mask) { return mask ? (pixel & mask) >> first_bit(mask) << (8 - bit_count(mask)) : 0; }
+/* Copies avec transparence. SDL a plusieurs façons d'arrondir, et réduit parfois l'alpha à 5 bits : un point est juste s'il est à
+ * moins de deux niveaux de couleur, plus 9 niveaux sur 255. */
+static void blend(void) {
+	int f, t, key, x, y, i, total = 0;
+	u32 bad = 0, alphas = 0, opaque = 0, around = 0;
+	SDL_Color colors[256];
+	for(i = 0; i < 256; i++) colors[i].r = i, colors[i].g = i * 7, colors[i].b = 255 - i;
+	for(f = 0; f < FORMATS; f++)
+		for(t = 0; t < INDEX; t++)
+			for(key = 0; key < 2; key++) {
+				const Format *a = &formats[f], *b = &formats[t];
+				int sx = rnd() % 5, dx = rnd() % 19, w = 1 + rnd() % (W - 20), alpha = rnd() % 4 ? rnd() & 255 : 128;
+				SDL_Surface *s = create(f, W, H), *d = create(t, W, H), *before = create(t, W, H);
+				int from = s->format->BytesPerPixel, to = d->format->BytesPerPixel;
+				SDL_Rect r = {sx, 0, w, H}, r2 = {dx, 0, 0, 0};
+				u32 color = 0;
+				if(key && a->mask[3]) key = 2; /* avec un alpha par point, la couleur transparente ne sert pas */
+				for(y = 0; y < s->pitch * H; y++) ((u8*)s->pixels)[y] = rnd() >> 8;
+				for(y = 0; y < d->pitch * H; y++) ((u8*)before->pixels)[y] = ((u8*)d->pixels)[y] = rnd() >> 8;
+				if(a->mask[3]) /* un point transparent sur quatre, un point opaque sur quatre */
+					for(x = 0; x < W * H; x++) {
+						int what = rnd() & 3;
+						u8* p = (u8*)s->pixels + x / W * s->pitch + x % W * from;
+						u32 v = get(p, from);
+						if(what == 0) v &= ~a->mask[3];
+						if(what == 1) v |= a->mask[3];
+						memcpy(p, &v, from);
+					}
+				if(f == INDEX) SDL_SetColors(s, colors, 0, 256);
+				SDL_SetAlpha(s, SDL_SRCALPHA, alpha);
+				if(key == 1) {
+					color = get((u8*)s->pixels + s->pitch + sx * from, from);
+					for(x = 0; x < W; x += 3) memcpy((u8*)s->pixels + 2 * s->pitch + x * from, (u8*)s->pixels + s->pitch + sx * from, from);
+					SDL_SetColorKey(s, SDL_SRCCOLORKEY, color);
+				}
+				SDL_BlitSurface(s, &r, d, &r2);
+				for(y = 0; y < H; y++)
+					for(x = 0; x < W; x++) {
+						u32 got = get((u8*)d->pixels + y * d->pitch + x * to, to), old = get((u8*)before->pixels + y * d->pitch + x * to, to), p;
+						if(x < dx || x >= dx + w) {
+							around += got != old;
+							continue;
+						}
+						p = get((u8*)s->pixels + y * s->pitch + (x - dx + sx) * from, from);
+						total++;
+						if(a->mask[3]) alpha = part(p, a->mask[3]);
+						if(!alpha || (key == 1 && p == color)) {
+							bad += got != old;
+							continue;
+						}
+						for(i = 0; i < 3; i++) {
+							int v = f == INDEX ? (i == 0 ? colors[p].r : i == 1 ? colors[p].g : colors[p].b) : part(p, a->mask[i]);
+							int error = part(old, b->mask[i]) + (v - part(old, b->mask[i])) * alpha / 255 - part(got, b->mask[i]);
+							if(error < 0) error = -error;
+							if(error > (512 >> bit_count(b->mask[i])) + 9) break;
+						}
+						bad += i < 3;
+						/* L'alpha de la destination : opaque si l'image a le même partout, sinon gardé */
+						if(b->mask[3]) alphas += (got & b->mask[3]) != (a->mask[3] ? old & b->mask[3] : b->mask[3]);
+						/* Un point opaque de 32 bits (ARGB, ABGR) remplace celui de l'écran */
+						if((f == ARGB || f == ABGR) && t == RGB565 && alpha == 255) opaque += got != model(p, a, b, 0, 0);
+					}
+				SDL_FreeSurface(s);
+				SDL_FreeSurface(d);
+				SDL_FreeSurface(before);
+				SDL_Delay(1);
+			}
+	outu(2, total, 0);
+	out(2, " points avec transparence, de 15 formats vers 14 : ");
+	if(bad) {
+		out(2, "FAUX, ");
+		outu(2, bad, 0);
+		out(2, " points\n");
+	} else out(2, "ok\n");
+	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
+	out(2, alphas ? "alpha de l'image d'arrivee : FAUX\n" : "alpha de l'image d'arrivee : ok\n");
+	out(2, opaque ? "points opaques recopies tels quels : FAUX\n" : "points opaques recopies tels quels : ok\n");
+}
+/* Durée d'une copie d'une image de w x h points. alpha : 0 (sans transparence), sinon celui de l'image entière ; une image qui a un
+ * alpha par point a un tiers de points transparents et un tiers de points opaques. */
+static void measure(int from, int to, int w, int h, int key, int alpha) {
 	SDL_Surface *s = create(from, w, h), *d = create(to, w, h);
 	SDL_Rect r = {0, 0, 1, 1}, r2 = {0, 0, 0, 0};
 	char name[100];
 	u32 c;
 	int i;
 	for(i = 0; i < s->pitch * h; i++) ((u8*)s->pixels)[i] = rnd() >> 8;
-	SDL_SetAlpha(s, 0, SDL_ALPHA_OPAQUE);
+	if(alpha && formats[from].mask[3])
+		for(i = 0; i < w * h; i++) {
+			int what = rnd() % 3;
+			if(what == 0) ((u32*)s->pixels)[i] &= ~formats[from].mask[3];
+			if(what == 1) ((u32*)s->pixels)[i] |= formats[from].mask[3];
+		}
+	SDL_SetAlpha(s, alpha ? SDL_SRCALPHA : 0, alpha ? alpha : SDL_ALPHA_OPAQUE);
 	if(key) SDL_SetColorKey(s, SDL_SRCCOLORKEY, 0);
 	SDL_BlitSurface(s, &r, d, &r2); /* choix de la fonction */
 	c = CYC();
 	SDL_BlitSurface(s, NULL, d, NULL);
 	c = CYC() - c;
-	sprintf(name, "%d x %d, %s -> %s%s", w, h, formats[from].name, formats[to].name, key ? ", avec une couleur transparente" : "");
+	sprintf(name, "%d x %d, %s -> %s%s%s", w, h, formats[from].name, formats[to].name, !alpha ? "" : formats[from].mask[3] ? ", alpha par point" : ", alpha",
+		key ? ", avec une couleur transparente" : "");
 	row(name, c);
 	SDL_Delay(1);
 	SDL_FreeSurface(s);
@@ -137,22 +226,30 @@ int main(int argc, char** argv) {
 	SDL_Init(SDL_INIT_VIDEO);
 	SDL_SetVideoMode(320, 240, 16, SDL_SWSURFACE);
 	test();
-	measure(BGR24, RGB565, 320, 240, 0);
-	measure(RGB24, RGB565, 320, 240, 0);
-	measure(XRGB, RGB565, 320, 240, 0);
-	measure(ABGR, RGB565, 320, 240, 0);
-	measure(RGB555, RGB565, 320, 240, 0);
-	measure(RGB565, RGB555, 320, 240, 0);
-	measure(RGB24, ARGB, 320, 240, 0);
-	measure(ABGR, ARGB, 320, 240, 0);
-	measure(XRGB, ARGB, 320, 240, 0);
-	measure(RGB565, ARGB, 320, 240, 0);
-	measure(RGB565, XRGB, 320, 240, 0);
-	measure(BGR24, INDEX, 320, 240, 0);
-	measure(BGR24, RGB565, 320, 240, 1);
-	measure(XRGB, RGB565, 320, 240, 1);
-	measure(BGR24, RGB565, 32, 32, 0);
-	measure(BGR24, RGB565, 32, 32, 1);
+	blend();
+	measure(BGR24, RGB565, 320, 240, 0, 0);
+	measure(RGB24, RGB565, 320, 240, 0, 0);
+	measure(XRGB, RGB565, 320, 240, 0, 0);
+	measure(ABGR, RGB565, 320, 240, 0, 0);
+	measure(RGB555, RGB565, 320, 240, 0, 0);
+	measure(RGB565, RGB555, 320, 240, 0, 0);
+	measure(RGB24, ARGB, 320, 240, 0, 0);
+	measure(ABGR, ARGB, 320, 240, 0, 0);
+	measure(XRGB, ARGB, 320, 240, 0, 0);
+	measure(RGB565, ARGB, 320, 240, 0, 0);
+	measure(RGB565, XRGB, 320, 240, 0, 0);
+	measure(BGR24, INDEX, 320, 240, 0, 0);
+	measure(BGR24, RGB565, 320, 240, 1, 0);
+	measure(XRGB, RGB565, 320, 240, 1, 0);
+	measure(BGR24, RGB565, 32, 32, 0, 0);
+	measure(BGR24, RGB565, 32, 32, 1, 0);
+	measure(BGR24, RGB565, 320, 240, 0, 128);
+	measure(BGR24, RGB565, 320, 240, 1, 100);
+	measure(XRGB, RGB565, 320, 240, 0, 128);
+	measure(ABGR, RGB565, 320, 240, 0, 255);
+	measure(INDEX, RGB565, 320, 240, 0, 128);
+	measure(BGR24, XRGB, 320, 240, 0, 128);
+	measure(BGR24, RGB565, 32, 32, 0, 128);
 	SDL_Quit();
 	return 0;
 }

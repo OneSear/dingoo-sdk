@@ -175,16 +175,16 @@ do {									   \
 #ifdef __NDS__ /* FIXME */
 #define PIXEL_FROM_RGB(Pixel, fmt, r, g, b)				\
 {									\
-	Pixel = ((r>>fmt->Rloss)<<fmt->Rshift)|				\
-		((g>>fmt->Gloss)<<fmt->Gshift)|				\
-		((b>>fmt->Bloss)<<fmt->Bshift) | (1<<15);				\
+	Pixel = ((Uint32)(r>>fmt->Rloss)<<fmt->Rshift)|				\
+		((Uint32)(g>>fmt->Gloss)<<fmt->Gshift)|				\
+		((Uint32)(b>>fmt->Bloss)<<fmt->Bshift) | (1<<15);				\
 }
 #else
 #define PIXEL_FROM_RGB(Pixel, fmt, r, g, b)				\
 {									\
-	Pixel = ((r>>fmt->Rloss)<<fmt->Rshift)|				\
-		((g>>fmt->Gloss)<<fmt->Gshift)|				\
-		((b>>fmt->Bloss)<<fmt->Bshift);				\
+	Pixel = ((Uint32)(r>>fmt->Rloss)<<fmt->Rshift)|				\
+		((Uint32)(g>>fmt->Gloss)<<fmt->Gshift)|				\
+		((Uint32)(b>>fmt->Bloss)<<fmt->Bshift);				\
 }
 #endif /* __NDS__ FIXME */
 #define RGB565_FROM_RGB(Pixel, r, g, b)					\
@@ -339,18 +339,18 @@ do {									   \
 #ifdef __NDS__ /* FIXME */
 #define PIXEL_FROM_RGBA(Pixel, fmt, r, g, b, a)				\
 {									\
-	Pixel = ((r>>fmt->Rloss)<<fmt->Rshift)|				\
-		((g>>fmt->Gloss)<<fmt->Gshift)|				\
-		((b>>fmt->Bloss)<<fmt->Bshift)|				\
-		((a>>fmt->Aloss)<<fmt->Ashift) | (1<<15);				\
+	Pixel = ((Uint32)(r>>fmt->Rloss)<<fmt->Rshift)|				\
+		((Uint32)(g>>fmt->Gloss)<<fmt->Gshift)|				\
+		((Uint32)(b>>fmt->Bloss)<<fmt->Bshift)|				\
+		((Uint32)(a>>fmt->Aloss)<<fmt->Ashift) | (1<<15);				\
 }
 #else
 #define PIXEL_FROM_RGBA(Pixel, fmt, r, g, b, a)				\
 {									\
-	Pixel = ((r>>fmt->Rloss)<<fmt->Rshift)|				\
-		((g>>fmt->Gloss)<<fmt->Gshift)|				\
-		((b>>fmt->Bloss)<<fmt->Bshift)|				\
-		((a>>fmt->Aloss)<<fmt->Ashift);				\
+	Pixel = ((Uint32)(r>>fmt->Rloss)<<fmt->Rshift)|				\
+		((Uint32)(g>>fmt->Gloss)<<fmt->Gshift)|				\
+		((Uint32)(b>>fmt->Bloss)<<fmt->Bshift)|				\
+		((Uint32)(a>>fmt->Aloss)<<fmt->Ashift);				\
 }
 #endif /* __NDS__ FIXME */
 #define ASSEMBLE_RGBA(buf, bpp, fmt, r, g, b, a)			\
@@ -395,18 +395,21 @@ do {						\
 	dB = (((sB-dB)*(A)+255)>>8)+dB;		\
 } while(0)
 
-/* The same thing from a pixel of 8 bits per component, red first, to an RGB
-   5-6-5 one.  Red and blue are blended together. */
-#define BGR888_BLEND_565(dst, pixel, A)					\
-do {									\
-	Uint32 _d = *(dst);						\
-	Uint32 _rb = ((pixel) & 0xff00ff) * (A) + 0xff00ff;		\
-	Uint32 _g = ((pixel) >> 8 & 0xff) * (A) + 0xff;			\
-	Uint32 _i = 256 - (A);						\
-	_rb = (_rb >> 3 & 0x1fff1fff) + (_d >> 11 | (_d & 0x1f) << 16) * _i; \
-	_g = (_g >> 2) + (_d >> 5 & 0x3f) * _i;				\
-	*(dst) = (_rb << 3 & 0xf800) | (_g >> 3 & 0x7e0) | (_rb >> 24 & 0x1f); \
-} while(0)
+/* The same thing between a pixel of 8 bits per component, with red or blue in its
+   lowest bits, and an RGB 5-6-5 one.  Red and blue are blended together: what
+   one of them leaves in the bits of the other is masked, or shifted out. */
+static __inline__ Uint32 SDL_Blend565(Uint32 src, Uint32 dst, Uint32 alpha, int red_first)
+{
+	Uint32 green = (dst & 0x7e0) << 5;
+	Uint32 others = red_first ? (dst & 0xf800) >> 8 | (dst & 0x1f) << 19
+				  : (dst & 0xf800) << 8 | (dst & 0x1f) << 3;
+
+	green += (((src & 0xff00) - green) * alpha + 0xff00) >> 8;
+	others += (((src & 0xff00ff) - others) * alpha + 0xff00ff) >> 8;
+	return (green >> 5 & 0x7e0) |
+		(red_first ? (others & 0xf8) << 8 | (others >> 19 & 0x1f)
+			   : (others >> 8 & 0xf800) | (others >> 3 & 0x1f));
+}
 
 /* Is this format RGB 5-6-5? */
 #define IS_RGB565(fmt)	((fmt)->BytesPerPixel == 2 && (fmt)->Rmask == 0xf800 && \

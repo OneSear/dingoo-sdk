@@ -61,166 +61,56 @@
 
 /* Functions to perform alpha blended blitting */
 
-/* N->1 blending with per-surface alpha */
-static void BlitNto1SurfaceAlpha(SDL_BlitInfo *info)
+/* N->1 blending with per-surface or pixel alpha */
+static __inline__ void BlendNto1(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 {
-	int width = info->d_width;
 	int height = info->d_height;
 	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
 	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint8 *palmap = info->table;
+	const Uint8 *palmap = info->table;
 	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
+	const SDL_Color *colors = info->dst->palette->colors;
 	int srcbpp = srcfmt->BytesPerPixel;
-
-	const unsigned A = srcfmt->alpha;
-
-	while ( height-- ) {
-	    DUFFS_LOOP4(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
-		dR = dstfmt->palette->colors[*dst].r;
-		dG = dstfmt->palette->colors[*dst].g;
-		dB = dstfmt->palette->colors[*dst].b;
-		ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-		dR &= 0xff;
-		dG &= 0xff;
-		dB &= 0xff;
-		/* Pack RGB into 8bit pixel */
-		if ( palmap == NULL ) {
-		    *dst =((dR>>5)<<(3+2))|
-			  ((dG>>5)<<(2))|
-			  ((dB>>6)<<(0));
-		} else {
-		    *dst = palmap[((dR>>5)<<(3+2))|
-				  ((dG>>5)<<(2))  |
-				  ((dB>>6)<<(0))];
-		}
-		dst++;
-		src += srcbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
-	}
-}
-
-/* N->1 blending with pixel alpha */
-static void BlitNto1PixelAlpha(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint8 *palmap = info->table;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
-	int srcbpp = srcfmt->BytesPerPixel;
+	Uint32 ckey = srcfmt->colorkey;
+	unsigned sA = srcfmt->alpha;
 
 	/* FIXME: fix alpha bit field expansion here too? */
 	while ( height-- ) {
-	    DUFFS_LOOP4(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned sA;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		DISEMBLE_RGBA(src,srcbpp,srcfmt,Pixel,sR,sG,sB,sA);
-		dR = dstfmt->palette->colors[*dst].r;
-		dG = dstfmt->palette->colors[*dst].g;
-		dB = dstfmt->palette->colors[*dst].b;
-		ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
-		dR &= 0xff;
-		dG &= 0xff;
-		dB &= 0xff;
-		/* Pack RGB into 8bit pixel */
-		if ( palmap == NULL ) {
-		    *dst =((dR>>5)<<(3+2))|
-			  ((dG>>5)<<(2))|
-			  ((dB>>6)<<(0));
-		} else {
-		    *dst = palmap[((dR>>5)<<(3+2))|
-				  ((dG>>5)<<(2))  |
-				  ((dB>>6)<<(0))  ];
+		int n;
+		for ( n = info->d_width; n > 0; --n, src += srcbpp, ++dst ) {
+			Uint32 Pixel;
+			unsigned sR, sG, sB;
+			unsigned dR, dG, dB;
+			RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
+			if ( keyed && Pixel == ckey )
+				continue;
+			RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
+			if ( pixel_alpha )
+				sA = ((Pixel & srcfmt->Amask) >> srcfmt->Ashift) << srcfmt->Aloss;
+			dR = colors[*dst].r;
+			dG = colors[*dst].g;
+			dB = colors[*dst].b;
+			ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			/* Pack RGB into 8bit pixel */
+			Pixel = (dR & 0xe0) | (dG >> 3 & 0x1c) | (dB >> 6 & 0x03);
+			*dst = palmap ? palmap[Pixel] : Pixel;
 		}
-		dst++;
-		src += srcbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
+		src += info->s_skip;
+		dst += info->d_skip;
 	}
 }
 
-/* colorkeyed N->1 blending with per-surface alpha */
+static void BlitNto1SurfaceAlpha(SDL_BlitInfo *info)
+{
+	BlendNto1(info, 0, 0);
+}
+static void BlitNto1PixelAlpha(SDL_BlitInfo *info)
+{
+	BlendNto1(info, 0, 1);
+}
 static void BlitNto1SurfaceAlphaKey(SDL_BlitInfo *info)
 {
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	Uint8 *palmap = info->table;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
-	int srcbpp = srcfmt->BytesPerPixel;
-	Uint32 ckey = srcfmt->colorkey;
-
-	const int A = srcfmt->alpha;
-
-	while ( height-- ) {
-	    DUFFS_LOOP(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
-		if ( Pixel != ckey ) {
-		    dR = dstfmt->palette->colors[*dst].r;
-		    dG = dstfmt->palette->colors[*dst].g;
-		    dB = dstfmt->palette->colors[*dst].b;
-		    ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-		    dR &= 0xff;
-		    dG &= 0xff;
-		    dB &= 0xff;
-		    /* Pack RGB into 8bit pixel */
-		    if ( palmap == NULL ) {
-			*dst =((dR>>5)<<(3+2))|
-			      ((dG>>5)<<(2)) |
-			      ((dB>>6)<<(0));
-		    } else {
-			*dst = palmap[((dR>>5)<<(3+2))|
-				      ((dG>>5)<<(2))  |
-				      ((dB>>6)<<(0))  ];
-		    }
-		}
-		dst++;
-		src += srcbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
-	}
+	BlendNto1(info, 1, 0);
 }
 
 #if GCC_ASMBLIT
@@ -2670,162 +2560,138 @@ static void BlitARGBto555PixelAlpha(SDL_BlitInfo *info)
 	}
 }
 
-/* General (slow) N->N blending with per-surface alpha */
-static void BlitNtoNSurfaceAlpha(SDL_BlitInfo *info)
+/* General (slow) N->N blending with per-surface or pixel alpha */
+static __inline__ void BlendNtoN(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 {
-	int width = info->d_width;
 	int height = info->d_height;
 	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
 	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
 	SDL_PixelFormat *srcfmt = info->src;
 	SDL_PixelFormat *dstfmt = info->dst;
 	int srcbpp = srcfmt->BytesPerPixel;
 	int dstbpp = dstfmt->BytesPerPixel;
-	unsigned sA = srcfmt->alpha;
-	unsigned dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
-
-	if(sA) {
-	  while ( height-- ) {
-	    DUFFS_LOOP4(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		DISEMBLE_RGB(src, srcbpp, srcfmt, Pixel, sR, sG, sB);
-		DISEMBLE_RGB(dst, dstbpp, dstfmt, Pixel, dR, dG, dB);
-		ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
-		ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
-		src += srcbpp;
-		dst += dstbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
-	  }
-	}
-}
-
-/* General (slow) colorkeyed N->N blending with per-surface alpha */
-static void BlitNtoNSurfaceAlphaKey(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
 	Uint32 ckey = srcfmt->colorkey;
-	int srcbpp = srcfmt->BytesPerPixel;
-	int dstbpp = dstfmt->BytesPerPixel;
-	unsigned sA = srcfmt->alpha;
-	unsigned dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
-
-	while ( height-- ) {
-	    DUFFS_LOOP4(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
-		if(sA && Pixel != ckey) {
-		    RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
-		    DISEMBLE_RGB(dst, dstbpp, dstfmt, Pixel, dR, dG, dB);
-		    ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
-		    ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
-		}
-		src += srcbpp;
-		dst += dstbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
-	}
-}
-
-/* General (slow) N->N blending with pixel alpha */
-static void BlitNtoNPixelAlpha(SDL_BlitInfo *info)
-{
-	int width = info->d_width;
-	int height = info->d_height;
-	Uint8 *src = info->s_pixels;
-	int srcskip = info->s_skip;
-	Uint8 *dst = info->d_pixels;
-	int dstskip = info->d_skip;
-	SDL_PixelFormat *srcfmt = info->src;
-	SDL_PixelFormat *dstfmt = info->dst;
-
-	int  srcbpp;
-	int  dstbpp;
-
-	/* Set up some basic variables */
-	srcbpp = srcfmt->BytesPerPixel;
-	dstbpp = dstfmt->BytesPerPixel;
+	/* Signed: the blending macro shifts what may be negative */
+	int sA = srcfmt->alpha;
+	int dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
 
 	/* FIXME: for 8bpp source alpha, this doesn't get opaque values
 	   quite right. for <8bpp source alpha, it gets them very wrong
 	   (check all macros!)
 	   It is unclear whether there is a good general solution that doesn't
 	   need a branch (or a divide). */
+	if ( !pixel_alpha && !sA ) {
+		return;
+	}
 	while ( height-- ) {
-	    DUFFS_LOOP4(
-	    {
-		Uint32 Pixel;
-		unsigned sR;
-		unsigned sG;
-		unsigned sB;
-		unsigned dR;
-		unsigned dG;
-		unsigned dB;
-		unsigned sA;
-		unsigned dA;
-		DISEMBLE_RGBA(src, srcbpp, srcfmt, Pixel, sR, sG, sB, sA);
-		if(sA) {
-		  DISEMBLE_RGBA(dst, dstbpp, dstfmt, Pixel, dR, dG, dB, dA);
-		  ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
-		  ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
+		int n;
+		for ( n = info->d_width; n > 0; --n, src += srcbpp, dst += dstbpp ) {
+			Uint32 Pixel;
+			int sR, sG, sB;
+			int dR, dG, dB;
+			RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
+			if ( keyed && Pixel == ckey )
+				continue;
+			if ( pixel_alpha ) {
+				RGBA_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB, sA);
+				if ( !sA )
+					continue;
+				DISEMBLE_RGBA(dst, dstbpp, dstfmt, Pixel, dR, dG, dB, dA);
+			} else {
+				RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
+				DISEMBLE_RGB(dst, dstbpp, dstfmt, Pixel, dR, dG, dB);
+			}
+			ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
 		}
-		src += srcbpp;
-		dst += dstbpp;
-	    },
-	    width);
-	    src += srcskip;
-	    dst += dstskip;
+		src += info->s_skip;
+		dst += info->d_skip;
 	}
 }
 
+static void BlitNtoNSurfaceAlpha(SDL_BlitInfo *info)
+{
+	BlendNtoN(info, 0, 0);
+}
+static void BlitNtoNSurfaceAlphaKey(SDL_BlitInfo *info)
+{
+	BlendNtoN(info, 1, 0);
+}
+static void BlitNtoNPixelAlpha(SDL_BlitInfo *info)
+{
+	BlendNtoN(info, 0, 1);
+}
 
-/* The same for the images that come from a PNG file */
+/* Blending of images that were not converted to the format of the screen first:
+   24 or 32-bit pixels, of 8 bits per component, to RGB 5-6-5 */
+static __inline__ void BlendTo565(SDL_BlitInfo *info, int srcbpp, int red_first)
+{
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	Uint32 alpha = info->src->alpha;
+	/* Every pixel is different from this one if there is no transparent color */
+	Uint32 ckey = 1, keymask = 0;
+
+	if ( info->aux_data ) {
+		ckey = info->src->colorkey;
+		keymask = 0xffffffff;
+	}
+	if ( !alpha ) {
+		return;
+	}
+	while ( height-- ) {
+		int n;
+		for ( n = info->d_width; n > 0; --n, src += srcbpp, ++dst ) {
+			Uint32 s, d = *dst;
+			RETRIEVE_RGB_PIXEL(src, srcbpp, s);
+			if ( (s & keymask) != ckey )
+				*dst = SDL_Blend565(s, d, alpha, red_first);
+		}
+		src += info->s_skip;
+		dst += info->d_skip / 2;
+	}
+}
+
+static void BlitBGR24to565Alpha(SDL_BlitInfo *info)
+{
+	BlendTo565(info, 3, 0);
+}
+static void BlitRGB24to565Alpha(SDL_BlitInfo *info)
+{
+	BlendTo565(info, 3, 1);
+}
+static void BlitBGR32to565Alpha(SDL_BlitInfo *info)
+{
+	BlendTo565(info, 4, 0);
+}
+static void BlitRGB32to565Alpha(SDL_BlitInfo *info)
+{
+	BlendTo565(info, 4, 1);
+}
+
+/* ABGR 8-8-8-8->RGB 5-6-5 blending with pixel alpha, for the images that come from
+   a PNG file */
 static void BlitABGRto565PixelAlpha(SDL_BlitInfo *info)
 {
-	int width = info->d_width;
 	int height = info->d_height;
-	Uint32 *srcp = (Uint32 *)info->s_pixels;
-	int srcskip = info->s_skip >> 2;
-	Uint16 *dstp = (Uint16 *)info->d_pixels;
-	int dstskip = info->d_skip >> 1;
+	Uint32 *src = (Uint32 *)info->s_pixels;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
 
-	while(height--) {
+	while ( height-- ) {
 		int n;
-		for(n = width; n > 0; --n, ++srcp, ++dstp) {
-			Uint32 s = *srcp;
-			Uint32 a = s >> 24;
-			if(a)
-				BGR888_BLEND_565(dstp, s, a);
+		for ( n = info->d_width; n > 0; --n, ++src, ++dst ) {
+			Uint32 s = *src;
+			Uint32 alpha = s >> 24;
+			if ( alpha == SDL_ALPHA_OPAQUE ) {
+				/* The blending is not exact in this case */
+				*dst = (s << 8 & 0xf800) | (s >> 5 & 0x7e0) | (s >> 19 & 0x1f);
+			} else if ( alpha ) {
+				*dst = SDL_Blend565(s, *dst, alpha, 1);
+			}
 		}
-		srcp += srcskip;
-		dstp += dstskip;
+		src += info->s_skip / 4;
+		dst += info->d_skip / 2;
 	}
 }
 
@@ -2835,7 +2701,16 @@ SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)
     SDL_PixelFormat *df = surface->map->dst->format;
 
     if(sf->Amask == 0) {
-	if((surface->flags & SDL_SRCCOLORKEY) == SDL_SRCCOLORKEY) {
+	int keyed = (surface->flags & SDL_SRCCOLORKEY) == SDL_SRCCOLORKEY;
+	if(IS_RGB565(df) && sf->BytesPerPixel >= 3 && sf->Gmask == 0xff00) {
+	    int bpp24 = (sf->BytesPerPixel == 3);
+	    surface->map->sw_data->aux_data = keyed ? surface : NULL;
+	    if(sf->Rmask == 0xff && sf->Bmask == 0xff0000)
+		return bpp24 ? BlitRGB24to565Alpha : BlitRGB32to565Alpha;
+	    if(sf->Rmask == 0xff0000 && sf->Bmask == 0xff)
+		return bpp24 ? BlitBGR24to565Alpha : BlitBGR32to565Alpha;
+	}
+	if(keyed) {
 	    if(df->BytesPerPixel == 1)
 		return BlitNto1SurfaceAlphaKey;
 	    else if(df->BytesPerPixel == 2 && surface->map->identity
@@ -2934,7 +2809,7 @@ SDL_loblit SDL_CalculateAlphaBlit(SDL_Surface *surface, int blit_index)
 		   || (sf->Bmask == 0xff && df->Bmask == 0x1f))) {
 		if(df->Gmask == 0x7e0)
 		    return BlitARGBto565PixelAlpha;
-		else if(df->Gmask == 0x3e0)
+		else if(df->Gmask == 0x3e0 && df->Amask == 0)
 		    return BlitARGBto555PixelAlpha;
 	    }
 	    if(sf->BytesPerPixel == 4 && sf->Amask == 0xff000000

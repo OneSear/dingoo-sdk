@@ -353,6 +353,7 @@ static void BlitBtoNAlpha(SDL_BlitInfo *info)
 	int  dstbpp;
 	int c;
 	const int A = info->src->alpha;
+	const int dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
 
 	/* Set up some basic variables */
 	dstbpp = dstfmt->BytesPerPixel;
@@ -367,15 +368,15 @@ static void BlitBtoNAlpha(SDL_BlitInfo *info)
 			bit = (byte&0x80)>>7;
 			if ( 1 ) {
 			        Uint32 pixel;
-			        unsigned sR, sG, sB;
-				unsigned dR, dG, dB;
+			        int sR, sG, sB;
+				int dR, dG, dB;
 				sR = srcpal[bit].r;
 				sG = srcpal[bit].g;
 				sB = srcpal[bit].b;
 				DISEMBLE_RGB(dst, dstbpp, dstfmt,
 							pixel, dR, dG, dB);
 				ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-			  	ASSEMBLE_RGB(dst, dstbpp, dstfmt, dR, dG, dB);
+				ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
 			}
 			byte <<= 1;
 			dst += dstbpp;
@@ -399,6 +400,7 @@ static void BlitBtoNAlphaKey(SDL_BlitInfo *info)
 	int dstbpp;
 	int c;
 	const int A = srcfmt->alpha;
+	const int dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
 	Uint32 ckey = srcfmt->colorkey;
 
 	/* Set up some basic variables */
@@ -422,7 +424,7 @@ static void BlitBtoNAlphaKey(SDL_BlitInfo *info)
 				DISEMBLE_RGB(dst, dstbpp, dstfmt,
 							pixel, dR, dG, dB);
 				ALPHA_BLEND(sR, sG, sB, A, dR, dG, dB);
-			  	ASSEMBLE_RGB(dst, dstbpp, dstfmt, dR, dG, dB);
+				ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
 			}
 			byte <<= 1;
 			dst += dstbpp;
@@ -463,7 +465,7 @@ SDL_loblit SDL_CalculateBlit0(SDL_Surface *surface, int blit_index)
 	case 2:			/* alpha */
 	    return which >= 2 ? BlitBtoNAlpha : NULL;
 
-	case 4:			/* alpha + colorkey */
+	case 3:			/* alpha + colorkey */
 	    return which >= 2 ? BlitBtoNAlphaKey : NULL;
 	}
 	return NULL;
