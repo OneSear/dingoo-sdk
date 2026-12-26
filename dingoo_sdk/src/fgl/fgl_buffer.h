@@ -15,6 +15,7 @@ extern "C"
 #define FGL_COLOR_BUFFER_BIT 1
 #define FGL_DEPTH_BUFFER_BIT 2
 
+// Nothing is ever drawn out of the buffer, whatever its size. The depth buffer has to be of the same size.
 extern void         fgl_draw_buffer_set(fgl_texture* inBuffer);
 extern fgl_texture* fgl_draw_buffer_get();
 

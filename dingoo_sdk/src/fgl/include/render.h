@@ -1,47 +1,37 @@
 #ifndef __render_h__
 #define __render_h__
 
-#include <stdbool.h>
-#include <stdint.h>
+#include "_fgl.h"
 
-#include <fgl/fgl_color.h>
-#include <fgl/fgl_vertex.h>
-#include <fgl/fgl_texture.h>
+// What is out of the draw buffer is not drawn. The verteces have to be in height order.
 
-extern void render_triangle_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_color_t inColor);
-extern void render_triangle_ci(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2);
-extern void render_triangle_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
-extern void render_triangle_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_triangle_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
+// cs - Color Solid: the one of the first vertex for a triangle, the current one for a sprite
+// ci - Color Interpolate
+// tn - Texture Nearest
+// dw - Depth Write
+// dt - Depth Test
 
-extern void render_triangle_cl_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_color_t inColor);
-extern void render_triangle_cl_ci(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2);
-extern void render_triangle_cl_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
-extern void render_triangle_cl_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_triangle_cl_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
+typedef void (*_fgl_render_triangle_t)(const fgl_vertex_t* const* inV);
+typedef void (*_fgl_render_sprite_t)(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
 
-extern void render_triangle_dw_dt_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_color_t inColor);
-extern void render_triangle_dw_dt_ci(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2);
-extern void render_triangle_dw_dt_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
-extern void render_triangle_dw_dt_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_triangle_dw_dt_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
+extern void render_triangle_cs(const fgl_vertex_t* const* inV);
+extern void render_triangle_ci(const fgl_vertex_t* const* inV);
+extern void render_triangle_tn(const fgl_vertex_t* const* inV);
+extern void render_triangle_cs_tn(const fgl_vertex_t* const* inV);
+extern void render_triangle_ci_tn(const fgl_vertex_t* const* inV);
 
-extern void render_triangle_dw_dt_cl_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_color_t inColor);
-extern void render_triangle_dw_dt_cl_ci(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2);
-extern void render_triangle_dw_dt_cl_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
-extern void render_triangle_dw_dt_cl_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_triangle_dw_dt_cl_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_vertex_t inV2, fgl_texture* inTexture);
+extern void render_triangle_dw_dt_cs(const fgl_vertex_t* const* inV);
+extern void render_triangle_dw_dt_ci(const fgl_vertex_t* const* inV);
+extern void render_triangle_dw_dt_tn(const fgl_vertex_t* const* inV);
+extern void render_triangle_dw_dt_cs_tn(const fgl_vertex_t* const* inV);
+extern void render_triangle_dw_dt_ci_tn(const fgl_vertex_t* const* inV);
 
-extern void render_sprite_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_color_t inColor);
-extern void render_sprite_ci(fgl_vertex_t inV0, fgl_vertex_t inV1);
-extern void render_sprite_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture);
-extern void render_sprite_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_sprite_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture);
+extern void render_sprite_cs(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
+extern void render_sprite_tn(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
+extern void render_sprite_cs_tn(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
 
-extern void render_sprite_dw_dt_cs(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_color_t inColor);
-extern void render_sprite_dw_dt_ci(fgl_vertex_t inV0, fgl_vertex_t inV1);
-extern void render_sprite_dw_dt_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture);
-extern void render_sprite_dw_dt_cs_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture, fgl_color_t inColor);
-extern void render_sprite_dw_dt_ci_tn(fgl_vertex_t inV0, fgl_vertex_t inV1, fgl_texture* inTexture);
+extern void render_sprite_dw_dt_cs(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
+extern void render_sprite_dw_dt_tn(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
+extern void render_sprite_dw_dt_cs_tn(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
 
 #endif

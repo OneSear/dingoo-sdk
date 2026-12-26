@@ -9,7 +9,6 @@
 #include <fgl/fgl_draw.h>
 
 #include <fgl/fgl_texture.h>
-extern fgl_texture* _fgl_texture;
 
 
 void fgl_draw_sphere(uint32_t inDetail) {
@@ -34,25 +33,18 @@ void fgl_draw_sphere(uint32_t inDetail) {
 	tempCos[inDetail] = tempCos[0];
 
 	fgl_fix16_t tempLatitudes[inDetail];
-	for(i = 0; i < inDetail; i++) {
-		tempFloat = fgl_fix16_div(fgl_fix16_from_int(i), fgl_fix16_from_int(inDetail));
-		tempFloat = tempFloat - (fgl_fix16_one >> 1);
-		tempFloat = fgl_fix16_mul(tempFloat, -fgl_fix16_pi);
-		tempFloat = fgl_fix16_sin(tempFloat);
-		tempLatitudes[i] = tempFloat;
-	}
-
 	fgl_fix16_t tempScales[inDetail];
+	fgl_fix16_t tempV[inDetail];
 	for(i = 0; i < inDetail; i++) {
 		tempFloat = fgl_fix16_div(fgl_fix16_from_int(i), fgl_fix16_from_int(inDetail));
+		tempV[i] = (tempFloat * _fgl_texture->height) >> 16;
 		tempFloat = tempFloat - (fgl_fix16_one >> 1);
 		tempFloat = fgl_fix16_mul(tempFloat, -fgl_fix16_pi);
-		tempFloat = fgl_fix16_cos(tempFloat);
-		tempScales[i] = tempFloat;
+		tempLatitudes[i] = fgl_fix16_sin(tempFloat);
+		tempScales[i] = fgl_fix16_cos(tempFloat);
 	}
 
 	fgl_fix16_t tempU[2];
-	fgl_fix16_t tempV;
 
 	uint32_t tempIndex;
 	for(i = 0; i < inDetail; i++) {
@@ -70,21 +62,18 @@ void fgl_draw_sphere(uint32_t inDetail) {
 		tempVerts[0].c = FGL_COLOR_WHITE;
 
 		for(j = 1, tempIndex = 1; j < inDetail; j++, tempIndex += 2) {
-			tempV = fgl_fix16_div(fgl_fix16_from_int(j), fgl_fix16_from_int(inDetail));
-			tempV = (tempV * _fgl_texture->height) >> 16;
-
 			tempVerts[tempIndex + 0].x = fgl_fix16_mul(tempSin[i], tempScales[j]);
 			tempVerts[tempIndex + 0].z = fgl_fix16_mul(tempCos[i], tempScales[j]);
 			tempVerts[tempIndex + 0].y = tempLatitudes[j];
 			tempVerts[tempIndex + 0].u = tempU[0];
-			tempVerts[tempIndex + 0].v = tempV;
+			tempVerts[tempIndex + 0].v = tempV[j];
 			tempVerts[tempIndex + 0].c = FGL_COLOR_WHITE;
 
 			tempVerts[tempIndex + 1].x = fgl_fix16_mul(tempSin[i + 1], tempScales[j]);
 			tempVerts[tempIndex + 1].z = fgl_fix16_mul(tempCos[i + 1], tempScales[j]);
 			tempVerts[tempIndex + 1].y = tempLatitudes[j];
 			tempVerts[tempIndex + 1].u = tempU[1];
-			tempVerts[tempIndex + 1].v = tempV;
+			tempVerts[tempIndex + 1].v = tempV[j];
 			tempVerts[tempIndex + 1].c = FGL_COLOR_WHITE;
 		}
 

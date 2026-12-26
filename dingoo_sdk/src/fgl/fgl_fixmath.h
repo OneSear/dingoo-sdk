@@ -9,7 +9,7 @@ extern "C"
 #include <stdint.h>
 #include <stdbool.h>
 
-extern uint32_t uint32_log2(uint32_t inVal);
+extern uint32_t fgl_uint32_log2(uint32_t inVal);
 
 typedef int32_t fgl_fix16_t;
 #define fgl_fix16_MAX (fgl_fix16_t)0x7FFFFFFF

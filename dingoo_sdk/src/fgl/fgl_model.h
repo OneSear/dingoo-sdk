@@ -14,7 +14,7 @@ extern "C"
 typedef struct {
 	uintptr_t     frame_count;
 	uintptr_t     vert_count;
-	fgl_vertex_t* vert_data;
+	fgl_vertex_t* vert_data; // The verteces of the first frame, then those of the next one... NULL if the model comes from a file.
 } fgl_model;
 
 extern fgl_model* fgl_model_load_md2(const char* inPath);

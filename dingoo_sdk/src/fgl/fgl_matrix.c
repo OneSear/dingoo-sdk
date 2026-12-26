@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <stdbool.h>
 
+#include "_fgl.h"
+
 
 
 #define _fgl_matrix_identity { 0x00010000, 0, 0, 0, 0, 0x00010000, 0, 0, 0, 0, 0x00010000, 0, 0, 0, 0, 0x00010000 }
@@ -59,12 +61,13 @@ void fgl_matrix_multiply(fgl_fix16_t* outMatrix, fgl_fix16_t* inMatrix0, fgl_fix
 		fgl_matrix_copy(outMatrix, tempMatrix);
 		return;
 	}
-	uint8_t i, j, k;
-	for(j = 0; j < 4; j++) {
+	uintptr_t i, j;
+	for(j = 0; j < 4; j++, inMatrix1 += 4) {
 		for(i = 0; i < 4; i++) {
-			outMatrix[(j << 2) + i] = 0;
-			for(k = 0; k < 4; k++)
-				outMatrix[(j << 2) + i] += fgl_fix16_mul(inMatrix0[(k << 2) + i], inMatrix1[(j << 2) + k]);
+			*(outMatrix++) = _fgl_mul(inMatrix0[i], inMatrix1[0])
+				+ _fgl_mul(inMatrix0[i + 4], inMatrix1[1])
+				+ _fgl_mul(inMatrix0[i + 8], inMatrix1[2])
+				+ _fgl_mul(inMatrix0[i + 12], inMatrix1[3]);
 		}
 	}
 }

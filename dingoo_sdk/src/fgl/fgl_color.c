@@ -52,7 +52,7 @@ void fgl_color_set(fgl_color_t inColor) {
 }
 
 void fgl_color_set_3f(fgl_fix16_t inRed, fgl_fix16_t inGreen, fgl_fix16_t inBlue) {
-	_fgl_color = fgl_color_rgb((max(max(inRed, 0), 0xFFFF) >> 11), (max(max(inGreen, 0), 0xFFFF) >> 10), (max(max(inBlue, 0), 0xFFFF) >> 11));
+	_fgl_color = fgl_color_rgb((min(max(inRed, 0), 0xFFFF) >> 11), (min(max(inGreen, 0), 0xFFFF) >> 10), (min(max(inBlue, 0), 0xFFFF) >> 11));
 }
 
 void fgl_color_set_3ub(uint8_t inRed, uint8_t inGreen, uint8_t inBlue) {
@@ -75,7 +75,7 @@ void fgl_color_get_3f(fgl_fix16_t* outRed, fgl_fix16_t* outGreen, fgl_fix16_t* o
 	*outGreen = ((fgl_color_green(_fgl_color) << 10) | (fgl_color_green(_fgl_color) << 4) | (fgl_color_green(_fgl_color) >> 2));
 	if(*outGreen > 0x00008000) (*outGreen)++;
 	*outBlue  = ((fgl_color_blue(_fgl_color) << 11) | (fgl_color_blue(_fgl_color) << 6) | (fgl_color_blue(_fgl_color) << 1) | (fgl_color_blue(_fgl_color) >> 4));
-	if(*outGreen > 0x00008000) (*outGreen)++;
+	if(*outBlue > 0x00008000) (*outBlue)++;
 }
 
 void fgl_color_get_3ub(uint8_t* outRed, uint8_t* outGreen, uint8_t* outBlue) {

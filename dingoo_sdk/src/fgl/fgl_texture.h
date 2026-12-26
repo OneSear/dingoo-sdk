@@ -29,9 +29,9 @@ extern void         fgl_texture_delete(fgl_texture* inTexture);
 extern fgl_texture* fgl_texture_load_tga(const char* inPath);
 extern bool         fgl_texture_save_tga(const char* inPath, fgl_texture* inTexture);
 
-extern bool         fgl_texture_bind(fgl_texture* inTexture);
+extern bool         fgl_texture_bind(fgl_texture* inTexture); // NULL for no texture at all.
 extern void         fgl_texture_clear(fgl_texture* inTexture);
-extern bool         fgl_texture_mipmap(fgl_texture* inTexture);
+extern bool         fgl_texture_mipmap(fgl_texture* inTexture); // Makes smaller and smaller copies: they are not used to draw.
 
 #ifdef __cplusplus
 }

@@ -11,14 +11,15 @@ extern "C"
 
 #include <fgl/fgl_vertex.h>
 
-extern int  fgl_clip_point(fgl_vertex_t* inV, fgl_vertex_t* outV);
-extern int  fgl_clip_line(fgl_vertex_t* inV0, fgl_vertex_t* inV1, fgl_vertex_t* outV);
-extern int  fgl_clip_triangle(fgl_vertex_t* inV, fgl_vertex_t* outV);
-extern int  fgl_clip_sprite(fgl_vertex_t* inV, fgl_vertex_t* outV);
+// These work on transformed verteces, and return how many are to be drawn: 0 if nothing can be seen.
+extern int  fgl_clip_point(const fgl_vertex_t* inV, fgl_vertex_t* outV);
+extern int  fgl_clip_line(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1, fgl_vertex_t* outV);
+extern int  fgl_clip_triangle(const fgl_vertex_t* inV, fgl_vertex_t* outV); // Only puts the verteces in height order.
+extern int  fgl_clip_sprite(const fgl_vertex_t* inV, fgl_vertex_t* outV);
 
-extern void fgl_clip_line_x(fgl_vertex_t* inV0, fgl_vertex_t* inV1, fgl_vertex_t* outV);
-extern void fgl_clip_line_y(fgl_vertex_t* inV0, fgl_vertex_t* inV1, fgl_vertex_t* outV);
-extern void fgl_clip_line_z(fgl_vertex_t* inV0, fgl_vertex_t* inV1, fgl_vertex_t* outV);
+extern void fgl_clip_line_x(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1, fgl_vertex_t* outV);
+extern void fgl_clip_line_y(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1, fgl_vertex_t* outV);
+extern void fgl_clip_line_z(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1, fgl_vertex_t* outV);
 
 #ifdef __cplusplus
 }

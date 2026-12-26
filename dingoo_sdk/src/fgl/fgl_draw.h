@@ -20,7 +20,10 @@ extern "C"
 #define FGL_TRIANGLE_FAN   7
 #define FGL_SPRITES        8
 
-extern void fgl_draw_array(uint8_t inType, fgl_vertex_t* inVerts, uintptr_t inVertCount);
+// Triangles have the color of their verteces, sprites the current one (see fgl_color_set()), points and lines both multiplied.
+// Triangles and sprites with a texture multiply it by this color. What is before the origin or past the end of the texture
+// must not be used.
+extern void fgl_draw_array(uint8_t inType, const fgl_vertex_t* inVerts, uintptr_t inVertCount);
 
 #ifdef __cplusplus
 }

@@ -2,38 +2,43 @@
 #include <stdio.h>
 
 #include <fgl/fgl_matrix.h>
+#include "_fgl.h"
 
 
+
+// The same as fgl_fix16_sdiv(fgl_fix16_one, inValue), with a single division when the value is positive.
+static inline fgl_fix16_t _fgl_invert(fgl_fix16_t inValue) {
+	if(inValue <= 0)
+		return fgl_fix16_sdiv(fgl_fix16_one, inValue);
+	uint32_t tempValue = inValue;
+	uint32_t tempOut   = (0xFFFFFFFF / tempValue);
+	uint32_t tempRest  = ((0xFFFFFFFF - (tempOut * tempValue)) + 1 + (tempValue >> 1));
+	if(tempRest >= tempValue)
+		tempOut++;
+	return (inValue <= 2 ? fgl_fix16_MAX : (fgl_fix16_t)tempOut);
+}
+
+void _fgl_transform_vertex(fgl_vertex_t* outVertex, const fgl_vertex_t* inVertex, const fgl_fix16_t* inMatrix) {
+	fgl_fix16_t tempX = inVertex->x;
+	fgl_fix16_t tempY = inVertex->y;
+	fgl_fix16_t tempZ = inVertex->z;
+	#define _row(i) (_fgl_mul(tempX, inMatrix[i]) + _fgl_mul(tempY, inMatrix[(i) + 1]) + _fgl_mul(tempZ, inMatrix[(i) + 2]) + inMatrix[(i) + 3])
+
+	// Perspective division. TODO - Verteces behind the camera.
+	fgl_fix16_t tempW = _fgl_invert(_row(12));
+	outVertex->x = _fgl_mul(_row(0), tempW);
+	outVertex->y = _fgl_mul(_row(4), tempW);
+	outVertex->z = _fgl_mul(_row(8), tempW);
+	#undef _row
+
+	outVertex->u = inVertex->u;
+	outVertex->v = inVertex->v;
+	outVertex->c = inVertex->c;
+}
 
 fgl_vertex_t fgl_transform_vertex(fgl_vertex_t inVertex, fgl_fix16_t* inMatrix) {
-	fgl_vertex_t tempOut = inVertex;
-
-	tempOut.x  = fgl_fix16_mul(inVertex.x, inMatrix[0]);
-	tempOut.x += fgl_fix16_mul(inVertex.y, inMatrix[1]);
-	tempOut.x += fgl_fix16_mul(inVertex.z, inMatrix[2]);
-	tempOut.x += inMatrix[3];
-
-	tempOut.y  = fgl_fix16_mul(inVertex.x, inMatrix[4]);
-	tempOut.y += fgl_fix16_mul(inVertex.y, inMatrix[5]);
-	tempOut.y += fgl_fix16_mul(inVertex.z, inMatrix[6]);
-	tempOut.y += inMatrix[7];
-
-	tempOut.z  = fgl_fix16_mul(inVertex.x, inMatrix[8]);
-	tempOut.z += fgl_fix16_mul(inVertex.y, inMatrix[9]);
-	tempOut.z += fgl_fix16_mul(inVertex.z, inMatrix[10]);
-	tempOut.z += inMatrix[11];
-
-	// Perspective division.
-	fgl_fix16_t tempW;
-	tempW  = fgl_fix16_mul(inVertex.x, inMatrix[12]);
-	tempW += fgl_fix16_mul(inVertex.y, inMatrix[13]);
-	tempW += fgl_fix16_mul(inVertex.z, inMatrix[14]);
-	tempW += inMatrix[15];
-	tempW = fgl_fix16_sdiv(fgl_fix16_one, tempW); // TODO - Check for divide by zero.
-	tempOut.x = fgl_fix16_mul(tempOut.x, tempW);
-	tempOut.y = fgl_fix16_mul(tempOut.y, tempW);
-	tempOut.z = fgl_fix16_mul(tempOut.z, tempW);
-
+	fgl_vertex_t tempOut;
+	_fgl_transform_vertex(&tempOut, &inVertex, inMatrix);
 	return tempOut;
 }
 
@@ -149,7 +154,8 @@ void fgl_perspective(fgl_fix16_t inFovY, fgl_fix16_t inAspect, fgl_fix16_t inNea
 
 
 void fgl_viewport(fgl_fix16_t inX, fgl_fix16_t inY, fgl_fix16_t inWidth, fgl_fix16_t inHeight) {
-	// TODO - Actually use inX, inY
 	fgl_translate(fgl_fix16_one, fgl_fix16_one, fgl_fix16_one);
 	fgl_scale((inWidth >> 1), (inHeight >> 1), (fgl_fix16_one >> 1));
+	if((inX != 0) || (inY != 0))
+		fgl_translate(inX, inY, 0);
 }
