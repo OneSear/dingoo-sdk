@@ -68,6 +68,10 @@ void* _malloc(size_t n) { return malloc(n); }
 void _free(void* p) { (void)p; }
 void* _realloc(void* p, size_t n) { return realloc(p, n); }
 void* _calloc(size_t a, size_t b) { return calloc(a, b); }
+void* memalign(size_t align, size_t n) {
+	u8* p = malloc(n + align);
+	return p ? p + (-(u32)p & (align - 1)) : 0;
+}
 #endif
 #ifndef WHOLE_LIBC
 int rand(void) { return rnd() & 0x7fffffff; }
