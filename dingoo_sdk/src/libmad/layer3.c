@@ -1533,6 +1533,80 @@ enum mad_error III_stereo(mad_fixed_t xr[2][576],
   return MAD_ERROR_NONE;
 }
 
+# if defined(MPU_JZ4740) && defined(HAVE_MADD_ASM) && defined(OPT_ACCURACY)
+/*
+ * NAME:	III_aliasreduce()
+ * DESCRIPTION:	perform frequency line alias reduction; lines is at least 36
+ */
+static
+void III_aliasreduce(mad_fixed_t xr[576], int lines)
+{
+  int i;
+
+  /*
+   * The upper half of the products is enough, as in mad_f_mulc(): c is
+   * 32 * cs[i] - 2 * 2^32 and s is 32 * -ca[i], minus 2^32 if i < 3.
+   */
+
+  for (i = 0; i < 8; ++i) {
+    mad_fixed_t *pa = &xr[17 - i], *pb = &xr[18 + i];
+    mad_fixed_t const *last = &pb[lines - 36];
+    mad_fixed_t const c = (unsigned long) cs[i] << 5;
+    mad_fixed_t const s = (unsigned long) -ca[i] << 5;
+    register mad_fixed_t a, b, na, nb, hi;
+
+    /* the new b is written while the next pair is read */
+
+# define BUTTERFLIES(add_b, sub_a)  \
+    asm volatile (".set	push\n\t"  \
+	 ".set	noreorder\n\t"  \
+	 "lw	%[a],0(%[pa])\n\t"  \
+	 "lw	%[b],0(%[pb])\n\t"  \
+	 "addiu	%[pb],%[pb],-72\n\t"  \
+	 "b	2f\n\t"  \
+	 "mult	%[a],%[c]\n"  \
+     "1:	lw	%[a],72(%[pa])\n\t"  \
+	 "lw	%[b],72(%[pb])\n\t"  \
+	 "addiu	%[pa],%[pa],72\n\t"  \
+	 "addu	%[nb],%[nb],%[hi]\n\t"  \
+	 "mult	%[a],%[c]\n\t"  \
+	 "sra	%[nb],%[nb],1\n\t"  \
+	 "sw	%[nb],0(%[pb])\n"  \
+     "2:	sll	%[na],%[a],1\n\t"  \
+	 "madd	%[b],%[s]\n\t"  \
+	 "addiu	%[na],%[na],1\n\t"  \
+	 add_b  \
+	 "sll	%[nb],%[b],1\n\t"  \
+	 "addiu	%[nb],%[nb],1\n\t"  \
+	 "mfhi	%[hi]\n\t"  \
+	 "mult	%[b],%[c]\n\t"  \
+	 "addiu	%[pb],%[pb],72\n\t"  \
+	 sub_a  \
+	 "addu	%[na],%[na],%[hi]\n\t"  \
+	 "msub	%[a],%[s]\n\t"  \
+	 "sra	%[na],%[na],1\n\t"  \
+	 "sw	%[na],0(%[pa])\n\t"  \
+	 "bne	%[pb],%[last],1b\n\t"  \
+	 "mfhi	%[hi]\n\t"  \
+	 "addu	%[nb],%[nb],%[hi]\n\t"  \
+	 "sra	%[nb],%[nb],1\n\t"  \
+	 "sw	%[nb],0(%[pb])\n\t"  \
+	 ".set	pop"  \
+	 : [pa] "+r" (pa), [pb] "+r" (pb), [a] "=&r" (a), [b] "=&r" (b),  \
+	   [na] "=&r" (na), [nb] "=&r" (nb), [hi] "=&r" (hi)  \
+	 : [c] "r" (c), [s] "r" (s), [last] "r" (last)  \
+	 : "hi", "lo", "memory")
+
+    if (i < 3)
+      BUTTERFLIES("addu	%[na],%[na],%[b]\n\t",
+		  "subu	%[nb],%[nb],%[a]\n\t");
+    else
+      BUTTERFLIES("", "");
+
+# undef BUTTERFLIES
+  }
+}
+# else
 /*
  * NAME:	III_aliasreduce()
  * DESCRIPTION:	perform frequency line alias reduction
@@ -1571,6 +1645,7 @@ void III_aliasreduce(mad_fixed_t xr[576], int lines)
     }
   }
 }
+# endif
 
 # if defined(ASO_IMDCT)
 void III_imdct_l(mad_fixed_t const [18], mad_fixed_t [36], unsigned int);
