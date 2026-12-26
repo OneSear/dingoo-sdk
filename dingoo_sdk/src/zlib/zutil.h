@@ -241,6 +241,10 @@ extern const char * const z_errmsg[10]; /* indexed by 2-zlib_error */
    void ZLIB_INTERNAL zmemzero OF((Bytef* dest, uInt len));
 #endif
 
+/* adler32() that also copies the bytes to another place */
+uLong ZLIB_INTERNAL adler32_copy OF((uLong adler, const Bytef *buf, uInt len,
+                                     Bytef *copy));
+
 /* Diagnostic functions */
 #ifdef DEBUG
 #  include <stdio.h>

@@ -341,6 +341,16 @@ void makefixed()
 }
 #endif /* MAKEFIXED */
 
+/* Copy to the window, updating the check value if it is an Adler-32: this is
+   faster than reading the bytes twice */
+#define COPY_CHECK(dest, source, len) \
+    do { \
+        if (state->wrap && !state->flags) \
+            state->check = adler32_copy(state->check, source, len, dest); \
+        else \
+            zmemcpy(dest, source, len); \
+    } while (0)
+
 /*
    Update the window with the last wsize (normally 32K) bytes written before
    returning.  If window does not exist yet, create it.  This is only called
@@ -389,10 +399,10 @@ unsigned out;
     else {
         dist = state->wsize - state->wnext;
         if (dist > copy) dist = copy;
-        zmemcpy(state->window + state->wnext, strm->next_out - copy, dist);
+        COPY_CHECK(state->window + state->wnext, strm->next_out - copy, dist);
         copy -= dist;
         if (copy) {
-            zmemcpy(state->window, strm->next_out - copy, copy);
+            COPY_CHECK(state->window, strm->next_out - copy, copy);
             state->wnext = copy;
             state->whave = state->wsize;
         }
@@ -1231,9 +1241,12 @@ int flush;
     strm->total_in += in;
     strm->total_out += out;
     state->total += out;
-    if (state->wrap && out)
-        strm->adler = state->check =
-            UPDATE(state->check, strm->next_out - out, out);
+    if (state->wrap && out) {
+        /* else updatewindow() has done it */
+        if (state->flags || out >= state->wsize)
+            state->check = UPDATE(state->check, strm->next_out - out, out);
+        strm->adler = state->check;
+    }
     strm->data_type = state->bits + (state->last ? 64 : 0) +
                       (state->mode == TYPE ? 128 : 0) +
                       (state->mode == LEN_ || state->mode == COPY_ ? 256 : 0);

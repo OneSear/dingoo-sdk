@@ -9,6 +9,13 @@
 
 #define local static
 
+/* adler32_mips.S has the loop of adler32(), and adler32_copy() */
+#if defined(__mips__) && !defined(NO_ASMADLER)
+#  define ASMADLER
+   uLong ZLIB_INTERNAL adler32_mips OF((uLong adler, const Bytef *buf,
+                                        uInt len));
+#endif
+
 local uLong adler32_combine_(uLong adler1, uLong adler2, z_off64_t len2);
 
 #define BASE 65521UL    /* largest prime smaller than 65536 */
@@ -63,7 +70,9 @@ uLong ZEXPORT adler32(adler, buf, len)
     uInt len;
 {
     unsigned long sum2;
+#ifndef ASMADLER
     unsigned n;
+#endif
 
     /* split Adler-32 into component sums */
     sum2 = (adler >> 16) & 0xffff;
@@ -84,6 +93,9 @@ uLong ZEXPORT adler32(adler, buf, len)
     if (buf == Z_NULL)
         return 1L;
 
+#ifdef ASMADLER
+    return adler32_mips(adler | (sum2 << 16), buf, len);
+#else
     /* in case short lengths are provided, keep it somewhat fast */
     if (len < 16) {
         while (len--) {
@@ -125,7 +137,21 @@ uLong ZEXPORT adler32(adler, buf, len)
 
     /* return recombined sums */
     return adler | (sum2 << 16);
+#endif /* ASMADLER */
 }
+
+#ifndef ASMADLER
+/* ========================================================================= */
+uLong ZLIB_INTERNAL adler32_copy(adler, buf, len, copy)
+    uLong adler;
+    const Bytef *buf;
+    uInt len;
+    Bytef *copy;
+{
+    zmemcpy(copy, buf, len);
+    return adler32(adler, buf, len);
+}
+#endif
 
 /* ========================================================================= */
 local uLong adler32_combine_(adler1, adler2, len2)
