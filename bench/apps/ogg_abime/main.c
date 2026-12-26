@@ -45,6 +45,21 @@ static u32 play(OggVorbis_File* vf) {
 	}
 	return n;
 }
+/* Refait la somme de contrôle de chaque page : la page abîmée est alors décodée */
+static void sign(void) {
+	u32 p, k, i, size;
+	for(p = 0; p + 27 < made_size; p += size) {
+		u32 sum = 0;
+		for(size = 27 + made[p + 26], i = 0; i < made[p + 26]; i++)
+			size += made[p + 27 + i];
+		memset(made + p + 22, 0, 4);
+		for(i = 0; i < size && p + i < made_size; i++)
+			for(sum ^= made[p + i] << 24, k = 0; k < 8; k++)
+				sum = sum << 1 ^ ((int)sum >> 31 & 0x04c11db7);
+		for(i = 0; i < 4; i++)
+			made[p + 22 + i] = sum >> 8 * i;
+	}
+}
 static void result(const char* name, u32 got, u32 want) {
 	out(2, name);
 	if(got == want)
@@ -118,6 +133,42 @@ int main(void) {
 		ov_clear(&vf);
 	}
 	result("Octets changes au hasard : fichiers ouverts, lus et fermes", opened, 20);
+
+	/* Accès à l'adresse 0 avant la correction */
+	memcpy(made, song, made_size = song_size);
+	for(p = pages[2] + 27, k = 0; k < 2; p = pages[8] + 27 + 8, k++) {
+		made[p + 1] += made[p]; /* Les tailles des paquets */
+		made[p] = 0;
+	}
+	sign();
+	start(&vf);
+	result("Paquets vides : le reste se joue", play(&vf) > whole * 8 / 9, 1);
+	ov_clear(&vf);
+
+	/* Division par zéro avant la correction */
+	memcpy(made, song, made_size = song_size);
+	for(k = 2; k < n; k++)
+		memset(made + pages[k] + 6, 0, 8);
+	sign();
+	start(&vf);
+	result("Fichier d'une duree nulle : ov_pcm_seek() reussit", ov_pcm_seek(&vf, 0), 0);
+	ov_clear(&vf);
+
+	/* Au hasard, avec des sommes de contrôle justes */
+	for(k = opened = 0; k < 8; k++) {
+		memcpy(made, song, made_size = song_size);
+		for(i = 1 + rnd() % 8; i; i--)
+			made[pages[2] + 40 + rnd() % (song_size - pages[2] - 40)] = rnd() >> 8;
+		sign();
+		if(start(&vf))
+			continue;
+		opened++;
+		play(&vf);
+		ov_pcm_seek(&vf, rnd() % whole);
+		ov_read(&vf, (char*)buffer, 4096, (int*)&p);
+		ov_clear(&vf);
+	}
+	result("Paquets changes au hasard : fichiers ouverts, lus et fermes", opened, 8);
 
 	/* Accès à l'adresse 0 avant la correction */
 	memcpy(made, song, pages[1]);

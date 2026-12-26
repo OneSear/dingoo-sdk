@@ -44,7 +44,7 @@ int vorbis_synthesis(vorbis_block *vb,ogg_packet *op,int decodep){
 
   /* read our mode and pre/post windowsize */
   mode=oggpack_read(opb,b->modebits);
-  if(mode==-1)return(OV_EBADPACKET);
+  if(mode==-1 || mode>=ci->modes)return(OV_EBADPACKET);
   
   vb->mode=mode;
   vb->W=ci->mode_param[mode]->blockflag;

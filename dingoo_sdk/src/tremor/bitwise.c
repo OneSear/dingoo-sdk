@@ -62,8 +62,12 @@ static void _span(oggpack_buffer *b){
 }
 
 void oggpack_readinit(oggpack_buffer *b,ogg_reference *r){
+  static ogg_buffer    nobuffer={0,0,0,{0}};
+  static ogg_reference noreference={&nobuffer,0,0,0};
+
   memset(b,0,sizeof(*b));
 
+  if(!r)r=&noreference; /* a packet of zero byte has no reference */
   b->tail=b->head=r;
   b->count=0;
   b->headptr=b->head->buffer->data+b->head->begin;

@@ -191,7 +191,7 @@ static int _01inverse(vorbis_block *vb,vorbis_look_residue *vl,
   int end=(info->end<max?info->end:max);
   int n=end-info->begin;
 
-  if(n>0){
+  if(n>0 && partitions_per_word>0){
     int partvals=n/samples_per_partition;
     int partwords=(partvals+partitions_per_word-1)/partitions_per_word;
     int ***partword=(int ***)alloca(ch*sizeof(*partword));
@@ -208,7 +208,7 @@ static int _01inverse(vorbis_block *vb,vorbis_look_residue *vl,
 	  /* fetch the partition word for each channel */
 	  for(j=0;j<ch;j++){
 	    int temp=vorbis_book_decode(look->phrasebook,&vb->opb);
-	    if(temp==-1)goto eopbreak;
+	    if(temp==-1 || temp>=look->partvals)goto eopbreak;
 	    partword[j][l]=look->decodemap[temp];
 	    if(partword[j][l]==NULL)goto errout;
 	  }
@@ -272,7 +272,7 @@ int res2_inverse(vorbis_block *vb,vorbis_look_residue *vl,
   int end=(info->end<max?info->end:max);
   int n=end-info->begin;
 
-  if(n>0){
+  if(n>0 && partitions_per_word>0){
     
     int partvals=n/samples_per_partition;
     int partwords=(partvals+partitions_per_word-1)/partitions_per_word;
@@ -290,7 +290,7 @@ int res2_inverse(vorbis_block *vb,vorbis_look_residue *vl,
 	if(s==0){
 	  /* fetch the partition word */
 	  int temp=vorbis_book_decode(look->phrasebook,&vb->opb);
-	  if(temp==-1)goto eopbreak;
+	  if(temp==-1 || temp>=look->partvals)goto eopbreak;
 	  partword[l]=look->decodemap[temp];
 	  if(partword[l]==NULL)goto errout;
 	}

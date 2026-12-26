@@ -227,7 +227,7 @@ long vorbis_book_decode(codebook *book, oggpack_buffer *b){
 /* returns 0 on OK or -1 on eof *************************************/
 long vorbis_book_decodevs_add(codebook *book,ogg_int32_t *a,
 			      oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0){  
+  if(book->used_entries>0 && book->valuelist){  
     int step=n/book->dim;
     long *entry = (long *)alloca(sizeof(*entry)*step);
     ogg_int32_t **t = (ogg_int32_t **)alloca(sizeof(*t)*step);
@@ -259,7 +259,7 @@ long vorbis_book_decodevs_add(codebook *book,ogg_int32_t *a,
 
 long vorbis_book_decodev_add(codebook *book,ogg_int32_t *a,
 			     oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0){
+  if(book->used_entries>0 && book->valuelist){
     int i,j,entry;
     ogg_int32_t *t;
     int shift=point-book->binarypoint;
@@ -287,7 +287,7 @@ long vorbis_book_decodev_add(codebook *book,ogg_int32_t *a,
 
 long vorbis_book_decodev_set(codebook *book,ogg_int32_t *a,
 			     oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0){
+  if(book->used_entries>0 && book->valuelist){
     int i,j,entry;
     ogg_int32_t *t;
     int shift=point-book->binarypoint;
@@ -328,7 +328,7 @@ long vorbis_book_decodev_set(codebook *book,ogg_int32_t *a,
 long vorbis_book_decodevv_add(codebook *book,ogg_int32_t **a,\
 			      long offset,int ch,
 			      oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0){
+  if(book->used_entries>0 && book->valuelist){
     long i,j,entry;
     int chptr=0;
     int shift=point-book->binarypoint;

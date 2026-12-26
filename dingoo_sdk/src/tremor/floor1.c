@@ -282,6 +282,11 @@ static const ogg_int32_t FLOOR_fromdB_LOOKUP[256]={
   XdB(0x69f80e9a), XdB(0x70dafda8), XdB(0x78307d76), XdB(0x7fffffff),
 };
   
+/* a damaged packet can lead out of the table */
+STIN ogg_int32_t fromdB(int y){
+  return FLOOR_fromdB_LOOKUP[y<0?0:y>255?255:y];
+}
+
 static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
   int dy=y1-y0;
   int adx=x1-x0;
@@ -296,7 +301,7 @@ static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
   ady-=abs(base*adx);
 
   if(x<n)
-    d[x]= MULT31_SHIFT15(d[x],FLOOR_fromdB_LOOKUP[y]);
+    d[x]= MULT31_SHIFT15(d[x],fromdB(y));
 
   while(++x<n){
     err=err+ady;
@@ -306,7 +311,7 @@ static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
     }else{
       y+=base;
     }
-    d[x]= MULT31_SHIFT15(d[x],FLOOR_fromdB_LOOKUP[y]);
+    d[x]= MULT31_SHIFT15(d[x],fromdB(y));
   }
 }
 

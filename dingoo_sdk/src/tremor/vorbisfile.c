@@ -1415,7 +1415,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
     while(begin<end){
       ogg_int64_t bisect;
       
-      if(end-begin<CHUNKSIZE){
+      if(end-begin<CHUNKSIZE || endtime==begintime){
 	bisect=begin;
       }else{
 	/* take a (pretty decent) guess. */
@@ -1574,7 +1574,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
   while(1){
 
     int ret=ogg_stream_packetpeek(vf->os,&op);
-    if(ret>0){
+    if(ret>0 && vf->ready_state==INITSET){
       thisblock=vorbis_packet_blocksize(vf->vi+vf->current_link,&op);
       if(thisblock<0){
 	ogg_stream_packetout(vf->os,NULL);

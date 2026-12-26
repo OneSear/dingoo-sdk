@@ -250,6 +250,12 @@ void vorbis_dsp_clear(vorbis_dsp_state *v){
   }
 }
 
+/* a damaged position may ask to drop more samples than there are */
+static int _trimmed(vorbis_dsp_state *v,int extra){
+  int samples=v->pcm_current-v->pcm_returned;
+  return(extra<0 || extra>samples ? samples : extra);
+}
+
 /* Unlike in analysis, the window is only partially applied for each
    block.  The time domain envelope is not yet handled at the point of
    calling (as it relies on the previous block). */
@@ -394,12 +400,10 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
 	  /* granulepos could be -1 due to a seek, but that would result
 	     in a long coun`t, not short count */
 	  
-	  v->pcm_current-=(b->sample_count-v->granulepos);
+	  v->pcm_current-=_trimmed(v,b->sample_count-v->granulepos);
 	}else{
 	  /* trim the beginning */
-	  v->pcm_returned+=(b->sample_count-v->granulepos);
-	  if(v->pcm_returned>v->pcm_current)
-	    v->pcm_returned=v->pcm_current;
+	  v->pcm_returned+=_trimmed(v,b->sample_count-v->granulepos);
 	}
 	
       }
@@ -415,7 +419,7 @@ int vorbis_synthesis_blockin(vorbis_dsp_state *v,vorbis_block *vb){
 	if(extra)
 	  if(vb->eofflag){
 	    /* partial last frame.  Strip the extra samples off */
-	    v->pcm_current-=extra;
+	    v->pcm_current-=_trimmed(v,extra);
 	  } /* else {Shouldn't happen *unless* the bitstream is out of
 	       spec.  Either way, believe the bitstream } */
       } /* else {Shouldn't happen *unless* the bitstream is out of
