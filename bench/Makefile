@@ -44,7 +44,7 @@ SOURCES_$1 := src $(addprefix $(SDK_$1)/src/,sml libc jz4740)
 $$(HEADERS_$1): $(shell find $(SDK_$1)/include $(SDK_$1)/src -name '*.h' 2> /dev/null)
 	@rm -rf $$(@D) && mkdir -p $$(OUT_$1)/lib $B/log/$1 && cp -R $(SDK_$1)/include $$(OUT_$1)/
 	@for lib in jz4740 libc libstdc++ sml smlgui libm modplay zlib libpng freetype tremor \
-		libmikmod/dingoo libmad SDL; do \
+		libmikmod/dingoo libmad SDL $(if $(filter apres,$1),fgl pthread); do \
 		$$(MAKE) -s -C $(SDK_$1)/src/$$$$lib DINGOO_SDK=$$(OUT_$1) headers || exit 1; \
 	done
 	@touch $$@
@@ -232,19 +232,21 @@ $B/out/printf_linux.txt: $B/printf_host $(VERSIONS:%=$B/out/%/printf.out)
 	@echo "  printf_linux"
 
 # Fonctions float de libm : durée dans le simulateur, puis précision sur l'ordinateur
-LIBM := e_atan2 e_rem_pio2 e_sqrt f_asin f_atan2 f_round f_sqrt f_trig k_cos k_rem_pio2 k_sin k_standard s_atan \
-        s_copysign s_fabs s_finite s_floor s_isnan s_lib_version s_matherr s_rint s_scalbn s_sin w_atan2 w_sqrt
+LIBM := e_atan2 e_rem_pio2 e_sqrt f_asin f_atan2 f_exp f_fmod f_log f_log10 f_pow f_round f_sqrt f_trig k_cos \
+        k_rem_pio2 k_sin k_standard s_atan s_copysign s_fabs s_finite s_floor s_isnan s_lib_version s_matherr s_rint \
+        s_scalbn s_sin w_atan2 w_sqrt
 $(foreach o,$(LIBM),$(eval $(call variant_rules,apres,libm_$o,$(SDK_apres)/src/libm/$o.c,$(LIBM_OPT))))
 $(call test,libm,start t_libm $(LIBM:%=libm_%) stubs $(LIBC),,,apres)
 FLOATS := sinf cosf tanf sqrtf atanf atan2f asinf acosf floorf ceilf fabsf expf logf log10f powf fmodf
 TESTS  += float_all
-$B/floatall: floatall.c $(wildcard $(SDK_apres)/src/libm/f_*) $(SDK_apres)/src/libm/math.h Makefile
+HOST_LIBM := $(filter f_% e_sqrt,$(LIBM))
+$B/floatall: floatall.c $(HOST_LIBM:%=$(SDK_apres)/src/libm/%.c) $(wildcard $(SDK_apres)/src/libm/*.h) Makefile
 	@mkdir -p $B/o/host
-	@for f in $(SDK_apres)/src/libm/f_*.c; do \
-		gcc -O2 -w -fno-builtin -fno-strict-aliasing $(foreach f,$(FLOATS),-D$f=sdk_$f) -c $$f \
-			-o $B/o/host/$$(basename $$f .c).o || exit 1; \
+	@for f in $(HOST_LIBM); do \
+		gcc -O2 -w -fno-builtin $(LIBM_OPT) $(foreach f,$(FLOATS),-D$f=sdk_$f) -D__ieee754_sqrt=sdk_sqrt \
+			-D__LITTLE_ENDIAN -c $(SDK_apres)/src/libm/$$f.c -o $B/o/host/$$f.o || exit 1; \
 	done
-	@gcc -O2 -Wall -fopenmp $< $B/o/host/f_*.o -lm -o $@
+	@gcc -O2 -Wall -fopenmp $< $(HOST_LIBM:%=$B/o/host/%.o) -lm -o $@
 $B/out/float_all.txt: $B/floatall
 	@mkdir -p $(@D)
 	@$< > $@
@@ -371,6 +373,99 @@ $B/out/mad_diff.txt: $B/pcmdiff $(MAD_SOUNDS:%=$B/out/%)
 	@cd $B/out && ../pcmdiff $(MAD_SOUNDS) > $(@F)
 	@echo "  mad_diff"
 
+# Outils, Makefile et script d'installation, sur l'ordinateur
+define outils_rules
+$B/out/$1/outils.out: outils.sh Makefile $(shell find $(SDK_$1)/tools $(SDK_$1)/install $(SDK_$1)/Makefile -type f 2> /dev/null)
+	@mkdir -p $$(@D) $B/log/$1
+	@./outils.sh $(SDK_$1) $B/outils/$1 > $$@ 2> $B/log/$1/outils.txt; : > $$(@:.out=.err)
+endef
+$(foreach v,$(VERSIONS),$(eval $(call outils_rules,$v)))
+$(eval $(call result_rules,outils,$(VERSIONS)))
+
+# ---------------------------------------------------------------- Applications
+
+# Tout le SDK, compilé avec son propre script, sur une copie
+FULL := $(abspath $B/sdk_complet)
+$(FULL)/.stamp: export DINGOO_SDK := $(FULL)
+$(FULL)/.stamp: $(shell find $(SDK_apres) -type f ! -name '* *' ! -path '*/doc/*')
+	@mkdir -p $B/log
+	@rm -rf $(DINGOO_SDK) && cp -R $(SDK_apres) $(DINGOO_SDK)
+	@cd $(DINGOO_SDK) && bash ./install > ../log/sdk.txt 2>&1 || { tail -n 30 ../log/sdk.txt; false; }
+	@touch $@
+
+# $(call run_app,nom,application,fichiers,options de mipsim) : lance une application avec firmware.c, qui la contient ainsi que
+# les fichiers qu'elle peut lire. Sa dernière image va dans build/out/apps/.
+FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware.o
+define run_app
+	@mkdir -p $B/o/apps $B/bin/apps $B/out/apps
+	@{ echo '.globl app, files'; echo '.section .data.files'; echo 'files:'; echo '.section .rodata'; \
+		for f in $3; do \
+			printf '1: .asciiz "%s"\n.align 5\n2: .incbin "%s"\n3: .byte 0\n' $${f##*/} $$f; \
+			printf '.section .data.files\n.word 1b, 2b, 3b\n.section .rodata\n'; \
+		done; \
+		printf '.align 5\napp: .incbin "%s"\n' $2; \
+		echo '.section .data.files'; echo '.word 0, 0, 0'; } > $B/o/apps/$1.S
+	@$(CC412) $(ARCH) -c $B/o/apps/$1.S -o $B/o/apps/$1.o
+	@$(LD412) $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$1 $(FIRMWARE) $B/o/apps/$1.o
+	@timeout 300 $B/mipsim -c $4 $B/bin/apps/$1 > $B/out/apps/$1.ppm 2> $@ || echo "rc=$$?" >> $@
+endef
+# $(call shown,dossiers) : leurs fichiers, sans les sources ni ce que donne la compilation
+shown = $$(find $1 -type f | grep -vE '\.(c|cpp|h|o|elf|bin|app|sim|opendingux|stamp)$$|/Makefile$$' | sort)
+
+# Les exemples du SDK. Deux n'ont pas de fichiers à montrer : ceux de VIEWED les remplacent.
+SAMPLES := $(notdir $(patsubst %/Makefile,%,$(wildcard $(SDK_apres)/samples/*/Makefile)))
+VIEWED  := $(addprefix $(SDK_apres)/,test/testimg.tga samples/sml_sprite_demo/sprite0.tga)
+TESTS   += apps
+$(FULL)/samples/%/.stamp: $(FULL)/.stamp
+	@$(MAKE) -C $(@D) DINGOO_SDK=$(FULL) > $B/log/sample_$*.txt 2>&1 || { tail -n 30 $B/log/sample_$*.txt; false; }
+	@touch $@
+$B/out/apps/%.txt: $(FULL)/samples/%/.stamp $(FIRMWARE) $B/mipsim
+	$(call run_app,$*,$(FULL)/samples/$*/*.[as][pi][pm],$(if $(filter \
+		tga_viewer_sim posix_readdir,$*),$(VIEWED)) $(call shown,$(FULL)/samples/$*))
+$B/out/apps.txt: $(SAMPLES:%=$B/out/apps/%.txt)
+	@cd $B/out/apps && for f in $(SAMPLES); do echo "$$f :"; cat $$f.txt; done > ../$(@F)
+	@echo "  apps"
+
+# Petites applications de test : une par dossier de apps/, avec les options des exemples du SDK et toutes ses bibliothèques
+APPS     := $(notdir $(wildcard apps/*))
+APP_OPT  := $(ARCH) -O2 -fno-builtin -ffunction-sections -fdata-sections -D_DINGOO -w -Isrc \
+            $(addprefix -I$(FULL)/include,/ /SDL /mikmod /png /zlib /freetype2 /stlport)
+APP_LIBS := $(addprefix -l,SDL tremor mikmod freetype png z modplay mad smlgui fgl pthread m sml c jz4740 gcc stdc++)
+TESTS    += $(APPS)
+# Fichiers montrés, en plus de ceux du dossier, aux applications dont le nom commence par mod_, ogg_ ou ttf_
+SHOWN_mod := $(SDK_apres)/samples/modplay_demo/test.mod
+SHOWN_ogg := media/t.ogg
+SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf
+# Options de mipsim
+SIM_sdl_double  := -l
+SIM_sdl_relance := -l
+
+$B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(APP_OPT) -c $< -o $@
+$B/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h) Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(APP_OPT) -fno-rtti -fno-threadsafe-statics -c $< -o $@
+# $(call app_rules,nom,fichiers montrés en plus,options de mipsim)
+define app_rules
+$B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp))
+	@$(LD412) $$^ -nodefaultlibs --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
+		-o $$(@:.app=.elf)
+	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1
+$B/out/$1.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $2 $(FIRMWARE) $B/mipsim
+	$$(call run_app,$1,$$<,$2 $$(call shown,apps/$1),$3)
+	@echo "  $1"
+endef
+$(foreach a,$(filter-out exemple_%,$(APPS)),$(eval $(call \
+	app_rules,$a,$(SHOWN_$(firstword $(subst _, ,$a))),$(SIM_$a))))
+# exemple_<nom> : l'exemple du SDK, avec d'autres fichiers et d'autres touches
+define sample_rules
+$B/out/exemple_$1.txt: $(FULL)/samples/$1/.stamp $(wildcard apps/exemple_$1/*) $(FIRMWARE) $B/mipsim
+	$$(call run_app,exemple_$1,$(FULL)/samples/$1/*.[as][pi][pm],$$(call shown,$(FULL)/samples/$1 apps/exemple_$1))
+	@echo "  exemple_$1"
+endef
+$(foreach s,$(patsubst exemple_%,%,$(filter exemple_%,$(APPS))),$(eval $(call sample_rules,$s)))
+
 # ---------------------------------------------------------------- Commandes
 
 test: $(TESTS:%=$B/out/%.txt)
@@ -393,52 +488,27 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 	@timeout 600 qemu-mipsel $< > $B/qemu/$*.out 2> /dev/null; cmp $B/out/$*.out $B/qemu/$*.out
 	@touch $@
 
-# Compile tout le SDK avec son propre script, sur une copie, puis chaque exemple. Lance ensuite dans le simulateur
-# l'application de test des auteurs du SDK (dingoo_sdk/test), avec les bibliothèques entières, puis les exemples.
-SAMPLES := $(notdir $(patsubst %/Makefile,%,$(wildcard $(SDK_apres)/samples/*/Makefile)))
+# Tout ce qui se sert du SDK compilé en entier : l'application de test de ses auteurs (dingoo_sdk/test), avec les bibliothèques
+# entières, puis les exemples et les petites applications de test.
+sdk: $B/app $B/mipsim
+	@echo "SDK compilé. Son application de test :"
+	@$B/mipsim $B/app
+	@$(MAKE) $(patsubst %,$B/out/%.txt,apps $(APPS))
+	@./compare.sh apps $(APPS)
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
-.PHONY: $(SAMPLES:%=sample_%) $(SAMPLES:%=run_%)
-sdk: export DINGOO_SDK := $(abspath $B/sdk_complet)
-sdk: $B/mipsim
-	@rm -rf $(DINGOO_SDK) && cp -R $(SDK_apres) $(DINGOO_SDK)
-	@mkdir -p $B/log $B/o/app
-	@cd $(DINGOO_SDK) && bash ./install > ../log/sdk.txt 2>&1
-	@$(MAKE) $(SAMPLES:%=sample_%)
-	@echo "SDK compilé, avec ses $(words $(SAMPLES)) exemples. Application de test :"
-	@$(MAKE) -C $(DINGOO_SDK)/test CC='$(CC412) -w -Dmain=app_main' main.o > $B/log/app.txt 2>&1
+$B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c start.S stdio_names.S media.S) Makefile
+	@mkdir -p $B/o/app
+	@$(MAKE) -C $(FULL)/test DINGOO_SDK=$(FULL) CC='$(CC412) -w -Dmain=app_main' main.o > $B/log/app.txt 2>&1
 	@for f in $(TESTAPP); do \
-		name=$${f%% *}; $(CC412) $(call SDKOPT,apres) -w -I$(DINGOO_SDK)/include -Isrc -c src/$$f -o $B/o/app/$${name%.*}.o || exit 1; \
+		name=$${f%% *}; $(CC412) $(call SDKOPT,apres) -w -I$(FULL)/include -Isrc -c src/$$f -o $B/o/app/$${name%.*}.o || exit 1; \
 	done
-	@$(LD412) $(LDFLAGS) $(foreach f,printf fprintf sprintf abort,--defsym $f=_$f) -o $B/app $B/o/app/*.o \
-		$(DINGOO_SDK)/test/main.o -L$(DINGOO_SDK)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
-	@$B/mipsim $B/app
-	@$(MAKE) $(SAMPLES:%=run_%)
-	@cd $B/out/apps && for f in $(SAMPLES); do echo "$$f :"; cat $$f.txt; done > ../apps.txt
-	@./compare.sh apps
-$(SAMPLES:%=sample_%): sample_%:
-	@$(MAKE) -C $(DINGOO_SDK)/samples/$* > $B/log/$@.txt 2>&1 || { tail -n 30 $B/log/$@.txt; false; }
-
-# Lance un exemple avec firmware.c, qui contient l'application et les autres fichiers de son dossier. Deux exemples n'ont pas
-# de fichiers à montrer : ceux de VIEWED les remplacent.
-VIEWED := $(addprefix $(abspath $(SDK_apres))/,test/testimg.tga samples/sml_sprite_demo/sprite0.tga)
-$(SAMPLES:%=run_%): run_%: $B/o/apres/start.o $B/o/apres/firmware.o | $B/mipsim
-	@mkdir -p $B/o/apps $B/bin/apps $B/out/apps
-	@{ echo '.globl app, files'; echo '.section .data.files'; echo 'files:'; echo '.section .rodata'; \
-		for f in $(if $(filter tga_viewer_sim posix_readdir,$*),$(VIEWED)) $$(find $(DINGOO_SDK)/samples/$* -type f | \
-				grep -vE '\.(c|cpp|h|o|elf|bin|app|sim|opendingux)$$|/Makefile$$' | sort); do \
-			printf '1: .asciiz "%s"\n.align 5\n2: .incbin "%s"\n3: .byte 0\n' $${f##*/} $$f; \
-			printf '.section .data.files\n.word 1b, 2b, 3b\n.section .rodata\n'; \
-		done; \
-		printf '.align 5\napp: .incbin "%s"\n' $(DINGOO_SDK)/samples/$*/*.[as][pi][pm]; \
-		echo '.section .data.files'; echo '.word 0, 0, 0'; } > $B/o/apps/$*.S
-	@$(CC412) $(ARCH) -c $B/o/apps/$*.S -o $B/o/apps/$*.o
-	@$(LD412) $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$* $^ $B/o/apps/$*.o
-	@timeout 300 $B/mipsim -c $B/bin/apps/$* > $B/out/apps/$*.ppm 2> $B/out/apps/$*.txt || true
+	@$(LD412) $(LDFLAGS) $(foreach f,printf fprintf sprintf abort,--defsym $f=_$f) -o $@ $B/o/app/*.o \
+		$(FULL)/test/main.o -L$(FULL)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
 
 # Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
 # Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.
-CLIBS := jz4740 libc sml smlgui libm modplay zlib libpng freetype tremor libmikmod/dingoo libmad SDL
+CLIBS := jz4740 libc sml smlgui fgl libm modplay zlib libpng freetype tremor libmikmod/dingoo libmad pthread SDL
 gcc12: export DINGOO_SDK := $(abspath $B/sdk_gcc12)
 gcc12: $(HEADERS_apres)
 	@rm -rf $(DINGOO_SDK) && mkdir -p $(DINGOO_SDK)/bin $(DINGOO_SDK)/lib $B/log

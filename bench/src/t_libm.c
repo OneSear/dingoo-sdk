@@ -31,6 +31,11 @@ int main(void) {
 	MEASURE("sqrtf()", sqrtf(b[i]));
 	MEASURE("floorf()", floorf(a[i]));
 	MEASURE("fabsf()", fabsf(a[i]));
+	MEASURE("expf()", expf(a[i] * 0.5f));
+	MEASURE("logf()", logf(b[i]));
+	MEASURE("log10f()", log10f(b[i]));
+	MEASURE("powf()", powf(b[i], a[i] * 0.1f));
+	MEASURE("fmodf()", fmodf(a[i], b[i]));
 	MEASURE("longueur d'un vecteur, avec sqrt()", sqrt(a[i] * a[i] + b[i] * b[i]));
 	MEASURE("longueur d'un vecteur, avec sqrtf()", sqrtf(a[i] * a[i] + b[i] * b[i]));
 	return 0;

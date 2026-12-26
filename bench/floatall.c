@@ -1,5 +1,5 @@
-/* floatall : fonctions float de libm, comparées au calcul en double de la bibliothèque C de Linux.
- * Se compile pour l'ordinateur, avec les fichiers f_*.c du SDK, dont les fonctions sont renommées en sdk_*. */
+/* floatall : fonctions float de libm, comparées au calcul en double de la bibliothèque C de Linux, et sqrt() en double.
+ * Se compile pour l'ordinateur, avec les fichiers f_*.c et e_sqrt.c du SDK, dont les fonctions sont renommées en sdk_*. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10,7 +10,9 @@ typedef union {
 	uint32_t u;
 } bits;
 extern float sdk_sinf(float), sdk_cosf(float), sdk_tanf(float), sdk_sqrtf(float), sdk_atanf(float), sdk_asinf(float),
-    sdk_acosf(float), sdk_floorf(float), sdk_ceilf(float), sdk_fabsf(float), sdk_atan2f(float, float);
+    sdk_acosf(float), sdk_floorf(float), sdk_ceilf(float), sdk_fabsf(float), sdk_expf(float), sdk_logf(float),
+    sdk_log10f(float), sdk_atan2f(float, float), sdk_powf(float, float), sdk_fmodf(float, float);
+extern double sdk_sqrt(double);
 
 /* Écart, dans l'unité du dernier chiffre d'un float */
 static double error(float got, double exact) {
@@ -34,7 +36,13 @@ static void one(const char* name, float (*f)(float), double (*exact)(double), ui
 	}
 	printf("%-7s: ecart maximal %.2f\n", name, worst);
 }
-static void two(void) {
+static uint64_t next(uint64_t s) {
+	s ^= s << 13;
+	s ^= s >> 7;
+	return s ^ s << 17;
+}
+/* power : souvent un résultat ni trop grand ni trop petit, ou une puissance entière */
+static void two(const char* name, float (*f)(float, float), double (*exact)(double, double), int power) {
 	const long part = 1 << 16;
 	double worst = 0;
 	long k;
@@ -44,12 +52,14 @@ static void two(void) {
 		for(long i = 0; i < part; i++) {
 			static const uint32_t rare[] = {0, 0x80000000, 0x7f800000, 0xff800000, 0x3f800000, 0xbf800000, 0x7fc00000, 1};
 			bits x, y;
-			s ^= s << 13;
-			s ^= s >> 7;
-			s ^= s << 17;
+			s = next(s);
 			x.u = s;
 			y.u = s >> 32;
-			if(i & 3) { /* souvent des grandeurs proches */
+			if(power && (i & 3) == 1) {
+				y.f = (int)(s >> 32) / 2147483648.0 * 160 / log2(fabs(x.f));
+			} else if(power && (i & 3) == 2) {
+				y.f = (int)(s >> 32) % 20;
+			} else if(i & 3) { /* souvent des grandeurs proches */
 				int e = (x.u >> 23 & 255) + s % 41 - 20;
 				if(e > 0 && e < 255)
 					y.u = (y.u & 0x807fffff) | (uint32_t)e << 23;
@@ -58,10 +68,33 @@ static void two(void) {
 				x.u = rare[i / 100 % 8];
 				y.u = rare[i / 800 % 8];
 			}
-			worst = fmax(worst, error(sdk_atan2f(y.f, x.f), atan2(y.f, x.f)));
+			worst = fmax(worst, error(f(x.f, y.f), exact(x.f, y.f)));
 		}
 	}
-	printf("atan2f : ecart maximal %.2f\n", worst);
+	printf("%-7s: ecart maximal %.2f\n", name, worst);
+}
+/* Le processeur de l'ordinateur donne la racine exacte, arrondie au plus proche */
+static void root(void) {
+	const long part = 1 << 16;
+	long wrong = 0, k;
+#pragma omp parallel for reduction(+ : wrong)
+	for(k = 0; k < 200; k++) {
+		union {
+			uint64_t u;
+			double f;
+		} x, got, wanted;
+		uint64_t s = (k + 1) * 0x9E3779B97F4A7C15u;
+		for(long i = 0; i < part; i++) {
+			s = next(s);
+			x.u = s;
+			if(i & 1) /* un carré, ou presque : les cas les plus proches du milieu entre deux nombres */
+				x.f = (double)(uint32_t)s * (uint32_t)s + (int)(i >> 1 & 3) - 1;
+			got.f = sdk_sqrt(x.f);
+			wanted.f = sqrt(x.f);
+			wrong += got.u != wanted.u && !(isnan(got.f) && isnan(wanted.f));
+		}
+	}
+	printf("sqrt   : %ld resultats faux sur %ld\n", wrong, 200 * part);
 }
 
 int main(void) {
@@ -76,6 +109,12 @@ int main(void) {
 	one("floorf", sdk_floorf, floor, all);
 	one("ceilf", sdk_ceilf, ceil, all);
 	one("fabsf", sdk_fabsf, fabs, all);
-	two();
+	one("expf", sdk_expf, exp, all);
+	one("logf", sdk_logf, log, all);
+	one("log10f", sdk_log10f, log10, all);
+	two("atan2f", sdk_atan2f, atan2, 0);
+	two("powf", sdk_powf, pow, 1);
+	two("fmodf", sdk_fmodf, fmod, 0);
+	root();
 	return 0;
 }

@@ -287,15 +287,16 @@ static void fw_lcd_set(void) {
  * puis A trois fois pour fermer des messages, et ainsi de suite. ---- */
 #define KEY(n) (1u << (n))
 static u32 last_tick = 800; /* le joueur éteint la console : _sys_judge_event() rend -1 */
-/* Lignes de touches.txt : un moment, en ticks, et ce que le joueur appuie pendant 10 ticks, Q pour START et SELECT, F pour finir */
+/* Lignes de touches.txt : un moment, en ticks, et ce que le joueur appuie pendant 10 ticks. S : START. Q : START et SELECT.
+ * F : le joueur éteint la console. */
 static struct {
 	u32 when, status;
 } press[32];
 static u32 presses;
 static void read_keys(const char* s) {
-	static const char names[] = "ABXYLRQ^v<>";
-	static const u32 status[] = {KEY(31), KEY(21), KEY(16), KEY(6), KEY(8), KEY(29), KEY(11) | KEY(10), KEY(20), KEY(27),
-	                             KEY(28), KEY(18)};
+	static const char names[] = "ABXYLRSQ^v<>";
+	static const u32 status[] = {KEY(31), KEY(21), KEY(16), KEY(6),  KEY(8),  KEY(29), KEY(11), KEY(11) | KEY(10),
+	                             KEY(20), KEY(27), KEY(28), KEY(18)};
 	u32 i, t = 0;
 	for(; *s; s++) {
 		if(*s >= '0' && *s <= '9')
