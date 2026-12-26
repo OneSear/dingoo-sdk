@@ -11,20 +11,18 @@
 // dw - Depth Write
 // dt - Depth Test
 
-typedef void (*_fgl_render_triangle_t)(const fgl_vertex_t* const* inV);
 typedef void (*_fgl_render_sprite_t)(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
 
-extern void render_triangle_cs(const fgl_vertex_t* const* inV);
-extern void render_triangle_ci(const fgl_vertex_t* const* inV);
-extern void render_triangle_tn(const fgl_vertex_t* const* inV);
-extern void render_triangle_cs_tn(const fgl_vertex_t* const* inV);
-extern void render_triangle_ci_tn(const fgl_vertex_t* const* inV);
+// What a triangle is filled with. The ones from FGL_RENDER_TEXTURE need a texture.
+enum {
+	FGL_RENDER_COLOR_SOLID,
+	FGL_RENDER_COLOR_INTERPOLATE,
+	FGL_RENDER_TEXTURE,
+	FGL_RENDER_TEXTURE_SOLID,
+	FGL_RENDER_TEXTURE_INTERPOLATE
+};
 
-extern void render_triangle_dw_dt_cs(const fgl_vertex_t* const* inV);
-extern void render_triangle_dw_dt_ci(const fgl_vertex_t* const* inV);
-extern void render_triangle_dw_dt_tn(const fgl_vertex_t* const* inV);
-extern void render_triangle_dw_dt_cs_tn(const fgl_vertex_t* const* inV);
-extern void render_triangle_dw_dt_ci_tn(const fgl_vertex_t* const* inV);
+extern void _fgl_render_triangle(const fgl_vertex_t* const* inV, uint32_t inDepth, uint32_t inKind);
 
 extern void render_sprite_cs(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);
 extern void render_sprite_tn(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1);

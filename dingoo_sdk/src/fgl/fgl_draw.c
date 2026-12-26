@@ -3,11 +3,6 @@
 #include "render.h"
 #include <fgl/fgl_clip.h>
 
-static const _fgl_render_triangle_t _fgl_render_triangle[2][5] = {
-	{ render_triangle_cs, render_triangle_ci, render_triangle_tn, render_triangle_cs_tn, render_triangle_ci_tn },
-	{ render_triangle_dw_dt_cs, render_triangle_dw_dt_ci, render_triangle_dw_dt_tn, render_triangle_dw_dt_cs_tn, render_triangle_dw_dt_ci_tn }
-};
-
 static const _fgl_render_sprite_t _fgl_render_sprite[2][3] = {
 	{ render_sprite_cs, render_sprite_tn, render_sprite_cs_tn },
 	{ render_sprite_dw_dt_cs, render_sprite_dw_dt_tn, render_sprite_dw_dt_cs_tn }
@@ -22,12 +17,12 @@ void _fgl_draw_triangle(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1, cons
 
 	uint32_t tempKind;
 	if((inV0->c != inV1->c) || (inV0->c != inV2->c))
-		tempKind = (_fgl_texture_used() ? 4 : 1);
+		tempKind = (_fgl_texture_used() ? FGL_RENDER_TEXTURE_INTERPOLATE : FGL_RENDER_COLOR_INTERPOLATE);
 	else if(_fgl_texture_used())
-		tempKind = (inV0->c == FGL_COLOR_WHITE ? 2 : 3);
+		tempKind = (inV0->c == FGL_COLOR_WHITE ? FGL_RENDER_TEXTURE : FGL_RENDER_TEXTURE_SOLID);
 	else
-		tempKind = 0;
-	_fgl_render_triangle[_fgl_depth_used()][tempKind](tempV);
+		tempKind = FGL_RENDER_COLOR_SOLID;
+	_fgl_render_triangle(tempV, _fgl_depth_used(), tempKind);
 }
 
 static void _fgl_draw_sprite(const fgl_vertex_t* inV0, const fgl_vertex_t* inV1) {

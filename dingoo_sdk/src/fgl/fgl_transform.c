@@ -18,22 +18,37 @@ static inline fgl_fix16_t _fgl_invert(fgl_fix16_t inValue) {
 	return (inValue <= 2 ? fgl_fix16_MAX : (fgl_fix16_t)tempOut);
 }
 
+// A line of the matrix by a vertex: the same as three _fgl_mul() and three additions. The high halves of the products are only
+// shifted once.
+static inline fgl_fix16_t _fgl_row(const fgl_fix16_t* inRow, fgl_fix16_t inX, fgl_fix16_t inY, fgl_fix16_t inZ) {
+	int32_t  tempHigh0, tempHigh1, tempHigh2;
+	uint32_t tempLow0, tempLow1, tempLow2;
+	_fgl_mul_parts(tempHigh0, tempLow0, inX, inRow[0]);
+	_fgl_mul_parts(tempHigh1, tempLow1, inY, inRow[1]);
+	_fgl_mul_parts(tempHigh2, tempLow2, inZ, inRow[2]);
+	return (((uint32_t)(tempHigh0 + tempHigh1 + tempHigh2) << 16)
+		+ (((tempLow0 >> 15) + 1) >> 1) + (((tempLow1 >> 15) + 1) >> 1) + (((tempLow2 >> 15) + 1) >> 1) + inRow[3]);
+}
+
 void _fgl_transform_vertex(fgl_vertex_t* outVertex, const fgl_vertex_t* inVertex, const fgl_fix16_t* inMatrix) {
 	fgl_fix16_t tempX = inVertex->x;
 	fgl_fix16_t tempY = inVertex->y;
 	fgl_fix16_t tempZ = inVertex->z;
-	#define _row(i) (_fgl_mul(tempX, inMatrix[i]) + _fgl_mul(tempY, inMatrix[(i) + 1]) + _fgl_mul(tempZ, inMatrix[(i) + 2]) + inMatrix[(i) + 3])
+	fgl_fix16_t tempU = inVertex->u;
+	fgl_fix16_t tempV = inVertex->v;
+	fgl_color_t tempC = inVertex->c;
+	fgl_fix16_t tempOutX = _fgl_row(&inMatrix[0], tempX, tempY, tempZ);
+	fgl_fix16_t tempOutY = _fgl_row(&inMatrix[4], tempX, tempY, tempZ);
+	fgl_fix16_t tempOutZ = _fgl_row(&inMatrix[8], tempX, tempY, tempZ);
 
 	// Perspective division. TODO - Verteces behind the camera.
-	fgl_fix16_t tempW = _fgl_invert(_row(12));
-	outVertex->x = _fgl_mul(_row(0), tempW);
-	outVertex->y = _fgl_mul(_row(4), tempW);
-	outVertex->z = _fgl_mul(_row(8), tempW);
-	#undef _row
-
-	outVertex->u = inVertex->u;
-	outVertex->v = inVertex->v;
-	outVertex->c = inVertex->c;
+	fgl_fix16_t tempW = _fgl_invert(_fgl_row(&inMatrix[12], tempX, tempY, tempZ));
+	outVertex->u = tempU;
+	outVertex->v = tempV;
+	outVertex->c = tempC;
+	outVertex->x = _fgl_mul(tempOutX, tempW);
+	outVertex->y = _fgl_mul(tempOutY, tempW);
+	outVertex->z = _fgl_mul(tempOutZ, tempW);
 }
 
 fgl_vertex_t fgl_transform_vertex(fgl_vertex_t inVertex, fgl_fix16_t* inMatrix) {

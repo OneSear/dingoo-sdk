@@ -47,9 +47,33 @@ extern void _fgl_draw_triangle(const fgl_vertex_t* inV0, const fgl_vertex_t* inV
 #define _fgl_texture_used() (_fgl_texture_enable && (_fgl_texture != &_fgl_texture_default))
 #define _fgl_depth_used()   (_fgl_depth_test_enable && (_fgl_depth_buffer != NULL))
 
+// Both halves of a product. The old compilers go through 64 bits if this is written in C.
+#if defined(__mips__) && ((__GNUC__ < 4) || ((__GNUC__ == 4) && (__GNUC_MINOR__ < 4)))
+	#define _fgl_mul_parts(outHigh, outLow, inArg0, inArg1) \
+		__asm__("mult %2, %3" : "=l"(outLow), "=h"(outHigh) : "r"(inArg0), "r"(inArg1))
+#else
+	#define _fgl_mul_parts(outHigh, outLow, inArg0, inArg1) \
+		do { \
+			int64_t tempProduct = ((int64_t)(inArg0) * (inArg1)); \
+			(outHigh) = (int32_t)(tempProduct >> 32); \
+			(outLow)  = (uint32_t)tempProduct; \
+		} while(0)
+#endif
+
+static inline int32_t _fgl_mul_high(int32_t inArg0, int32_t inArg1) {
+	int32_t  tempHigh;
+	uint32_t tempLow;
+	_fgl_mul_parts(tempHigh, tempLow, inArg0, inArg1);
+	(void)tempLow;
+	return tempHigh;
+}
+
 // Same results as fgl_fix16_mul(), fgl_fix16_lerp16() and fgl_color_multiply(), without a call.
 static inline fgl_fix16_t _fgl_mul(fgl_fix16_t inArg0, fgl_fix16_t inArg1) {
-	return (fgl_fix16_t)((((int64_t)inArg0 * inArg1) + 0x00008000) >> 16);
+	int32_t  tempHigh;
+	uint32_t tempLow;
+	_fgl_mul_parts(tempHigh, tempLow, inArg0, inArg1);
+	return (fgl_fix16_t)(((uint32_t)tempHigh << 16) + (((tempLow >> 15) + 1) >> 1));
 }
 
 static inline fgl_fix16_t _fgl_lerp(fgl_fix16_t inArg0, fgl_fix16_t inArg1, int32_t inFract) {
