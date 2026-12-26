@@ -1213,14 +1213,15 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 
 /*
  * NAME:	III_reorder()
- * DESCRIPTION:	reorder frequency lines of a short block into subband order
+ * DESCRIPTION:	reorder frequency lines of a short block into subband order;
+ *		return the number of subbands that are not entirely zero
  */
 static
-void III_reorder(mad_fixed_t xr[576], struct channel const *channel,
-		 unsigned char const sfbwidth[39])
+unsigned int III_reorder(mad_fixed_t xr[576], struct channel const *channel,
+			 unsigned char const sfbwidth[39])
 {
-  mad_fixed_t tmp[32][3][6];
-  unsigned int sb, l, f, w, sbw[3], sw[3];
+  mad_fixed_t tmp[32][3][6], *out;
+  unsigned int sb, sblimit, l, f, i, n;
 
   /* this is probably wrong for 8000 Hz mixed blocks */
 
@@ -1233,29 +1234,40 @@ void III_reorder(mad_fixed_t xr[576], struct channel const *channel,
       l += *sfbwidth++;
   }
 
-  for (w = 0; w < 3; ++w) {
-    sbw[w] = sb;
-    sw[w]  = 0;
-  }
+  out = tmp[sb][0];
+  n   = 6;
 
-  f = *sfbwidth++;
-  w = 0;
+  for (l = 18 * sb; l < channel->lines; l += 3 * f) {
+    f = *sfbwidth;  /* the same for the three windows */
+    sfbwidth += 3;
 
-  for (l = 18 * sb; l < 576; ++l) {
-    if (f-- == 0) {
-      f = *sfbwidth++ - 1;
-      w = (w + 1) % 3;
-    }
+    for (i = l; i < l + f; ++i) {
+      out[ 0] = xr[i];
+      out[ 6] = xr[i +     f];
+      out[12] = xr[i + 2 * f];
 
-    tmp[sbw[w]][w][sw[w]++] = xr[l];
-
-    if (sw[w] == 6) {
-      sw[w] = 0;
-      ++sbw[w];
+      ++out;
+      if (--n == 0) {
+	n    = 6;
+	out += 12;
+      }
     }
   }
 
-  memcpy(&xr[18 * sb], &tmp[sb], (576 - 18 * sb) * sizeof(mad_fixed_t));
+  while (n < 6) {
+    out[0] = out[6] = out[12] = 0;
+
+    ++out;
+    if (--n == 0) {
+      n    = 6;
+      out += 12;
+    }
+  }
+
+  sblimit = (out - tmp[0][0]) / 18;
+  memcpy(&xr[18 * sb], &tmp[sb], (sblimit - sb) * sizeof(tmp[0]));
+
+  return sblimit;
 }
 
 /*
@@ -1266,7 +1278,7 @@ static
 enum mad_error III_stereo(mad_fixed_t xr[2][576],
 			  struct granule const *granule,
 			  struct mad_header *header,
-			  unsigned char const *sfbwidth)
+			  unsigned char const *sfbwidth, unsigned int lines)
 {
   short modes[39];
   unsigned int sfbi, l, n, i;
@@ -1444,13 +1456,9 @@ enum mad_error III_stereo(mad_fixed_t xr[2][576],
   /* middle/side stereo */
 
   if (header->mode_extension & MS_STEREO) {
-    register mad_fixed_t invsqrt2;
-
     header->flags |= MAD_FLAG_MS_STEREO;
 
-    invsqrt2 = root_table[3 + -2];
-
-    for (sfbi = l = 0; l < 576; ++sfbi, l += n) {
+    for (sfbi = l = 0; l < lines; ++sfbi, l += n) {
       n = sfbwidth[sfbi];
 
       if (modes[sfbi] != MS_STEREO)
@@ -1462,8 +1470,9 @@ enum mad_error III_stereo(mad_fixed_t xr[2][576],
 	m = xr[0][l + i];
 	s = xr[1][l + i];
 
-	xr[0][l + i] = mad_f_mul(m + s, invsqrt2);  /* l = (m + s) / sqrt(2) */
-	xr[1][l + i] = mad_f_mul(m - s, invsqrt2);  /* r = (m - s) / sqrt(2) */
+	/* l = (m + s) / sqrt(2), r = (m - s) / sqrt(2) */
+	xr[0][l + i] = mad_f_mulc(m + s, MAD_F(0x0b504f33));
+	xr[1][l + i] = mad_f_mulc(m - s, MAD_F(0x0b504f33));
       }
     }
   }
@@ -1917,42 +1926,31 @@ void III_overlap(mad_fixed_t const output[36], mad_fixed_t overlap[18],
 
 /*
  * NAME:	III_overlap_z()
- * DESCRIPTION:	perform "overlap-add" of zero IMDCT outputs
+ * DESCRIPTION:	perform "overlap-add" of zero IMDCT outputs, then frequency
+ *		inversion
  */
-static inline
+static
 void III_overlap_z(mad_fixed_t overlap[18],
 		   mad_fixed_t sample[18][32], unsigned int sb)
 {
+  mad_fixed_t const invert = -(sb & 1);	/* odd samples of odd subbands */
+  register mad_fixed_t tmp1, tmp2, nonzero;
   unsigned int i;
 
-# if defined(ASO_INTERLEAVE2)
-  {
-    register mad_fixed_t tmp1, tmp2;
+  nonzero = 0;
+  for (i = 0; i < 18; i += 2) {
+    tmp1 = overlap[i + 0];
+    tmp2 = overlap[i + 1];
+    nonzero |= tmp1 | tmp2;
 
-    tmp1 = overlap[0];
-    tmp2 = overlap[1];
-
-    for (i = 0; i < 16; i += 2) {
-      sample[i + 0][sb] = tmp1;
-      overlap[i + 0]    = 0;
-      tmp1 = overlap[i + 2];
-
-      sample[i + 1][sb] = tmp2;
-      overlap[i + 1]    = 0;
-      tmp2 = overlap[i + 3];
-    }
-
-    sample[16][sb] = tmp1;
-    overlap[16]    = 0;
-    sample[17][sb] = tmp2;
-    overlap[17]    = 0;
+    sample[i + 0][sb] = tmp1;
+    sample[i + 1][sb] = (tmp2 ^ invert) - invert;
   }
-# else
-  for (i = 0; i < 18; ++i) {
-    sample[i][sb] = overlap[i];
-    overlap[i]    = 0;
+
+  if (nonzero) {  /* else, no cache line to write back */
+    for (i = 0; i < 18; ++i)
+      overlap[i] = 0;
   }
-# endif
 }
 
 /*
@@ -2055,9 +2053,17 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
     /* joint stereo processing */
 
     if (header->mode == MAD_MODE_JOINT_STEREO && header->mode_extension) {
-      error = III_stereo(xr, granule, header, sfbwidth[0]);
+      unsigned int lines;
+
+      lines = granule->ch[0].lines;
+      if (lines < granule->ch[1].lines)
+	lines = granule->ch[1].lines;
+
+      error = III_stereo(xr, granule, header, sfbwidth[0], lines);
       if (error)
 	return error;
+
+      granule->ch[0].lines = granule->ch[1].lines = lines;
     }
 
     /* reordering, alias reduction, IMDCT, overlap-add, frequency inversion */
@@ -2065,11 +2071,11 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
     for (ch = 0; ch < nch; ++ch) {
       struct channel const *channel = &granule->ch[ch];
       mad_fixed_t (*sample)[32] = &frame->sbsample[ch][18 * gr];
-      unsigned int sb, l, i, sblimit;
+      unsigned int sb, l, sblimit;
       mad_fixed_t output[36];
 
       if (channel->block_type == 2) {
-	III_reorder(xr[ch], channel, sfbwidth[ch]);
+	sblimit = III_reorder(xr[ch], channel, sfbwidth[ch]);
 
 # if !defined(OPT_STRICT)
 	/*
@@ -2083,8 +2089,16 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
 	  III_aliasreduce(xr[ch], 36);
 # endif
       }
-      else
-	III_aliasreduce(xr[ch], 576);
+      else {
+	/* the alias reduction adds at most 8 lines to the nonzero ones */
+	sblimit = (channel->lines + 8 + 17) / 18;
+	if (sblimit < 2)
+	  sblimit = 2;
+	else if (sblimit > 32)
+	  sblimit = 32;
+
+	III_aliasreduce(xr[ch], 18 * sblimit);
+      }
 
       l = 0;
 
@@ -2123,12 +2137,6 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
 
       /* (nonzero) subbands 2-31 */
 
-      i = 576;
-      while (i > 36 && xr[ch][i - 1] == 0)
-	--i;
-
-      sblimit = 32 - (576 - i) / 18;
-
       if (channel->block_type != 2) {
 	/* long blocks */
 	for (sb = 2; sb < sblimit; ++sb, l += 18) {
@@ -2157,12 +2165,8 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
 
       /* remaining (zero) subbands */
 
-      for (sb = sblimit; sb < 32; ++sb) {
+      for (; sb < 32; ++sb)
 	III_overlap_z((*frame->overlap)[ch][sb], sample, sb);
-
-	if (sb & 1)
-	  III_freqinver(sample, sb);
-      }
     }
   }
 
