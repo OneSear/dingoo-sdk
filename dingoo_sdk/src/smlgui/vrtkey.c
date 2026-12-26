@@ -9,35 +9,60 @@
 #define STATE_CLOSED 0
 #define STATE_OPENED 1
 
-gfx_font* font;
-char* inputStr;
-int inputLength;
-int cursorPosition;
-int startX;
-int startY;
-int width;
-int height;
-int width_tot;
-int height_tot;
-int keyW;
-int keyH;
-int okCancelW;
-int okCancelH;
-int textfieldH;
+static gfx_font* font;
+static char* inputStr;
+static int inputLength;
+static int cursorPosition;
+static int textStart; // the first character that the text field shows
+static int startX;
+static int startY;
+static int width;
+static int height;
+static int width_tot;
+static int height_tot;
+static int keyW;
+static int keyH;
+static int okCancelW;
+static int okCancelH;
+static int textfieldH;
 
-bool caps;
-int selectedX;
-int selectedY;
-bool delayInput;
+static bool caps;
+static int selectedX;
+static int selectedY;
+static bool delayInput;
 
 // Options
-bool showTextfield;
-bool enableCancelButton;
+static bool showTextfield;
+static bool enableCancelButton;
 
-uint8_t state;
-uint8_t percentOpened;
+static uint8_t state;
+static uint8_t percentOpened;
 
-void _vrtkey_setsize()
+// The font has two colors only, white and transparent: gfxFont.h holds one bit for each pixel.
+static gfx_font* _vrtkey_font_create()
+{
+	gfx_font* newFont = (gfx_font*)malloc(sizeof(gfx_font));
+	if (newFont == NULL)
+		return NULL;
+
+	newFont->texture = gfx_tex_allocate(GFXFONT_WIDTH, GFXFONT_HEIGHT);
+	if (newFont->texture == NULL)
+	{
+		free(newFont);
+		return NULL;
+	}
+
+	gfx_color* pixels = (gfx_color*)newFont->texture->address;
+	int i;
+	for (i = 0; i < GFXFONT_WIDTH * GFXFONT_HEIGHT; i++)
+		pixels[i] = ((gfxFont[i >> 3] >> (i & 7)) & 1) ? COLOR_WHITE : COLOR_MAGENTA;
+
+	newFont->colorKey = COLOR_MAGENTA;
+	gfx_font_color_clear(newFont);
+	return newFont;
+}
+
+static void _vrtkey_setsize()
 {
 	keyW = 15;
 	keyH = 15;
@@ -54,7 +79,8 @@ void _vrtkey_setsize()
 
 bool vrtkey_init(uint8_t mode)
 {
-	font = gfx_font_load_from_buffer(gfxFont, gfxFontSize, COLOR_MAGENTA);
+	if (font == NULL)
+		font = _vrtkey_font_create();
 	if (font == NULL)
 		return false;
 
@@ -79,7 +105,9 @@ bool vrtkey_init(uint8_t mode)
 
 void vrtkey_term()
 {
+	vrtkey_close(true);
 	gfx_font_delete(font);
+	font = NULL;
 }
 
 // New options can easily be added here
@@ -97,7 +125,7 @@ void vrtkey_config(uint8_t option, int value)
 	}
 }
 
-int _mod(int a, int b)
+static int _mod(int a, int b)
 {
 	if (a < 0)
 		a += b;
@@ -108,7 +136,7 @@ int _mod(int a, int b)
 	return a;
 }
 
-char _getChar(int x, int y)
+static char _getChar(int x, int y)
 {
 	if (x < NMBR_KEYS_W - 3)
 	{
@@ -213,7 +241,7 @@ uint8_t vrtkey_update()
 
 			// Make sure we have space
 			int curLength = strlen(inputStr);
-			if (curLength + 1 == inputLength)
+			if (curLength + 1 >= inputLength)
 			{
 				return VRTKEY_NO_ACTION;
 			}
@@ -242,7 +270,7 @@ uint8_t vrtkey_update()
 		{
 			int curLength = strlen(inputStr);
 			int i;
-			for (i = cursorPosition - 1; i <= curLength; i++)
+			for (i = cursorPosition - 1; i < curLength; i++)
 			{
 				inputStr[i] = inputStr[i + 1];
 			}
@@ -271,7 +299,7 @@ uint8_t vrtkey_update()
 
 void vrtkey_draw()
 {
-	if (percentOpened == 0)
+	if (percentOpened == 0 || font == NULL)
 		return;
 
 	int showX = startX;
@@ -352,14 +380,28 @@ void vrtkey_draw()
 
 		gfx_font_color_set(font, COLOR_BLACK);
 		int charWidth = (font->texture->width >> 4);
-		gfx_font_print(showX + text_offset, showY + 4, font, inputStr);
-		gfx_rect_draw(showX + cursorPosition * charWidth + text_offset, showY + 2, 1, (textfieldH - 4 - 2), COLOR_BLACK);
+		int visible = (width_tot - 2 * text_offset) / charWidth;
+		int length = (inputStr != NULL ? strlen(inputStr) : 0);
+
+		// Only a part of a long text is shown: it moves when the cursor leaves the field, or when the text gets shorter
+		if (textStart > length - visible)
+			textStart = length - visible;
+		if (textStart < cursorPosition - visible)
+			textStart = cursorPosition - visible;
+		if (textStart > cursorPosition)
+			textStart = cursorPosition;
+		if (textStart < 0)
+			textStart = 0;
+
+		for (i = 0; i < visible && textStart + i < length; i++)
+			gfx_font_print_char(showX + i * charWidth + text_offset, showY + 4, font, inputStr[textStart + i]);
+		gfx_rect_draw(showX + (cursorPosition - textStart) * charWidth + text_offset, showY + 2, 1, (textfieldH - 4 - 2), COLOR_BLACK);
 		gfx_font_color_clear(font);
 	}
 }
 
 // max_length INCLUDING \0
-void vrtkey_open(char* buffer, uint8_t max_length, bool instantly)
+void vrtkey_open(char* buffer, int max_length, bool instantly)
 {
 	selectedX = 0;
 	selectedY = 0;
@@ -369,6 +411,7 @@ void vrtkey_open(char* buffer, uint8_t max_length, bool instantly)
 	inputStr = buffer;
 	inputLength = max_length;
 	cursorPosition = strlen(inputStr);
+	textStart = 0;
 
 	state = STATE_OPENED;
 	if (instantly)

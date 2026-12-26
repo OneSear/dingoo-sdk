@@ -31,7 +31,8 @@ extern void     vrtkey_config(uint8_t option, int value);
 extern uint8_t  vrtkey_update();
 extern void     vrtkey_draw();
 
-extern void     vrtkey_open(char* buffer, uint8_t max_length, bool instantly);
+// max_length is the size of the buffer, INCLUDING \0
+extern void     vrtkey_open(char* buffer, int max_length, bool instantly);
 extern void     vrtkey_close(bool instantly);
 extern bool     vrtkey_isopen();
 
