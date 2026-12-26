@@ -359,13 +359,20 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
  * the product: 32 * y is a multiple of 2^32 (at most 4, for y < 2.0) plus a
  * signed 32-bit number.
  */
+#  define MAD_F_CL(y)  ((mad_fixed_t) ((unsigned long) (y) << 5))
+#  define MAD_F_CH(y)  ((unsigned long) (((y) + (1L << 26)) >> 27))
 #  define mad_f_mulc(x, y)  \
     ({ mad_fixed_t __x = (x);  \
-       mad_fixed_t __hi = ((long long) __x *  \
-			   (mad_fixed_t) ((unsigned long) (y) << 5)) >> 32;  \
-       (mad_fixed_t) (__hi + 1 + (((y) + (1L << 26)) >> 27) *  \
-		      (unsigned long) __x) >> 1;  \
+       mad_fixed_t __hi = ((long long) __x * MAD_F_CL(y)) >> 32;  \
+       MAD_F_MLZC(__hi, 0, __x * MAD_F_CH(y));  \
     })
+/* for a sum of x * MAD_F_CL(y), high being the sum of x * MAD_F_CH(y) */
+#  define MAD_F_MLZC(hi, lo, high)  ((mad_fixed_t) ((hi) + 1 + (high)) >> 1)
+/*
+ * GCC extends to 64 bits a value multiplied by two constants. It no longer
+ * does so if this macro makes it believe that the value has changed.
+ */
+#  define MAD_F_HIDE(x)  asm ("" : "+r" (x))
 # endif
 
 /* --- SPARC --------------------------------------------------------------- */
@@ -492,6 +499,9 @@ mad_fixed_t mad_f_mul_inline(mad_fixed_t x, mad_fixed_t y)
 
 # if !defined(mad_f_mulc)
 #  define mad_f_mulc(x, y)		mad_f_mul((x), (y))
+#  define MAD_F_CL(y)			(y)
+#  define MAD_F_MLZC(hi, lo, high)	MAD_F_MLZ((hi), (lo))
+#  define MAD_F_HIDE(x)			/* nothing */
 # endif
 
 # if !defined(MAD_F_MLA)

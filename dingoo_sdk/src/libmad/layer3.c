@@ -1748,7 +1748,7 @@ void III_hybrid_l(mad_fixed_t const X[18], mad_fixed_t overlap[18],
     c = mad_f_mulc(a, w0);  \
     d = mad_f_mulc(-a, w1);  \
     a = mad_f_mulc(b, w1);  \
-    asm ("" : "+r" (b));	/* or GCC extends b to 64 bits, for both */  \
+    MAD_F_HIDE(b);  \
     b = mad_f_mulc(b, w0);  \
     c += overlap[i];  \
     d += overlap[17 - (i)];  \
@@ -1811,84 +1811,108 @@ void III_hybrid_l(mad_fixed_t const X[18], mad_fixed_t overlap[18],
 # endif  /* ASO_IMDCT */
 
 /*
- * NAME:	III_imdct_s()
- * DESCRIPTION:	perform IMDCT and windowing for short blocks
+ * NAME:	III_hybrid_s()
+ * DESCRIPTION:	perform IMDCT, windowing, overlap-add and frequency inversion
+ *		for short blocks
  */
 static
-void III_imdct_s(mad_fixed_t const X[18], mad_fixed_t z[36])
+void III_hybrid_s(mad_fixed_t const X[18], mad_fixed_t overlap[18],
+		  mad_fixed_t sample[18][32], unsigned int sb)
 {
-  mad_fixed_t y[36], *yptr;
-  mad_fixed_t const *wptr;
-  int w, i;
+  mad_fixed_t y[3][3], z[3][3], a, b, c, d;
+  mad_fixed_t const invert = -(sb & 1);	/* odd samples of odd subbands */
   register mad_fixed64hi_t hi;
   register mad_fixed64lo_t lo;
+  unsigned int w;
 
-  /* IMDCT */
-
-  yptr = &y[0];
+  /*
+   * The 12 outputs of the IMDCT of the window w are y[w][0] to y[w][2],
+   * -y[w][2] to -y[w][0], z[w][0] to z[w][2] and z[w][2] to z[w][0].
+   */
 
   for (w = 0; w < 3; ++w) {
-    register mad_fixed_t const (*s)[6];
+# define SUM(out, s)  \
+    MAD_F_ML0(hi, lo, X[0], MAD_F_CL(imdct_s[s][0]));  \
+    MAD_F_MLA(hi, lo, X[1], MAD_F_CL(imdct_s[s][1]));  \
+    MAD_F_MLA(hi, lo, X[2], MAD_F_CL(imdct_s[s][2]));  \
+    MAD_F_MLA(hi, lo, X[3], MAD_F_CL(imdct_s[s][3]));  \
+    MAD_F_MLA(hi, lo, X[4], MAD_F_CL(imdct_s[s][4]));  \
+    MAD_F_MLA(hi, lo, X[5], MAD_F_CL(imdct_s[s][5]));  \
+    out = MAD_F_MLZC(hi, lo, X[0] * MAD_F_CH(imdct_s[s][0]) +  \
+			     X[1] * MAD_F_CH(imdct_s[s][1]) +  \
+			     X[2] * MAD_F_CH(imdct_s[s][2]) +  \
+			     X[3] * MAD_F_CH(imdct_s[s][3]) +  \
+			     X[4] * MAD_F_CH(imdct_s[s][4]) +  \
+			     X[5] * MAD_F_CH(imdct_s[s][5]))
 
-    s = imdct_s;
+    __dcache_line_fetch(&overlap[8 * w]);
 
-    for (i = 0; i < 3; ++i) {
-      MAD_F_ML0(hi, lo, X[0], (*s)[0]);
-      MAD_F_MLA(hi, lo, X[1], (*s)[1]);
-      MAD_F_MLA(hi, lo, X[2], (*s)[2]);
-      MAD_F_MLA(hi, lo, X[3], (*s)[3]);
-      MAD_F_MLA(hi, lo, X[4], (*s)[4]);
-      MAD_F_MLA(hi, lo, X[5], (*s)[5]);
+    SUM(y[w][0], 0);
+    SUM(z[w][0], 1);
+    SUM(y[w][1], 2);
+    SUM(z[w][1], 3);
+    SUM(y[w][2], 4);
+    SUM(z[w][2], 5);
 
-      yptr[i + 0] = MAD_F_MLZ(hi, lo);
-      yptr[5 - i] = -yptr[i + 0];
+# undef SUM
 
-      ++s;
-
-      MAD_F_ML0(hi, lo, X[0], (*s)[0]);
-      MAD_F_MLA(hi, lo, X[1], (*s)[1]);
-      MAD_F_MLA(hi, lo, X[2], (*s)[2]);
-      MAD_F_MLA(hi, lo, X[3], (*s)[3]);
-      MAD_F_MLA(hi, lo, X[4], (*s)[4]);
-      MAD_F_MLA(hi, lo, X[5], (*s)[5]);
-
-      yptr[ i + 6] = MAD_F_MLZ(hi, lo);
-      yptr[11 - i] = yptr[i + 6];
-
-      ++s;
-    }
-
-    yptr += 12;
-    X    += 6;
+    X += 6;
   }
 
-  /* windowing, overlapping and concatenation */
+  sample = (mad_fixed_t (*)[32]) &sample[0][sb];
 
-  yptr = &y[0];
-  wptr = &window_s[0];
+  /* the first and the last six outputs of the three windows are zero */
 
-  for (i = 0; i < 6; ++i) {
-    z[i +  0] = 0;
-    z[i +  6] = mad_f_mul(yptr[ 0 + 0], wptr[0]);
-
-    MAD_F_ML0(hi, lo, yptr[ 0 + 6], wptr[6]);
-    MAD_F_MLA(hi, lo, yptr[12 + 0], wptr[0]);
-
-    z[i + 12] = MAD_F_MLZ(hi, lo);
-
-    MAD_F_ML0(hi, lo, yptr[12 + 6], wptr[6]);
-    MAD_F_MLA(hi, lo, yptr[24 + 0], wptr[0]);
-
-    z[i + 18] = MAD_F_MLZ(hi, lo);
-
-    z[i + 24] = mad_f_mul(yptr[24 + 6], wptr[6]);
-    z[i + 30] = 0;
-
-    ++yptr;
-    ++wptr;
+  for (w = 0; w < 6; w += 2) {
+    sample[w + 0][0] = overlap[w + 0];
+    sample[w + 1][0] = (overlap[w + 1] ^ invert) - invert;
   }
+
+# define SUM2(out, x1, c1, x2, c2)  \
+    MAD_F_ML0(hi, lo, x1, MAD_F_CL(c1));  \
+    MAD_F_MLA(hi, lo, x2, MAD_F_CL(c2));  \
+    out = MAD_F_MLZC(hi, lo, x1 * MAD_F_CH(c1) + x2 * MAD_F_CH(c2))
+
+# define SAMPLE(i, value)  \
+    sample[i][0] = ((i) & 1) ? ((value) ^ invert) - invert : (value)
+
+# define WINDOW(i)  \
+    a = y[0][i];  \
+    b = mad_f_mulc( a, window_s[i]) + overlap[6 + (i)];  \
+    a = mad_f_mulc(-a, window_s[5 - (i)]) + overlap[11 - (i)];  \
+    SAMPLE(6 + (i), b);  \
+    SAMPLE(11 - (i), a);  \
+    c = z[0][i];  \
+    d = y[1][i];  \
+    SUM2(a, c, window_s[5 - (i)], d, window_s[i]);  \
+    d = -d;  \
+    SUM2(b, c, window_s[i], d, window_s[5 - (i)]);  \
+    a += overlap[12 + (i)];  \
+    b += overlap[17 - (i)];  \
+    SAMPLE(12 + (i), a);  \
+    SAMPLE(17 - (i), b);  \
+    c = z[1][i];  \
+    d = y[2][i];  \
+    SUM2(overlap[i], c, window_s[5 - (i)], d, window_s[i]);  \
+    d = -d;  \
+    SUM2(overlap[5 - (i)], c, window_s[i], d, window_s[5 - (i)]);  \
+    a = z[2][i];  \
+    overlap[6 + (i)] = mad_f_mulc(a, window_s[5 - (i)]);  \
+    MAD_F_HIDE(a);  \
+    overlap[11 - (i)] = mad_f_mulc(a, window_s[i]);  \
+    overlap[12 + (i)] = 0;  \
+    overlap[17 - (i)] = 0
+
+  WINDOW(0);
+  WINDOW(1);
+  WINDOW(2);
+
+# undef WINDOW
+# undef SAMPLE
+# undef SUM2
 }
 
+# if defined(ASO_IMDCT)
 /*
  * NAME:	III_overlap()
  * DESCRIPTION:	perform overlap-add of windowed IMDCT outputs
@@ -1936,6 +1960,7 @@ void III_overlap(mad_fixed_t const output[36], mad_fixed_t overlap[18],
   }
 # endif
 }
+# endif  /* ASO_IMDCT */
 
 /*
  * NAME:	III_overlap_z()
@@ -1966,6 +1991,7 @@ void III_overlap_z(mad_fixed_t overlap[18],
   }
 }
 
+# if defined(ASO_IMDCT)
 /*
  * NAME:	III_freqinver()
  * DESCRIPTION:	perform subband frequency inversion for odd sample lines
@@ -1999,6 +2025,7 @@ void III_freqinver(mad_fixed_t sample[18][32], unsigned int sb)
     sample[i][sb] = -sample[i][sb];
 # endif
 }
+# endif  /* ASO_IMDCT */
 
 /*
  * NAME:	III_decode()
@@ -2085,7 +2112,9 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
       struct channel const *channel = &granule->ch[ch];
       mad_fixed_t (*sample)[32] = &frame->sbsample[ch][18 * gr];
       unsigned int sb, l, sblimit;
+# if defined(ASO_IMDCT)
       mad_fixed_t output[36];
+# endif
 
 # if defined(MPU_JZ4740)
       /* the 18 * 32 samples are all going to be written */
@@ -2152,12 +2181,8 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
       }
       else {
 	/* short blocks */
-	for (sb = 0; sb < 2; ++sb, l += 18) {
-	  III_imdct_s(&xr[ch][l], output);
-	  III_overlap(output, (*frame->overlap)[ch][sb], sample, sb);
-	}
-
-	III_freqinver(sample, 1);
+	for (sb = 0; sb < 2; ++sb, l += 18)
+	  III_hybrid_s(&xr[ch][l], (*frame->overlap)[ch][sb], sample, sb);
       }
 
       /* (nonzero) subbands 2-31 */
@@ -2179,13 +2204,8 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
       }
       else {
 	/* short blocks */
-	for (sb = 2; sb < sblimit; ++sb, l += 18) {
-	  III_imdct_s(&xr[ch][l], output);
-	  III_overlap(output, (*frame->overlap)[ch][sb], sample, sb);
-
-	  if (sb & 1)
-	    III_freqinver(sample, sb);
-	}
+	for (sb = 2; sb < sblimit; ++sb, l += 18)
+	  III_hybrid_s(&xr[ch][l], (*frame->overlap)[ch][sb], sample, sb);
       }
 
       /* remaining (zero) subbands */
