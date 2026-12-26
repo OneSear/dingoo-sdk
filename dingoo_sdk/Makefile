@@ -6,7 +6,8 @@ CORE_LIBS = \
 	libc\
 	libstdc++\
 	sml\
-	smlgui
+	smlgui\
+	fgl
 
 EXTRA_LIBS = \
 	libm\

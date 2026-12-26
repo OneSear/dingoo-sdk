@@ -1,0 +1,9 @@
+FGL, the "Flatmush/Fixed-Point Graphics Library", by Flatmush: 3D triangles, lines, points and sprites in an RGB565 image,
+with fixed-point numbers and an interface similar to OpenGL.
+
+These are the sources of the trunk of http://code.google.com/p/fgl, revision 17 (June 2011), corrected and made faster:
+see the history of this folder. The SDK only had the compiled library until then.
+
+Licence, in the words of its author on the page of the project: "This code is distributed under the LGPL with the Linking
+Exception." The text of the LGPL is in COPYING.LESSER: with the exception, a program may link with FGL, even statically,
+under the licence of its choice.
