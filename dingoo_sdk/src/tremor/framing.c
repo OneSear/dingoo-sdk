@@ -336,6 +336,7 @@ static ogg_reference *ogg_buffer_cat(ogg_reference *tail, ogg_reference *head){
   while(tail->next){
     tail=tail->next;
   }
+  if(!head)return tail; /* page without body */
   tail->next=head;
   return ogg_buffer_walk(head);
 }

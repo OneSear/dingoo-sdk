@@ -369,7 +369,7 @@ static int _fetch_headers(OggVorbis_File *vf,
 
         int result=ogg_stream_packetout(vf->os,&op);
         if(result==0)break;
-        if(result==-1){
+        if(result<0){
           ret=OV_EBADHEADER;
           goto bail_header;
         }
@@ -881,8 +881,8 @@ static int _fetch_and_process_packet(OggVorbis_File *vf,
     }
 
     /* the buffered page is the data we want, and we're ready for it;
-       add it to the stream state */
-    ogg_stream_pagein(vf->os,&og);
+       add it to the stream state (_fetch_headers has already done it) */
+    if(og.header_len)ogg_stream_pagein(vf->os,&og);
   }
  cleanup:
   ogg_packet_release(&op);
@@ -899,7 +899,7 @@ static int _fseek64_wrap(FILE *f,ogg_int64_t off,int whence){
 
 static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
 		     long ibytes, ov_callbacks callbacks){
-  int offsettest=(f?callbacks.seek_func(f,0,SEEK_CUR):-1);
+  int offsettest=(f && callbacks.seek_func?callbacks.seek_func(f,0,SEEK_CUR):-1);
   ogg_uint32_t *serialno_list=NULL;
   int serialno_list_size=0;
   int ret;
@@ -1215,6 +1215,12 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
 
   if(pos<0 || pos>vf->end)return(OV_EINVAL);
 
+  /* is the seek position outside our current link [if any]? */
+  if(vf->ready_state>=STREAMSET &&
+     (pos<vf->offsets[vf->current_link] ||
+      pos>=vf->offsets[vf->current_link+1]))
+    _decode_clear(vf);
+
   /* don't yet clear out decoding machine (if it's initialized), in
      the case we're in the same link.  Restart the decode lapping, and
      let _fetch_and_process_packet deal with a potential bitstream
@@ -1280,13 +1286,12 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
 
 	    if(op.granulepos!=-1){
 	      int i,link=vf->current_link;
-	      ogg_int64_t granulepos=op.granulepos-vf->pcmlengths[link*2];
+	      ogg_int64_t granulepos=op.granulepos-vf->pcmlengths[link*2]-accblock;
 	      if(granulepos<0)granulepos=0;
 	      
 	      for(i=0;i<link;i++)
 		granulepos+=vf->pcmlengths[i*2+1];
-	      vf->pcm_offset=granulepos-accblock;
-              if(vf->pcm_offset<0)vf->pcm_offset=0;
+	      vf->pcm_offset=granulepos;
 	      break;
 	    }
 	    lastblock=thisblock;
@@ -1318,7 +1323,6 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
           if(ogg_page_bos(&og)){
             /* we traversed */
             _decode_clear(vf); /* clear out stream state */
-            ogg_stream_destroy(work_os);
           } /* else, do nothing; next loop will scoop another page */
         }
       }
@@ -1328,7 +1332,7 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
         long serialno = ogg_page_serialno(&og);
 
 	for(link=0;link<vf->links;link++)
-	  if(vf->serialnos[link]==vf->current_serialno)break;
+	  if(vf->serialnos[link]==serialno)break;
 
         if(link==vf->links) continue; /* not the desired Vorbis
                                          bitstream section; keep
@@ -1344,6 +1348,7 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
       {
 	ogg_page dup;
 	ogg_page_dup(&dup,&og);
+	if(pagepos<=vf->dataoffsets[vf->current_link])firstflag=1;
 	lastflag=ogg_page_eos(&og);
 	ogg_stream_pagein(vf->os,&og);
 	ogg_stream_pagein(work_os,&dup);
@@ -1454,7 +1459,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
 		if(bisect<=begin)bisect=begin+1;
 		_seek_helper(vf,bisect);
 	      }else{
-		end=result;
+		end=bisect;
 		endtime=granulepos;
 		break;
 	      }
@@ -1508,6 +1513,7 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
             if(ogg_page_serialno(&og)==vf->current_serialno &&
                (ogg_page_granulepos(&og)>-1 ||
                 !ogg_page_continued(&og))){
+	      ogg_page_release(&og);
 	      return ov_raw_seek(vf,result);
 	    }
 	    vf->offset=result;
@@ -1577,7 +1583,7 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
       if(lastblock)vf->pcm_offset+=(lastblock+thisblock)>>2;
       
       if(vf->pcm_offset+((thisblock+
-			  vorbis_info_blocksize(vf->vi,1))>>2)>=pos)break;
+			  vorbis_info_blocksize(vf->vi+vf->current_link,1))>>2)>=pos)break;
       
       /* remove the packet from packet queue and track its granulepos */
       ogg_stream_packetout(vf->os,NULL);
@@ -1746,7 +1752,7 @@ ogg_int64_t ov_time_tell(OggVorbis_File *vf){
     }
   }
 
-  return(time_total+(1000*vf->pcm_offset-pcm_total)/vf->vi[link].rate);
+  return(time_total+1000*(vf->pcm_offset-pcm_total)/vf->vi[link].rate);
 }
 
 /*  link:   -1) return the vorbis_info struct for the bitstream section
