@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <dingoo/jz4740.h>
 static char line[160];
-extern int audio_c(void), audio_cpp(void), entry_c(void), fsys_c(void), fsys_cpp(void), fastmem_cpp(void);
+extern int audio_c(void), audio_cpp(void), entry_c(void), fsys_c(void), fsys_cpp(void), fastmem_cpp(void), fastblit_cpp(void);
 
 static void check(const char* name, u32 got, u32 want) {
 	if(got == want)
@@ -22,6 +22,7 @@ static void headers(void) {
 	check("fsys.h seul, C", fsys_c(), 1);
 	check("fsys.h seul, C++", fsys_cpp(), 1);
 	check("fastmem.h seul, C++ : valeurs fausses", fastmem_cpp(), 0);
+	check("fastblit.h seul, C++ : pixels faux", fastblit_cpp(), 0);
 }
 
 static void lcd_and_clocks(void) {
