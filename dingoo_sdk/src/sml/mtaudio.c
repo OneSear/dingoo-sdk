@@ -75,7 +75,7 @@ bool mtaudio_init(void* inCallback,uint32_t inRate) {
 	_audio_callback = inCallback;
 	uint8_t i, j;
 	for(i = 5;; i++) {
-		j = OSTaskCreate(_audio_thread, NULL, (void*)&_audio_thread_stack[_audio_thread_stack_size - 1], i);
+		j = OSTaskCreate(_audio_thread, NULL, (void*)((uintptr_t)&_audio_thread_stack[_audio_thread_stack_size - 1] & ~7), i); // Aligned on 8 bytes.
 		if(j == OS_NO_ERR)
 			break;
 		if(j >= OS_PRIO_INVALID) {
@@ -110,6 +110,7 @@ void mtaudio_term() {
 	_audio_inst = NULL;
 
 	_audio_callback = NULL;
+	_audio_pause = false;
 	_audio_ready = false;
 }
 

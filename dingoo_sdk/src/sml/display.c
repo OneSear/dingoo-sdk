@@ -148,6 +148,8 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 		tempDisplay->palette = inPalette;
 		tempDisplay->flags |= DISPLAY_PALETTE_STATIC;
 	} else {
+		// Without a palette from the application, DISPLAY_PALETTE_STATIC has no effect.
+		tempDisplay->flags &= ~DISPLAY_PALETTE_STATIC;
 		switch(tempDisplay->flags & 0xF) {
 			case DISPLAY_FORMAT_CLUT4:
 				tempDisplay->palette = malloc(32);

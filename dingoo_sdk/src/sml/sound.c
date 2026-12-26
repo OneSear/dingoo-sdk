@@ -278,7 +278,7 @@ bool sound_init() {
 
 	uint8_t j;
 	for(i = 6;; i++) {
-		j = OSTaskCreate(_sound_mixer_thread, NULL, (void*)&_sound_mixer_thread_stack[_sound_mixer_thread_stack_size - 1], i);
+		j = OSTaskCreate(_sound_mixer_thread, NULL, (void*)((uintptr_t)&_sound_mixer_thread_stack[_sound_mixer_thread_stack_size - 1] & ~7), i); // Aligned on 8 bytes.
 		if(j == OS_NO_ERR)
 			break;
 		if(j >= OS_PRIO_INVALID) {
@@ -320,6 +320,8 @@ void sound_term() {
 }
 
 uintptr_t sound_play(sound_t inSound, bool inLoop) {
+	if(_sound_sources_semaphore == NULL)
+		return 0;
 	if(inSound.sample_count == 0)
 		return 0;
 	if(inSound.sample_data == NULL)
@@ -360,7 +362,7 @@ uintptr_t sound_play(sound_t inSound, bool inLoop) {
 }
 
 void sound_stop(uintptr_t inSound) {
-	if(inSound >= _sound_id_max)
+	if((_sound_sources_semaphore == NULL) || (inSound >= _sound_id_max))
 		return;
 
 	uint8_t tempError;

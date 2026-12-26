@@ -198,22 +198,22 @@ bool sprite_save(sprite* inSprite, const char* inPath) {
 
 	char tempMagic[8] = { 'd', 's', 'p', 'r', 'i', 't', 'e', '\0' };
 	uint16_t tempPad = 0;
-	fwrite(tempMagic, 1, 8, tempFile);
-	fwrite(&(inSprite->width), 2, 1, tempFile);
-	fwrite(&(inSprite->height), 2, 1, tempFile);
-	fwrite(&(inSprite->frame_count), 2, 1, tempFile);
-	fwrite(&tempPad, 2, 1, tempFile);
+	bool tempDone = (fwrite(tempMagic, 1, 8, tempFile) == 8);
+	tempDone &= (fwrite(&(inSprite->width), 2, 1, tempFile) == 1);
+	tempDone &= (fwrite(&(inSprite->height), 2, 1, tempFile) == 1);
+	tempDone &= (fwrite(&(inSprite->frame_count), 2, 1, tempFile) == 1);
+	tempDone &= (fwrite(&tempPad, 2, 1, tempFile) == 1);
 
 	uintptr_t i;
 	uint32_t tempFrameLen;
-	for(i = 0; i < inSprite->frame_count; i++) {
+	for(i = 0; tempDone && (i < inSprite->frame_count); i++) {
 		tempFrameLen = sprite_frame_len(inSprite, i);
-		fwrite(&tempFrameLen, 4, 1, tempFile);
-		fwrite(inSprite->frame_data[i], 2, tempFrameLen, tempFile);
+		tempDone &= (fwrite(&tempFrameLen, 4, 1, tempFile) == 1);
+		tempDone &= (fwrite(inSprite->frame_data[i], 2, tempFrameLen, tempFile) == tempFrameLen);
 	}
 
-	fclose(tempFile);
-	return true;
+	tempDone &= (fclose(tempFile) == 0);
+	return tempDone;
 }
 
 sprite* sprite_load_from_tga(const char* inPath, gfx_color inKey) {
@@ -229,10 +229,12 @@ sprite* sprite_load_from_tga(const char* inPath, gfx_color inKey) {
 		return NULL;
 	}
 
-	tempSprite = sprite_frame_add_bitmap(tempSprite, tempTexture->address, inKey);
+	sprite* tempOut = sprite_frame_add_bitmap(tempSprite, tempTexture->address, inKey);
+	if (tempOut == NULL)
+		sprite_delete(tempSprite);
 
 	free(tempTexture);
-	return tempSprite;
+	return tempOut;
 }
 
 sprite* sprite_load_from_tga_buffer(uint8_t* tgaFileData, size_t bufferSize, gfx_color inKey) {
@@ -248,10 +250,12 @@ sprite* sprite_load_from_tga_buffer(uint8_t* tgaFileData, size_t bufferSize, gfx
 		return NULL;
 	}
 
-	tempSprite = sprite_frame_add_bitmap(tempSprite, tempTexture->address, inKey);
+	sprite* tempOut = sprite_frame_add_bitmap(tempSprite, tempTexture->address, inKey);
+	if (tempOut == NULL)
+		sprite_delete(tempSprite);
 
 	free(tempTexture);
-	return tempSprite;
+	return tempOut;
 }
 
 

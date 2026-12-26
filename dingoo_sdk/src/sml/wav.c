@@ -96,6 +96,10 @@ sound_t* _wav_load(FILE* tempFile) {
 		wav_error("Incompatible audio format.", 7);
 		goto wav_load_end;
 	}
+	if((tempFmtChunk.wfcBitsPerSample == 0) || (tempFmtChunk.wfcBitsPerSample > 32) || (tempFmtChunk.wfcBitsPerSample & 7)) {
+		wav_error("Incompatible number of bits.", 9);
+		goto wav_load_end;
+	}
 	if((tempFmtChunk.wfcBlockAlign == 0) || (tempFmtChunk.wfcBlockAlign < ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3))) {
 		wav_error("Invalid block align value in format chunk.", 10);
 		goto wav_load_end;
@@ -128,6 +132,16 @@ sound_t* _wav_load(FILE* tempFile) {
 		}
 	} else {
 		fread(tempOut->sample_data, tempSampleSize, tempSampleCount, tempFile);
+	}
+
+	// The sounds have 8 or 16 bits: only the high 16 bits of the larger values are kept.
+	if(tempOut->sample_bits > 16) {
+		uint32_t tempBytes = (tempOut->sample_bits >> 3);
+		int16_t* tempDest  = tempOut->sample_data;
+		tempSamplePtr = ((uint8_t*)tempOut->sample_data + tempBytes - 2);
+		for(i = (tempSampleCount * tempOut->channels); i != 0; i--, tempSamplePtr += tempBytes)
+			*(tempDest++) = (tempSamplePtr[0] | (tempSamplePtr[1] << 8));
+		tempOut->sample_bits = 16;
 	}
 
 wav_load_end:

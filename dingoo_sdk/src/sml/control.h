@@ -73,8 +73,8 @@ extern void          control_poll(); /*!< updates the control state tracker */
 */
 extern control_state control_check(uint32_t inControl);
 
-/*! Instructs the given control to ignore changes in its state for the specified duration.
-	\param inDuration the duration, in milliseconds, to ignore changes in state
+/*! Ignores all the controls for the specified duration.
+	\param inDuration the duration, in the unit of the timers: timer_resolution is one second
 */
 extern void          control_lock(uint32_t inDuration);
 

@@ -20,7 +20,17 @@ typedef struct {
 extern bool sound_init();
 extern void sound_term();
 
+/**
+	\brief Plays a sound
+	\return the number to give to sound_stop(), or 0 if the sound is not played: there are 16 of them already, sound_init()
+	did not succeed, or the format is not supported
+*/
 extern uintptr_t sound_play(sound_t inSound, bool inLoop);
+
+/**
+	\brief Stops a sound
+	\param inSound the number that sound_play() returned. 0 stops all the sounds
+*/
 extern void      sound_stop(uintptr_t inSound);
 
 /**

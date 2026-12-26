@@ -275,9 +275,26 @@ gfx_texture* gfx_render_target = &gfx_frame_buffer;
 display*     _gfx_display = NULL;
 
 bool gfx_init(display* inDisplay) {
+	if(inDisplay == NULL)
+		return false;
+
+	// The functions below write pixels of the size of gfx_color.
+	switch(inDisplay->flags & 0xF) {
+		#ifdef SML_COLOR_32BIT
+		case DISPLAY_FORMAT_RGBA8888:
+		#else
+		case DISPLAY_FORMAT_RGB565:
+		case DISPLAY_FORMAT_RGBA5551:
+		case DISPLAY_FORMAT_RGBA4444:
+		#endif
+			break;
+		default:
+			return false;
+	}
+
 	_gfx_display = inDisplay;
 	gfx_frame_buffer.address = inDisplay->buffer;
-	gfx_frame_buffer.width   = inDisplay->width;
+	gfx_frame_buffer.width   = inDisplay->stride; // What is drawn past the width of the display is not shown.
 	gfx_frame_buffer.height  = inDisplay->height;
 	return true;
 }
@@ -461,11 +478,11 @@ bool gfx_tex_save_tga(const char* inPath, gfx_texture* inTexture) {
 	tempHeader[15] = (inTexture->height >> 8);
 	tempHeader[16] = 24;
 	tempHeader[17] = 0x20; // From top to bottom.
-	fwrite(tempHeader, 18, 1, tempFile);
+	bool tempDone = (fwrite(tempHeader, 18, 1, tempFile) == 1);
 
 	uint32_t   i, j;
 	gfx_color* tempTexPtr = inTexture->address;
-	for(j = 0; j < inTexture->height; j += tempLines) {
+	for(j = 0; tempDone && (j < inTexture->height); j += tempLines) {
 		uint8_t* tempPtr = tempBuffer;
 		for(i = (tempLines * inTexture->width); i != 0; i--, tempTexPtr++, tempPtr += 3) {
 			#ifdef SML_COLOR_32BIT
@@ -481,13 +498,13 @@ bool gfx_tex_save_tga(const char* inPath, gfx_texture* inTexture) {
 			tempPtr[2] |= (tempPtr[2] >> 5);
 			#endif
 		}
-		fwrite(tempBuffer, tempLineSize, tempLines, tempFile);
+		tempDone = (fwrite(tempBuffer, tempLineSize, tempLines, tempFile) == tempLines);
 	}
 
-	fclose(tempFile);
+	tempDone &= (fclose(tempFile) == 0);
 	free(tempBuffer);
 
-	return true;
+	return tempDone;
 }
 
 void gfx_tex_delete(gfx_texture* inTexture) {
@@ -529,6 +546,13 @@ void _gfx_line_draw_v(int32_t inX, int32_t inY0, int32_t inY1, gfx_color inColor
 	gfx_color* tempPtr = &((gfx_color*)gfx_render_target->address)[(tempY * gfx_render_target->width) + inX];
 	for(; tempY < tempEnd; tempY++, tempPtr += gfx_render_target->width)
 		*tempPtr = inColor;
+}
+
+// Returns how far a line that goes inWidth away in inHeight steps moves at each one, as 16.16 fixed point. inWidth goes from
+// -65535 to 65535: (inWidth << 16) only fits in 32 bits without its sign.
+static inline int32_t _gfx_slope(int32_t inWidth, int32_t inHeight) {
+	uint32_t tempSlope = (((uint32_t)ABS(inWidth) << 16) / inHeight);
+	return (inWidth < 0 ? -tempSlope : tempSlope);
 }
 
 void _gfx_line_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, gfx_color inColor) {
@@ -589,13 +613,9 @@ void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t in
 			inY0 = inY0 ^ inY1;
 		} else if(inY0 == inY1)
 			return;
-		tempX[0] <<= 16;
-		tempX[1] <<= 16;
-		tempX[0] += 0x00008000;
-		tempX[1] += 0x00008000;
-		int32_t tempDx = (tempX[1] - tempX[0]) / (inY1 - inY0);
+		int32_t tempDx = _gfx_slope((tempX[1] - tempX[0]), (inY1 - inY0));
 		tempDrawY = inY0;
-		tempDrawX = tempX[0];
+		tempDrawX = ((tempX[0] << 16) + 0x00008000);
 		if(tempDrawY < 0) {
 			tempDrawX -= (tempDrawY * tempDx);
 			tempDrawY = 0;
@@ -622,13 +642,9 @@ void _gfx_line_draw_clipped(int16_t inX0, int16_t inY0, int16_t inX1, int16_t in
 			tempY[1] = inY0;
 		} else if(inX0 == inX1)
 			return;
-		tempY[0] <<= 16;
-		tempY[1] <<= 16;
-		tempY[0] += 0x00008000;
-		tempY[1] += 0x00008000;
-		int32_t tempDy = (tempY[1] - tempY[0]) / (inX1 - inX0);
+		int32_t tempDy = _gfx_slope((tempY[1] - tempY[0]), (inX1 - inX0));
 		tempDrawX = inX0;
-		tempDrawY = tempY[0];
+		tempDrawY = ((tempY[0] << 16) + 0x00008000);
 		if(tempDrawX < 0) {
 			tempDrawY -= (tempDrawX * tempDy);
 			tempDrawX = 0;
@@ -808,11 +824,19 @@ void gfx_tri_fill_draw(int16_t inX0, int16_t inY0, int16_t inX1, int16_t inY1, i
 	int32_t tempHeight0 = (tempY[1] - tempY[0]);
 	int32_t tempHeight1 = (tempY[2] - tempY[1]);
 	int32_t tempHeight  = (tempY[2] - tempY[0]);
-	bool    tempRight   = (((int64_t)(tempX[1] - tempX[0]) * tempHeight) > ((int64_t)(tempX[2] - tempX[0]) * tempHeight0));
-
-	int32_t tempDx0 = (tempHeight0 > 0 ? (((tempX[1] - tempX[0]) << 16) / tempHeight0) : 0);
-	int32_t tempDx1 = (tempHeight1 > 0 ? (((tempX[2] - tempX[1]) << 16) / tempHeight1) : 0);
-	int32_t tempDx  = (tempHeight > 0 ? (((tempX[2] - tempX[0]) << 16) / tempHeight) : 0);
+	int32_t tempDx0, tempDx1, tempDx;
+	bool    tempRight;
+	if((((tempX[0] + 0x4000) | (tempX[1] + 0x4000) | (tempX[2] + 0x4000)) & ~0x7FFF) == 0) {
+		tempRight = (((tempX[1] - tempX[0]) * tempHeight) > ((tempX[2] - tempX[0]) * tempHeight0));
+		tempDx0   = (tempHeight0 > 0 ? (((tempX[1] - tempX[0]) << 16) / tempHeight0) : 0);
+		tempDx1   = (tempHeight1 > 0 ? (((tempX[2] - tempX[1]) << 16) / tempHeight1) : 0);
+		tempDx    = (tempHeight > 0 ? (((tempX[2] - tempX[0]) << 16) / tempHeight) : 0);
+	} else { // The sides may be too wide for 32 bits.
+		tempRight = (((int64_t)(tempX[1] - tempX[0]) * tempHeight) > ((int64_t)(tempX[2] - tempX[0]) * tempHeight0));
+		tempDx0   = (tempHeight0 > 0 ? _gfx_slope((tempX[1] - tempX[0]), tempHeight0) : 0);
+		tempDx1   = (tempHeight1 > 0 ? _gfx_slope((tempX[2] - tempX[1]), tempHeight1) : 0);
+		tempDx    = (tempHeight > 0 ? _gfx_slope((tempX[2] - tempX[0]), tempHeight) : 0);
+	}
 
 	int32_t tempTop    = ((tempX[0] << 16) + 0x00008000);
 	int32_t tempMiddle = ((tempX[1] << 16) + 0x00008000);
