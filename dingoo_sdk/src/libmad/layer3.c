@@ -28,7 +28,7 @@
 # if defined(MPU_JZ4740)
 #  include <dingoo/cache.h>
 # else
-#  define __dcache_line_fetch(ptr)
+#  define __dcache_line_fetch(ptr)  ((void) (ptr))
 # endif
 
 # include <stdlib.h>
