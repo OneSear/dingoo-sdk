@@ -1,6 +1,6 @@
 /* Musiques MOD, XM, MED et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, durée de morceaux de 4, 8 et 16
  * voies, deuxième morceau chargé pendant que le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume,
- * boucle très courte, puis deux fichiers coupés, coupe.med et coupe.it, et un XM abîmé. */
+ * boucle très courte, MED aux motifs de tailles différentes, puis deux fichiers coupés, coupe.med et coupe.it, et deux abîmés. */
 #include "mod_essai.h"
 #include <SDL/SDL.h>
 #include <SDL/SDL_mixer.h>
@@ -29,6 +29,34 @@ static Mix_Music* load(int format, const char* text) {
 	SDL_RWclose(memory_file);
 	if(!music)
 		out(2, " (module refuse)");
+	return music;
+}
+/* Un MED (OctaMED) de deux motifs : une ligne vide de 4 voies, puis 4 lignes de 2 voies, avec une note sur la première voie de
+ * la deuxième ligne. Dans ce format, chaque nombre commence par son octet le plus fort. */
+static void big16(int at, int v) {
+	file[at] = v >> 8, file[at + 1] = v;
+}
+static Mix_Music* two_sizes(int positions) {
+	enum {SONG = 52, SOUNDS = SONG + 788, PATTERNS_AT = SOUNDS + 4, SOUND = PATTERNS_AT + 8, FIRST = SOUND + 6 + 64,
+		SECOND = FIRST + 8 + 4 * 4, END = SECOND + 8 + 4 * 2 * 4};
+	SDL_RWops* memory_file;
+	Mix_Music* music;
+	int i;
+	memset(file, 0, END);
+	put(0, "MMD1"), big16(10, SONG), big16(18, PATTERNS_AT), big16(26, SOUNDS);
+	big16(SONG + 2, 32), file[SONG + 6] = 64; /* boucle et volume du son */
+	big16(SONG + 504, 2), big16(SONG + 506, positions), file[SONG + 509] = 1;
+	big16(SONG + 764, 33), file[SONG + 769] = 6; /* tempo et vitesse */
+	big16(SONG + 786, 64 << 8 | 1); /* volume, nombre de sons */
+	big16(SOUNDS + 2, SOUND), big16(PATTERNS_AT + 2, FIRST), big16(PATTERNS_AT + 6, SECOND);
+	big16(SOUND + 2, 64);
+	for(i = 0; i < 64; i++)
+		file[SOUND + 6 + i] = sample(1, i);
+	big16(FIRST, 4), big16(SECOND, 2), big16(SECOND + 2, 4 - 1);
+	file[SECOND + 8 + 2 * 4] = 25, file[SECOND + 8 + 2 * 4 + 1] = 1;
+	memory_file = SDL_RWFromMem(file, END);
+	music = Mix_LoadMUS_RW(memory_file);
+	SDL_RWclose(memory_file);
 	return music;
 }
 static int playing_voices(void) {
@@ -147,12 +175,25 @@ int main(int argc, char** argv) {
 	Mix_HaltMusic();
 	Mix_FreeMusic(music);
 
+	out(2, "MED, note d'un motif de 2 voies apres un motif de 4 : sur la premiere voie :");
+	music = two_sizes(2);
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(400);
+	SDL_LockAudio();
+	i = !Voice_Stopped(0) && Voice_Stopped(2);
+	SDL_UnlockAudio();
+	result(i, 1);
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
+
 	/* Avant la correction, le premier écrivait hors de ses tables et le second ne finissait pas */
 	out(2, "fichier MED coupe : refuse :");
 	result(Mix_LoadMUS_RW(med) != 0, 0);
 	out(2, "fichier IT coupe : refuse :");
 	result(Mix_LoadMUS_RW(it) != 0, 0);
-	/* La liste des positions d'un XM a 256 places : MikMod lisait les suivantes hors de sa table */
+	/* La liste des positions a 256 places : MikMod lisait les suivantes hors de sa table */
+	out(2, "MED abime, 300 positions : refuse :");
+	result(two_sizes(300) != 0, 0);
 	out(2, "XM abime, 300 positions : refuse :");
 	module(XM, "C-4 1");
 	put16(file + 64, 300);

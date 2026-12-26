@@ -142,6 +142,9 @@ typedef struct MEDINSTINFO {
 #define MMD0_string 0x4D4D4430
 #define MMD1_string 0x4D4D4431
 
+/* OctaMED does not make longer patterns */
+#define MED_MAXLINES 3200
+
 static MEDHEADER *mh = NULL;
 static MEDSONG *ms = NULL;
 static MEDEXP *me = NULL;
@@ -333,7 +336,7 @@ static BOOL LoadMEDPatterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_UBYTE(modreader);
 		numlines = _mm_read_UBYTE(modreader);
-		if (_mm_eof(modreader))
+		if (_mm_eof(modreader) || (numtracks > UF_MAXCHAN))
 			return 0;
 
 		if (numtracks > of.numchn)
@@ -358,10 +361,14 @@ static BOOL LoadMEDPatterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_UBYTE(modreader);
 		numlines = _mm_read_UBYTE(modreader);
+		/* not the same as before if the position of the pattern is wrong */
+		if ((numtracks > of.numchn) || (numlines > maxlines))
+			return 0;
 
 		of.pattrows[t] = ++numlines;
-		memset(mmdp = mmd0pat, 0, of.numchn * maxlines * sizeof(MMD0NOTE));
-		for (row = numlines; row; row--) {
+		memset(mmd0pat, 0, of.numchn * (maxlines + 1) * sizeof(MMD0NOTE));
+		for (row = 0; (row < numlines) && !_mm_eof(modreader); row++) {
+			mmdp = &d0note(row, 0);	/* some patterns have less channels */
 			for (col = numtracks; col; col--, mmdp++) {
 				mmdp->a = _mm_read_UBYTE(modreader);
 				mmdp->b = _mm_read_UBYTE(modreader);
@@ -386,7 +393,8 @@ static BOOL LoadMMD1Patterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_M_UWORD(modreader);
 		numlines = _mm_read_M_UWORD(modreader);
-		if (_mm_eof(modreader))
+		if (_mm_eof(modreader) || (numtracks > UF_MAXCHAN) ||
+			(numlines >= MED_MAXLINES))
 			return 0;
 		if (numtracks > of.numchn)
 			of.numchn = numtracks;
@@ -410,12 +418,16 @@ static BOOL LoadMMD1Patterns(void)
 		_mm_fseek(modreader, ba[t], SEEK_SET);
 		numtracks = _mm_read_M_UWORD(modreader);
 		numlines = _mm_read_M_UWORD(modreader);
+		/* not the same as before if the position of the pattern is wrong */
+		if ((numtracks > of.numchn) || (numlines > maxlines))
+			return 0;
 
 		_mm_fseek(modreader, sizeof(ULONG), SEEK_CUR);
 		of.pattrows[t] = ++numlines;
-		memset(mmdp = mmd1pat, 0, of.numchn * maxlines * sizeof(MMD1NOTE));
+		memset(mmd1pat, 0, of.numchn * (maxlines + 1) * sizeof(MMD1NOTE));
 
-		for (row = numlines; row; row--) {
+		for (row = 0; (row < numlines) && !_mm_eof(modreader); row++) {
+			mmdp = &d1note(row, 0);	/* some patterns have less channels */
 			for (col = numtracks; col; col--, mmdp++) {
 				mmdp->a = _mm_read_UBYTE(modreader);
 				mmdp->b = _mm_read_UBYTE(modreader);
@@ -428,6 +440,22 @@ static BOOL LoadMMD1Patterns(void)
 			of.tracks[track++] = MED_Convert1(numlines, col);
 	}
 	return 1;
+}
+
+/* Reads the name of the song. The length can be huge in a damaged file */
+static CHAR *MED_ReadName(ULONG posit, ULONG len)
+{
+	CHAR *name, *result;
+
+	if (len > 256)
+		len = 256;
+	if (!(name = (CHAR *)_mm_malloc(len)))
+		return NULL;
+	_mm_fseek(modreader, posit, SEEK_SET);
+	_mm_read_UBYTES(name, len, modreader);
+	result = DupStr(name, len, 1);
+	free(name);
+	return result;
 }
 
 BOOL MED_Load(BOOL curious)
@@ -484,8 +512,8 @@ BOOL MED_Load(BOOL curious)
 	ms->mastervol = _mm_read_UBYTE(modreader);
 	ms->numsamples = _mm_read_UBYTE(modreader);
 
-	/* check for a bad header */
-	if (_mm_eof(modreader)) {
+	/* check for a bad header: 256 positions and 63 samples at most */
+	if (_mm_eof(modreader) || (ms->songlen > 256) || (ms->numsamples > 63)) {
 		_mm_errno = MMERR_LOADING_HEADER;
 		return 0;
 	}
@@ -582,15 +610,9 @@ BOOL MED_Load(BOOL curious)
 	of.numins = ms->numsamples;
 	of.numsmp = of.numins;
 	of.reppos = 0;
-	if ((mh->MEDEXPP) && (me->songname) && (me->songnamelen)) {
-		char *name;
-
-		_mm_fseek(modreader, me->songname, SEEK_SET);
-		name = _mm_malloc(me->songnamelen);
-		_mm_read_UBYTES(name, me->songnamelen, modreader);
-		of.songname = DupStr(name, me->songnamelen, 1);
-		free(name);
-	} else
+	if ((mh->MEDEXPP) && (me->songname) && (me->songnamelen))
+		of.songname = MED_ReadName(me->songname, me->songnamelen);
+	else
 		of.songname = DupStr(NULL, 0, 0);
 	if ((mh->MEDEXPP) && (me->annotxt) && (me->annolen)) {
 		_mm_fseek(modreader, me->annotxt, SEEK_SET);
@@ -687,7 +709,7 @@ BOOL MED_Load(BOOL curious)
 CHAR *MED_LoadTitle(void)
 {
 	ULONG posit, namelen;
-	CHAR *name, *retvalue = NULL;
+	CHAR *retvalue = NULL;
 	
 	_mm_fseek(modreader, 0x20, SEEK_SET);
 	posit = _mm_read_M_ULONG(modreader);
@@ -697,11 +719,7 @@ CHAR *MED_LoadTitle(void)
 		posit = _mm_read_M_ULONG(modreader);
 		namelen = _mm_read_M_ULONG(modreader);
 
-		_mm_fseek(modreader, posit, SEEK_SET);
-		name = _mm_malloc(namelen);
-		_mm_read_UBYTES(name, namelen, modreader);
-		retvalue = DupStr(name, namelen, 1);
-		free(name);
+		retvalue = MED_ReadName(posit, namelen);
 	}
 
 	return retvalue;

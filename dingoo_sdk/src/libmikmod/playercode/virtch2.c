@@ -735,6 +735,7 @@ void VC2_WriteSamples(SBYTE* buf,ULONG todo)
 			if(vc_mode & DMODE_SOFT_MUSIC) md_player();
 			tickleft=(md_mixfreq*125L*SAMPLING_FACTOR)/(md_bpm*50L);
 			tickleft&=~(SAMPLING_FACTOR-1);
+			if(!tickleft) tickleft=SAMPLING_FACTOR; /* huge tempo of a damaged song */
 		}
 		left = MIN(tickleft, todo);
 		buffer    = buf;
