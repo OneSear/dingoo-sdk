@@ -83,8 +83,9 @@
  * SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
  */
 
+#include <dingoo/cache.h>
+
 #include "SDL_video.h"
-#include "SDL_cpuinfo.h"
 #include "SDL_stretch_c.h"
 #include "SDL_yuvfuncs.h"
 #include "SDL_yuv_sw_c.h"
@@ -97,21 +98,39 @@ static struct private_yuvhwfuncs sw_yuvfuncs = {
 	SDL_FreeYUV_SW
 };
 
+/* Each component of a pixel is read in its own table, at the luminance of
+   the pixel plus what the chrominance adds to this component. For each value
+   of Cr and Cb, this has the address of the value for a luminance of 0. The
+   address for green is the sum of both. */
+typedef struct {
+	const Uint8 *red;	/* From Cr */
+	const Uint8 *green;	/* From Cr */
+	int green_cb;		/* From Cb, in bytes */
+	const Uint8 *blue;	/* From Cb */
+} yuv_chroma;
+
+/* What to convert */
+typedef struct {
+	const Uint8 *lum;
+	const Uint8 *cr;
+	const Uint8 *cb;
+	int rows;
+	int cols;
+	int pitch;	/* Of the luminance, in bytes */
+	int planar;	/* 2x2 pixels share a color, instead of 2x1 */
+} yuv_source;
+
 /* RGB conversion lookup tables */
 struct private_yuvhwdata {
 	SDL_Surface *stretch;
 	SDL_Surface *display;
 	Uint8 *pixels;
-	int *colortab;
-	Uint32 *rgb_2_pix;
-	void (*Display1X)(int *colortab, Uint32 *rgb_2_pix,
-                          unsigned char *lum, unsigned char *cr,
-                          unsigned char *cb, unsigned char *out,
-                          int rows, int cols, int mod );
-	void (*Display2X)(int *colortab, Uint32 *rgb_2_pix,
-	                  unsigned char *lum, unsigned char *cr,
-                          unsigned char *cb, unsigned char *out,
-                          int rows, int cols, int mod );
+	yuv_chroma *chroma;
+	Uint8 *rgb_2_pix;
+	void (*Display1X)(const yuv_chroma *chroma, const yuv_source *src,
+	                  Uint8 *out, int pitch);
+	void (*Display2X)(const yuv_chroma *chroma, const yuv_source *src,
+	                  Uint8 *out, int pitch);
 
 	/* These are just so we don't have to allocate them separately */
 	Uint16 pitches[3];
@@ -121,782 +140,486 @@ struct private_yuvhwdata {
 
 /* The colorspace conversion functions */
 
-#if (__GNUC__ > 2) && defined(__i386__) && __OPTIMIZE__ && SDL_ASSEMBLY_ROUTINES
-extern void Color565DitherYV12MMX1X( int *colortab, Uint32 *rgb_2_pix,
-                                     unsigned char *lum, unsigned char *cr,
-                                     unsigned char *cb, unsigned char *out,
-                                     int rows, int cols, int mod );
-extern void ColorRGBDitherYV12MMX1X( int *colortab, Uint32 *rgb_2_pix,
-                                     unsigned char *lum, unsigned char *cr,
-                                     unsigned char *cb, unsigned char *out,
-                                     int rows, int cols, int mod );
-#endif 
+/* The planes follow each other, and so do their rows: this many bytes ahead,
+   the next pixels are read from memory while others are converted. */
+#define YUV_AHEAD	64
 
-static void Color16DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+/* Finds the color that the next pixels share */
+#define YUV_COLOR(cr, cb)						\
+	do {								\
+		const yuv_chroma *from_cr = &chroma[cr];		\
+		const yuv_chroma *from_cb = &chroma[cb];		\
+		red = from_cr->red;					\
+		blue = from_cb->blue;					\
+		green = from_cr->green + from_cb->green_cb;		\
+	} while ( 0 )
+
+/* The pixel with this color and this luminance */
+#define YUV_PIXEL(l, type)						\
+	(((const type *)red)[l] | ((const type *)green)[l] | ((const type *)blue)[l])
+
+/* 16-bit pixels. YUV_4_PIXELS() converts block n of a planar overlay: a and
+   b in a row, c and d below. YUV_2_PIXELS() converts block n of a packed one:
+   a and b. A value read from memory can only be used 4 cycles later: this
+   assembly does something else meanwhile, which the compiler hardly does. */
+#if defined(__mips__)
+
+#define YUV_4_PIXELS(n)							\
+	do {								\
+		Uint32 e, f, g, h, i, j, k, l, m;			\
+		__asm__(						\
+			"lbu	%4, %18(%15)\n\t"			\
+			"lbu	%5, %18(%16)\n\t"			\
+			"lbu	%8, %19(%13)\n\t"			\
+			"lbu	%9, %20(%13)\n\t"			\
+			"sll	%4, %4, 4\n\t"				\
+			"sll	%5, %5, 4\n\t"				\
+			"addu	%4, %4, %17\n\t"			\
+			"addu	%5, %5, %17\n\t"			\
+			"lw	%3, 0(%4)\n\t"				\
+			"lw	%7, 4(%4)\n\t"				\
+			"lw	%6, 8(%5)\n\t"				\
+			"lw	%12, 12(%5)\n\t"			\
+			"lbu	%10, %19(%14)\n\t"			\
+			"lbu	%11, %20(%14)\n\t"			\
+			"addu	%7, %7, %6\n\t"				\
+			"sll	%8, %8, 1\n\t"				\
+			"sll	%9, %9, 1\n\t"				\
+			"sll	%10, %10, 1\n\t"			\
+			"sll	%11, %11, 1\n\t"			\
+			"addu	%0, %3, %8\n\t"				\
+			"addu	%1, %3, %9\n\t"				\
+			"addu	%2, %3, %10\n\t"			\
+			"addu	%3, %3, %11\n\t"			\
+			"lhu	%0, 0(%0)\n\t"				\
+			"lhu	%1, 0(%1)\n\t"				\
+			"lhu	%2, 0(%2)\n\t"				\
+			"lhu	%3, 0(%3)\n\t"				\
+			"addu	%4, %7, %8\n\t"				\
+			"addu	%5, %7, %9\n\t"				\
+			"addu	%6, %7, %10\n\t"			\
+			"addu	%7, %7, %11\n\t"			\
+			"lhu	%4, 0(%4)\n\t"				\
+			"lhu	%5, 0(%5)\n\t"				\
+			"lhu	%6, 0(%6)\n\t"				\
+			"lhu	%7, 0(%7)\n\t"				\
+			"addu	%8, %12, %8\n\t"			\
+			"addu	%9, %12, %9\n\t"			\
+			"addu	%10, %12, %10\n\t"			\
+			"addu	%11, %12, %11\n\t"			\
+			"lhu	%8, 0(%8)\n\t"				\
+			"lhu	%9, 0(%9)\n\t"				\
+			"lhu	%10, 0(%10)\n\t"			\
+			"lhu	%11, 0(%11)\n\t"			\
+			"or	%0, %0, %4\n\t"				\
+			"or	%1, %1, %5\n\t"				\
+			"or	%2, %2, %6\n\t"				\
+			"or	%3, %3, %7\n\t"				\
+			"or	%0, %0, %8\n\t"				\
+			"or	%1, %1, %9\n\t"				\
+			"or	%2, %2, %10\n\t"			\
+			"or	%3, %3, %11"				\
+			: "=&r"(a), "=&r"(b), "=&r"(c), "=&r"(d),	\
+			  "=&r"(e), "=&r"(f), "=&r"(g), "=&r"(h),	\
+			  "=&r"(i), "=&r"(j), "=&r"(k), "=&r"(l), "=&r"(m) \
+			: "r"(lum), "r"(lum2), "r"(cr), "r"(cb), "r"(chroma), \
+			  "i"(n), "i"(2*(n)), "i"(2*(n)+1)		\
+			: "memory");					\
+	} while ( 0 )
+
+#define YUV_2_PIXELS(n)							\
+	do {								\
+		Uint32 e, f, g, h, i, j;				\
+		__asm__(						\
+			"lbu	%2, %12(%9)\n\t"			\
+			"lbu	%3, %12(%10)\n\t"			\
+			"lbu	%6, %12(%8)\n\t"			\
+			"lbu	%7, %13(%8)\n\t"			\
+			"sll	%2, %2, 4\n\t"				\
+			"sll	%3, %3, 4\n\t"				\
+			"addu	%2, %2, %11\n\t"			\
+			"addu	%3, %3, %11\n\t"			\
+			"lw	%0, 0(%2)\n\t"				\
+			"lw	%4, 4(%2)\n\t"				\
+			"lw	%2, 8(%3)\n\t"				\
+			"lw	%5, 12(%3)\n\t"				\
+			"sll	%6, %6, 1\n\t"				\
+			"sll	%7, %7, 1\n\t"				\
+			"addu	%4, %4, %2\n\t"				\
+			"addu	%1, %0, %7\n\t"				\
+			"addu	%0, %0, %6\n\t"				\
+			"lhu	%1, 0(%1)\n\t"				\
+			"lhu	%0, 0(%0)\n\t"				\
+			"addu	%2, %4, %7\n\t"				\
+			"addu	%4, %4, %6\n\t"				\
+			"lhu	%2, 0(%2)\n\t"				\
+			"lhu	%4, 0(%4)\n\t"				\
+			"addu	%3, %5, %7\n\t"				\
+			"addu	%5, %5, %6\n\t"				\
+			"lhu	%3, 0(%3)\n\t"				\
+			"lhu	%5, 0(%5)\n\t"				\
+			"or	%1, %1, %2\n\t"				\
+			"or	%0, %0, %4\n\t"				\
+			"or	%1, %1, %3\n\t"				\
+			"or	%0, %0, %5"				\
+			: "=&r"(a), "=&r"(b), "=&r"(e), "=&r"(f),	\
+			  "=&r"(g), "=&r"(h), "=&r"(i), "=&r"(j)	\
+			: "r"(lum), "r"(cr), "r"(cb), "r"(chroma),	\
+			  "i"(4*(n)), "i"(4*(n)+2)			\
+			: "memory");					\
+	} while ( 0 )
+
+#else
+
+#define YUV_4_PIXELS(n)							\
+	do {								\
+		const Uint8 *red, *green, *blue;			\
+		YUV_COLOR(cr[n], cb[n]);				\
+		a = YUV_PIXEL(lum[2*(n)], Uint16);			\
+		b = YUV_PIXEL(lum[2*(n)+1], Uint16);			\
+		c = YUV_PIXEL(lum2[2*(n)], Uint16);			\
+		d = YUV_PIXEL(lum2[2*(n)+1], Uint16);			\
+	} while ( 0 )
+
+#define YUV_2_PIXELS(n)							\
+	do {								\
+		const Uint8 *red, *green, *blue;			\
+		YUV_COLOR(cr[4*(n)], cb[4*(n)]);			\
+		a = YUV_PIXEL(lum[4*(n)], Uint16);			\
+		b = YUV_PIXEL(lum[4*(n)+2], Uint16);			\
+	} while ( 0 )
+
+#endif
+
+/* All the pixels of a row are about to be written: the cache lines that it
+   covers entirely do not have to be read from memory. */
+static __inline__ void YUV_PrepareRow(void *row, int bytes)
 {
-    unsigned short* row1;
-    unsigned short* row2;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	int head = (int)(-(uintptr_t)row & (DCACHE_LINE_SIZE - 1));
+	Uint8 *line = (Uint8 *)row + head;
 
-    row1 = (unsigned short*) out;
-    row2 = row1 + cols + mod;
-    lum2 = lum + cols;
-
-    mod += cols + mod;
-
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            *row1++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                       rgb_2_pix[ L + crb_g ] |
-                                       rgb_2_pix[ L + cb_b ]);
-
-            L = *lum++;
-            *row1++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                       rgb_2_pix[ L + crb_g ] |
-                                       rgb_2_pix[ L + cb_b ]);
-
-
-            /* Now, do second row.  */
-
-            L = *lum2++;
-            *row2++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                       rgb_2_pix[ L + crb_g ] |
-                                       rgb_2_pix[ L + cb_b ]);
-
-            L = *lum2++;
-            *row2++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                       rgb_2_pix[ L + crb_g ] |
-                                       rgb_2_pix[ L + cb_b ]);
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+	for ( bytes -= head; bytes >= DCACHE_LINE_SIZE; bytes -= DCACHE_LINE_SIZE ) {
+		__dcache_line_prepare(line);
+		line += DCACHE_LINE_SIZE;
+	}
 }
 
-static void Color24DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
+                                   const yuv_source *src, Uint8 *out, int pitch)
 {
-    unsigned int value;
-    unsigned char* row1;
-    unsigned char* row2;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	const Uint8 *lum = src->lum;
+	const Uint8 *cr = src->cr;
+	const Uint8 *cb = src->cb;
+	int cols = src->cols/2;
+	int x, y;
 
-    row1 = out;
-    row2 = row1 + cols*3 + mod*3;
-    lum2 = lum + cols;
+	for ( y = src->rows/2; y > 0; --y ) {
+		const Uint8 *lum2 = lum + src->pitch;
+		Uint16 *row1 = (Uint16 *)out;
+		Uint16 *row2 = (Uint16 *)(out + pitch);
+		Uint32 a, b, c, d;
 
-    mod += cols + mod;
-    mod *= 3;
+#define YUV_BLOCK(n)							\
+		YUV_4_PIXELS(n);					\
+		row1[2*(n)] = a;					\
+		row1[2*(n)+1] = b;					\
+		row2[2*(n)] = c;					\
+		row2[2*(n)+1] = d
 
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row1++ = (value      ) & 0xFF;
-            *row1++ = (value >>  8) & 0xFF;
-            *row1++ = (value >> 16) & 0xFF;
-
-            L = *lum++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row1++ = (value      ) & 0xFF;
-            *row1++ = (value >>  8) & 0xFF;
-            *row1++ = (value >> 16) & 0xFF;
-
-
-            /* Now, do second row.  */
-
-            L = *lum2++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row2++ = (value      ) & 0xFF;
-            *row2++ = (value >>  8) & 0xFF;
-            *row2++ = (value >> 16) & 0xFF;
-
-            L = *lum2++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row2++ = (value      ) & 0xFF;
-            *row2++ = (value >>  8) & 0xFF;
-            *row2++ = (value >> 16) & 0xFF;
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+		YUV_PrepareRow(row1, 4*cols);
+		YUV_PrepareRow(row2, 4*cols);
+		for ( x = cols; x >= 4; x -= 4 ) {
+			__dcache_line_fetch(lum + YUV_AHEAD);
+			YUV_BLOCK(0);
+			__dcache_line_fetch(lum2 + YUV_AHEAD);
+			YUV_BLOCK(1);
+			__dcache_line_fetch(cr + YUV_AHEAD);
+			YUV_BLOCK(2);
+			__dcache_line_fetch(cb + YUV_AHEAD);
+			YUV_BLOCK(3);
+			lum += 8;
+			lum2 += 8;
+			cr += 4;
+			cb += 4;
+			row1 += 8;
+			row2 += 8;
+		}
+		for ( ; x > 0; --x ) {
+			YUV_BLOCK(0);
+			lum += 2;
+			lum2 += 2;
+			++cr;
+			++cb;
+			row1 += 2;
+			row2 += 2;
+		}
+#undef YUV_BLOCK
+		lum += 2*(src->pitch - cols);
+		out += 2*pitch;
+	}
 }
 
-static void Color32DitherYV12Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+/* The same, twice as large */
+static void Color16DitherYV12Mod2X(const yuv_chroma *chroma,
+                                   const yuv_source *src, Uint8 *out, int pitch)
 {
-    unsigned int* row1;
-    unsigned int* row2;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	const Uint8 *lum = src->lum;
+	const Uint8 *cr = src->cr;
+	const Uint8 *cb = src->cb;
+	int cols = src->cols/2;
+	int x, y;
 
-    row1 = (unsigned int*) out;
-    row2 = row1 + cols + mod;
-    lum2 = lum + cols;
+	for ( y = src->rows/2; y > 0; --y ) {
+		const Uint8 *lum2 = lum + src->pitch;
+		Uint16 *row1 = (Uint16 *)out;
+		Uint16 *row2 = (Uint16 *)(out + pitch);
+		Uint16 *row3 = (Uint16 *)(out + 2*pitch);
+		Uint16 *row4 = (Uint16 *)(out + 3*pitch);
+		Uint32 a, b, c, d;
 
-    mod += cols + mod;
+#define YUV_BLOCK(n)							\
+		YUV_4_PIXELS(n);					\
+		row1[4*(n)] = a;					\
+		row1[4*(n)+1] = a;					\
+		row1[4*(n)+2] = b;					\
+		row1[4*(n)+3] = b;					\
+		row2[4*(n)] = a;					\
+		row2[4*(n)+1] = a;					\
+		row2[4*(n)+2] = b;					\
+		row2[4*(n)+3] = b;					\
+		row3[4*(n)] = c;					\
+		row3[4*(n)+1] = c;					\
+		row3[4*(n)+2] = d;					\
+		row3[4*(n)+3] = d;					\
+		row4[4*(n)] = c;					\
+		row4[4*(n)+1] = c;					\
+		row4[4*(n)+2] = d;					\
+		row4[4*(n)+3] = d
 
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            *row1++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-
-            L = *lum++;
-            *row1++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-
-
-            /* Now, do second row.  */
-
-            L = *lum2++;
-            *row2++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-
-            L = *lum2++;
-            *row2++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+		YUV_PrepareRow(row1, 8*cols);
+		YUV_PrepareRow(row2, 8*cols);
+		YUV_PrepareRow(row3, 8*cols);
+		YUV_PrepareRow(row4, 8*cols);
+		for ( x = cols; x >= 4; x -= 4 ) {
+			__dcache_line_fetch(lum + YUV_AHEAD);
+			YUV_BLOCK(0);
+			__dcache_line_fetch(lum2 + YUV_AHEAD);
+			YUV_BLOCK(1);
+			__dcache_line_fetch(cr + YUV_AHEAD);
+			YUV_BLOCK(2);
+			__dcache_line_fetch(cb + YUV_AHEAD);
+			YUV_BLOCK(3);
+			lum += 8;
+			lum2 += 8;
+			cr += 4;
+			cb += 4;
+			row1 += 16;
+			row2 += 16;
+			row3 += 16;
+			row4 += 16;
+		}
+		for ( ; x > 0; --x ) {
+			YUV_BLOCK(0);
+			lum += 2;
+			lum2 += 2;
+			++cr;
+			++cb;
+			row1 += 4;
+			row2 += 4;
+			row3 += 4;
+			row4 += 4;
+		}
+#undef YUV_BLOCK
+		lum += 2*(src->pitch - cols);
+		out += 4*pitch;
+	}
 }
 
-/*
- * In this function I make use of a nasty trick. The tables have the lower
- * 16 bits replicated in the upper 16. This means I can write ints and get
- * the horisontal doubling for free (almost).
- */
-static void Color16DitherYV12Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color16DitherYUY2Mod1X(const yuv_chroma *chroma,
+                                   const yuv_source *src, Uint8 *out, int pitch)
 {
-    unsigned int* row1 = (unsigned int*) out;
-    const int next_row = cols+(mod/2);
-    unsigned int* row2 = row1 + 2*next_row;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	const Uint8 *lum = src->lum;
+	const Uint8 *cr = src->cr;
+	const Uint8 *cb = src->cb;
+	int cols = src->cols/2;
+	int skip = src->pitch - 4*cols;
+	int x, y;
 
-    lum2 = lum + cols;
+	for ( y = src->rows; y > 0; --y ) {
+		Uint16 *row = (Uint16 *)out;
+		Uint32 a, b;
 
-    mod = (next_row * 3) + (mod/2);
+#define YUV_BLOCK(n)							\
+		YUV_2_PIXELS(n);					\
+		row[2*(n)] = a;						\
+		row[2*(n)+1] = b
 
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            row1[0] = row1[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row1++;
-
-            L = *lum++;
-            row1[0] = row1[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row1++;
-
-
-            /* Now, do second row. */
-
-            L = *lum2++;
-            row2[0] = row2[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row2++;
-
-            L = *lum2++;
-            row2[0] = row2[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row2++;
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+		YUV_PrepareRow(row, 4*cols);
+		for ( x = cols; x >= 4; x -= 4 ) {
+			__dcache_line_fetch(lum + YUV_AHEAD);
+			YUV_BLOCK(0);
+			YUV_BLOCK(1);
+			YUV_BLOCK(2);
+			YUV_BLOCK(3);
+			lum += 16;
+			cr += 16;
+			cb += 16;
+			row += 8;
+		}
+		for ( ; x > 0; --x ) {
+			YUV_BLOCK(0);
+			lum += 4;
+			cr += 4;
+			cb += 4;
+			row += 2;
+		}
+#undef YUV_BLOCK
+		lum += skip;
+		cr += skip;
+		cb += skip;
+		out += pitch;
+	}
 }
 
-static void Color24DitherYV12Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+/* The same, twice as large */
+static void Color16DitherYUY2Mod2X(const yuv_chroma *chroma,
+                                   const yuv_source *src, Uint8 *out, int pitch)
 {
-    unsigned int value;
-    unsigned char* row1 = out;
-    const int next_row = (cols*2 + mod) * 3;
-    unsigned char* row2 = row1 + 2*next_row;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	const Uint8 *lum = src->lum;
+	const Uint8 *cr = src->cr;
+	const Uint8 *cb = src->cb;
+	int cols = src->cols/2;
+	int skip = src->pitch - 4*cols;
+	int x, y;
 
-    lum2 = lum + cols;
+	for ( y = src->rows; y > 0; --y ) {
+		Uint16 *row1 = (Uint16 *)out;
+		Uint16 *row2 = (Uint16 *)(out + pitch);
+		Uint32 a, b;
 
-    mod = next_row*3 + mod*3;
+#define YUV_BLOCK(n)							\
+		YUV_2_PIXELS(n);					\
+		row1[4*(n)] = a;					\
+		row1[4*(n)+1] = a;					\
+		row1[4*(n)+2] = b;					\
+		row1[4*(n)+3] = b;					\
+		row2[4*(n)] = a;					\
+		row2[4*(n)+1] = a;					\
+		row2[4*(n)+2] = b;					\
+		row2[4*(n)+3] = b
 
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row1[0+0] = row1[3+0] = row1[next_row+0] = row1[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row1[0+1] = row1[3+1] = row1[next_row+1] = row1[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row1[0+2] = row1[3+2] = row1[next_row+2] = row1[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row1 += 2*3;
-
-            L = *lum++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row1[0+0] = row1[3+0] = row1[next_row+0] = row1[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row1[0+1] = row1[3+1] = row1[next_row+1] = row1[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row1[0+2] = row1[3+2] = row1[next_row+2] = row1[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row1 += 2*3;
-
-
-            /* Now, do second row. */
-
-            L = *lum2++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row2[0+0] = row2[3+0] = row2[next_row+0] = row2[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row2[0+1] = row2[3+1] = row2[next_row+1] = row2[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row2[0+2] = row2[3+2] = row2[next_row+2] = row2[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row2 += 2*3;
-
-            L = *lum2++;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row2[0+0] = row2[3+0] = row2[next_row+0] = row2[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row2[0+1] = row2[3+1] = row2[next_row+1] = row2[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row2[0+2] = row2[3+2] = row2[next_row+2] = row2[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row2 += 2*3;
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+		YUV_PrepareRow(row1, 8*cols);
+		YUV_PrepareRow(row2, 8*cols);
+		for ( x = cols; x >= 4; x -= 4 ) {
+			__dcache_line_fetch(lum + YUV_AHEAD);
+			YUV_BLOCK(0);
+			YUV_BLOCK(1);
+			YUV_BLOCK(2);
+			YUV_BLOCK(3);
+			lum += 16;
+			cr += 16;
+			cb += 16;
+			row1 += 16;
+			row2 += 16;
+		}
+		for ( ; x > 0; --x ) {
+			YUV_BLOCK(0);
+			lum += 4;
+			cr += 4;
+			cb += 4;
+			row1 += 4;
+			row2 += 4;
+		}
+#undef YUV_BLOCK
+		lum += skip;
+		cr += skip;
+		cb += skip;
+		out += 2*pitch;
+	}
 }
 
-static void Color32DitherYV12Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+/* Pixels of 3 or 4 bytes, for both kinds of overlays */
+static __inline__ void YUV_Put(Uint8 *out, Uint32 pixel, const int bytes)
 {
-    unsigned int* row1 = (unsigned int*) out;
-    const int next_row = cols*2+mod;
-    unsigned int* row2 = row1 + 2*next_row;
-    unsigned char* lum2;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-
-    lum2 = lum + cols;
-
-    mod = (next_row * 3) + mod;
-
-    y = rows / 2;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            ++cr; ++cb;
-
-            L = *lum++;
-            row1[0] = row1[1] = row1[next_row] = row1[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row1 += 2;
-
-            L = *lum++;
-            row1[0] = row1[1] = row1[next_row] = row1[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row1 += 2;
-
-
-            /* Now, do second row. */
-
-            L = *lum2++;
-            row2[0] = row2[1] = row2[next_row] = row2[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row2 += 2;
-
-            L = *lum2++;
-            row2[0] = row2[1] = row2[next_row] = row2[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row2 += 2;
-        }
-
-        /*
-         * These values are at the start of the next line, (due
-         * to the ++'s above),but they need to be at the start
-         * of the line after that.
-         */
-        lum  += cols;
-        lum2 += cols;
-        row1 += mod;
-        row2 += mod;
-    }
+	if ( bytes == 4 ) {
+		*(Uint32 *)out = pixel;
+	} else {
+		out[0] = (Uint8)pixel;
+		out[1] = (Uint8)(pixel >> 8);
+		out[2] = (Uint8)(pixel >> 16);
+	}
 }
-
-static void Color16DitherYUY2Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static __inline__ __attribute__((always_inline))
+void ColorDither(const yuv_chroma *chroma, const yuv_source *src, Uint8 *out,
+                 int pitch, const int bytes, const int scale)
 {
-    unsigned short* row;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
+	const Uint8 *lum = src->lum;
+	const Uint8 *cr = src->cr;
+	const Uint8 *cb = src->cb;
+	int lum_step = src->planar ? 1 : 2;
+	int color_step = src->planar ? 1 : 4;
+	int cols = src->cols/2;
+	int rows = src->planar ? (src->rows & ~1) : src->rows;
+	int x, y;
 
-    row = (unsigned short*) out;
+	for ( y = 0; y < rows; ++y ) {
+		Uint8 *row = out;
 
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
+		YUV_PrepareRow(row, 2*scale*bytes*cols);
+		for ( x = cols; x > 0; --x ) {
+			const Uint8 *red, *green, *blue;
+			Uint32 a, b;
 
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            *row++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                      rgb_2_pix[ L + crb_g ] |
-                                      rgb_2_pix[ L + cb_b ]);
-
-            L = *lum; lum += 2;
-            *row++ = (unsigned short)(rgb_2_pix[ L + cr_r ] |
-                                      rgb_2_pix[ L + crb_g ] |
-                                      rgb_2_pix[ L + cb_b ]);
-
-        }
-
-        row += mod;
-    }
+			YUV_COLOR(*cr, *cb);
+			a = lum[0];
+			b = lum[lum_step];
+			a = YUV_PIXEL(a, Uint32);
+			b = YUV_PIXEL(b, Uint32);
+			YUV_Put(row, a, bytes);
+			YUV_Put(row + scale*bytes, b, bytes);
+			if ( scale == 2 ) {
+				YUV_Put(row + bytes, a, bytes);
+				YUV_Put(row + 3*bytes, b, bytes);
+			}
+			lum += 2*lum_step;
+			cr += color_step;
+			cb += color_step;
+			row += 2*scale*bytes;
+		}
+		lum += src->pitch - 2*lum_step*cols;
+		if ( ! src->planar ) {
+			cr += src->pitch - 4*cols;
+			cb += src->pitch - 4*cols;
+		} else if ( (y & 1) == 0 ) {	/* The next row has the same colors */
+			cr -= cols;
+			cb -= cols;
+		}
+		if ( scale == 2 ) {
+			SDL_memcpy(out + pitch, out, 4*bytes*cols);
+			out += pitch;
+		}
+		out += pitch;
+	}
 }
-
-static void Color24DitherYUY2Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color24DitherMod1X(const yuv_chroma *chroma, const yuv_source *src,
+                               Uint8 *out, int pitch)
 {
-    unsigned int value;
-    unsigned char* row;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-
-    row = (unsigned char*) out;
-    mod *= 3;
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row++ = (value      ) & 0xFF;
-            *row++ = (value >>  8) & 0xFF;
-            *row++ = (value >> 16) & 0xFF;
-
-            L = *lum; lum += 2;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            *row++ = (value      ) & 0xFF;
-            *row++ = (value >>  8) & 0xFF;
-            *row++ = (value >> 16) & 0xFF;
-
-        }
-        row += mod;
-    }
+	ColorDither(chroma, src, out, pitch, 3, 1);
 }
-
-static void Color32DitherYUY2Mod1X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color24DitherMod2X(const yuv_chroma *chroma, const yuv_source *src,
+                               Uint8 *out, int pitch)
 {
-    unsigned int* row;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-
-    row = (unsigned int*) out;
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            *row++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-
-            L = *lum; lum += 2;
-            *row++ = (rgb_2_pix[ L + cr_r ] |
-                       rgb_2_pix[ L + crb_g ] |
-                       rgb_2_pix[ L + cb_b ]);
-
-
-        }
-        row += mod;
-    }
+	ColorDither(chroma, src, out, pitch, 3, 2);
 }
-
-/*
- * In this function I make use of a nasty trick. The tables have the lower
- * 16 bits replicated in the upper 16. This means I can write ints and get
- * the horisontal doubling for free (almost).
- */
-static void Color16DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color32DitherMod1X(const yuv_chroma *chroma, const yuv_source *src,
+                               Uint8 *out, int pitch)
 {
-    unsigned int* row = (unsigned int*) out;
-    const int next_row = cols+(mod/2);
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            row[0] = row[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row++;
-
-            L = *lum; lum += 2;
-            row[0] = row[next_row] = (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row++;
-
-        }
-        row += next_row;
-    }
+	ColorDither(chroma, src, out, pitch, 4, 1);
 }
-
-static void Color24DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
+static void Color32DitherMod2X(const yuv_chroma *chroma, const yuv_source *src,
+                               Uint8 *out, int pitch)
 {
-    unsigned int value;
-    unsigned char* row = out;
-    const int next_row = (cols*2 + mod) * 3;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row[0+0] = row[3+0] = row[next_row+0] = row[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row[0+1] = row[3+1] = row[next_row+1] = row[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row[0+2] = row[3+2] = row[next_row+2] = row[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row += 2*3;
-
-            L = *lum; lum += 2;
-            value = (rgb_2_pix[ L + cr_r ] |
-                     rgb_2_pix[ L + crb_g ] |
-                     rgb_2_pix[ L + cb_b ]);
-            row[0+0] = row[3+0] = row[next_row+0] = row[next_row+3+0] =
-                     (value      ) & 0xFF;
-            row[0+1] = row[3+1] = row[next_row+1] = row[next_row+3+1] =
-                     (value >>  8) & 0xFF;
-            row[0+2] = row[3+2] = row[next_row+2] = row[next_row+3+2] =
-                     (value >> 16) & 0xFF;
-            row += 2*3;
-
-        }
-        row += next_row;
-    }
-}
-
-static void Color32DitherYUY2Mod2X( int *colortab, Uint32 *rgb_2_pix,
-                                    unsigned char *lum, unsigned char *cr,
-                                    unsigned char *cb, unsigned char *out,
-                                    int rows, int cols, int mod )
-{
-    unsigned int* row = (unsigned int*) out;
-    const int next_row = cols*2+mod;
-    int x, y;
-    int cr_r;
-    int crb_g;
-    int cb_b;
-    int cols_2 = cols / 2;
-    mod+=mod;
-    y = rows;
-    while( y-- )
-    {
-        x = cols_2;
-        while( x-- )
-        {
-            register int L;
-
-            cr_r   = 0*768+256 + colortab[ *cr + 0*256 ];
-            crb_g  = 1*768+256 + colortab[ *cr + 1*256 ]
-                               + colortab[ *cb + 2*256 ];
-            cb_b   = 2*768+256 + colortab[ *cb + 3*256 ];
-            cr += 4; cb += 4;
-
-            L = *lum; lum += 2;
-            row[0] = row[1] = row[next_row] = row[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row += 2;
-
-            L = *lum; lum += 2;
-            row[0] = row[1] = row[next_row] = row[next_row+1] =
-                                       (rgb_2_pix[ L + cr_r ] |
-                                        rgb_2_pix[ L + crb_g ] |
-                                        rgb_2_pix[ L + cb_b ]);
-            row += 2;
-
-
-        }
-
-        row += next_row;
-    }
+	ColorDither(chroma, src, out, pitch, 4, 2);
 }
 
 /*
@@ -922,21 +645,35 @@ static int free_bits_at_bottom( Uint32 a )
     return 1 + free_bits_at_bottom ( a >> 1);
 }
 
+/* The value of a component in a pixel, for each luminance from -256 to 511.
+   Pixels are made of 2, 3 or 4 bytes, and values of 2 or 4. */
+static void fill_table( Uint8 *table, int bytes, Uint32 mask )
+{
+	int loss = 8 - number_of_bits_set(mask);
+	int shift = free_bits_at_bottom(mask);
+	int i;
+
+	for ( i=-256; i<512; ++i ) {
+		int value = (i < 0) ? 0 : (i > 255) ? 255 : i;
+		Uint32 pixel = (Uint32)(value >> loss) << shift;
+
+		if ( bytes == 2 ) {
+			((Uint16 *)table)[256+i] = pixel;
+		} else {
+			((Uint32 *)table)[256+i] = pixel;
+		}
+	}
+}
 
 SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_Surface *display)
 {
 	SDL_Overlay *overlay;
 	struct private_yuvhwdata *swdata;
-	int *Cr_r_tab;
-	int *Cr_g_tab;
-	int *Cb_g_tab;
-	int *Cb_b_tab;
-	Uint32 *r_2_pix_alloc;
-	Uint32 *g_2_pix_alloc;
-	Uint32 *b_2_pix_alloc;
+	Uint8 *r_2_pix;
+	Uint8 *g_2_pix;
+	Uint8 *b_2_pix;
+	int size;
 	int i;
-	int CR, CB;
-	Uint32 Rmask, Gmask, Bmask;
 
 	/* Only RGB packed pixel conversion supported */
 	if ( (display->format->BytesPerPixel != 2) &&
@@ -985,141 +722,50 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 	}
 	swdata->stretch = NULL;
 	swdata->display = display;
-	swdata->pixels = (Uint8 *) SDL_malloc(width*height*2);
-	swdata->colortab = (int *)SDL_malloc(4*256*sizeof(int));
-	Cr_r_tab = &swdata->colortab[0*256];
-	Cr_g_tab = &swdata->colortab[1*256];
-	Cb_g_tab = &swdata->colortab[2*256];
-	Cb_b_tab = &swdata->colortab[3*256];
-	swdata->rgb_2_pix = (Uint32 *)SDL_malloc(3*768*sizeof(Uint32));
-	r_2_pix_alloc = &swdata->rgb_2_pix[0*768];
-	g_2_pix_alloc = &swdata->rgb_2_pix[1*768];
-	b_2_pix_alloc = &swdata->rgb_2_pix[2*768];
-	if ( ! swdata->pixels || ! swdata->colortab || ! swdata->rgb_2_pix ) {
+	size = (display->format->BytesPerPixel == 2) ? 2 : 4;
+	swdata->pixels = (Uint8 *) SDL_malloc(width*height*2 + YUV_AHEAD);
+	swdata->chroma = (yuv_chroma *)SDL_malloc(256*sizeof(yuv_chroma));
+	swdata->rgb_2_pix = (Uint8 *)SDL_malloc(3*768*size);
+	if ( ! swdata->pixels || ! swdata->chroma || ! swdata->rgb_2_pix ) {
 		SDL_OutOfMemory();
 		SDL_FreeYUVOverlay(overlay);
 		return(NULL);
 	}
 
 	/* Generate the tables for the display surface */
-	for (i=0; i<256; i++) {
+	r_2_pix = &swdata->rgb_2_pix[0*768*size];
+	g_2_pix = &swdata->rgb_2_pix[1*768*size];
+	b_2_pix = &swdata->rgb_2_pix[2*768*size];
+	fill_table(r_2_pix, size, display->format->Rmask);
+	fill_table(g_2_pix, size, display->format->Gmask);
+	fill_table(b_2_pix, size, display->format->Bmask);
+	for ( i=0; i<256; ++i ) {
 		/* Gamma correction (luminescence table) and chroma correction
 		   would be done here.  See the Berkeley mpeg_play sources.
 		*/
-		CB = CR = (i-128);
-		Cr_r_tab[i] = (int) ( (0.419/0.299) * CR);
-		Cr_g_tab[i] = (int) (-(0.299/0.419) * CR);
-		Cb_g_tab[i] = (int) (-(0.114/0.331) * CB); 
-		Cb_b_tab[i] = (int) ( (0.587/0.331) * CB);
-	}
+		int c = i - 128;
 
-	/* 
-	 * Set up entries 0-255 in rgb-to-pixel value tables.
-	 */
-	Rmask = display->format->Rmask;
-	Gmask = display->format->Gmask;
-	Bmask = display->format->Bmask;
-	for ( i=0; i<256; ++i ) {
-		r_2_pix_alloc[i+256] = i >> (8 - number_of_bits_set(Rmask));
-		r_2_pix_alloc[i+256] <<= free_bits_at_bottom(Rmask);
-		g_2_pix_alloc[i+256] = i >> (8 - number_of_bits_set(Gmask));
-		g_2_pix_alloc[i+256] <<= free_bits_at_bottom(Gmask);
-		b_2_pix_alloc[i+256] = i >> (8 - number_of_bits_set(Bmask));
-		b_2_pix_alloc[i+256] <<= free_bits_at_bottom(Bmask);
-	}
-
-	/*
-	 * If we have 16-bit output depth, then we double the value
-	 * in the top word. This means that we can write out both
-	 * pixels in the pixel doubling mode with one op. It is 
-	 * harmless in the normal case as storing a 32-bit value
-	 * through a short pointer will lose the top bits anyway.
-	 */
-	if( display->format->BytesPerPixel == 2 ) {
-		for ( i=0; i<256; ++i ) {
-			r_2_pix_alloc[i+256] |= (r_2_pix_alloc[i+256]) << 16;
-			g_2_pix_alloc[i+256] |= (g_2_pix_alloc[i+256]) << 16;
-			b_2_pix_alloc[i+256] |= (b_2_pix_alloc[i+256]) << 16;
-		}
-	}
-
-	/*
-	 * Spread out the values we have to the rest of the array so that
-	 * we do not need to check for overflow.
-	 */
-	for ( i=0; i<256; ++i ) {
-		r_2_pix_alloc[i] = r_2_pix_alloc[256];
-		r_2_pix_alloc[i+512] = r_2_pix_alloc[511];
-		g_2_pix_alloc[i] = g_2_pix_alloc[256];
-		g_2_pix_alloc[i+512] = g_2_pix_alloc[511];
-		b_2_pix_alloc[i] = b_2_pix_alloc[256];
-		b_2_pix_alloc[i+512] = b_2_pix_alloc[511];
+		swdata->chroma[i].red = r_2_pix + size*(256 + (419*c)/299);
+		swdata->chroma[i].green = g_2_pix + size*(256 - (299*c)/419);
+		swdata->chroma[i].green_cb = -size*((114*c)/331);
+		swdata->chroma[i].blue = b_2_pix + size*(256 + (587*c)/331);
 	}
 
 	/* You have chosen wisely... */
-	switch (format) {
-	    case SDL_YV12_OVERLAY:
-	    case SDL_IYUV_OVERLAY:
-		if ( display->format->BytesPerPixel == 2 ) {
-#if (__GNUC__ > 2) && defined(__i386__) && __OPTIMIZE__ && SDL_ASSEMBLY_ROUTINES
-			/* inline assembly functions */
-			if ( SDL_HasMMX() && (Rmask == 0xF800) &&
-			                     (Gmask == 0x07E0) &&
-				             (Bmask == 0x001F) &&
-			                     (width & 15) == 0) {
-/*printf("Using MMX 16-bit 565 dither\n");*/
-				swdata->Display1X = Color565DitherYV12MMX1X;
-			} else {
-/*printf("Using C 16-bit dither\n");*/
-				swdata->Display1X = Color16DitherYV12Mod1X;
-			}
-#else
+	if ( display->format->BytesPerPixel == 2 ) {
+		if ( format == SDL_YV12_OVERLAY || format == SDL_IYUV_OVERLAY ) {
 			swdata->Display1X = Color16DitherYV12Mod1X;
-#endif
 			swdata->Display2X = Color16DitherYV12Mod2X;
-		}
-		if ( display->format->BytesPerPixel == 3 ) {
-			swdata->Display1X = Color24DitherYV12Mod1X;
-			swdata->Display2X = Color24DitherYV12Mod2X;
-		}
-		if ( display->format->BytesPerPixel == 4 ) {
-#if (__GNUC__ > 2) && defined(__i386__) && __OPTIMIZE__ && SDL_ASSEMBLY_ROUTINES
-			/* inline assembly functions */
-			if ( SDL_HasMMX() && (Rmask == 0x00FF0000) &&
-			                     (Gmask == 0x0000FF00) &&
-				             (Bmask == 0x000000FF) && 
-			                     (width & 15) == 0) {
-/*printf("Using MMX 32-bit dither\n");*/
-				swdata->Display1X = ColorRGBDitherYV12MMX1X;
-			} else {
-/*printf("Using C 32-bit dither\n");*/
-				swdata->Display1X = Color32DitherYV12Mod1X;
-			}
-#else
-			swdata->Display1X = Color32DitherYV12Mod1X;
-#endif
-			swdata->Display2X = Color32DitherYV12Mod2X;
-		}
-		break;
-	    case SDL_YUY2_OVERLAY:
-	    case SDL_UYVY_OVERLAY:
-	    case SDL_YVYU_OVERLAY:
-		if ( display->format->BytesPerPixel == 2 ) {
+		} else {
 			swdata->Display1X = Color16DitherYUY2Mod1X;
 			swdata->Display2X = Color16DitherYUY2Mod2X;
 		}
-		if ( display->format->BytesPerPixel == 3 ) {
-			swdata->Display1X = Color24DitherYUY2Mod1X;
-			swdata->Display2X = Color24DitherYUY2Mod2X;
-		}
-		if ( display->format->BytesPerPixel == 4 ) {
-			swdata->Display1X = Color32DitherYUY2Mod1X;
-			swdata->Display2X = Color32DitherYUY2Mod2X;
-		}
-		break;
-	    default:
-		/* We should never get here (caught above) */
-		break;
+	} else if ( display->format->BytesPerPixel == 3 ) {
+		swdata->Display1X = Color24DitherMod1X;
+		swdata->Display2X = Color24DitherMod2X;
+	} else {
+		swdata->Display1X = Color32DitherMod1X;
+		swdata->Display2X = Color32DitherMod2X;
 	}
 
 	/* Find the pitch and offset values for the overlay */
@@ -1170,9 +816,8 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 	int stretch;
 	int scale_2x;
 	SDL_Surface *display;
-	Uint8 *lum, *Cr, *Cb;
+	yuv_source source;
 	Uint8 *dstp;
-	int mod;
 
 	swdata = overlay->hwdata;
 	stretch = 0;
@@ -1210,31 +855,34 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 	} else {
 		display = swdata->display;
 	}
+	source.rows = overlay->h;
+	source.cols = overlay->w;
+	source.pitch = overlay->pitches[0];
+	source.planar = 0;
+	source.lum = overlay->pixels[0];
 	switch (overlay->format) {
 	    case SDL_YV12_OVERLAY:
-		lum = overlay->pixels[0];
-		Cr =  overlay->pixels[1];
-		Cb =  overlay->pixels[2];
+		source.planar = 1;
+		source.cr = overlay->pixels[1];
+		source.cb = overlay->pixels[2];
 		break;
 	    case SDL_IYUV_OVERLAY:
-		lum = overlay->pixels[0];
-		Cr =  overlay->pixels[2];
-		Cb =  overlay->pixels[1];
+		source.planar = 1;
+		source.cr = overlay->pixels[2];
+		source.cb = overlay->pixels[1];
 		break;
 	    case SDL_YUY2_OVERLAY:
-		lum = overlay->pixels[0];
-		Cr = lum + 3;
-		Cb = lum + 1;
+		source.cr = source.lum + 3;
+		source.cb = source.lum + 1;
 		break;
 	    case SDL_UYVY_OVERLAY:
-		lum = overlay->pixels[0]+1;
-		Cr = lum + 1;
-		Cb = lum - 1;
+		source.cr = source.lum + 2;
+		source.cb = source.lum;
+		++source.lum;
 		break;
 	    case SDL_YVYU_OVERLAY:
-		lum = overlay->pixels[0];
-		Cr = lum + 1;
-		Cb = lum + 3;
+		source.cr = source.lum + 1;
+		source.cb = source.lum + 3;
 		break;
 	    default:
 		SDL_SetError("Unsupported YUV format in blit");
@@ -1252,16 +900,10 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 			+ dst->x * display->format->BytesPerPixel
 			+ dst->y * display->pitch;
 	}
-	mod = (display->pitch / display->format->BytesPerPixel);
-
 	if ( scale_2x ) {
-		mod -= (overlay->w * 2);
-		swdata->Display2X(swdata->colortab, swdata->rgb_2_pix,
-		                  lum, Cr, Cb, dstp, overlay->h, overlay->w, mod);
+		swdata->Display2X(swdata->chroma, &source, dstp, display->pitch);
 	} else {
-		mod -= overlay->w;
-		swdata->Display1X(swdata->colortab, swdata->rgb_2_pix,
-		                  lum, Cr, Cb, dstp, overlay->h, overlay->w, mod);
+		swdata->Display1X(swdata->chroma, &source, dstp, display->pitch);
 	}
 	if ( SDL_MUSTLOCK(display) ) {
 		SDL_UnlockSurface(display);
@@ -1287,8 +929,8 @@ void SDL_FreeYUV_SW(_THIS, SDL_Overlay *overlay)
 		if ( swdata->pixels ) {
 			SDL_free(swdata->pixels);
 		}
-		if ( swdata->colortab ) {
-			SDL_free(swdata->colortab);
+		if ( swdata->chroma ) {
+			SDL_free(swdata->chroma);
 		}
 		if ( swdata->rgb_2_pix ) {
 			SDL_free(swdata->rgb_2_pix);
