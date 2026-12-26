@@ -370,6 +370,7 @@ static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swa
 		for (i = 0; i < numrects; i++)
 		{	
 			int start = (rects[i].y * 320) + rects[i].x;
+			int width = rects[i].w;
 			int rows = rects[i].h;
 
 #ifdef MPU_JZ4740
@@ -383,9 +384,15 @@ static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swa
 			tempDispBuff16 += start;
 			tempDrawBuff16 += start;
 
+			/* Whole lines follow each other in memory */
+			if (width == 320)
+			{
+				width *= rows;
+				rows = 1;
+			}
 			while (rows > 0)
 			{
-				SDL_memcpy(tempDispBuff16, tempDrawBuff16, rects[i].w * 2);
+				SDL_memcpy(tempDispBuff16, tempDrawBuff16, width * 2);
 				tempDispBuff16 += 320;
 				tempDrawBuff16 += 320;
 				rows--;
