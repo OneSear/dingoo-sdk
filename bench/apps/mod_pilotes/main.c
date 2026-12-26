@@ -1,8 +1,10 @@
 /* MikMod employé directement, sans SDL_mixer : MikMod_RegisterAllDrivers(), que le mode d'emploi de MikMod demande d'appeler,
  * doit se lier et choisir le pilote muet. L'application demande alors elle-même le son de test.mod, puis fait avancer le
- * morceau avec MikMod_Update(). Les deux mélangeurs jouent aussi des boucles difficiles. */
+ * morceau avec MikMod_Update(). Les deux mélangeurs jouent aussi des boucles difficiles. Un échantillon coupé par la fin du
+ * fichier doit se terminer par du silence. */
 #include "bench.h"
 #include <mikmod.h>
+#include <stdio.h>
 
 static SBYTE sound[2 * 22050]; /* une demi-seconde */
 
@@ -30,10 +32,51 @@ static void loops(const SAMPLE* s) {
 		out(2, " FAUX (obtenu "), outu(2, left, 0), out(2, " apres la fin, attendu moins de 100)\n");
 }
 
+/* Un fichier qui s'arrête à end */
+static FILE* file;
+static long end;
+static BOOL cut_eof(MREADER* r) { return ftell(file) >= end; }
+static BOOL cut_read(MREADER* r, void* data, size_t size) {
+	size_t left = end - ftell(file);
+	return fread(data, 1, size < left ? size : left, file) == size;
+}
+static int cut_get(MREADER* r) { return cut_eof(r) ? EOF : fgetc(file); }
+static BOOL cut_seek(MREADER* r, long offset, int whence) { return fseek(file, offset + (whence == SEEK_END ? end : 0), whence == SEEK_END ? SEEK_SET : whence); }
+static long cut_tell(MREADER* r) { return ftell(file); }
+
+/* Coupe test.mod après 3000 valeurs de son dernier échantillon, de length valeurs, puis joue la suite de cet échantillon */
+static void cut(int last, ULONG length) {
+	MREADER reader = {cut_seek, cut_tell, cut_read, cut_get, cut_eof};
+	MODULE* module;
+	int i, loudest = 0;
+
+	file = fopen("test.mod", "rb");
+	fseek(file, 0, SEEK_END);
+	end = ftell(file) - length + 3000;
+	rewind(file);
+	module = Player_LoadGeneric(&reader, 64, 0);
+	fclose(file);
+	if(module) {
+		const SAMPLE* s = &module->samples[last];
+		VC_VoicePlay(0, s->handle, 3000, length, 0, 0, 0);
+		VC_VoiceSetFrequency(0, md_mixfreq);
+		VC_VoiceSetVolume(0, 256);
+		VC_WriteBytes(sound, 1000 * 4);
+		for(i = 0; i < 1000 * 4; i++)
+			loudest |= sound[i];
+		Player_Free(module);
+	}
+	if(module && !loudest)
+		out(2, " ok\n");
+	else
+		out(2, module ? " FAUX (obtenu du bruit, attendu du silence)\n" : " FAUX (obtenu une erreur, attendu du silence)\n");
+}
+
 int main(void) {
 	const SWORD* s = (const SWORD*)sound;
 	MODULE* module;
-	int i, loudest = 0, time = 0;
+	int i, loudest = 0, time = 0, last;
+	ULONG length;
 
 	MikMod_RegisterAllDrivers();
 	MikMod_RegisterAllLoaders();
@@ -64,7 +107,13 @@ int main(void) {
 	if(module) {
 		out(2, "boucle a l'envers, pas plus grand que la boucle :");
 		loops(module->samples);
+		last = module->numsmp - 1;
+		while(!module->samples[last].length)
+			last--;
+		length = module->samples[last].length;
 		Player_Free(module);
+		out(2, "echantillon coupe par la fin du fichier :");
+		cut(last, length);
 	}
 	MikMod_Exit();
 	md_mode |= DMODE_HQMIXER;

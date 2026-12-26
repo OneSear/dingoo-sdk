@@ -266,6 +266,8 @@ static BOOL SL_LoadInternal(void* buffer,UWORD infmt,UWORD outfmt,int scalefacto
 				SBYTE *src;
 				SWORD *dest;
 
+				/* what is missing at the end of the file is silent */
+				memset(sl_buffer,0,sizeof(SBYTE)*stodo);
 				reader->Read(reader,sl_buffer,sizeof(SBYTE)*stodo);
 				src = (SBYTE*)sl_buffer;
 				dest  = sl_buffer;
