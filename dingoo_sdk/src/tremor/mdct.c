@@ -332,8 +332,8 @@ STIN int bitrev12(int x){
 }
 
 /* the odd and the even values of in[0..n2) give the two halves of
-   out[0..n2) */
-STIN void mdct_rotate_in(DATA_TYPE *in,DATA_TYPE *out,int n2,int step){
+   out[0..n2).  in[last] and the values after it are zeros */
+STIN void mdct_rotate_in(DATA_TYPE *in,int last,DATA_TYPE *out,int n2,int step){
 
   DATA_TYPE *iX  = in+n2;
   DATA_TYPE *oX1 = out+(n2>>1);
@@ -341,6 +341,16 @@ STIN void mdct_rotate_in(DATA_TYPE *in,DATA_TYPE *out,int n2,int step){
   LOOKUP_T  *T0  = sincos_lookup0;
   LOOKUP_T  *T1  = T0+1;
   LOOKUP_T  *end = T0+1024;
+
+  while(iX-8>=in+last && T0+2*step!=end){
+    iX-=8;
+    oX1-=4;
+    oX1[0]=oX1[1]=oX1[2]=oX1[3]=0;
+    oX2[0]=oX2[1]=oX2[2]=oX2[3]=0;
+    oX2+=4;
+    T0+=2*step;
+    T1+=2*step;
+  }
 
   do{
 #ifdef MIPS_LOOPS
@@ -628,7 +638,7 @@ STIN void mdct_rotate_long(DATA_TYPE *iX,DATA_TYPE *out,int n4,int step){
    out[n/2-1-i]; right[i] is out[n*3/4+i], and out[n*3/4-1-i] (i in [0..n/4)).
    in[] is lost, and work holds n/2 values.  left and right can lie in in[],
    but not in work[] */
-void mdct_backward_half(int n, DATA_TYPE *in, DATA_TYPE *work,
+void mdct_backward_half(int n, DATA_TYPE *in, int end, DATA_TYPE *work,
 			DATA_TYPE *left, DATA_TYPE *right){
   int n2=n>>1;
   int n4=n>>2;
@@ -639,7 +649,7 @@ void mdct_backward_half(int n, DATA_TYPE *in, DATA_TYPE *work,
   shift=13-shift;
   step=2<<shift;
 
-  mdct_rotate_in(in,work,n2,step);
+  mdct_rotate_in(in,end,work,n2,step);
   mdct_butterflies(work,n2,shift);
 
   if(step>=8)
@@ -657,7 +667,7 @@ void mdct_backward(int n, DATA_TYPE *in, DATA_TYPE *out){
   int n4=n>>2;
   int i;
 
-  mdct_backward_half(n,in,out+n2,out,out+n4);
+  mdct_backward_half(n,in,n2,out+n2,out,out+n4);
 
   for(i=0;i<n4;i++)
     out[n2+n4-1-i]=out[n2+n4+i]=out[n4+i];

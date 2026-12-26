@@ -36,7 +36,7 @@
 
 extern void mdct_forward(int n, DATA_TYPE *in, DATA_TYPE *out);
 extern void mdct_backward(int n, DATA_TYPE *in, DATA_TYPE *out);
-extern void mdct_backward_half(int n, DATA_TYPE *in, DATA_TYPE *work,
+extern void mdct_backward_half(int n, DATA_TYPE *in, int end, DATA_TYPE *work,
 			       DATA_TYPE *left, DATA_TYPE *right);
 
 #endif

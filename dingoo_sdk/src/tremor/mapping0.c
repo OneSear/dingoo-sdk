@@ -176,6 +176,15 @@ static vorbis_info_mapping *mapping0_unpack(vorbis_info *vi,oggpack_buffer *opb)
   return(NULL);
 }
 
+/* the zeros at the end of a spectrum of n values are left out */
+static int spectrum_end(const ogg_int32_t *pcm,int n){
+  const ogg_int32_t *end=pcm+n;
+
+  while(end>pcm && !(end[-1]|end[-2]|end[-3]|end[-4]|
+		     end[-5]|end[-6]|end[-7]|end[-8]))end-=8;
+  return(end-pcm);
+}
+
 static int seq=0;
 static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
   vorbis_dsp_state     *vd=vb->vd;
@@ -192,6 +201,7 @@ static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
   int    *zerobundle=(int *)alloca(sizeof(*zerobundle)*vi->channels);
   
   int   *nonzero  =(int *)alloca(sizeof(*nonzero)*vi->channels);
+  int   *end      =(int *)alloca(sizeof(*end)*vi->channels);
   void **floormemo=(void **)alloca(sizeof(*floormemo)*vi->channels);
   
   /* time domain information decode (note that applying the
@@ -240,32 +250,24 @@ static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
   //for(j=0;j<vi->channels;j++)
   //_analysis_output("coupled",seq+j,vb->pcm[j],-8,n/2,0,0);
 
+  for(i=0;i<vi->channels;i++)
+    end[i]=spectrum_end(vb->pcm[i],n/2);
 
   /* channel coupling */
   for(i=info->coupling_steps-1;i>=0;i--){
-    ogg_int32_t *pcmM=vb->pcm[info->coupling_mag[i]];
-    ogg_int32_t *pcmA=vb->pcm[info->coupling_ang[i]];
+    int m=info->coupling_mag[i];
+    int a=info->coupling_ang[i];
+    ogg_int32_t *pcmM=vb->pcm[m];
+    ogg_int32_t *pcmA=vb->pcm[a];
     
-    for(j=0;j<n/2;j++){
+    end[m]=end[a]=max(end[m],end[a]);
+    for(j=0;j<end[m];j++){
       ogg_int32_t mag=pcmM[j];
       ogg_int32_t ang=pcmA[j];
+      ogg_int32_t dif=(mag>0?ang:-ang);
       
-      if(mag>0)
-	if(ang>0){
-	  pcmM[j]=mag;
-	  pcmA[j]=mag-ang;
-	}else{
-	  pcmA[j]=mag;
-	  pcmM[j]=mag+ang;
-	}
-      else
-	if(ang>0){
-	  pcmM[j]=mag;
-	  pcmA[j]=mag+ang;
-	}else{
-	  pcmA[j]=mag;
-	  pcmM[j]=mag-ang;
-	}
+      pcmM[j]=(ang>0?mag:mag+dif);
+      pcmA[j]=(ang>0?mag-dif:mag);
     }
   }
 
@@ -277,7 +279,7 @@ static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
     ogg_int32_t *pcm=vb->pcm[i];
     int submap=info->chmuxlist[i];
     look->floor_func[submap]->
-      inverse2(vb,look->floor_look[submap],floormemo[i],pcm);
+      inverse2(vb,look->floor_look[submap],floormemo[i],pcm,end[i]);
   }
 
   //for(j=0;j<vi->channels;j++)
@@ -290,7 +292,7 @@ static int mapping0_inverse(vorbis_block *vb,vorbis_look_mapping *l){
       ogg_int32_t *left=b->halves+(3*i+1)*quarter;
       ogg_int32_t *right=left+(b->turn?quarter:-quarter);
       if(floormemo[i])
-	mdct_backward_half(n,vb->pcm[i],b->work,left,right);
+	mdct_backward_half(n,vb->pcm[i],end[i],b->work,left,right);
       else{
 	memset(left,0,sizeof(*left)*n/4);
 	memset(right,0,sizeof(*right)*n/4);

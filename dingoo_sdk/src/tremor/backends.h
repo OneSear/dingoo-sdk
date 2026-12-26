@@ -39,7 +39,7 @@ typedef struct{
   void (*free_look) (vorbis_look_floor *);
   void *(*inverse1)  (struct vorbis_block *,vorbis_look_floor *);
   int   (*inverse2)  (struct vorbis_block *,vorbis_look_floor *,
-		     void *buffer,ogg_int32_t *);
+		     void *buffer,ogg_int32_t *,int n);
 } vorbis_func_floor;
 
 typedef struct{
