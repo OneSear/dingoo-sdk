@@ -2206,7 +2206,7 @@ static void BlitNtoNKey(SDL_BlitInfo *info)
 }
 
 /* The same from 24 or 32-bit pixels, with 8 bits per component, to RGB 5-6-5 */
-static void BlitRGB888to565Key(SDL_BlitInfo *info)
+static __inline__ void ConvertRGB888to565(SDL_BlitInfo *info, int keyed)
 {
 	int width = info->d_width;
 	int height = info->d_height;
@@ -2230,7 +2230,7 @@ static void BlitRGB888to565Key(SDL_BlitInfo *info)
 				Pixel = *(Uint32 *)src;
 			else
 				Pixel = src[0] | src[1] << 8 | src[2] << 16;
-			if ( (Pixel & rgbmask) != ckey )
+			if ( !keyed || (Pixel & rgbmask) != ckey )
 				*dst = (Pixel >> rshift & 0x1f) << 11 |
 				       (Pixel >> gshift & 0x3f) << 5 |
 				       (Pixel >> bshift & 0x1f);
@@ -2238,6 +2238,25 @@ static void BlitRGB888to565Key(SDL_BlitInfo *info)
 		src += srcskip;
 		dst += dstskip;
 	}
+}
+
+static void BlitRGB888to565(SDL_BlitInfo *info)
+{
+	ConvertRGB888to565(info, 0);
+}
+
+static void BlitRGB888to565Key(SDL_BlitInfo *info)
+{
+	ConvertRGB888to565(info, 1);
+}
+
+/* Can ConvertRGB888to565() draw these pixels? */
+static int IsRGB888to565(SDL_PixelFormat *srcfmt, SDL_PixelFormat *dstfmt)
+{
+	return srcfmt->BytesPerPixel >= 3 && IS_RGB565(dstfmt) &&
+	       srcfmt->Rmask >> srcfmt->Rshift == 0xff &&
+	       srcfmt->Gmask >> srcfmt->Gshift == 0xff &&
+	       srcfmt->Bmask >> srcfmt->Bshift == 0xff && !dstfmt->Amask;
 }
 
 static void BlitNtoNKeyCopyAlpha(SDL_BlitInfo *info)
@@ -2425,10 +2444,7 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
         } else
 #endif
 
-		if(srcfmt->BytesPerPixel >= 3 && IS_RGB565(dstfmt) &&
-		   srcfmt->Rmask >> srcfmt->Rshift == 0xff &&
-		   srcfmt->Gmask >> srcfmt->Gshift == 0xff &&
-		   srcfmt->Bmask >> srcfmt->Bshift == 0xff && !dstfmt->Amask)
+		if(IsRGB888to565(srcfmt, dstfmt))
 		    return BlitRGB888to565Key;
 		else if(srcfmt->Amask && dstfmt->Amask)
 		    return BlitNtoNKeyCopyAlpha;
@@ -2485,6 +2501,8 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 			     srcfmt->Gmask == dstfmt->Gmask &&
 			     srcfmt->Bmask == dstfmt->Bmask ) {
 				blitfun = Blit4to4MaskAlpha;
+			} else if ( IsRGB888to565(srcfmt, dstfmt) ) {
+				blitfun = BlitRGB888to565;
 			} else if ( a_need == COPY_ALPHA ) {
 			    blitfun = BlitNtoNCopyAlpha;
 			}
