@@ -73,6 +73,7 @@
 #endif
 #include <png.h>
 #include <dingoo/cache.h>
+#include <dingoo/fastblit.h>
 
 
 static struct {
@@ -362,7 +363,7 @@ static SDL_Surface *IMG_AllocSurface(int width, int height, int depth,
 	if ( width >= 16384 || height >= 65536 ) {
 		return(NULL);
 	}
-	pixels = (Uint8 *)malloc(height*pitch);
+	pixels = (Uint8 *)__image_malloc(height*pitch);
 	if ( pixels == NULL ) {
 		return(NULL);
 	}

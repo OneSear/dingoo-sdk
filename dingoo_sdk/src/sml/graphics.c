@@ -54,7 +54,7 @@ static void _gfx_fill(gfx_color* outDest, gfx_color inColor, int32_t inCount) {
 
 	_gfx_word_t* tempDest  = (_gfx_word_t*)outDest;
 	int32_t      tempCount = ((inCount * sizeof(gfx_color)) >> 2);
-	if(tempCount >= (DCACHE_PREPARE_MIN >> 2)) {
+	if(tempCount >= ((DCACHE_LINE_SIZE * 2) >> 2)) {
 		for(; (uintptr_t)tempDest & (DCACHE_LINE_SIZE - 1); tempCount--)
 			*(tempDest++) = tempColor;
 		for(; tempCount >= 8; tempCount -= 8, tempDest += 8) {
@@ -354,12 +354,13 @@ void gfx_render_target_swap() {
 
 
 gfx_texture* gfx_tex_allocate(uint32_t width, uint32_t height) {
-	gfx_texture* tempTexture = NULL;
-	tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + (width * height * sizeof(gfx_color)));
+	uint32_t     tempSize    = (width * height * sizeof(gfx_color));
+	uint32_t     tempAlign   = (tempSize >= IMAGE_ALIGN_MIN ? (DCACHE_LINE_SIZE - 1) : 0);
+	gfx_texture* tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + tempAlign + tempSize);
 	if (tempTexture == NULL) {
 		return NULL;
 	}
-	tempTexture->address = (void*)((uintptr_t)tempTexture + sizeof(gfx_texture));
+	tempTexture->address = (void*)(((uintptr_t)tempTexture + sizeof(gfx_texture) + tempAlign) & ~tempAlign);
 	tempTexture->width = width;
 	tempTexture->height = height;
 

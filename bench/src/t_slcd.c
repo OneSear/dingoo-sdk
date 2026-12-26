@@ -59,7 +59,9 @@ int sys_judge_event(void* e) {
 	return quit ? -1 : 0;
 }
 void _kbd_get_status(u32* keys) { keys[0] = keys[1] = keys[2] = 0; }
+#ifdef ORIGINAL /* dans ctype.h ensuite */
 int isdigit(int c) { return c >= '0' && c <= '9'; }
+#endif
 
 /* ---- Le pilote, puis l'exemple. Le type de surface qu'il demande devient réglable. */
 #include "SDL_slcd_video.c"

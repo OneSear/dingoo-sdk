@@ -78,9 +78,9 @@ $B/o/$1/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@$(CC412) $(call SDKOPT,$1) $(INC_$1) $$(OPTIONS) $(EXTRA) -c $$< -o $$@
 endef
 $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call object_rules,$v,$d))))
-# Fichiers que les Makefiles du SDK compilent avec d'autres options. t_snd.c contient sound.c.
+# Fichiers que les Makefiles du SDK compilent avec d'autres options
 $B/o/apres/string.o: OPTIONS := -O3
-$(patsubst %,$B/o/apres/%.o,sound t_snd fixmath): OPTIONS := -O3 -finline-functions
+$B/o/apres/fixmath.o: OPTIONS := -O3 -finline-functions
 
 # $(call asm_rules,version)
 define asm_rules
@@ -492,6 +492,13 @@ $B/out/exemple_$1.txt: $(FULL)/samples/$1/.stamp $(wildcard apps/exemple_$1/*) $
 	@echo "  exemple_$1"
 endef
 $(foreach s,$(patsubst exemple_%,%,$(filter exemple_%,$(APPS))),$(eval $(call sample_rules,$s)))
+# deux_vitesse avec un firmware dont les blocs de mémoire ne commencent pas sur une ligne du cache
+TESTS += deux_decale
+$(eval $(call variant_rules,apres,firmware_decale,src/firmware.c,-DSHIFT=8))
+$B/out/deux_decale.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_decale.o
+$B/out/deux_decale.txt: $B/apps/deux_vitesse/deux_vitesse.app $B/o/apres/start.o $B/o/apres/firmware_decale.o $B/mipsim
+	$(call run_app,deux_decale,$<,$(call shown,apps/deux_vitesse),)
+	@echo "  deux_decale"
 
 # ---------------------------------------------------------------- Commandes
 
@@ -517,10 +524,10 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 
 # Tout ce qui se sert du SDK compilé en entier : l'application de test de ses auteurs (dingoo_sdk/test), avec les bibliothèques
 # entières, puis les exemples et les petites applications de test.
-sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS))
+sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS) deux_decale)
 	@echo "SDK compilé. Son application de test :"
 	@$B/mipsim $B/app
-	@./compare.sh apps $(APPS)
+	@./compare.sh apps $(APPS) deux_decale
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
 $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S stdio_names.S media.S) Makefile

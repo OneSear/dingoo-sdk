@@ -51,13 +51,16 @@ void* _memset(void* d, int v, size_t n) {
 #ifndef FILL
 #define FILL 0xA5
 #endif
+#ifndef SHIFT /* de combien d'octets chaque bloc est décalé par rapport aux lignes du cache */
+#define SHIFT 0
+#endif
 #define HEAP      ((u8*)0x81000000)
 #define HEAP_SIZE (28u << 20)
 #define USED      0x600DB10Cu
 static u32 heap_end, in_use, peak, blocks;
 static void* fw_malloc(u32 n) {
 	u32* head = (u32*)(HEAP + heap_end);
-	u32 size = (n + 32 + 8 + 31) & ~31u;
+	u32 size = (n + 32 + SHIFT + 8 + 31) & ~31u;
 	if(n > HEAP_SIZE) /* plus que la mémoire de la console : c'est à l'application de le voir */
 		return 0;
 	if(heap_end + size > HEAP_SIZE) {
@@ -72,13 +75,13 @@ static void* fw_malloc(u32 n) {
 	in_use += n;
 	if(in_use > peak)
 		peak = in_use;
-	return head + 8;
+	return (u8*)(head + 8) + SHIFT;
 }
 static void fw_free(void* p) {
-	u32 *head = (u32*)p - 8, i;
+	u32 *head = (u32*)((u8*)p - SHIFT) - 8, i;
 	if(!p)
 		return;
-	if((u8*)p < HEAP || (u8*)p >= HEAP + heap_end || ((u32)p & 31) || head[1] != USED) {
+	if((u8*)p < HEAP || (u8*)p >= HEAP + heap_end || ((u32)head & 31) || head[1] != USED) {
 		check(false, "free() d'un bloc inconnu");
 		return;
 	}
@@ -91,7 +94,7 @@ static void fw_free(void* p) {
 static void* fw_realloc(void* p, u32 n) {
 	u8* q = fw_malloc(n);
 	if(p && q) {
-		u32 old = ((u32*)p)[-8];
+		u32 old = ((u32*)((u8*)p - SHIFT))[-8];
 		_memcpy(q, p, old < n ? old : n);
 		fw_free(p);
 	}

@@ -2,6 +2,7 @@
 #include <string.h>
 #include <dingoo/slcd.h>
 #include <dingoo/cache.h>
+#include <dingoo/fastblit.h>
 #include <sml/display.h>
 
 #define SCREEN_WIDTH  320
@@ -217,11 +218,13 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 	} else {
 		// Without a buffer from the application, DISPLAY_BUFFER_STATIC has no effect.
 		tempDisplay->flags &= ~DISPLAY_BUFFER_STATIC;
-		tempDisplay->buffer = calloc(_display_buffer_size(tempDisplay), 1);
+		size_t tempSize = _display_buffer_size(tempDisplay);
+		tempDisplay->buffer = __image_malloc(tempSize);
 		if(tempDisplay->buffer == NULL) {
 			display_delete(tempDisplay);
 			return NULL;
 		}
+		memset(tempDisplay->buffer, 0, tempSize);
 	}
 
 	return tempDisplay;

@@ -36,6 +36,7 @@
 
 #include <dingoo/slcd.h>
 #include <dingoo/cache.h>
+#include <dingoo/fastblit.h>
 
 #ifdef MPU_JZ4740
 #include <dingoo/jz4740.h>
@@ -210,7 +211,8 @@ SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
 	/* The size never changes, so later calls keep the first buffer. It must not be freed here:
 	   once swapped by SLCD_display_rects(), it is the frame buffer of the firmware. */
 	if ( ! this->hidden->buffer ) {
-		this->hidden->buffer = SDL_malloc(width * height * (bpp / 8));
+		/* The DMA sends it to the screen by blocks of 16 bytes */
+		this->hidden->buffer = memalign(DCACHE_LINE_SIZE, width * height * (bpp / 8));
 	}
 	if ( ! this->hidden->buffer ) {
 		SDL_SetError("Couldn't allocate buffer for requested mode");
@@ -370,8 +372,6 @@ static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swa
 		for (i = 0; i < numrects; i++)
 		{	
 			int start = (rects[i].y * 320) + rects[i].x;
-			int width = rects[i].w;
-			int rows = rects[i].h;
 
 #ifdef MPU_JZ4740
 			uint16_t* tempDispBuff16 = (uint16_t*)lcd_frame;
@@ -381,22 +381,8 @@ static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swa
 
 			uint16_t* tempDrawBuff16 = (uint16_t*)(this->hidden->buffer);
 
-			tempDispBuff16 += start;
-			tempDrawBuff16 += start;
-
-			/* Whole lines follow each other in memory */
-			if (width == 320)
-			{
-				width *= rows;
-				rows = 1;
-			}
-			while (rows > 0)
-			{
-				SDL_memcpy(tempDispBuff16, tempDrawBuff16, width * 2);
-				tempDispBuff16 += 320;
-				tempDrawBuff16 += 320;
-				rows--;
-			}
+			__copy_16bit_image(tempDispBuff16 + start, tempDrawBuff16 + start,
+			                   rects[i].w, rects[i].h, 320 * 2, 320 * 2);
 		}
 
 #ifdef MPU_JZ4740

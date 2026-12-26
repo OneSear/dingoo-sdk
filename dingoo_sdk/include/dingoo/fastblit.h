@@ -1,12 +1,24 @@
 #ifndef __fastblit_h__
 #define __fastblit_h__
 
+#include <malloc.h>
 #include <string.h>
 #include <dingoo/cache.h>
 #include <dingoo/fastmem.h>
 
 // Copies images of 16-bit pixels. Most often, neither the image nor the part of the screen that it covers are in the cache: while
 // a row is copied, the next one is read from memory. Nothing past the last row is asked for: the DMA may be writing there.
+
+// Images from this size, in bytes, start on a cache line: parts of them, such as tiles, then cover fewer lines.
+#define IMAGE_ALIGN_MIN 4096
+
+// Memory for the pixels of an image, to give back with free().
+static __inline__ void* __image_malloc(size_t inSize) {
+	void* tempOut = NULL;
+	if(inSize >= IMAGE_ALIGN_MIN)
+		tempOut = memalign(DCACHE_LINE_SIZE, inSize);
+	return (tempOut != NULL ? tempOut : malloc(inSize)); // Any address will do if there is little memory left.
+}
 
 // Do these blocks of memory have nothing in common? The cache lines that an image covers may then be reserved with
 // __dcache_line_prepare(), instead of being read.
