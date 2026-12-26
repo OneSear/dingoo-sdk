@@ -25,6 +25,10 @@
 
 # include "global.h"
 
+# if defined(MPU_JZ4740)
+#  include <dingoo/cache.h>
+# endif
+
 # include "fixed.h"
 # include "frame.h"
 # include "synth.h"
@@ -375,49 +379,238 @@ mad_fixed_t const D[17][32] = {
 # if defined(ASO_SYNTH)
 void synth_full(struct mad_synth *, struct mad_frame const *,
 		unsigned int, unsigned int);
-# else
-# if defined(FPM_MIPS) && defined(HAVE_MADD_ASM) && !defined(OPT_SSO)
+# elif defined(MPU_JZ4740) && defined(HAVE_MADD_ASM) && !defined(OPT_SSO)
 /*
- * One sample: the eight values of fe by those of de, then plus (madd) or minus
- * (msub) the eight values of fo by those of dd.  A product can start every four
- * cycles: just the time to load the two values that it will use later.
+ * NAME:	synth_window()
+ * DESCRIPTION:	compute 32 samples: the values of the filter by the window D[]
+ *
+ * A product can start every four cycles, and a value read from memory can be
+ * used after four cycles.  So each product (MAC) goes with the two reads of the
+ * product after the next one, and with one instruction of something else: the
+ * rounding and the writing of the previous sample, the pointers, or the cache
+ * for the next call.  This reads next[] ahead, and reserves the lines from
+ * line to last, which the next samples will fill, without reading them.
  */
-#  define SYNTH_MAC(op, x, y, i, from, o, table)  \
-	    #op "	%" #x ",%" #y "\n\t"  \
-	    "lw	%" #x "," #i "(%" #from ")\n\t"  \
-	    "lw	%" #y "," #o "(%" #table ")\n\t"
-#  define SYNTH_SUM(hi, lo, op, fe, de, fo, dd,  \
-		    o0, o1, o2, o3, o4, o5, o6, o7)  \
-    do { mad_fixed_t __a, __b, __c, __d;  \
-       asm ("lw	%2,0(%6)\n\t"  \
-	    "lw	%3," #o0 "(%7)\n\t"  \
-	    "lw	%4,4(%6)\n\t"  \
-	    "lw	%5," #o1 "(%7)\n\t"  \
-	    SYNTH_MAC(mult, 2, 3,  8, 6, o2, 7)  \
-	    SYNTH_MAC(madd, 4, 5, 12, 6, o3, 7)  \
-	    SYNTH_MAC(madd, 2, 3, 16, 6, o4, 7)  \
-	    SYNTH_MAC(madd, 4, 5, 20, 6, o5, 7)  \
-	    SYNTH_MAC(madd, 2, 3, 24, 6, o6, 7)  \
-	    SYNTH_MAC(madd, 4, 5, 28, 6, o7, 7)  \
-	    SYNTH_MAC(madd, 2, 3,  0, 8, o0, 9)  \
-	    SYNTH_MAC(madd, 4, 5,  4, 8, o1, 9)  \
-	    SYNTH_MAC(op, 2, 3,  8, 8, o2, 9)  \
-	    SYNTH_MAC(op, 4, 5, 12, 8, o3, 9)  \
-	    SYNTH_MAC(op, 2, 3, 16, 8, o4, 9)  \
-	    SYNTH_MAC(op, 4, 5, 20, 8, o5, 9)  \
-	    SYNTH_MAC(op, 2, 3, 24, 8, o6, 9)  \
-	    SYNTH_MAC(op, 4, 5, 28, 8, o7, 9)  \
-	    #op "	%2,%3\n\t"  \
-	    #op "	%4,%5\n\t"  \
-	    "mfhi	%0\n\t"  \
-	    "mflo	%1"  \
-	    : "=&r" (hi), "=&r" (lo),  \
-	      "=&r" (__a), "=&r" (__b), "=&r" (__c), "=&r" (__d)  \
-	    : "r" (fe), "r" (de), "r" (fo), "r" (dd)  \
-	    : "hi", "lo", "memory");  \
-    } while (0)
-# endif
+#  define MAC(op, x, y, from_x, from_y, other)  \
+	    op "	%[" #x "],%[" #y "]\n\t"  \
+	    "lw	%[" #x "]," from_x "\n\t"  \
+	    "lw	%[" #y "]," from_y "\n\t"  \
+	    other "\n\t"
+#  define FE(i)	#i "*4(%[fe])"
+#  define FX(i)	#i "*4(%[fx])"
+#  define FO(i)	#i "*4(%[fo])"
+#  define D1(i)	#i "*4(%[d1])"
+#  define D2(i)	#i "*4(%[d2])"
+#  define D3(i)	#i "*4(%[d3])"
+#  define D4(i)	#i "*4(%[d4])"
 
+	/* sample = (((hi << 17) | (lo >> 15)) + 1) >> 1 */
+#  define ROUND1	"sll	%[hi],%[hi],17"
+#  define ROUND2	"srl	%[lo],%[lo],15"
+#  define ROUND3	"or	%[hi],%[hi],%[lo]"
+#  define ROUND4	"addiu	%[hi],%[hi],1"
+#  define ROUND5	"sra	%[hi],%[hi],1"
+
+#  if !defined(NO_PREF4)
+#   define FETCH	"pref	4,0(%[next])"
+#  else
+#   define FETCH	"nop"
+#  endif
+#  if !defined(NO_PREF30)
+#   define RESERVE	"pref	30,0(%[line])"
+#  else
+#   define RESERVE	"nop"
+#  endif
+
+static inline
+void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
+		  mad_fixed_t const *fo, unsigned int pe, unsigned int po,
+		  mad_fixed_t *pcm, mad_fixed_t const *next,
+		  char *line, char *last)
+{
+  mad_fixed_t const *d1, *d2, *d3, *d4, *end;
+  mad_fixed_t *pcm2;
+  mad_fixed_t a, b, c, d, hi, lo;
+
+  d1   = &D[0][pe];
+  d2   = &D[0][po];
+  d3   = &D[1][-pe];	/* D[32 - sb][i] == -D[sb][31 - i] */
+  d4   = &D[1][-po];
+  end  = fe + 16 * 8;
+  pcm2 = pcm + 31;
+
+  asm volatile (
+       ".set	push\n\t"
+       ".set	noreorder\n\t"
+       "lw	%[a]," FE(0) "\n\t"
+       "lw	%[b]," D1(0) "\n\t"
+       "lw	%[c]," FE(1) "\n\t"
+       "lw	%[d]," D1(14) "\n\t"
+       "nop\n\t"
+       "nop\n\t"
+
+       /* sample 0 */
+       MAC("mult", a, b, FE(2),  D1(12), "nop")
+       MAC("madd", c, d, FE(3),  D1(10), "nop")
+       MAC("madd", a, b, FE(4),  D1(8),  "nop")
+       MAC("madd", c, d, FE(5),  D1(6),  "nop")
+       MAC("madd", a, b, FE(6),  D1(4),  "nop")
+       MAC("madd", c, d, FE(7),  D1(2),  "nop")
+       MAC("madd", a, b, FX(0),  D2(0),  "addiu	%[d1],%[d1],32*4")
+       MAC("madd", c, d, FX(1),  D2(14), "addiu	%[fe],%[fe],8*4")
+       MAC("msub", a, b, FX(2),  D2(12), "nop")
+       MAC("msub", c, d, FX(3),  D2(10), "nop")
+       MAC("msub", a, b, FX(4),  D2(8),  "nop")
+       MAC("msub", c, d, FX(5),  D2(6),  "nop")
+       MAC("msub", a, b, FX(6),  D2(4),  "nop")
+       MAC("msub", c, d, FX(7),  D2(2),  "addiu	%[d2],%[d2],32*4")
+       MAC("msub", a, b, FE(0),  D3(15), "nop")
+       MAC("msub", c, d, FE(1),  D3(17), "nop")
+       "mfhi	%[hi]\n"
+
+       "1:	mflo	%[lo]\n\t"
+
+       /* samples 31 to 17 */
+       MAC("mult", a, b, FE(2),  D3(19), ROUND1)
+       MAC("madd", c, d, FE(3),  D3(21), ROUND2)
+       MAC("madd", a, b, FE(4),  D3(23), ROUND3)
+       MAC("madd", c, d, FE(5),  D3(25), ROUND4)
+       MAC("madd", a, b, FE(6),  D3(27), ROUND5)
+       MAC("madd", c, d, FE(7),  D3(29), "sw	%[hi],0(%[pcm])")
+       MAC("madd", a, b, FO(0),  D4(15), "addiu	%[pcm],%[pcm],4")
+       MAC("madd", c, d, FO(1),  D4(17), "addiu	%[d3],%[d3],32*4")
+       MAC("madd", a, b, FO(2),  D4(19), FETCH)
+       MAC("madd", c, d, FO(3),  D4(21), "addiu	%[next],%[next],8")
+       MAC("madd", a, b, FO(4),  D4(23), "nop")
+       MAC("madd", c, d, FO(5),  D4(25), "nop")
+       MAC("madd", a, b, FO(6),  D4(27), "nop")
+       MAC("madd", c, d, FO(7),  D4(29), "addiu	%[d4],%[d4],32*4")
+       MAC("madd", a, b, FE(0),  D1(0),  "nop")
+       MAC("madd", c, d, FE(1),  D1(14), "nop")
+       "mfhi	%[hi]\n\t"
+       "mflo	%[lo]\n\t"
+
+       /* samples 1 to 15 */
+       MAC("mult", a, b, FE(2),  D1(12), ROUND1)
+       MAC("madd", c, d, FE(3),  D1(10), ROUND2)
+       MAC("madd", a, b, FE(4),  D1(8),  ROUND3)
+       MAC("madd", c, d, FE(5),  D1(6),  ROUND4)
+       MAC("madd", a, b, FE(6),  D1(4),  ROUND5)
+       MAC("madd", c, d, FE(7),  D1(2),  "sw	%[hi],0(%[pcm2])")
+       MAC("madd", a, b, FO(0),  D2(0),  "addiu	%[pcm2],%[pcm2],-4")
+       MAC("madd", c, d, FO(1),  D2(14), "addiu	%[d1],%[d1],32*4")
+       MAC("msub", a, b, FO(2),  D2(12), "addiu	%[fe],%[fe],8*4")
+       MAC("msub", c, d, FO(3),  D2(10), RESERVE)
+       MAC("msub", a, b, FO(4),  D2(8),  "addiu	%[line],%[line],32")
+       MAC("msub", c, d, FO(5),  D2(6),  "sltu	%[lo],%[last],%[line]")
+       MAC("msub", a, b, FO(6),  D2(4),  "movn	%[line],%[last],%[lo]")
+       MAC("msub", c, d, FO(7),  D2(2),  "addiu	%[d2],%[d2],32*4")
+       MAC("msub", a, b, FE(0),  D3(15), "addiu	%[fo],%[fo],8*4")
+       MAC("msub", c, d, FE(1),  D3(17), "bne	%[fe],%[end],1b")
+       "mfhi	%[hi]\n\t"
+
+       /* sample 16 */
+       "mflo	%[lo]\n\t"
+       "lw	%[a]," FO(0) "\n\t"
+       "lw	%[b]," D2(0) "\n\t"
+       "lw	%[c]," FO(1) "\n\t"
+       "lw	%[d]," D2(14) "\n\t"
+       ROUND1 "\n\t"
+       MAC("mult", a, b, FO(2),  D2(12), ROUND2)
+       MAC("madd", c, d, FO(3),  D2(10), ROUND3)
+       MAC("madd", a, b, FO(4),  D2(8),  ROUND4)
+       MAC("madd", c, d, FO(5),  D2(6),  ROUND5)
+       MAC("madd", a, b, FO(6),  D2(4),  "sw	%[hi],0(%[pcm])")
+       MAC("madd", c, d, FO(7),  D2(2),  "nop")
+       "madd	%[a],%[b]\n\t"
+       "madd	%[c],%[d]\n\t"
+       "mfhi	%[hi]\n\t"
+       "mflo	%[lo]\n\t"
+       ROUND1 "\n\t"
+       ROUND2 "\n\t"
+       ROUND3 "\n\t"
+       ROUND4 "\n\t"
+       ROUND5 "\n\t"
+       "subu	%[hi],$0,%[hi]\n\t"
+       "sw	%[hi],4(%[pcm])\n\t"
+       ".set	pop"
+       : [fe] "+r" (fe), [fo] "+r" (fo), [d1] "+r" (d1), [d2] "+r" (d2),
+	 [d3] "+r" (d3), [d4] "+r" (d4), [pcm] "+r" (pcm), [pcm2] "+r" (pcm2),
+	 [next] "+r" (next), [line] "+r" (line),
+	 [a] "=&r" (a), [b] "=&r" (b), [c] "=&r" (c), [d] "=&r" (d),
+	 [hi] "=&r" (hi), [lo] "=&r" (lo)
+       : [fx] "r" (fx), [end] "r" (end), [last] "r" (last)
+       : "hi", "lo", "memory");
+}
+
+#  undef MAC
+#  undef FE
+#  undef FX
+#  undef FO
+#  undef D1
+#  undef D2
+#  undef D3
+#  undef D4
+#  undef ROUND1
+#  undef ROUND2
+#  undef ROUND3
+#  undef ROUND4
+#  undef ROUND5
+#  undef FETCH
+#  undef RESERVE
+
+/*
+ * NAME:	synth->full()
+ * DESCRIPTION:	perform full frequency PCM synthesis
+ */
+static
+void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
+		unsigned int nch, unsigned int ns)
+{
+  unsigned int phase, ch, s;
+  mad_fixed_t *pcm, (*filter)[2][16][8];
+  mad_fixed_t const (*sbsample)[32], *next;
+  char unused[2 * DCACHE_LINE_SIZE], *line, *last;
+
+  for (ch = 0; ch < nch; ++ch) {
+    sbsample = frame->sbsample[ch];
+    filter   = synth->filter[ch];
+    phase    = synth->phase;
+    pcm      = synth->pcm.samples[ch];
+
+    for (s = 0; s < ns; ++s) {
+      dct32(sbsample[s], phase >> 1,
+	    filter[0][phase & 1], filter[1][phase & 1]);
+
+      /* only the lines of the cache that the next samples fill entirely */
+
+      next = sbsample[s];
+      line = unused;
+      if (s + 1 < ns) {
+	next += 32;
+	line  = (char *) (pcm + 32);
+      }
+      line = (char *) (((unsigned long) line + DCACHE_LINE_SIZE - 1) &
+		       -DCACHE_LINE_SIZE);
+      last = line;
+      if (s + 1 < ns) {
+	last += 2 * DCACHE_LINE_SIZE;
+	if (s + 2 < ns)
+	  last += DCACHE_LINE_SIZE;
+      }
+
+      /* calculate 32 samples */
+
+      synth_window(filter[0][ phase & 1][0], filter[0][~phase & 1][0],
+		   filter[1][~phase & 1][0], phase & ~1,
+		   ((phase - 1) & 0xf) | 1, pcm, next, line, last);
+      pcm += 32;
+
+      phase = (phase + 1) % 16;
+    }
+  }
+}
+# else
 /*
  * NAME:	synth->full()
  * DESCRIPTION:	perform full frequency PCM synthesis
@@ -486,15 +679,6 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
 
 	/* D[32 - sb][i] == -D[sb][31 - i] */
 
-# if defined(SYNTH_SUM)
-	SYNTH_SUM(hi, lo, msub, *fe, *Dptr + pe, *fo, *Dptr + po,
-		  0, 56, 48, 40, 32, 24, 16, 8);
-	*pcm1++ = SHIFT(MLZ(hi, lo));
-
-	SYNTH_SUM(hi, lo, madd, *fe, *Dptr - pe, *fo, *Dptr - po,
-		  60, 68, 76, 84, 92, 100, 108, 116);
-	*pcm2-- = SHIFT(MLZ(hi, lo));
-# else
 	ptr = *Dptr + po;
 	ML0(hi, lo, (*fo)[0], ptr[ 0]);
 	MLA(hi, lo, (*fo)[1], ptr[14]);
@@ -539,7 +723,6 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
 	MLA(hi, lo, (*fo)[0], ptr[31 - 16]);
 
 	*pcm2-- = SHIFT(MLZ(hi, lo));
-# endif
 
 	++fo;
       }
