@@ -6,8 +6,8 @@
 #define H 240
 #define G (W * 8) /* pixels de garde de chaque côté de l'écran */
 static u16 mem[2][G + W * H + G] __attribute__((aligned(32)));
-static int frame, frames = 1;
-void* _lcd_get_frame(void) { return mem[frame] + G; }
+static int frame, frames = 1, shift; /* shift : début de l'écran, en pixels, à côté d'une ligne de cache */
+void* _lcd_get_frame(void) { return mem[frame] + G + shift; }
 void _lcd_set_frame(void) { frame = (frame + 1) % frames; }
 extern void heap_reset(void);
 #ifndef ORIGINAL
@@ -65,7 +65,7 @@ static int first(int i, int size, int screen, int* rest) {
 }
 /* Le pixel (x, y) de l'écran est-il juste ? */
 static bool good(const display* d, int x, int y) {
-	u32 got = mem[0][G + y * W + x], f = d->flags, c[4];
+	u32 got = mem[0][G + shift + y * W + x], f = d->flags, c[4];
 	int nu = f & DISPLAY_ROTATE ? H : W, nv = f & DISPLAY_ROTATE ? W : H, w = d->width, h = d->height;
 	int u = f & DISPLAY_ROTATE ? y : x, v = f & DISPLAY_ROTATE ? x : y, iu, iv, fu, fv, i, k;
 	if(!(f & DISPLAY_STRETCH)) { /* image centrée sur fond noir */
@@ -139,13 +139,15 @@ static void test(const char* name, u32 mode) {
 				((u16*)d->palette)[i] = rnd();
 			for(i = 0; i < G + W * H + G; i++)
 				mem[0][i] = 0xAAAA;
+			shift = rnd() % 4 ? 0 : rnd() % 16;
 			ok = display_flip(d) == d->buffer;
 			for(i = 0; ok && i < 2000; i++)
 				ok = i < 4 ? good(d, (i & 1) * (W - 1), (i >> 1) * (H - 1)) : good(d, rnd() % W, rnd() % H);
 			images++;
 			wrong += !ok;
-			for(i = 0; i < G; i++)
-				over += (mem[0][i] != 0xAAAA) + (mem[0][G + W * H + i] != 0xAAAA);
+			for(i = 0; i < G - 16; i++)
+				over += (mem[0][i + shift + 16] != 0xAAAA) + (mem[0][G + shift + W * H + i] != 0xAAAA);
+			shift = 0;
 			display_delete(d);
 			heap_reset();
 		}
@@ -207,6 +209,7 @@ int main(void) {
 	last("agrandissement, derniere colonne de l'image : ", true);
 	cost("RGB565 320x240", W, H, DISPLAY_FORMAT_RGB565);
 	cost("RGB565 160x120 agrandi", 160, 120, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH);
+	cost("RGB565 256x240 agrandi", 256, 240, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH);
 	cost("RGB565 160x120 agrandi, filtre lineaire", 160, 120,
 	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
 #ifndef ORIGINAL
@@ -215,6 +218,7 @@ int main(void) {
 	cost("RGB565 320x240 HFLIP", W, H, DISPLAY_FORMAT_RGB565 | DISPLAY_HFLIP);
 	cost("RGB565 240x320 ROTATE", H, W, DISPLAY_FORMAT_RGB565 | DISPLAY_ROTATE);
 	cost("CLUT8 320x240", W, H, DISPLAY_FORMAT_CLUT8);
+	cost("CLUT8 160x120 agrandi", 160, 120, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH);
 	cost("RGBA5551 320x240", W, H, DISPLAY_FORMAT_RGBA5551);
 	cost("RGB888 320x240", W, H, DISPLAY_FORMAT_RGB888);
 	cost("RGBA8888 320x240", W, H, DISPLAY_FORMAT_RGBA8888);
