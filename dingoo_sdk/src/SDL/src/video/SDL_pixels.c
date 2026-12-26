@@ -308,32 +308,58 @@ Uint16 SDL_CalculatePitch(SDL_Surface *surface)
 	return(pitch);
 }
 /*
- * Match an RGB value to a particular palette index
+ * Match an RGB value to a particular palette index: the first of the closest colors
  */
+#define TEST_COLOR(n, green)						\
+	if ( green + low < range ) {					\
+	    int rd = color[n].r - r;					\
+	    if ( rd + limit - 1 < range ) {				\
+		int gd = green - g;					\
+		int bd = color[n].b - b;				\
+		unsigned int distance = (rd*rd)+(gd*gd)+(bd*bd);	\
+		if ( distance < smallest ) {				\
+			unsigned int less = limit;			\
+			found = &color[n];				\
+			if ( distance == 0 ) { /* Perfect match! */	\
+				break;					\
+			}						\
+			smallest = distance;				\
+			do {						\
+				limit = less;				\
+				less = 3*less/4;			\
+			} while ( less*less >= smallest );		\
+			low = limit - 1 - g;				\
+			range = 2*limit - 1;				\
+		}							\
+	    }								\
+	}
 Uint8 SDL_FindColor(SDL_Palette *pal, Uint8 r, Uint8 g, Uint8 b)
 {
-	/* Do colorspace distance matching */
-	unsigned int smallest;
-	unsigned int distance;
-	int rd, gd, bd;
-	int i;
-	Uint8 pixel=0;
-		
-	smallest = ~0;
-	for ( i=0; i<pal->ncolors; ++i ) {
-		rd = pal->colors[i].r - r;
-		gd = pal->colors[i].g - g;
-		bd = pal->colors[i].b - b;
-		distance = (rd*rd)+(gd*gd)+(bd*bd);
-		if ( distance < smallest ) {
-			pixel = i;
-			if ( distance == 0 ) { /* Perfect match! */
-				break;
-			}
-			smallest = distance;
-		}
+	/* The smallest distance so far gives a limit to the difference of
+	   green: most of the other colors are rejected with it alone */
+	const SDL_Color *color = pal->colors;
+	const SDL_Color *end = color + pal->ncolors;
+	const SDL_Color *found = color;
+	unsigned int smallest = ~0;
+	unsigned int limit = 256;	/* limit*limit >= smallest, or 256 */
+	unsigned int low = limit - 1 - g;
+	unsigned int range = 2*limit - 1;
+
+	if ( pal->ncolors & 1 ) {
+		int rd = color->r - r;
+		int gd = color->g - g;
+		int bd = color->b - b;
+		smallest = (rd*rd)+(gd*gd)+(bd*bd);
+		++color;
 	}
-	return(pixel);
+	for ( ; color < end; color += 2 ) {
+		unsigned int green0 = color[0].g;
+		unsigned int green1 = color[1].g;
+
+		TEST_COLOR(0, green0)
+		TEST_COLOR(1, green1)
+	}
+	return(found - pal->colors);
 }
 
 /* Find the opaque pixel value corresponding to an RGB triple */
