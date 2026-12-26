@@ -2,7 +2,9 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <string.h>
 #include <errno.h>
+#include <dingoo/ucos2.h>
 #include "fcntl.h"
 
 
@@ -56,28 +58,38 @@ int open(const char* path, int oflag, ... ) {
 		return -1;
 	}
 
-	int i;
-	for(i = 0; i < _fd_count; i++) {
-		if(_fd_list[i].stream == NULL)
-			break;
-	}
+	// Two tasks may open files at the same time: the list only changes while the interrupts are off.
+	while(true) {
+		uint32_t tempStatus = OSCPUSaveSR();
+		int      tempCount  = _fd_count;
+		int      i;
+		for(i = 0; (i < tempCount) && (_fd_list[i].stream != NULL); i++);
+		if(i < tempCount) {
+			_fd_list[i].stream = tempFile;
+			_fd_list[i].flags  = oflag;
+		}
+		OSCPURestoreSR(tempStatus);
+		if(i < tempCount)
+			return i;
 
-	if(i == _fd_count) {
-		int    tempCount = (_fd_count == 0 ? 8 : (_fd_count << 1));
-		_fd_t* tempList  = (_fd_t*)realloc(_fd_list, (tempCount * sizeof(_fd_t)));
+		int    tempLonger = (tempCount == 0 ? 8 : (tempCount << 1));
+		_fd_t* tempList   = (_fd_t*)calloc(tempLonger, sizeof(_fd_t));
 		if(tempList == NULL) {
 			fclose(tempFile);
 			errno = ENOMEM;
 			return -1;
 		}
-		_fd_list = tempList;
-		for(; _fd_count < tempCount; _fd_count++)
-			_fd_list[_fd_count].stream = NULL;
+		tempStatus = OSCPUSaveSR();
+		if(_fd_count == tempCount) { // Otherwise, another task has just made the list longer.
+			_fd_t* tempOld = _fd_list;
+			memcpy(tempList, tempOld, (tempCount * sizeof(_fd_t)));
+			_fd_list  = tempList;
+			_fd_count = tempLonger;
+			tempList  = tempOld;
+		}
+		OSCPURestoreSR(tempStatus);
+		free(tempList);
 	}
-
-	_fd_list[i].stream = tempFile;
-	_fd_list[i].flags  = oflag;
-	return i;
 }
 
 int fcntl(int fildes, int cmd, ...) {

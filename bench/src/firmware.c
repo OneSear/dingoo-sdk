@@ -138,9 +138,11 @@ asm(".text\n.set noreorder\n.set noat\n"
     "lw $15,72($29)\n lw $24,76($29)\n lw $25,80($29)\n lw $31,84($29)\n lw $27,88($29)\n jr $27\n addiu $29,$29,104\n"
     ".set at\n.set reorder\n");
 static void finish(const char* why);
+static bool masked; /* interruptions coupées par OSCPUSaveSR() : aucune autre tâche ne peut passer */
 /* Passe à la plus prioritaire des tâches prêtes. S'il n'y en a pas, le temps avance jusqu'au prochain réveil. */
 static void schedule(void) {
 	u32 i, next, first, old = current;
+	check(!masked, "attente avec les interruptions coupees");
 	do {
 		next = TASKS;
 		first = NEVER;
@@ -211,6 +213,12 @@ static int fw_task_del(u8 prio) {
 	schedule(); /* ne revient pas si la tâche se supprime elle-même */
 	return 0;
 }
+static u32 fw_save_sr(void) {
+	u32 old = masked;
+	masked = true;
+	return old;
+}
+static void fw_restore_sr(u32 old) { masked = old; }
 static void fw_time_dly(u16 ticks) { wait(ticks * TICK); }
 static u32 fw_time_get(void) {
 	spend(TICK / 20);
@@ -396,6 +404,8 @@ static int fw_wave_write(void* inst, const u8* data, int bytes) {
 static struct {
 	char name[64]; /* vide si la place est libre */
 	u32 size;
+	bool shown;            /* un message l'a annoncé, avec cette taille et cette somme */
+	u32 shown_size, shown_crc;
 } new_file[NEW_FILES];
 static struct handle {
 	const u8* data; /* 0 si le fichier est fermé */
@@ -425,6 +435,7 @@ static void set_name(u32 i, const char* path) {
 	for(k = 0; k < sizeof new_file[i].name - 1 && (new_file[i].name[k] = path[k]); k++) {
 	}
 	new_file[i].name[k] = 0;
+	new_file[i].shown = false;
 }
 static int find_new(const char* path) {
 	int i;
@@ -464,17 +475,26 @@ static void* fw_open(const char* path, const char* mode) {
 	return h;
 }
 static u32 size_of(struct handle* h) { return h->number < 0 ? h->size : new_file[h->number].size; }
+/* Annonce le fichier qui vient d'être écrit, sauf s'il est resté le même depuis la dernière fois */
+static void show(int n) {
+	u32 size = new_file[n].size, sum = crc(CARD + n * CARD_SIZE, size);
+	if(new_file[n].shown && new_file[n].shown_size == size && new_file[n].shown_crc == sum)
+		return;
+	new_file[n].shown = true;
+	new_file[n].shown_size = size;
+	new_file[n].shown_crc = sum;
+	out(2, "  fichier cree : ");
+	out(2, new_file[n].name);
+	out(2, " ");
+	outu(2, size, 0);
+	out(2, " octets ");
+	outx(2, sum);
+	out(2, "\n");
+}
 static int fw_close(struct handle* h) {
 	check(h->data != 0, "fclose() d'un fichier deja ferme");
-	if(h->write) {
-		out(2, "  fichier cree : ");
-		out(2, new_file[h->number].name);
-		out(2, " ");
-		outu(2, size_of(h), 0);
-		out(2, " octets ");
-		outx(2, crc(h->data, size_of(h)));
-		out(2, "\n");
-	}
+	if(h->write)
+		show(h->number);
 	h->data = 0;
 	return 0;
 }
@@ -637,7 +657,8 @@ static const struct {
     {"lcd_set_frame", fw_lcd_set}, {"_kbd_get_status", fw_keys}, {"_sys_judge_event", fw_judge},
     {"sys_judge_event", fw_judge}, {"OSTimeGet", fw_time_get}, {"OSTimeDly", fw_time_dly}, {"GetTickCount", fw_tick_count},
     {"delay_ms", fw_delay_ms}, {"mdelay", fw_delay_ms}, {"udelay", fw_delay_us}, {"OSTaskCreate", fw_task_create},
-    {"OSTaskDel", fw_task_del}, {"OSSemCreate", fw_sem_create}, {"OSSemDel", fw_sem_del}, {"OSSemPend", fw_sem_pend},
+    {"OSTaskDel", fw_task_del}, {"OSCPUSaveSR", fw_save_sr}, {"OSCPURestoreSR", fw_restore_sr},
+    {"OSSemCreate", fw_sem_create}, {"OSSemDel", fw_sem_del}, {"OSSemPend", fw_sem_pend},
     {"OSSemPost", fw_sem_post}, {"waveout_open", fw_wave_open}, {"waveout_close", fw_wave_close},
     {"waveout_write", fw_wave_write}, {"waveout_can_write", fw_wave_can_write}, {"waveout_set_volume", fw_nothing},
     {"fsys_fopen", fw_open}, {"fsys_fclose", fw_close}, {"fsys_fread", fw_read}, {"fsys_fwrite", fw_write},

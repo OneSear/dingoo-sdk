@@ -21,6 +21,10 @@ extern "C"
 typedef void OS_EVENT;
 typedef unsigned int OS_STK;
 
+// Turns the interrupts off, so that no other task can run, and returns what OSCPURestoreSR() needs to turn them on again.
+extern uint32_t  OSCPUSaveSR();
+extern void      OSCPURestoreSR(uint32_t sr);
+
 extern uint32_t  OSTimeGet();
 extern void      OSTimeDly(uint16_t ticks);
 

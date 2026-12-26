@@ -249,8 +249,7 @@ int pthread_detach(pthread_t thread)
 	if (t->detached)
 		return EINVAL;
 	t->detached = true;
-	if (t->ended)
-		uthread_delete(t);
+	uthread_delete(NULL); // It may have ended, or even been deleted by another task since the line above.
 	return 0;
 }
 

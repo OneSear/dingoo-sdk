@@ -9,6 +9,7 @@
 #include <locale.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <dingoo/ucos2.h>
 #ifdef MPU_JZ4740
 #include <dingoo/dl.h>
 #endif
@@ -38,7 +39,7 @@ typedef struct {
 	bool         buffer_none;  // Asked by setbuf(stream, NULL). ungetc() may still allocate a buffer.
 	bool         buffer_alloc; // Allocated by _file_buffer_get(), not given to setbuf().
 	bool         buffer_write; // The small writes may wait in the buffer.
-	volatile bool buffer_busy; // The buffer is being written: meanwhile, the writes of the other tasks do without it.
+	bool         buffer_busy;  // The buffer is being written: meanwhile, the writes of the other tasks do without it.
 	uint16_t     buffer_pos;   // Next byte that the application will read.
 	uint16_t     buffer_len;   // Number of bytes read from the file.
 	uint16_t     buffer_out;   // Number of bytes to write. The two others are then 0.
@@ -71,13 +72,31 @@ static inline bool _file_reserved(FILE* stream) {
 	return (((uintptr_t)stream - (uintptr_t)&_stream_reserved) < sizeof(_stream_reserved));
 }
 
+// Two tasks may write in the same file, and one may stop the other at any instruction, unless the interrupts are off.
+
+// Adds bytes to those that are waiting. Returns false if there is no room, or if the buffer is being written.
+static bool _file_buffer_add(_file_t* inFile, const void* inPtr, size_t inSize) {
+	uint32_t tempStatus = OSCPUSaveSR();
+	bool     tempRoom   = (!inFile->buffer_busy && ((inFile->buffer_out + inSize) <= BUFSIZ));
+	if(tempRoom) {
+		memcpy(&inFile->buffer[inFile->buffer_out], inPtr, inSize);
+		inFile->buffer_out += inSize;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempRoom;
+}
+
 // Writes the bytes that were waiting in the buffer.
 static bool _file_buffer_flush(_file_t* inFile) {
-	int tempOut = inFile->buffer_out;
+	uint32_t tempStatus = OSCPUSaveSR();
+	int      tempOut    = inFile->buffer_out;
+	if(tempOut != 0) {
+		inFile->buffer_busy = true;
+		inFile->buffer_out  = 0;
+	}
+	OSCPURestoreSR(tempStatus);
 	if(tempOut == 0)
 		return true;
-	inFile->buffer_busy = true;
-	inFile->buffer_out  = 0;
 	bool tempDone = (fsys_fwrite(inFile->buffer, 1, tempOut, (FILE*)inFile->data) == tempOut);
 	inFile->buffer_busy = false;
 	if(!tempDone)
@@ -215,14 +234,13 @@ static void _file_list_close(void) {
 
 // Replaces a file by another one, NULL being a free place.
 static bool _file_list_replace(_file_t* inOld, _file_t* inNew) {
+	uint32_t  tempStatus = OSCPUSaveSR();
 	uintptr_t i;
-	for(i = 0; i < _FILE_LIST_SIZE; i++) {
-		if(_file_list[i] == inOld) {
-			_file_list[i] = inNew;
-			return true;
-		}
-	}
-	return false;
+	for(i = 0; (i < _FILE_LIST_SIZE) && (_file_list[i] != inOld); i++);
+	if(i < _FILE_LIST_SIZE)
+		_file_list[i] = inNew;
+	OSCPURestoreSR(tempStatus);
+	return (i < _FILE_LIST_SIZE);
 }
 
 FILE* fopen(const char* filename, const char* mode) {
@@ -264,6 +282,8 @@ FILE* fopen(const char* filename, const char* mode) {
 	tempFile->buffer_busy  = false;
 	tempFile->buffer       = NULL;
 	tempFile->buffer_write = (_file_list_replace(NULL, tempFile) && ((mode[0] != 'r') || (strchr(mode, '+') != NULL)));
+	if(tempFile->buffer_write)
+		_file_buffer_get(tempFile); // Not at the first write, that two tasks may do at the same time.
 	_stdio_cleanup = _file_list_close;
 
 	return (FILE*)tempFile;
@@ -277,9 +297,11 @@ int fclose(FILE* stream) {
 	if(_file_reserved(stream))
 		return 0;
 
-	int fd = fileno(stream); // The file may come from open() and fdopen().
+	uint32_t tempStatus = OSCPUSaveSR();
+	int      fd         = fileno(stream); // The file may come from open() and fdopen().
 	if(fd >= 0)
 		_fd_list[fd].stream = NULL;
+	OSCPURestoreSR(tempStatus);
 
 	_file_t* tempFile = (_file_t*)stream;
 
@@ -601,17 +623,12 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 
 		// The small writes wait in the buffer, the big ones go straight to the file.
 		size_t tempSize = (size * count);
-		if(tempFile->buffer_write && !tempFile->buffer_none && !tempFile->buffer_busy && (tempSize < BUFSIZ)
+		while(tempFile->buffer_write && !tempFile->buffer_none && !tempFile->buffer_busy && (tempSize < BUFSIZ)
 				&& _file_buffer_get(tempFile)) {
-			// Another task may write in the same file at any time: the place of these bytes is read only once.
-			size_t tempOut;
-			while(((tempOut = tempFile->buffer_out) + tempSize) > BUFSIZ) {
-				if(!_file_buffer_flush(tempFile))
-					return 0;
-			}
-			tempFile->buffer_out = (tempOut + tempSize);
-			memcpy(&tempFile->buffer[tempOut], ptr, tempSize);
-			return count;
+			if(_file_buffer_add(tempFile, ptr, tempSize))
+				return count;
+			if(!_file_buffer_flush(tempFile))
+				return 0;
 		}
 		if(!_file_buffer_flush(tempFile))
 			return 0;

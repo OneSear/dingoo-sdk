@@ -24,6 +24,9 @@ OPT_apres := -O2
 SDKOPT = $(ARCH) $(OPT_$1) -fno-builtin -D_DEBUG -DHAVE_LONG_LONG
 EXTRA  := -w -MMD -MP
 
+# Sans cette ligne, make veut refaire des fichiers du SDK : « new » avec new.cpp, ou mikmod.info avec mikmod.texi, quand le
+# second est le plus récent. Cela dépend de l'ordre dans lequel git clone écrit les fichiers.
+.SUFFIXES:
 .DELETE_ON_ERROR:
 .SECONDARY:
 .PHONY: test qemu sdk gcc12 clean
