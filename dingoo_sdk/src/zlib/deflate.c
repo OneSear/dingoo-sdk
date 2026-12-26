@@ -1313,7 +1313,9 @@ local void slide_hash(table, n, w_bits)
     unsigned a, b, x, y;
 
     do {
-        if (((unsigned long)p & 31) == 0 && end - p > 16) __dcache_line_fetch(p + 8);
+        if (((unsigned long)p & 31) == 0 && end - p > 16) {
+            __dcache_line_fetch(p + 8);
+        }
         a = p[0];
         b = p[1];
         x = (a >> w_bits) & 0x10001;

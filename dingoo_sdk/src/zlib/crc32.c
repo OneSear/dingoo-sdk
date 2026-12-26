@@ -289,7 +289,7 @@ local unsigned long crc32_little(crc, buf, len)
     buf4 = (const u4 FAR *)(const void FAR *)buf;
     while (len >= 32) {
         /* The next line of the cache arrives during these 32 bytes */
-        if (len >= 64) __dcache_line_fetch(buf4 + 8);
+        if (len >= 64) { __dcache_line_fetch(buf4 + 8); }
         DOLIT32;
         len -= 32;
     }

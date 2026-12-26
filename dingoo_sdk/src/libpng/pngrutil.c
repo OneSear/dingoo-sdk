@@ -18,12 +18,7 @@
 #include "png.h"
 #ifdef PNG_READ_SUPPORTED
 #include "pngpriv.h"
-#ifdef MPU_JZ4740
 #include <dingoo/cache.h>
-#else
-#define DCACHE_LINE_SIZE 32
-#define __dcache_line_prepare(p)
-#endif
 
 #    define png_strtod(p,a,b) strtod(a,b)
 png_uint_32 PNGAPI
@@ -2523,7 +2518,9 @@ png_unpack_row(png_bytep row, png_bytep rp, png_uint_32 width, int depth)
    {
       if (width >= DCACHE_LINE_SIZE &&
          ((png_size_t)row & (DCACHE_LINE_SIZE - 1)) == 0)
+      {
          __dcache_line_prepare(row);
+      }
       if (depth == 4)
       {
          unsigned int x0 = rp[0], x1 = rp[1], x2 = rp[2], x3 = rp[3];
@@ -2581,7 +2578,9 @@ png_copy_row(png_structp png_ptr, png_bytep row)
       for (; left >= 32; left -= 32, row += 32, rp += 32)
       {
          if (left >= 32 + DCACHE_LINE_SIZE)
+         {
             __dcache_line_prepare(line);
+         }
          line += 32;
          if (bgr)
          {
