@@ -1,3 +1,4 @@
+#define __fixmath_inline // some functions are in the header
 #include "fixmath.h"
 
 
@@ -110,14 +111,6 @@ fix16_t fix16_from_float(const float inVal) {
 	return (fix16_t)(inVal * 65536.0f);
 }
 
-int32_t fix16_to_int(const fix16_t inVal) {
-	return ((inVal + 0x00008000) >> 16);
-}
-
-fix16_t fix16_from_int(const int32_t inVal) {
-	return (inVal << 16);
-}
-
 
 
 fix16_t fix16_sadd(fix16_t inArg0, fix16_t inArg1) {
@@ -145,71 +138,61 @@ fix16_t fix16_smul(fix16_t inArg0, fix16_t inArg1) {
 	return tempResult;
 }
 
-// Divides a 64 bit number by a 32 bit one, in two steps of 16 bits: quicker than the 64 bit division of the compiler.
-// The quotient has to fit in 32 bits, so inHigh has to be less than inDiv. From divlu() in Hacker's Delight, by H. S. Warren.
-static uint32_t _fix16_udiv64(uint32_t inHigh, uint32_t inLow, uint32_t inDiv) {
-	if(inHigh == 0)
-		return (inLow / inDiv);
+// Divides (inHigh * 65536) by inDiv, for inHigh < inDiv and inDiv >= 0x80000000, and leaves the remainder in outRest.
+// The high 16 bits of inDiv give a quotient that is at most 2 too large.
+static inline uint32_t _fix16_udigit(uint32_t inHigh, uint32_t inDiv, uint32_t* outRest) {
+	uint32_t tempDivHigh = (inDiv >> 16);
+	uint32_t tempOut     = (inHigh / tempDivHigh);
+	uint32_t tempHigh    = ((inHigh % tempDivHigh) << 16);
+	uint32_t tempLow     = (tempOut * (inDiv & 0xFFFF));
+	uint32_t tempRest    = (tempHigh - tempLow);
+	if(tempHigh < tempLow) {
+		tempOut--;
+		tempRest += inDiv;
+		if(tempRest >= inDiv) { // still less than 0
+			tempOut--;
+			tempRest += inDiv;
+		}
+	}
+	*outRest = tempRest;
+	return tempOut;
+}
+
+// Divides (inNum * 65536) by inDiv, to the nearest. Only the low 32 bits of the result are kept.
+// The integer part is quick to find, since it is small most of the time. Then the 16 other bits come from the remainder.
+static inline uint32_t _fix16_udiv(uint32_t inNum, uint32_t inDiv) {
+	uint32_t tempOut  = ((inNum / inDiv) << 16);
+	uint32_t tempRest = (inNum % inDiv);
+	if(inDiv < 0x10000)
+		return (tempOut + (((tempRest << 16) + (inDiv >> 1)) / inDiv));
 
 	uint32_t tempShift = __builtin_clz(inDiv);
-	if(tempShift != 0) {
-		inDiv <<= tempShift;
-		inHigh  = ((inHigh << tempShift) | (inLow >> (32 - tempShift)));
-		inLow <<= tempShift;
-	}
-	uint32_t tempDivHigh = (inDiv >> 16);
-	uint32_t tempDivLow  = (inDiv & 0xFFFF);
-
-	// Each step makes a quotient that is at most 2 too large.
-	uint32_t tempOut   = (inHigh / tempDivHigh);
-	uint32_t tempRest  = (inHigh - (tempOut * tempDivHigh));
-	uint32_t tempDigit = (inLow >> 16);
-	while((tempOut >= 0x10000) || ((tempOut * tempDivLow) > ((tempRest << 16) | tempDigit))) {
-		tempOut--;
-		tempRest += tempDivHigh;
-		if(tempRest >= 0x10000)
-			break;
-	}
-	inHigh = ((inHigh << 16) + tempDigit - (tempOut * inDiv));
-
-	uint32_t tempOutLow = (inHigh / tempDivHigh);
-	tempRest  = (inHigh - (tempOutLow * tempDivHigh));
-	tempDigit = (inLow & 0xFFFF);
-	while((tempOutLow >= 0x10000) || ((tempOutLow * tempDivLow) > ((tempRest << 16) | tempDigit))) {
-		tempOutLow--;
-		tempRest += tempDivHigh;
-		if(tempRest >= 0x10000)
-			break;
-	}
-	return ((tempOut << 16) + tempOutLow);
+	uint32_t tempHalf  = ((inDiv - (inDiv >> 1)) << tempShift);
+	tempOut += _fix16_udigit((tempRest << tempShift), (inDiv << tempShift), &tempRest);
+	return (tempOut + (tempRest >= tempHalf));
 }
 
 fix16_t fix16_div(fix16_t inArg0, fix16_t inArg1) {
-	// Half of the divisor is added, without any sign, to get the nearest number.
-	uint32_t tempNum  = (inArg0 < 0 ? -(uint32_t)inArg0 : (uint32_t)inArg0);
-	uint32_t tempDiv  = (inArg1 < 0 ? -(uint32_t)inArg1 : (uint32_t)inArg1);
-	uint64_t tempAbs  = (((uint64_t)tempNum << 16) + (tempDiv >> 1));
-	uint32_t tempHigh = (tempAbs >> 32);
-	if(tempHigh >= tempDiv)
-		tempHigh %= tempDiv; // The result is too large: only its low bits are kept.
-	uint32_t tempOut  = _fix16_udiv64(tempHigh, tempAbs, tempDiv);
-	return ((inArg0 ^ inArg1) < 0 ? -tempOut : tempOut);
+	uint32_t tempSign0 = (inArg0 >> 31);
+	uint32_t tempSign1 = (inArg1 >> 31);
+	uint32_t tempNum   = ((inArg0 ^ tempSign0) - tempSign0);
+	uint32_t tempDiv   = ((inArg1 ^ tempSign1) - tempSign1);
+	uint32_t tempSign  = (tempSign0 ^ tempSign1);
+	return ((_fix16_udiv(tempNum, tempDiv) ^ tempSign) - tempSign);
 }
 
 fix16_t fix16_sdiv(fix16_t inArg0, fix16_t inArg1) {
-	if(inArg1 == 0) {
-		if(inArg0 < 0)
-			return fix16_MIN;
-		return fix16_MAX;
-	}
-	uint32_t tempNum  = (inArg0 < 0 ? -(uint32_t)inArg0 : (uint32_t)inArg0);
-	uint32_t tempDiv  = (inArg1 < 0 ? -(uint32_t)inArg1 : (uint32_t)inArg1);
-	uint64_t tempAbs  = (((uint64_t)tempNum << 16) + (tempDiv >> 1));
-	uint32_t tempHigh = (tempAbs >> 32);
-	uint32_t tempOut  = (tempHigh >= tempDiv ? 0xFFFFFFFF : _fix16_udiv64(tempHigh, tempAbs, tempDiv));
-	if((inArg0 ^ inArg1) < 0)
-		return (tempOut >= 0x80000000 ? fix16_MIN : -(fix16_t)tempOut);
-	return (tempOut >= 0x80000000 ? fix16_MAX : (fix16_t)tempOut);
+	uint32_t tempSign0 = (inArg0 >> 31);
+	uint32_t tempSign1 = (inArg1 >> 31);
+	uint32_t tempNum   = ((inArg0 ^ tempSign0) - tempSign0);
+	uint32_t tempDiv   = ((inArg1 ^ tempSign1) - tempSign1);
+	uint32_t tempSign  = (tempSign0 ^ tempSign1);
+	uint32_t tempOut   = 0x80000000;
+	if((tempNum >> 15) < tempDiv) // otherwise the result is too large, or inArg1 is 0
+		tempOut = _fix16_udiv(tempNum, tempDiv);
+	if(tempOut >= 0x80000000)
+		return (0x7FFFFFFF - tempSign);
+	return ((tempOut ^ tempSign) - tempSign);
 }
 
 
@@ -305,35 +288,23 @@ fix16_t fix16_sqrt(fix16_t inValue) {
 	if(inValue <= 0)
 		return 0;
 
-	// The first pass finds the high 16 bits of the result, then the second one finds the others: 32 bits are enough.
-	uint32_t tempNum = inValue;
-	uint32_t tempOut = 0;
-	uint32_t tempBit = (1u << ((31 - __builtin_clz(tempNum)) & ~1));
-	uint32_t i;
-	for(i = 0; i < 2; i++) {
-		for(; tempBit != 0; tempBit >>= 2) {
-			uint32_t tempSum = (tempOut + tempBit);
-			tempOut >>= 1;
-			if(tempNum >= tempSum) {
-				tempNum -= tempSum;
-				tempOut += tempBit;
-			}
-		}
-		if(i == 0) {
-			if(tempNum <= 0xFFFF) {
-				tempNum <<= 16;
-				tempOut <<= 16;
-			} else {
-				// What is left would not fit in 32 bits. The next bit of the result is known to be 1, so set it now:
-				// (x + 1/2)^2 = x^2 + x + 1/4.
-				tempNum -= tempOut;
-				tempNum  = ((tempNum << 16) - 0x4000);
-				tempOut  = ((tempOut << 16) + 0x8000);
-			}
-			tempBit = (1 << 14);
-		}
-	}
-	return tempOut;
+	// An even shift makes a number of 32 bits. A polynomial gives 7 bits of its root, then a step of Newton's method gives
+	// the 16 bits of its integer part, or 1 more: 1 is removed in any case.
+	uint32_t tempShift = (__builtin_clz(inValue) >> 1);
+	uint32_t tempNum   = ((uint32_t)inValue << (tempShift << 1));
+	uint32_t tempHigh  = (tempNum >> 16);
+	uint32_t tempOut   = (17041 + ((tempHigh * (68703 - (tempHigh >> 2) - (tempHigh >> 4))) >> 16));
+	tempOut = (((tempOut + (tempNum / tempOut)) >> 1) - 1);
+
+	// The remainder gives 8 more bits: (x + y)^2 = x^2 + (2 * x * y) + y^2.
+	uint32_t tempRest  = ((tempNum - (tempOut * tempOut)) << 8);
+	uint32_t tempDiv   = (tempOut << 1);
+	uint32_t tempDigit = (tempRest / tempDiv);
+	tempRest %= tempDiv;
+	tempOut   = ((tempOut << 8) + tempDigit);
+	if((tempRest << 8) < (tempDigit * tempDigit))
+		tempOut--;
+	return (tempOut >> tempShift);
 }
 
 fix16_t fix16_lerp16(fix16_t inArg0, fix16_t inArg1, uint16_t inFract) {
@@ -352,19 +323,24 @@ fix16_t fix16_lerp16(fix16_t inArg0, fix16_t inArg1, uint16_t inFract) {
 fract32_t fract32_create(uint32_t inNumerator, uint32_t inDenominator) {
 	if(inDenominator <= inNumerator)
 		return 0xFFFFFFFF;
-	return _fix16_udiv64(inNumerator, (inDenominator >> 1), inDenominator);
-}
 
-fract32_t fract32_invert(fract32_t inFract) {
-	return (0xFFFFFFFF - inFract);
-}
-
-uint32_t fract32_usmul(uint32_t inVal, fract32_t inFract) {
-	return (uint32_t)(((uint64_t)inVal * (uint64_t)inFract) >> 32);
+	// Two digits of 16 bits, and the nearest result
+	uint32_t tempOut;
+	if(inDenominator < 0x10000) {
+		inNumerator <<= 16;
+		tempOut     = ((inNumerator / inDenominator) << 16);
+		inNumerator = (((inNumerator % inDenominator) << 16) + (inDenominator >> 1));
+		return (tempOut + (inNumerator / inDenominator));
+	}
+	uint32_t tempShift = __builtin_clz(inDenominator);
+	uint32_t tempHalf  = ((inDenominator - (inDenominator >> 1)) << tempShift);
+	inDenominator <<= tempShift;
+	tempOut   = (_fix16_udigit((inNumerator << tempShift), inDenominator, &inNumerator) << 16);
+	tempOut  += _fix16_udigit(inNumerator, inDenominator, &inNumerator);
+	return (tempOut + (inNumerator >= tempHalf));
 }
 
 int32_t fract32_smul(int32_t inVal, fract32_t inFract) {
-	if(inVal < 0)
-		return -fract32_usmul(-inVal, inFract);
-	return fract32_usmul(inVal, inFract);
+	int32_t tempSign = (inVal >> 31);
+	return ((fract32_usmul(((inVal ^ tempSign) - tempSign), inFract) ^ tempSign) - tempSign);
 }

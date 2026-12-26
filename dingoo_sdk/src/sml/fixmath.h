@@ -126,6 +126,33 @@ extern uint32_t  fract32_usmul(uint32_t inVal, fract32_t inFract);
 */
 extern int32_t   fract32_smul(int32_t inVal, fract32_t inFract);
 
+// The shortest functions are put in place of the calls, fixmath.c builds them for the pointers to them.
+#ifndef __fixmath_inline
+#if defined(__cplusplus)
+#define __fixmath_inline __inline__
+#elif defined(__GNUC_STDC_INLINE__)
+#define __fixmath_inline extern __inline__ __attribute__((__gnu_inline__))
+#else
+#define __fixmath_inline extern __inline__
+#endif
+#endif
+
+__fixmath_inline int32_t fix16_to_int(const fix16_t inVal) {
+	return ((inVal + 0x00008000) >> 16);
+}
+
+__fixmath_inline fix16_t fix16_from_int(const int32_t inVal) {
+	return (inVal << 16);
+}
+
+__fixmath_inline fract32_t fract32_invert(fract32_t inFract) {
+	return (0xFFFFFFFF - inFract);
+}
+
+__fixmath_inline uint32_t fract32_usmul(uint32_t inVal, fract32_t inFract) {
+	return (uint32_t)(((uint64_t)inVal * (uint64_t)inFract) >> 32);
+}
+
 #ifdef __cplusplus
 }
 #endif

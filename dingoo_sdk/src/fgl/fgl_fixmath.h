@@ -53,6 +53,33 @@ extern fgl_fract32_t fgl_fract32_invert(fgl_fract32_t inFract);
 extern uint32_t  fgl_fract32_usmul(uint32_t inVal, fgl_fract32_t inFract);
 extern int32_t   fgl_fract32_smul(int32_t inVal, fgl_fract32_t inFract);
 
+// The shortest functions are put in place of the calls, fgl_fixmath.c builds them for the pointers to them.
+#ifndef __fgl_fixmath_inline
+#if defined(__cplusplus)
+#define __fgl_fixmath_inline __inline__
+#elif defined(__GNUC_STDC_INLINE__)
+#define __fgl_fixmath_inline extern __inline__ __attribute__((__gnu_inline__))
+#else
+#define __fgl_fixmath_inline extern __inline__
+#endif
+#endif
+
+__fgl_fixmath_inline int32_t fgl_fix16_to_int(const fgl_fix16_t inVal) {
+	return ((inVal + 0x00008000) >> 16);
+}
+
+__fgl_fixmath_inline fgl_fix16_t fgl_fix16_from_int(const int32_t inVal) {
+	return (inVal << 16);
+}
+
+__fgl_fixmath_inline fgl_fract32_t fgl_fract32_invert(fgl_fract32_t inFract) {
+	return (0xFFFFFFFF - inFract);
+}
+
+__fgl_fixmath_inline uint32_t fgl_fract32_usmul(uint32_t inVal, fgl_fract32_t inFract) {
+	return (uint32_t)(((uint64_t)inVal * (uint64_t)inFract) >> 32);
+}
+
 #ifdef __cplusplus
 }
 #endif
