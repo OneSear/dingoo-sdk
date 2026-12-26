@@ -164,11 +164,70 @@ typedef struct { Uint8 b[3]; } pixel24;
 DEFINE_COPY_ROW(copy_row3, pixel24)
 DEFINE_COPY_ROW(copy_row4, Uint32)
 
-/* The small pixels are written by words. The processor is little endian. */
-static void copy_row1(const Uint8 *src, int src_w, Uint8 *dst, int dst_w)
-{
-	Uint32 pos = 0, inc = (src_w << 16) / dst_w;
+/* Copies the start of a row that is not in the source, and returns how many
+   pixels. The ratios of the usual screens (160, 240 and 256 to 320) repeat a few
+   pixels. The row of the source 'next' bytes further is read ahead. */
+#define DEFINE_COPY_START(name, type)			\
+static int name(const type *src, Uint32 inc, type *dst, int dst_w, int next)	\
+{							\
+	const type *from;				\
+	type *start = dst, *end = dst + dst_w;		\
+	Uint32 pos, a, b, c, d, e, f, g, h;		\
+	Uint8 *line = (Uint8 *)(((uintptr_t)dst + DCACHE_LINE_SIZE-1) & -DCACHE_LINE_SIZE);	\
+							\
+	/* No need to read the lines of the cache that the row covers */	\
+	for ( ; line+DCACHE_LINE_SIZE <= (Uint8 *)end; line+=DCACHE_LINE_SIZE )	\
+		__dcache_line_prepare(line);		\
+							\
+	if ( inc == 0x8000 ) {				\
+		for ( ; end-dst >= 8; src+=4, dst+=8 ) {	\
+			__dcache_line_fetch((Uint8 *)src + next);	\
+			a = src[0]; b = src[1]; c = src[2]; d = src[3];	\
+			dst[0] = a; dst[1] = a; dst[2] = b; dst[3] = b;	\
+			dst[4] = c; dst[5] = c; dst[6] = d; dst[7] = d;	\
+		}					\
+	} else if ( inc == 0xC000 ) {			\
+		for ( ; end-dst >= 8; src+=6, dst+=8 ) {	\
+			__dcache_line_fetch((Uint8 *)src + next);	\
+			a = src[0]; b = src[1]; c = src[2];	\
+			d = src[3]; e = src[4]; f = src[5];	\
+			dst[0] = a; dst[1] = a; dst[2] = b; dst[3] = c;	\
+			dst[4] = d; dst[5] = d; dst[6] = e; dst[7] = f;	\
+		}					\
+	} else if ( (inc == 0xCCCC) && (dst_w <= 0x4000) ) {	\
+		/* A bit less than 4/5: the pixel 5*n is still 4*n-1 */	\
+		for ( *dst++ = *src; end-dst >= 10; src+=8, dst+=10 ) {	\
+			__dcache_line_fetch((Uint8 *)src + next);	\
+			a = src[0]; b = src[1]; c = src[2]; d = src[3];	\
+			e = src[4]; f = src[5]; g = src[6]; h = src[7];	\
+			dst[0] = a; dst[1] = b; dst[2] = c; dst[3] = d; dst[4] = d;	\
+			dst[5] = e; dst[6] = f; dst[7] = g; dst[8] = h; dst[9] = h;	\
+		}					\
+	} else {					\
+		for ( pos=0; end-dst >= 4; dst+=4 ) {	\
+			from = &src[pos >> 16]; pos += inc;	\
+			__dcache_line_fetch((Uint8 *)from + next);	\
+			a = *from;			\
+			b = src[pos >> 16]; pos += inc;	\
+			c = src[pos >> 16]; pos += inc;	\
+			d = src[pos >> 16]; pos += inc;	\
+			dst[0] = a; dst[1] = b; dst[2] = c; dst[3] = d;	\
+		}					\
+	}						\
+	return(dst - start);				\
+}
+DEFINE_COPY_START(copy_start1, Uint8)
+DEFINE_COPY_START(copy_start2, Uint16)
 
+/* The small pixels are written by words. The processor is little endian. */
+static void copy_row1(const Uint8 *src, int src_w, Uint8 *dst, int dst_w, int apart, int next)
+{
+	Uint32 pos, inc = (src_w << 16) / dst_w;
+	int done = apart ? copy_start1(src, inc, dst, dst_w, next) : 0;
+
+	pos = done * inc;
+	dst += done;
+	dst_w -= done;
 	for ( ; dst_w>0 && ((uintptr_t)dst&3); --dst_w ) {
 		*dst++ = src[pos >> 16];
 		pos += inc;
@@ -191,14 +250,18 @@ static void copy_row1(const Uint8 *src, int src_w, Uint8 *dst, int dst_w)
 		pos += inc;
 	}
 }
-static void copy_row2(const Uint16 *src, int src_w, Uint16 *dst, int dst_w)
+static void copy_row2(const Uint16 *src, int src_w, Uint16 *dst, int dst_w, int apart, int next)
 {
-	Uint32 pixels, pos = 0, inc = (src_w << 16) / dst_w;
+	Uint32 pixels, pos, inc = (src_w << 16) / dst_w;
 	const Uint16 *end;
+	int done = apart ? copy_start2(src, inc, dst, dst_w, next) : 0;
 
-	if ( (uintptr_t)dst&2 ) {
-		*dst++ = *src;
-		pos = inc;
+	pos = done * inc;
+	dst += done;
+	dst_w -= done;
+	if ( ((uintptr_t)dst&2) && dst_w ) {
+		*dst++ = src[pos >> 16];
+		pos += inc;
 		--dst_w;
 	}
 	end = dst + (dst_w&~1);
@@ -244,6 +307,7 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 #endif /* USE_ASM_STRETCH */
 	const int bpp = dst->format->BytesPerPixel;
 	int same_row;
+	int apart, next;
 
 	if ( src->format->BitsPerPixel != dst->format->BitsPerPixel ) {
 		SDL_SetError("Only works with same format surfaces");
@@ -313,6 +377,8 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 	src_row = srcrect->y;
 	dst_row = dstrect->y;
 	dst_width = dstrect->w*bpp;
+	apart = __blocks_apart(src->pixels, src->h*src->pitch,
+	                       dst->pixels, dst->h*dst->pitch);
 
 #ifdef USE_ASM_STRETCH
 	/* Write the opcodes for this stretch */
@@ -333,6 +399,10 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 			++src_row;
 			pos -= 0x10000L;
 			same_row = 0;
+		}
+		next = (pos+inc < 0x20000) ? 1 : (pos+inc) >> 16;
+		if ( src_row+next > srcrect->y+srcrect->h ) {
+			next = 0;
 		}
 		if ( same_row ) {
 			SDL_memcpy(dstp, dstp - dst->pitch, dst_width);
@@ -368,11 +438,13 @@ int SDL_SoftStretch(SDL_Surface *src, SDL_Rect *srcrect,
 #endif
 		switch (bpp) {
 		    case 1:
-			copy_row1(srcp, srcrect->w, dstp, dstrect->w);
+			copy_row1(srcp, srcrect->w, dstp, dstrect->w,
+			          apart, next*src->pitch);
 			break;
 		    case 2:
 			copy_row2((Uint16 *)srcp, srcrect->w,
-			          (Uint16 *)dstp, dstrect->w);
+			          (Uint16 *)dstp, dstrect->w,
+			          apart, next*src->pitch);
 			break;
 		    case 3:
 			copy_row3((pixel24 *)srcp, srcrect->w,

@@ -123,13 +123,14 @@ static u32 stretch(int w, int h, int bits, SDL_Rect from, SDL_Rect to, u32* cycl
 	return wrong;
 }
 static void test_stretch(void) {
-	static const SDL_Rect sizes[3] = {{0, 0, 160, 120}, {0, 0, 256, 224}, {0, 0, 320, 200}};
-	static const char* const names[3] = {"SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits",
-	    "SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits", "SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits"};
+	static const SDL_Rect sizes[4] = {{0, 0, 160, 120}, {0, 0, 256, 224}, {0, 0, 320, 200}, {0, 0, 240, 160}};
+	static const char* const names[4] = {"SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits",
+	    "SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits", "SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits",
+	    "SDL_SoftStretch(), 240 x 160 -> 320 x 240, 16 bits"};
 	SDL_Rect full = {0, 0, 320, 240}, from, to;
-	u32 wrong = 0, cycles[3], i;
-	for(i = 0; i < 12; i++)
-		wrong += stretch(sizes[i % 3].w, sizes[i % 3].h, 8 + i / 3 * 8, sizes[i % 3], full, i / 3 == 1 ? &cycles[i % 3] : NULL);
+	u32 wrong = 0, cycles[4], i;
+	for(i = 0; i < 16; i++)
+		wrong += stretch(sizes[i % 4].w, sizes[i % 4].h, 8 + i / 4 * 8, sizes[i % 4], full, i / 4 == 1 ? &cycles[i % 4] : NULL);
 	for(i = 0; i < 40; i++) {
 		from.w = 1 + rnd() % 60;
 		from.h = 1 + rnd() % 60;
@@ -142,7 +143,7 @@ static void test_stretch(void) {
 		wrong += stretch(67, 65, 8 + i % 4 * 8, from, to, NULL);
 	}
 	check("SDL_SoftStretch(), points faux", wrong, 0, 0);
-	for(i = 0; i < 3; i++)
+	for(i = 0; i < 4; i++)
 		row(names[i], cycles[i]);
 }
 
