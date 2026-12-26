@@ -641,11 +641,11 @@ png_read_row(png_structp png_ptr, png_bytep row, png_bytep dsp_row)
       png_ptr->row_buf + 1, png_ptr->prev_row + 1,
       (int)(png_ptr->row_buf[0]));
 
-   /* Most rows need no transformation, or PNG_BGR only: row_buf then becomes
-    * prev_row, and the other way round. PNG_PACK and PNG_16_TO_8, that
-    * SDL_image always asks for, do nothing to 8 bits per sample.
+   /* Most rows need no transformation, or only the ones of png_copy_row():
+    * row_buf then becomes prev_row, and the other way round. PNG_16_TO_8, that
+    * SDL_image always asks for, does nothing here.
     */
-   if (png_ptr->bit_depth == 8 && !png_ptr->interlaced &&
+   if (png_ptr->bit_depth <= 8 && !png_ptr->interlaced &&
       row != NULL && dsp_row == NULL &&
       !(png_ptr->flags & PNG_FLAG_STRIP_ALPHA) &&
       !(png_ptr->transformations & ~(PNG_PACK | PNG_16_TO_8 |

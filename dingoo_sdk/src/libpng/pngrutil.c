@@ -2511,12 +2511,65 @@ typedef png_uint_32 __attribute__((may_alias)) png_aligned_word;
    row[i + 6] = (png_byte)r1; \
 }
 
+/* PNG_PACK: one byte for each pixel of one, two or four bits. The first one is
+ * in the high bits of a byte.
+ */
+static void
+png_unpack_row(png_bytep row, png_bytep rp, png_uint_32 width, int depth)
+{
+   int shift = 32 - depth, i;
+
+   for (; width >= 8; width -= 8, row += 8)
+   {
+      if (width >= DCACHE_LINE_SIZE &&
+         ((png_size_t)row & (DCACHE_LINE_SIZE - 1)) == 0)
+         __dcache_line_prepare(row);
+      if (depth == 4)
+      {
+         unsigned int x0 = rp[0], x1 = rp[1], x2 = rp[2], x3 = rp[3];
+
+         row[0] = (png_byte)(x0 >> 4);
+         row[1] = (png_byte)(x0 & 15);
+         row[2] = (png_byte)(x1 >> 4);
+         row[3] = (png_byte)(x1 & 15);
+         row[4] = (png_byte)(x2 >> 4);
+         row[5] = (png_byte)(x2 & 15);
+         row[6] = (png_byte)(x3 >> 4);
+         row[7] = (png_byte)(x3 & 15);
+         rp += 4;
+      }
+      else
+      {
+         png_uint_32 x = (png_uint_32)*rp++ << 24;
+
+         if (depth == 2)
+            x |= (png_uint_32)*rp++ << 16;
+         row[0] = (png_byte)(x >> shift), x <<= depth;
+         row[1] = (png_byte)(x >> shift), x <<= depth;
+         row[2] = (png_byte)(x >> shift), x <<= depth;
+         row[3] = (png_byte)(x >> shift), x <<= depth;
+         row[4] = (png_byte)(x >> shift), x <<= depth;
+         row[5] = (png_byte)(x >> shift), x <<= depth;
+         row[6] = (png_byte)(x >> shift), x <<= depth;
+         row[7] = (png_byte)(x >> shift);
+      }
+   }
+   for (i = 0; width; width--, i += depth)
+      *row++ = (png_byte)((rp[i >> 3] << (i & 7) & 0xff) >> (8 - depth));
+}
+
 void /* PRIVATE */
 png_copy_row(png_structp png_ptr, png_bytep row)
 {
    png_bytep rp = png_ptr->row_buf + 1;
    png_size_t left = png_ptr->rowbytes;
    int bgr = png_ptr->transformations & PNG_BGR;
+
+   if (png_ptr->bit_depth < 8 && (png_ptr->transformations & PNG_PACK))
+   {
+      png_unpack_row(row, rp, png_ptr->width, png_ptr->bit_depth);
+      return;
+   }
 
    if (((png_size_t)row & 3) == 0)
    {
