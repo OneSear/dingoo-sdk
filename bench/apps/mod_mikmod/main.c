@@ -1,0 +1,123 @@
+/* Musiques MOD, XM et IT jouées par SDL_mixer avec MikMod : durée et mémoire de test.mod, deuxième morceau chargé pendant que
+ * le premier joue, fichiers refermés et mémoire rendue, glissement fin de volume, boucle très courte, puis coupe.it, un
+ * fichier IT coupé. */
+#include "mod_essai.h"
+#include <SDL/SDL.h>
+#include <SDL/SDL_mixer.h>
+#include <mikmod.h>
+extern UBYTE md_numchn;
+
+static volatile int loudest;
+static void listen(void* data, Uint8* sound, int size) {
+	int i;
+	for(i = 0; i < size; i += 2)
+		if(*(Sint16*)(sound + i) > loudest)
+			loudest = *(Sint16*)(sound + i);
+}
+static void result(int value, int expected) {
+	if(value == expected)
+		out(2, " ok\n");
+	else
+		out(2, " FAUX (obtenu "), outu(2, value, 0), out(2, ", attendu "), outu(2, expected, 0), out(2, ")\n");
+}
+static Mix_Music* load(int format, const char* text) {
+	Mix_Music* music;
+	SDL_RWops* memory_file;
+	module(format, text);
+	memory_file = SDL_RWFromMem(file, file_size);
+	music = Mix_LoadMUS_RW(memory_file);
+	SDL_RWclose(memory_file);
+	if(!music)
+		out(2, " (module refuse)");
+	return music;
+}
+static int playing_voices(void) {
+	int i, n = 0;
+	SDL_LockAudio();
+	for(i = 0; i < md_numchn; i++)
+		n += !Voice_Stopped(i);
+	SDL_UnlockAudio();
+	return n;
+}
+static int first_volume(void) {
+	int v;
+	SDL_LockAudio();
+	v = Voice_GetVolume(0);
+	SDL_UnlockAudio();
+	return v;
+}
+
+int main(int argc, char** argv) {
+	static u8 cut[400];
+	Mix_Music *music, *other;
+	u32 start, before = 0;
+	int i, volume, size;
+	FILE* f = fopen("coupe.it", "rb");
+	size = fread(cut, 1, sizeof cut, f);
+	fclose(f);
+
+	SDL_Init(SDL_INIT_AUDIO | SDL_INIT_TIMER);
+	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
+	before = memory();
+	start = CYC();
+	music = Mix_LoadMUS("test.mod");
+	row("MOD avec SDL_mixer, chargement de test.mod", CYC() - start);
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(100);
+	start = CYC();
+	SDL_Delay(1000);
+	row("MOD avec SDL_mixer, 1 seconde a 44,1 kHz stereo", CYC() - start);
+	row("MOD avec SDL_mixer, memoire (octets)", memory() - before);
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
+
+	for(i = 0; i < 20 && (music = Mix_LoadMUS("test.mod")); i++) {
+		Mix_FreeMusic(music);
+		if(i == 4)
+			before = memory();
+	}
+	out(2, "test.mod charge 20 fois :");
+	result(i, 20);
+	out(2, "octets perdus depuis la cinquieme fois :");
+	result(memory() - before, 0);
+
+	voices = 8;
+	out(2, "voies d'un morceau de 8 voies :");
+	music = load(XM, "C-4 1/D-4 1/E-4 1/F-4 1/G-4 1/A-4 1/B-4 1/C-5 1");
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(300);
+	result(playing_voices(), 8);
+	out(2, "apres le chargement d'un autre morceau de 4 voies :");
+	other = load(MOD, "C-4 1");
+	SDL_Delay(100);
+	result(playing_voices(), 8);
+	Mix_HaltMusic();
+	Mix_FreeMusic(other);
+	Mix_FreeMusic(music);
+
+	out(2, "XM, volume (sur 64) apres EB2 sur une ligne :");
+	music = load(XM, "C-4 1||||EB2");
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(200);
+	volume = first_volume();
+	SDL_Delay(1000);
+	result(volume ? first_volume() * 64 / volume : 0, 62);
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
+
+	out(2, "XM, boucle de 6 echantillons : elle s'entend :");
+	music = load(XM, "C-4 4");
+	Mix_SetPostMix(listen, 0);
+	Mix_PlayMusic(music, 0);
+	SDL_Delay(300);
+	result(loudest > 2000, 1);
+	Mix_HaltMusic();
+	Mix_FreeMusic(music);
+
+	/* Sans fin avant la correction */
+	out(2, "fichier IT coupe : refuse :");
+	result(Mix_LoadMUS_RW(SDL_RWFromMem(cut, size)) != 0, 0);
+	Mix_CloseAudio();
+	SDL_Quit();
+	return 0;
+}
