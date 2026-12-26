@@ -285,10 +285,15 @@ static void Blit1to2Key(SDL_BlitInfo *info)
 	const Uint16 *palmap = (Uint16 *)info->table;
 	Uint32 ckey = info->src->colorkey;
 
+	int srcnext = width + srcskip, dstnext = width + dstskip;
 	while ( height-- ) {
 		int n = width;
+		if ( !height )
+			srcnext = dstnext = 0;
 		for ( ; n >= 8; n -= 8, src += 8, dstp += 8 ) {
+			__dcache_line_fetch(src + srcnext);
 			BLIT_1TO2_KEY_FOUR(dstp, src, palmap, ckey);
+			__dcache_line_fetch(dstp + dstnext);
 			BLIT_1TO2_KEY_FOUR(dstp + 4, src + 4, palmap, ckey);
 		}
 		for ( ; n > 0; --n, ++src, ++dstp ) {

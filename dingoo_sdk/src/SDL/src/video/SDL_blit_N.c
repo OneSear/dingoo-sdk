@@ -2114,10 +2114,15 @@ static void Blit2to2Key(SDL_BlitInfo *info)
 	ckey &= rgbmask;
 
 	if ( info->src->Amask == 0 ) {
+		int srcnext = width + srcskip, dstnext = width + dstskip;
 		while ( height-- ) {
 			int n = width;
+			if ( !height )
+				srcnext = dstnext = 0;
 			for ( ; n >= 8; n -= 8, srcp += 8, dstp += 8 ) {
+				__dcache_line_fetch(srcp + srcnext);
 				BLIT_2TO2_KEY_FOUR(dstp, srcp, ckey);
+				__dcache_line_fetch(dstp + dstnext);
 				BLIT_2TO2_KEY_FOUR(dstp + 4, srcp + 4, ckey);
 			}
 			for ( ; n > 0; --n, ++srcp, ++dstp ) {
