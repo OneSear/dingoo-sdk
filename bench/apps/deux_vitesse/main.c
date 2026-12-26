@@ -81,9 +81,11 @@ static u32 mix(u32 s, u32 d, int level) { /* niveau de 0 à 32 */
 	b += ((int)(s & 31) - b) * level >> 5;
 	return r << 11 | g << 5 | b;
 }
-/* Les autres copies translucides de SDL calculent avec 8 bits par composante, et une opacité de 0 à 255 */
+/* Les autres copies translucides de SDL calculent avec 8 bits par composante, et une opacité de 0 à 255. Un point opaque est copié. */
 static u32 mix8(u32 s, u32 d, int alpha) {
 	int r = d >> 8 & 0xF8, g = d >> 3 & 0xFC, b = d << 3 & 0xF8;
+	if(alpha == 255)
+		return to16(s >> 16 & 255, s >> 8 & 255, s & 255);
 	r += (((int)(s >> 16 & 255) - r) * alpha + 255) >> 8;
 	g += (((int)(s >> 8 & 255) - g) * alpha + 255) >> 8;
 	b += (((int)(s & 255) - b) * alpha + 255) >> 8;

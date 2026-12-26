@@ -932,8 +932,10 @@ static __inline__ void ConvertTo565(SDL_BlitInfo *info, int srcbpp, int red_firs
 		if ( !height )
 			srcnext = dstnext = 0;
 		while ( n > 0 ) {
+			/* Words of three bytes per pixel must be aligned.  With four, it is
+			   only to reach whole cache lines, that a narrow image has not. */
 			if ( n < 4 || (srcbpp == 3 ? ((uintptr_t)src & 3)
-						   : ((uintptr_t)dst & 7)) ) {
+						   : n >= 20 && ((uintptr_t)dst & 7)) ) {
 				Uint32 red = src[red_first ? 0 : 2];
 				Uint32 green = src[1];
 				Uint32 blue = src[red_first ? 2 : 0];
