@@ -242,5 +242,15 @@ int main(void) {
 	packed_size = 100;
 	plain[0] = 0;
 	result("inflateBack(), distance d'avant le debut : octets acceptes", unpack_back(100, 15), 0);
+	/* Pareil après 300 octets donnés en trois fois : copie d'octets pris 400 octets plus tôt */
+	memset(packed, 0, sizeof packed);
+	bit_count = 0;
+	bits(3, 3);
+	for(i = 0; i < 300; i++)
+		code(0x30, 8);
+	code(1, 7), code(17, 5), bits(15, 7);
+	packed_size = 400;
+	memset(plain, 0, 300);
+	result("inflateBack(), distance d'avant le debut, plus loin : octets acceptes", unpack_back(100, 15), 0);
 	return 0;
 }
