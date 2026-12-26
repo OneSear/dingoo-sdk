@@ -984,6 +984,17 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
     mad_fixed_t const *end, *stop;
     mad_fixed_t requantized[16];  /* negative if unknown, or too large */
 
+# define FORGET()  \
+    do {  \
+      for (i = 0; i < 16; i += 4) {  \
+	requantized[i + 0] = MAD_F_MIN;  \
+	requantized[i + 1] = MAD_F_MIN;  \
+	requantized[i + 2] = MAD_F_MIN;  \
+	requantized[i + 3] = MAD_F_MIN;  \
+      }  \
+      requantized[0] = 0;  \
+    } while (0)
+
     sfbound = xrptr + *sfbwidth++;
     rcount  = channel->region0_count + 1;
 
@@ -994,9 +1005,7 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
     expptr = &exponents[0];
     exp    = *expptr++;
 
-    requantized[0] = 0;
-    for (i = 1; i < 16; ++i)
-      requantized[i] = MAD_F_MIN;
+    FORGET();
 
     end = xrptr + 2 * channel->big_values;
 
@@ -1024,8 +1033,7 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 
 	if (exp != *expptr) {
 	  exp = *expptr;
-	  for (i = 1; i < 16; ++i)
-	    requantized[i] = MAD_F_MIN;
+	  FORGET();
 	}
 
 	++expptr;
@@ -1051,7 +1059,7 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 
       do {
 	union huffpair pair;
-	unsigned int value;
+	unsigned int value, skip;
 	register mad_fixed_t x, y, sign;
 
 	REFILL();
@@ -1077,26 +1085,35 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 
 	SKIP(pair.value.hlen);
 
+	if (pair.value.x == 0 && pair.value.y == 0) {
+	  xrptr[0] = 0;
+	  xrptr[1] = 0;
+
+	  xrptr += 2;
+	  continue;
+	}
+
 	/* x and y, each with linbits if it is 15 and a sign if it is not 0 */
 
 # define DECODE(x)  \
 	value = pair.value.x;  \
 	x     = requantized[value];  \
+	sign  = (mad_fixed_t) bitcache >> 31;  \
+	skip  = value != 0;  \
 	if (x < 0) {  \
 	  i = value;  \
 	  if (value == 15 && linbits) {  \
 	    REFILL();  \
 	    value += PEEK(linbits);  \
 	    SKIP(linbits);  \
+	    sign = (mad_fixed_t) bitcache >> 31;  \
 	    i = 0;  \
 	  }  \
 	  x = III_requantize(value, exp);  \
 	  if (i)  \
 	    requantized[i] = x;  \
 	}  \
-	value = value != 0;  \
-	sign  = (mad_fixed_t) bitcache >> 31;  \
-	SKIP(value);  \
+	SKIP(skip);  \
 	x = (x ^ sign) - sign
 
 	DECODE(x);
@@ -1110,6 +1127,8 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
       }
       while (xrptr != stop && cachesz > lastbits);
     }
+
+# undef FORGET
   }
 
   if (cachesz < lastbits)
@@ -1142,45 +1161,48 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 
       SKIP(quad.value.hlen);
 
+      if (quad.value.v == 0 && quad.value.w == 0 &&
+	  quad.value.x == 0 && quad.value.y == 0) {
+	xrptr[0] = 0;
+	xrptr[1] = 0;
+	xrptr[2] = 0;
+	xrptr[3] = 0;
+
+	xrptr += 4;
+	continue;
+      }
+
       /* v, w, x, y (0..1), each with a sign if it is not 0 */
+
+# define BAND()  \
+      if (xrptr >= sfbound) {  \
+	do {  \
+	  sfbound += *sfbwidth++;  \
+	  exp      = *expptr++;  \
+	}  \
+	while (xrptr >= sfbound);  \
+  \
+	requantized = III_requantize(1, exp);  \
+      }
 
 # define DECODE(line, v)  \
       sign = (mad_fixed_t) bitcache >> 31;  \
       xrptr[line] = ((requantized ^ sign) - sign) & -quad.value.v;  \
       SKIP(quad.value.v)
 
-      if (xrptr == sfbound) {
-	sfbound += *sfbwidth++;
-
-	if (exp != *expptr) {
-	  exp = *expptr;
-	  requantized = III_requantize(1, exp);
-	}
-
-	++expptr;
-      }
-
+      BAND();
       DECODE(0, v);
       DECODE(1, w);
 
       xrptr += 2;
 
-      if (xrptr == sfbound) {
-	sfbound += *sfbwidth++;
-
-	if (exp != *expptr) {
-	  exp = *expptr;
-	  requantized = III_requantize(1, exp);
-	}
-
-	++expptr;
-      }
-
+      BAND();
       DECODE(0, x);
       DECODE(1, y);
 
       xrptr += 2;
 
+# undef BAND
 # undef DECODE
     }
 
