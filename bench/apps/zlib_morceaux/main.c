@@ -1,6 +1,7 @@
 /* Décompression par morceaux de toutes les tailles, avec inflate() et inflateBack() : les octets et inflateMark() doivent être les
- * mêmes que d'un seul coup. Sommes de contrôle comparées à un calcul simple. Compression de niveau 0 avec Z_RLE : rien ne doit être
- * écrit hors de la mémoire demandée. */
+ * mêmes que d'un seul coup. Sommes de contrôle comparées à un calcul simple. Compression de niveau 0 avec Z_RLE, puis avec des
+ * niveaux qui changent en route, puis avec Z_FIXED et des copies lointaines (CVE-2018-25032) : rien ne doit être perdu, ni écrit
+ * hors de la mémoire demandée. */
 #include "bench.h"
 #include <stdlib.h>
 #include <string.h>
@@ -42,11 +43,14 @@ static void fill(void) {
 			}
 	}
 }
-/* Mémoire du compresseur, suivie de GUARD octets qui ne doivent pas changer */
+/* Mémoire du compresseur : cinq blocs, chacun suivi de GUARD octets qui ne doivent pas changer */
 #define GUARD 40000
-static u32 overwritten;
+static u32 reserve[160000], reserved, overwritten;
 static voidpf guarded_alloc(voidpf o, uInt n, uInt size) {
-	u32* p = malloc(n * size + GUARD + 8);
+	u32* p = reserve + reserved;
+	reserved += (n * size + GUARD + 15) / 8 * 2;
+	if(reserved > sizeof reserve / 4)
+		return Z_NULL;
 	p[0] = n * size;
 	memset((u8*)(p + 2) + n * size, 0x5A, GUARD);
 	return p + 2;
@@ -55,17 +59,48 @@ static void guarded_free(voidpf o, voidpf block) {
 	u32 size = ((u32*)block)[-2], i;
 	for(i = 0; i < GUARD; i++)
 		overwritten += ((u8*)block)[size + i] != 0x5A;
-	free((u32*)block - 2);
 }
 static void pack(int level, int strategy, int window, int memory) {
 	z_stream z;
 	memset(&z, 0, sizeof z);
-	z.zalloc = guarded_alloc, z.zfree = guarded_free;
+	z.zalloc = guarded_alloc, z.zfree = guarded_free, reserved = 0;
 	deflateInit2(&z, level, Z_DEFLATED, window, memory, strategy);
 	z.next_in = plain, z.avail_in = N, z.next_out = packed, z.avail_out = sizeof packed;
 	deflate(&z, Z_FINISH);
 	packed_size = z.total_out;
 	deflateEnd(&z);
+}
+static u32 unpack(u32 in, u32 size, int mark, u32* cycles);
+/* deflateParams() au milieu des données, avec des sorties de toutes les tailles. Rend 1 si les octets sont justes. */
+static u32 pack_changing(void) {
+	u32 size = 1 + rnd() % 9000, i;
+	z_stream z;
+	int r = Z_OK;
+	memset(&z, 0, sizeof z);
+	z.zalloc = guarded_alloc, z.zfree = guarded_free, reserved = 0;
+	deflateInit2(&z, 1 + rnd() % 9, Z_DEFLATED, 9 + rnd() % 7, 1 + rnd() % 9, Z_DEFAULT_STRATEGY);
+	z.next_in = plain, z.next_out = packed;
+	while(r == Z_OK || r == Z_BUF_ERROR) {
+		if(!z.avail_in)
+			z.avail_in = 1 + rnd() % 1500;
+		if(z.avail_in > size - z.total_in)
+			z.avail_in = size - z.total_in;
+		z.avail_out = 1 + rnd() % (rnd() & 1 ? 40 : 3000);
+		if(z.total_out + z.avail_out > sizeof packed)
+			break;
+		if(rnd() % 4 == 0)
+			deflateParams(&z, rnd() & 1 ? 0 : 1 + rnd() % 9, rnd() % 4);
+		if(z.avail_out)
+			r = deflate(&z, z.total_in + z.avail_in == size ? Z_FINISH : rnd() % 4 ? Z_NO_FLUSH : Z_FULL_FLUSH);
+	}
+	packed_size = z.total_out;
+	deflateEnd(&z);
+	if(r != Z_STREAM_END)
+		return 0;
+	unpack(60000, 60000, 0, NULL);
+	for(i = 0; i < size && back[i] == plain[i]; i++)
+		;
+	return i == size;
 }
 /* Flux écrit sans deflate(), qui n'emploie jamais ces distances : de la taille de la fenêtre à huit octets de moins. Codes fixes. */
 static u32 bit_count;
@@ -100,7 +135,7 @@ static void pack_far(int window) {
 	for(n = adler32(1, plain, N), i = 0; i < 4; i++, n <<= 8)
 		packed[packed_size++] = n >> 24;
 }
-/* Rend le nombre d'octets justes. in, out : taille des morceaux. mark : 1 pour noter inflateMark(), 2 pour comparer */
+/* Rend le nombre d'octets justes. in, size : taille des morceaux. mark : 1 pour noter inflateMark(), 2 pour comparer */
 static u32 wrong_marks;
 static u32 unpack(u32 in, u32 size, int mark, u32* cycles) {
 	z_stream z;
@@ -237,6 +272,24 @@ int main(void) {
 	pack(0, Z_RLE, 15, 1);
 	result("Niveau 0 avec Z_RLE : octets ecrits hors de la memoire demandee", overwritten, 0);
 	result("Niveau 0 avec Z_RLE : octets justes", unpack(60000, 60000, 0, NULL), N);
+	overwritten = 0;
+	for(good = k = 0; k < 200; k++)
+		good += pack_changing();
+	result("deflateParams() en route, 200 essais : octets justes", good, 200);
+	result("deflateParams() en route : octets ecrits hors de la memoire demandee", overwritten, 0);
+	/* Des octets au hasard, puis seulement des copies prises 24 à 32 Ko plus tôt, assez longues pour coûter 31 bits chacune */
+	for(i = 0; i < 33000; i++)
+		plain[i] = rnd() >> 8;
+	while(i < N)
+		for(t = 24577 + rnd() % 7900, k = 131 + rnd() % 120; k-- && i < N; i++)
+			plain[i] = plain[i - t];
+	overwritten = 0;
+	for(good = k = 0; k < 3; k++) {
+		pack(7 + k, Z_FIXED, 15, 1);
+		good += unpack(60000, 60000, 0, NULL) == N;
+	}
+	result("Z_FIXED, copies lointaines, 3 niveaux : octets justes", good, 3);
+	result("Z_FIXED, copies lointaines : octets ecrits hors de la memoire demandee", overwritten, 0);
 
 	for(good = k = 0; k < 3; k++) {
 		pack_far(9 + 3 * k);
