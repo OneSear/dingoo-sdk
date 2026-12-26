@@ -9,7 +9,7 @@
 #include <string.h>
 
 #define FRAMES 2205 /* 0,1 s */
-enum { LIST = 1, JUNK = 2, NO_DATA = 4, CUT = 8, STREAM = 16 };
+enum { LIST = 1, JUNK = 2, NO_DATA = 4, CUT = 8, STREAM = 16, THREE = 32 /* voies */ };
 
 static u8 file[2 * FRAMES * 2 + 200];
 static int size, pos;
@@ -97,7 +97,7 @@ static void make_wav(int flags) {
 }
 
 static void make_aiff(int flags) {
-	int i, n = flags & CUT ? 3 * FRAMES : FRAMES;
+	int i, n = flags & CUT ? 3 * FRAMES : flags & THREE ? FRAMES * 4 / 6 : FRAMES;
 	size = 0;
 	text("FORM");
 	be(46 + 4 * n, 4);
@@ -110,7 +110,7 @@ static void make_aiff(int flags) {
 	}
 	text("COMM");
 	be(18, 4);
-	be(2, 2);
+	be(flags & THREE ? 3 : 2, 2);
 	be(n, 4);
 	be(16, 2);
 	be(0x400dac44, 4); /* 22050 en virgule flottante sur 80 bits */
@@ -186,6 +186,7 @@ static int load_30(const char* name) {
 
 int main(int argc, char** argv) {
 	Mix_Chunk* c;
+	int i, after = 0;
 
 	SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
 	Mix_OpenAudio(22050, AUDIO_S16SYS, 2, 1024);
@@ -220,6 +221,12 @@ int main(int argc, char** argv) {
 	c = Mix_LoadWAV_RW(open_file(), 1);
 	check("son AIFF coupe", c ? "accepte" : "refus", "refus");
 	check_int("  source refermee", closed, 1);
+	make_aiff(THREE);
+	c = Mix_LoadWAV_RW(open_file(), 1);
+	for(i = 0; i < 4; i++)
+		after += c->abuf[c->alen + i] == (i & 1 ? 10000 & 255 : 10000 >> 8);
+	check_int("son AIFF de 3 voies : octets ecrits apres son tampon", after, 0);
+	Mix_FreeChunk(c);
 	size = 0;
 	text("ce n'est pas un son");
 	c = Mix_LoadWAV_RW(open_file(), 1);
