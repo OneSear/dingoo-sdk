@@ -50,6 +50,9 @@ OBJ= drv_nos.o \
     mmalloc.o mmerror.o mmio.o \
     mdriver.o mdreg.o mloader.o mlreg.o mlutil.o mplayer.o munitrk.o mwav.o \
     npertab.o sloader.o virtch.o virtch2.o virtch_common.o
+ifneq ($(platform),CC1800)
+	OBJ      += virtch_mips.o
+endif
 
 # Compile rules.
 
@@ -168,6 +171,8 @@ virtch2.o:      ../playercode/virtch2.c ../playercode/virtch_common.c \
 virtch_common.o:        ../playercode/virtch_common.c \
 	                ../dingoo/mikmod_build.h ../include/mikmod_internals.h
 	$(CC) $(CC_OPTS) -o $@ $<
+virtch_mips.o:  ../playercode/virtch_mips.S
+	$(CC) $(CC_OPTS_A) -o $@ $<
 
 
 

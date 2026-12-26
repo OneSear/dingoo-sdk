@@ -130,6 +130,12 @@ static	SLONG *RVbufR1=NULL,*RVbufR2=NULL,*RVbufR3=NULL,*RVbufR4=NULL,
 /*========== 32 bit sample mixers - only for 32 bit platforms */
 #ifndef NATIVE_64BIT_INT
 
+#ifdef __mips__
+/* See virtch_mips.S */
+extern SLONG VC1_AddStereo(SWORD*,SLONG*,SLONG,SLONG,SLONG,SLONG,SLONG);
+extern SLONG VC1_AddMono(SWORD*,SLONG*,SLONG,SLONG,SLONG,SLONG);
+#endif
+
 static SLONG Mix32MonoNormal(SWORD* srce,SLONG* dest,SLONG index,SLONG increment,SLONG todo)
 {
 	SWORD sample;
@@ -210,6 +216,13 @@ static SLONG Mix32MonoInterp(SWORD* srce,SLONG* dest,SLONG index,SLONG increment
 			return index;
 	}
 
+#ifdef __mips__
+	if (todo > 1) {
+		index = VC1_AddMono(srce,dest,index,increment,todo>>1,lvolsel);
+		dest += todo & ~1;
+		todo &= 1;
+	}
+#endif
 	while(todo--) {
 		sample=(SLONG)srce[index>>FRACBITS]+
 		       ((SLONG)(srce[(index>>FRACBITS)+1]-srce[index>>FRACBITS])
@@ -249,6 +262,13 @@ static SLONG Mix32StereoInterp(SWORD* srce,SLONG* dest,SLONG index,SLONG increme
 			return index;
 	}
 
+#ifdef __mips__
+	if (todo > 1) {
+		index = VC1_AddStereo(srce,dest,index,increment,todo>>1,lvolsel,rvolsel);
+		dest += (todo & ~1) << 1;
+		todo &= 1;
+	}
+#endif
 	while(todo--) {
 		sample=(SLONG)srce[index>>FRACBITS]+
 		       ((SLONG)(srce[(index>>FRACBITS)+1]-srce[index>>FRACBITS])
