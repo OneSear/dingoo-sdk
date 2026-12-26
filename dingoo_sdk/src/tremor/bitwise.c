@@ -176,6 +176,17 @@ int oggpack_eop(oggpack_buffer *b){
   return 0;
 }
 
+/* The bits still to be read: a damaged header may ask for any size, and
+   nothing is larger than the packet that contains it */
+long oggpack_left(oggpack_buffer *b){
+  long           left=(b->headend<<3)-b->headbit;
+  ogg_reference *r;
+
+  if(b->headend<0)return 0;
+  for(r=b->head->next;r;r=r->next)left+=r->length<<3;
+  return left;
+}
+
 /* bits <= 32 */
 long oggpack_read(oggpack_buffer *b,int bits){
   unsigned long m=mask[bits];

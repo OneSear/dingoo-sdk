@@ -36,15 +36,19 @@ int vorbis_staticbook_unpack(oggpack_buffer *opb,static_codebook *s){
   s->dim=oggpack_read(opb,16);
   s->entries=oggpack_read(opb,24);
   if(s->entries==-1)goto _eofout;
+  if(s->dim<1 || _ilog(s->dim)+_ilog(s->entries)>24)goto _errout;
 
   /* codeword ordering.... length ordered or unordered? */
   switch((int)oggpack_read(opb,1)){
   case 0:
     /* unordered */
+    i=oggpack_read(opb,1);
+    if(s->entries*(i?1:5)>oggpack_left(opb))goto _eofout;
     s->lengthlist=(long *)_ogg_malloc(sizeof(*s->lengthlist)*s->entries);
+    if(!s->lengthlist)goto _errout;
 
     /* allocated but unused entries? */
-    if(oggpack_read(opb,1)){
+    if(i){
       /* yes, unused entries */
 
       for(i=0;i<s->entries;i++){
@@ -70,11 +74,15 @@ int vorbis_staticbook_unpack(oggpack_buffer *opb,static_codebook *s){
     {
       long length=oggpack_read(opb,5)+1;
       s->lengthlist=(long *)_ogg_malloc(sizeof(*s->lengthlist)*s->entries);
+      if(!s->lengthlist)goto _errout;
 
       for(i=0;i<s->entries;){
 	long num=oggpack_read(opb,_ilog(s->entries-i));
 	if(num==-1)goto _eofout;
-	for(j=0;j<num && i<s->entries;j++,i++)
+	/* there are 1<<length words of this length at most */
+	if(length>32 || num>s->entries-i ||
+	   (num>0 && length<32 && ((num-1)>>length)))goto _errout;
+	for(j=0;j<num;j++,i++)
 	  s->lengthlist[i]=length;
 	length++;
       }
@@ -111,7 +119,9 @@ int vorbis_staticbook_unpack(oggpack_buffer *opb,static_codebook *s){
       }
       
       /* quantized values */
+      if(quantvals*s->q_quant>oggpack_left(opb))goto _eofout;
       s->quantlist=(long *)_ogg_malloc(sizeof(*s->quantlist)*quantvals);
+      if(!s->quantlist)goto _errout;
       for(i=0;i<quantvals;i++)
 	s->quantlist[i]=oggpack_read(opb,s->q_quant);
       

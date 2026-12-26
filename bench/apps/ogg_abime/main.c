@@ -1,5 +1,5 @@
 /* Fichiers OGG abîmés : octets changés ou perdus, fichier coupé. Les pages intactes doivent se jouer, le reste être sauté sans
- * planter. À la fin, une page d'en-tête perdue : ov_open_callbacks() doit rendre une erreur. */
+ * planter. À la fin, une page d'en-tête perdue : ov_open_callbacks() doit rendre une erreur, puis des en-têtes abîmés. */
 #include "bench.h"
 #include <stdio.h>
 #include <string.h>
@@ -175,5 +175,22 @@ int main(void) {
 	memcpy(made + pages[1], song + pages[2], song_size - pages[2]);
 	made_size = song_size - pages[2] + pages[1];
 	result("Page d'en-tete perdue : ov_open_callbacks() rend OV_EBADHEADER", start(&vf) == OV_EBADHEADER, 1);
+
+	/* Divisions par zéro, tailles énormes et écritures hors des tables avant la correction */
+	for(k = opened = 0; k < 40; k++) {
+		memcpy(made, song, made_size = song_size);
+		for(i = 1 + rnd() % 4; i; i--) {
+			p = 28 + rnd() % (pages[2] - 28);
+			made[p] = rnd() & 1 ? rnd() >> 8 : rnd() & 1 ? 0 : 255;
+		}
+		sign();
+		if(start(&vf))
+			continue;
+		opened++;
+		for(i = 0; i < 4; i++)
+			ov_read(&vf, (char*)buffer, 4096, (int*)&p);
+		ov_clear(&vf);
+	}
+	result("En-tetes changes au hasard : ouverts ou refuses, sans planter", opened > 5 && opened < 35, 1);
 	return 0;
 }

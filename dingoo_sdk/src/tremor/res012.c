@@ -109,9 +109,20 @@ vorbis_info_residue *res0_unpack(vorbis_info *vi,oggpack_buffer *opb){
   for(j=0;j<acc;j++)
     info->booklist[j]=oggpack_read(opb,8);
 
-  if(info->groupbook>=ci->books)goto errout;
+  if(info->groupbook<0 || info->groupbook>=ci->books)goto errout;
   for(j=0;j<acc;j++)
     if(info->booklist[j]>=ci->books)goto errout;
+
+  /* res0_look() lists the partitions of every word of groupbook */
+  {
+    long entries=ci->book_param[info->groupbook]->entries;
+    long partvals=1;
+    int  dim=ci->book_param[info->groupbook]->dim;
+    while(dim-->0 && info->partitions>1){
+      partvals*=info->partitions;
+      if(partvals>entries)goto errout;
+    }
+  }
 
   return(info);
  errout:

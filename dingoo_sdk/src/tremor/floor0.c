@@ -323,6 +323,7 @@ static vorbis_info_floor *floor0_unpack (vorbis_info *vi,oggpack_buffer *opb){
   if(info->rate<1)goto err_out;
   if(info->barkmap<1)goto err_out;
   if(info->numbooks<1)goto err_out;
+  if(info->ampbits>30)goto err_out; /* the amplitude is a positive int */
     
   for(j=0;j<info->numbooks;j++){
     info->books[j]=oggpack_read(opb,8);

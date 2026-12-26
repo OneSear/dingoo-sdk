@@ -162,7 +162,9 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
   /* finish the codebooks */
   if(!ci->fullbooks){
     ci->fullbooks=(codebook *)_ogg_calloc(ci->books,sizeof(*ci->fullbooks));
+    if(!ci->fullbooks)return(-1);
     for(i=0;i<ci->books;i++){
+      /* a damaged one stays empty: it ends the packets that use it */
       vorbis_book_init_decode(ci->fullbooks+i,ci->book_param[i]);
       /* decode codebooks are now standalone after init */
       vorbis_staticbook_destroy(ci->book_param[i]);
@@ -175,6 +177,7 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
     b->work=(ogg_int32_t *)
       _ogg_calloc((3*vi->channels+max(vi->channels,2))*quarter,
 		  sizeof(*b->work));
+    if(!b->work)return(-1);
     b->halves=b->work+max(vi->channels,2)*quarter;
   }else{
     v->pcm_storage=ci->blocksizes[1];
@@ -221,7 +224,10 @@ int vorbis_synthesis_restart(vorbis_dsp_state *v){
 }
 
 int vorbis_synthesis_init(vorbis_dsp_state *v,vorbis_info *vi){
-  _vds_init(v,vi,0);
+  if(_vds_init(v,vi,0)){
+    vorbis_dsp_clear(v);
+    return(1);
+  }
   vorbis_synthesis_restart(v);
 
   return(0);
@@ -235,7 +241,10 @@ int vorbis_synthesis_init(vorbis_dsp_state *v,vorbis_info *vi){
    ones of the last two blocks on its sides, in turn.  A block is decoded in
    the middle and on the side that the overlap no longer needs. */
 int _vorbis_synthesis_init_16(vorbis_dsp_state *v,vorbis_info *vi){
-  _vds_init(v,vi,1);
+  if(_vds_init(v,vi,1)){
+    vorbis_dsp_clear(v);
+    return(1);
+  }
   vorbis_synthesis_restart(v);
 
   return(0);

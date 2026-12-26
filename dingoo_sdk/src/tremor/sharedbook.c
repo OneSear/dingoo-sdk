@@ -71,6 +71,7 @@ ogg_uint32_t *_make_words(long *l,long n,long sparsecount){
   long i,j,count=0;
   ogg_uint32_t marker[33];
   ogg_uint32_t *r=(ogg_uint32_t *)_ogg_malloc((sparsecount?sparsecount:n)*sizeof(*r));
+  if(!r)return(NULL);
   memset(marker,0,sizeof(marker));
 
   for(i=0;i<n;i++){
@@ -149,18 +150,21 @@ long _book_maptype1_quantvals(const static_codebook *b){
   int bits=_ilog(b->entries);
   int vals=b->entries>>((bits-1)*(b->dim-1)/b->dim);
 
+  if(b->entries<1)return(0);
+
   while(1){
     long acc=1;
     long acc1=1;
     int i;
     for(i=0;i<b->dim;i++){
+      if(b->entries/vals<acc)break;
       acc*=vals;
-      acc1*=vals+1;
+      if(acc1<=b->entries)acc1*=vals+1; /* large enough otherwise */
     }
-    if(acc<=b->entries && acc1>b->entries){
+    if(i==b->dim && acc1>b->entries){
       return(vals);
     }else{
-      if(acc>b->entries){
+      if(i<b->dim){
 	vals--;
       }else{
 	vals++;
@@ -188,6 +192,12 @@ ogg_int32_t *_book_unquantize(const static_codebook *b,int n,int *sparsemap,
     ogg_int32_t delta=_float32_unpack(b->q_delta,&delpoint);
     ogg_int32_t *r=(ogg_int32_t *)_ogg_calloc(n*b->dim,sizeof(*r));
     int *rp=(int *)_ogg_calloc(n*b->dim,sizeof(*rp));
+
+    if(!r || !rp){
+      if(r)_ogg_free(r);
+      if(rp)_ogg_free(rp);
+      return(NULL);
+    }
 
     *maxpoint=minpoint;
 
@@ -345,7 +355,6 @@ static ogg_int32_t _grow_tree(codebook *c,const ogg_uint32_t *codelist,
 /* decode codebook arrangement is more heavily optimized than encode */
 int vorbis_book_init_decode(codebook *c,const static_codebook *s){
   int i,j,n=0,tabn;
-  int *sortindex;
   memset(c,0,sizeof(*c));
   
   /* count actually used entries */
@@ -370,11 +379,18 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     
     /* perform sort */
     ogg_uint32_t *codes=_make_words(s->lengthlist,s->entries,c->used_entries);
-    ogg_uint32_t **codep=(ogg_uint32_t **)alloca(sizeof(*codep)*n);
-    ogg_uint32_t *codelist;
-    ogg_int32_t *words;
+    /* three lists of n, not on the stack: n can be large.  words takes the
+       place of codep */
+    ogg_uint32_t **codep=(ogg_uint32_t **)_ogg_malloc(3*n*sizeof(*codep));
+    ogg_uint32_t *codelist=(ogg_uint32_t *)(codep+n);
+    int *sortindex=(int *)(codep+2*n);
+    ogg_int32_t *words=(ogg_int32_t *)codep;
     
-    if(codes==NULL)goto err_out;
+    if(!codes || !codep){
+      if(codes)_ogg_free(codes);
+      if(codep)_ogg_free(codep);
+      goto err_out;
+    }
 
     for(i=0;i<n;i++){
       codes[i]=bitreverse(codes[i]);
@@ -383,8 +399,6 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
 
     qsort(codep,n,sizeof(*codep),sort32a);
 
-    sortindex=(int *)alloca(n*sizeof(*sortindex));
-    codelist=(ogg_uint32_t *)_ogg_malloc(n*sizeof(*codelist));
     /* the index is a reverse index */
     for(i=0;i<n;i++){
       int position=codep[i]-codes;
@@ -400,8 +414,11 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     c->valuelist=_book_unquantize(s,n,sortindex,&c->binarypoint);
     if(c->valuelist)
       c->dec_index=(int *)_ogg_malloc(n*sizeof(*c->dec_index));
+    if(s->maptype && (!c->valuelist || !c->dec_index)){
+      _ogg_free(codep);
+      goto err_out;
+    }
     
-    words=(ogg_int32_t *)_ogg_malloc(n*sizeof(*words));
     for(n=0,i=0;i<s->entries;i++)
       if(s->lengthlist[i]>0){
 	int position=sortindex[n++];
@@ -417,6 +434,10 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     
     tabn=1<<c->dec_firsttablen;
     c->dec_firsttable=(ogg_int32_t *)_ogg_calloc(tabn,sizeof(*c->dec_firsttable));
+    if(!c->dec_firsttable){
+      _ogg_free(codep);
+      goto err_out;
+    }
 
     /* first count the places in the tree, then fill them */
     for(j=0;j<2;j++){
@@ -431,9 +452,12 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
       if(used==1)break;
       if(j==0)
 	c->dec_tree=(ogg_int32_t *)_ogg_malloc(used*sizeof(*c->dec_tree));
+      if(!c->dec_tree){
+	_ogg_free(codep);
+	goto err_out;
+      }
     }
-    _ogg_free(words);
-    _ogg_free(codelist);
+    _ogg_free(codep);
   }
 
   return(0);
