@@ -21,6 +21,7 @@ static void mix(u32 buffers) {
 }
 int main(void) {
 	u32 i;
+	_sound_sources_semaphore = OSSemCreate(1); /* comme sound_init(), que ce test ne lance pas : il mixe lui-même */
 	_sound_buffer_mixing = 0;
 	for(i = 0; i < 70000; i++) /* gauche = 1, droite = 2 */
 		smp[i] = 1 + (i & 1);
