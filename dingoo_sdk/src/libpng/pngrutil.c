@@ -2915,12 +2915,14 @@ png_do_read_interlace(png_structp png_ptr)
 }
 #endif /* PNG_READ_INTERLACING_SUPPORTED */
 
-/* Four bytes at a time: the words may be unaligned, and no byte carries into
- * the next one.
+/* Four bytes at a time: the words of PNG_LOAD4 may be unaligned, those of
+ * PNG_WORD4 may not, and no byte carries into the next one.
  */
 typedef struct { png_uint_32 v; } __attribute__((packed, may_alias)) png_word;
+typedef png_uint_32 __attribute__((may_alias)) png_aligned_word;
 #define PNG_LOAD4(p) (((PNG_CONST png_word *)(p))->v)
 #define PNG_STORE4(p, x) (((png_word *)(p))->v = (x))
+#define PNG_WORD4(p) (*(png_aligned_word *)(p))
 #define PNG_ADD4(x, y) ((((x) & 0x7f7f7f7fUL) + ((y) & 0x7f7f7f7fUL)) ^ \
    (((x) ^ (y)) & 0x80808080UL))
 
@@ -2969,26 +2971,49 @@ png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
          break;
 
       case PNG_FILTER_VALUE_SUB:
-         if (bpp == 4)
+         if (bpp == 4 || bpp == 3)
          {
-            png_uint_32 a = 0;
+            png_bytep lp = row; /* one pixel before rp */
+            png_uint_32 a, x0, x1;
 
-            for (; rp < end; rp += 4)
+            for (rp += bpp; rp < end && (rp < row + 4 || ((png_size_t)rp & 3));)
+               *rp++ += *lp++;
+            if (end - rp >= 8)
             {
-               png_uint_32 x = PNG_LOAD4(rp);
-
-               a = PNG_ADD4(x, a);
-               PNG_STORE4(rp, a);
+               a = PNG_WORD4(rp - 4);
+               if (bpp == 4)
+               {
+                  for (; end - rp >= 8; rp += 8)
+                  {
+                     x0 = PNG_WORD4(rp);
+                     x1 = PNG_WORD4(rp + 4);
+                     a = PNG_ADD4(x0, a);
+                     PNG_WORD4(rp) = a;
+                     a = PNG_ADD4(x1, a);
+                     PNG_WORD4(rp + 4) = a;
+                  }
+               }
+               else
+               {
+                  /* The first byte of a word is on the left of its last one */
+                  for (; end - rp >= 8; rp += 8)
+                  {
+                     x0 = PNG_WORD4(rp);
+                     x1 = PNG_WORD4(rp + 4);
+                     a >>= 8;
+                     a = PNG_ADD4(x0, a);
+                     a += a << 24;
+                     PNG_WORD4(rp) = a;
+                     a >>= 8;
+                     a = PNG_ADD4(x1, a);
+                     a += a << 24;
+                     PNG_WORD4(rp + 4) = a;
+                  }
+               }
+               lp = rp - bpp;
             }
-         }
-         else if (bpp == 3)
-         {
-            for (; rp < end; rp += 3)
-            {
-               PNG_SUB1(0, a0)
-               PNG_SUB1(1, a1)
-               PNG_SUB1(2, a2)
-            }
+            while (rp < end)
+               *rp++ += *lp++;
          }
          else
          {
@@ -2999,6 +3024,19 @@ png_read_filter_row(png_structp png_ptr, png_row_infop row_info, png_bytep row,
          break;
 
       case PNG_FILTER_VALUE_UP:
+         if ((((png_size_t)rp ^ (png_size_t)pp) & 3) == 0)
+         {
+            for (; rp < end && ((png_size_t)rp & 3); rp++, pp++)
+               *rp = (png_byte)(*rp + *pp);
+            for (; end - rp >= 8; rp += 8, pp += 8)
+            {
+               png_uint_32 x0 = PNG_WORD4(rp), y0 = PNG_WORD4(pp);
+               png_uint_32 x1 = PNG_WORD4(rp + 4), y1 = PNG_WORD4(pp + 4);
+
+               PNG_WORD4(rp) = PNG_ADD4(x0, y0);
+               PNG_WORD4(rp + 4) = PNG_ADD4(x1, y1);
+            }
+         }
          for (; rp + 4 <= end; rp += 4, pp += 4)
          {
             png_uint_32 x = PNG_LOAD4(rp), y = PNG_LOAD4(pp);
