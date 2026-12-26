@@ -1,7 +1,8 @@
-/* SDL_LoadWAV() et SDL_LoadBMP() avec des fichiers tels que les écrivent d'autres logiciels, ou coupés, puis SDL_SaveBMP().
+/* SDL_LoadWAV(), SDL_LoadBMP() et IMG_LoadBMP_RW() avec des fichiers tels que les écrivent d'autres logiciels, ou coupés, puis SDL_SaveBMP().
  * Les fichiers sont fabriqués en mémoire. Compte aussi les lectures et les écritures : sur la console, chacune est lente. */
 #include "bench.h"
 #include <SDL.h>
+#include <SDL_image.h>
 #include <string.h>
 
 static u8 file[60000];
@@ -179,6 +180,30 @@ static void make_bmp(int w, int h, int bits, int header, int colors) {
 			file[size++] = 0;
 	}
 }
+/* La même image, compressée : des suites d'un point et des blocs de 3 à 40 points */
+static void make_rle(int w, int h, int bits) {
+	int x, y, n, i;
+	make_bmp(w, h, bits, 40, 1 << bits);
+	size = 30;
+	put32(bits == 8 ? 1 : 2);
+	size = 54 + (4 << bits);
+	for(y = h - 1; y >= 0; y--) {
+		for(x = 0; x < w; x += n) {
+			n = w - x < 40 ? w - x : 40;
+			if(n < 3 || x % 3 == 0)
+				n = 1;
+			file[size++] = n == 1;
+			if(n > 1)
+				file[size++] = n;
+			for(i = 0; i < n; i += 8 / bits)
+				file[size++] = bits == 8 ? number(x + i, y, 8) : number(x + i, y, 4) << 4 | (i + 1 < n ? number(x + i + 1, y, 4) : 0);
+			if(n > 1 && ((n * bits + 7) / 8 & 1))
+				file[size++] = 0;
+		}
+		put16(0);
+	}
+	put16(0x100);
+}
 static const char* wrong_bmp(SDL_Surface* s, int bits) {
 	int x, y;
 	if(!s)
@@ -217,6 +242,37 @@ static void test_bmps(void) {
 	COLDRUN(c, s = SDL_LoadBMP_RW(open(), 1));
 	row("SDL_LoadBMP(), 320 x 240, 1 bit", c);
 	SDL_FreeSurface(s);
+
+	/* Les deux chargeurs, avec toutes les fins de ligne possibles */
+	for(i = 0; i < 4; i++) {
+		static const char* const names[] = {"SDL_LoadBMP(), 1 bit, largeurs de 1 a 70", "SDL_LoadBMP(), 4 bits, largeurs de 1 a 70",
+		    "IMG_LoadBMP_RW(), 1 bit, largeurs de 1 a 70", "IMG_LoadBMP_RW(), 4 bits, largeurs de 1 a 70"};
+		const char* problem = 0;
+		int w, bits = i & 1 ? 4 : 1;
+		for(w = 1; w <= 70 && !problem; w++) {
+			make_bmp(w, 5, bits, 40, 1 << bits);
+			s = i < 2 ? SDL_LoadBMP_RW(open(), 1) : IMG_LoadBMP_RW(open());
+			problem = wrong_bmp(s, bits);
+			SDL_FreeSurface(s);
+		}
+		out(2, names[i]);
+		result(problem);
+	}
+	for(i = 0; i < 4; i++) {
+		static const char* const names[] = {"IMG_LoadBMP_RW(), 320 x 240, 1 bit", "IMG_LoadBMP_RW(), 320 x 240, 4 bits",
+		    "IMG_LoadBMP_RW(), 200 x 150, 4 bits, compresse", "IMG_LoadBMP_RW(), 200 x 150, 8 bits, compresse"};
+		static const u8 depths[] = {1, 4, 4, 8};
+		if(i < 2)
+			make_bmp(320, 240, depths[i], 40, 1 << depths[i]);
+		else
+			make_rle(200, 150, depths[i]);
+		COLDRUN(c, s = IMG_LoadBMP_RW(open()));
+		out(2, names[i]);
+		result(wrong_bmp(s, depths[i]));
+		check("  lectures", calls, 400);
+		row(names[i], c);
+		SDL_FreeSurface(s);
+	}
 
 	make_bmp(101, 80, 8, 40, 256);
 	s = SDL_LoadBMP_RW(open(), 1);

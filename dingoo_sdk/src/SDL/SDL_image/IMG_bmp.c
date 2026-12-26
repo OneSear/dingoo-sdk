@@ -101,6 +101,25 @@ int IMG_isCUR(SDL_RWops *src)
 #define BI_BITFIELDS	3
 #endif
 
+/* Compressed pixels are read by blocks */
+typedef struct {
+	SDL_RWops *src;
+	Uint8 *next, *end;
+	Uint8 block[512];
+} RleReader;
+
+/* The next byte, or -1 if there is none */
+static __inline__ int readRle(RleReader *reader)
+{
+	if ( reader->next == reader->end ) {
+		int count = SDL_RWread(reader->src, reader->block, 1, sizeof(reader->block));
+		if ( count <= 0 ) return -1;
+		reader->next = reader->block;
+		reader->end = reader->block + count;
+	}
+	return *reader->next++;
+}
+
 static int readRlePixels(SDL_Surface * surface, SDL_RWops * src, int isRle8)
 {
 	/*
@@ -112,33 +131,26 @@ static int readRlePixels(SDL_Surface * surface, SDL_RWops * src, int isRle8)
 	Uint8 *end = start + (height*pitch);
 	Uint8 *bits = end-pitch, *spot;
 	int ofs = 0;
-	Uint8 ch;
-	Uint8 needsPad;
+	int ch, pixel = 0, i;
+	RleReader reader;
+
+	reader.src = src;
+	reader.next = reader.end = reader.block;
 
 #define COPY_PIXEL(x)	spot = &bits[ofs++]; if(spot >= start && spot < end) *spot = (x)
 
 	for (;;) {
-		if ( !SDL_RWread(src, &ch, 1, 1) ) return 1;
+		ch = readRle(&reader);
+		if ( ch < 0 ) return 1;
 		/*
 		| encoded mode starts with a run length, and then a byte
 		| with two colour indexes to alternate between for the run
 		*/
 		if ( ch ) {
-			Uint8 pixel;
-			if ( !SDL_RWread(src, &pixel, 1, 1) ) return 1;
-			if ( isRle8 ) {                 /* 256-color bitmap, compressed */
-				do {
-					COPY_PIXEL(pixel);
-				} while (--ch);
-			} else {                         /* 16-color bitmap, compressed */
-				Uint8 pixel0 = pixel >> 4;
-				Uint8 pixel1 = pixel & 0x0F;
-				for (;;) {
-					COPY_PIXEL(pixel0);	/* even count, high nibble */
-					if (!--ch) break;
-					COPY_PIXEL(pixel1);	/* odd count, low nibble */
-					if (!--ch) break;
-				}
+			pixel = readRle(&reader);
+			if ( pixel < 0 ) return 1;
+			for ( i = 0; i < ch; ++i ) {	/* 256 colors, or 16: high bits first */
+				COPY_PIXEL(isRle8 ? pixel : (i & 1) ? (pixel & 0x0F) : (pixel >> 4));
 			}
 		} else {
 			/*
@@ -146,42 +158,74 @@ static int readRlePixels(SDL_Surface * surface, SDL_RWops * src, int isRle8)
 			| a cursor move, or some absolute data.
 			| zero tag may be absolute mode or an escape
 			*/
-			if ( !SDL_RWread(src, &ch, 1, 1) ) return 1;
+			ch = readRle(&reader);
 			switch (ch) {
+			case -1:
+				return 1;
 			case 0:                         /* end of line */
 				ofs = 0;
 				bits -= pitch;               /* go to previous */
 				break;
 			case 1:                         /* end of bitmap */
+				/* What was read past the image is given back */
+				SDL_RWseek(src, reader.next - reader.end, RW_SEEK_CUR);
 				return 0;                    /* success! */
 			case 2:                         /* delta */
-				if ( !SDL_RWread(src, &ch, 1, 1) ) return 1;
+				ch = readRle(&reader);
+				if ( ch < 0 ) return 1;
 				ofs += ch;
-				if ( !SDL_RWread(src, &ch, 1, 1) ) return 1;
+				ch = readRle(&reader);
+				if ( ch < 0 ) return 1;
 				bits -= (ch * pitch);
 				break;
 			default:                        /* no compression */
-				if (isRle8) {
-					needsPad = ( ch & 1 );
-					do {
-						Uint8 pixel;
-						if ( !SDL_RWread(src, &pixel, 1, 1) ) return 1;
-						COPY_PIXEL(pixel);
-					} while (--ch);
-				} else {
-					needsPad = ( ((ch+1)>>1) & 1 ); /* (ch+1)>>1: bytes size */
-					for (;;) {
-						Uint8 pixel;
-						if ( !SDL_RWread(src, &pixel, 1, 1) ) return 1;
-						COPY_PIXEL(pixel >> 4);
-						if (!--ch) break;
-						COPY_PIXEL(pixel & 0x0F);
-						if (!--ch) break;
+				for ( i = 0; i < ch; ++i ) {
+					if ( isRle8 || !(i & 1) ) {
+						pixel = readRle(&reader);
+						if ( pixel < 0 ) return 1;
 					}
+					COPY_PIXEL(isRle8 ? pixel : (i & 1) ? (pixel & 0x0F) : (pixel >> 4));
 				}
-				/* pad at even boundary */
-				if ( needsPad && !SDL_RWread(src, &ch, 1, 1) ) return 1;
+				/* pad at even boundary: a pixel, or a byte of two pixels */
+				if ( ((isRle8 ? ch : (ch+1)>>1) & 1) && readRle(&reader) < 0 ) return 1;
 				break;
+			}
+		}
+	}
+}
+
+/* Expands a row of pixels of 1 or 4 bits to 8 bits. They may be at the end of
+   the same row. */
+static void ExpandRow(Uint8 *bits, const Uint8 *packed, int width, int depth)
+{
+	if ( depth == 4 ) {
+		for ( ; width >= 2; width -= 2 ) {
+			Uint8 pixels = *packed++;
+			bits[0] = pixels >> 4;
+			bits[1] = pixels & 15;
+			bits += 2;
+		}
+		if ( width ) {
+			bits[0] = *packed >> 4;
+		}
+	} else {
+		for ( ; width >= 8; width -= 8 ) {
+			Uint8 pixels = *packed++;
+			bits[0] = pixels >> 7;
+			bits[1] = (pixels >> 6) & 1;
+			bits[2] = (pixels >> 5) & 1;
+			bits[3] = (pixels >> 4) & 1;
+			bits[4] = (pixels >> 3) & 1;
+			bits[5] = (pixels >> 2) & 1;
+			bits[6] = (pixels >> 1) & 1;
+			bits[7] = pixels & 1;
+			bits += 8;
+		}
+		if ( width ) {
+			int pixels = *packed;
+			for ( ; width; --width ) {
+				*bits++ = (pixels >> 7) & 1;
+				pixels <<= 1;
 			}
 		}
 	}
@@ -192,7 +236,7 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 	SDL_bool was_error;
 	long fp_offset;
 	int bmpPitch;
-	int i, pad;
+	int i, pad, skip;
 	SDL_Surface *surface;
 	Uint32 Rmask;
 	Uint32 Gmask;
@@ -367,6 +411,9 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 	/* Load the palette, if any */
 	palette = (surface->format)->palette;
 	if ( palette ) {
+		int size = (biSize == 12) ? 3 : 4;
+		Uint8 *entry;
+
 		if ( SDL_RWseek(src, fp_offset+14+biSize, RW_SEEK_SET) < 0 ) {
 			SDL_Error(SDL_EFSEEK);
 			was_error = SDL_TRUE;
@@ -380,20 +427,17 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 		/* if ( biClrUsed == 0 ) {  */
 		biClrUsed = 1 << biBitCount;
 		/* } */
-		if ( biSize == 12 ) {
-			for ( i = 0; i < (int)biClrUsed; ++i ) {
-				SDL_RWread(src, &palette->colors[i].b, 1, 1);
-				SDL_RWread(src, &palette->colors[i].g, 1, 1);
-				SDL_RWread(src, &palette->colors[i].r, 1, 1);
-				palette->colors[i].unused = 0;
-			}	
-		} else {
-			for ( i = 0; i < (int)biClrUsed; ++i ) {
-				SDL_RWread(src, &palette->colors[i].b, 1, 1);
-				SDL_RWread(src, &palette->colors[i].g, 1, 1);
-				SDL_RWread(src, &palette->colors[i].r, 1, 1);
-				SDL_RWread(src, &palette->colors[i].unused, 1, 1);
-			}	
+		/* They are read in one go, at the end of the colors of the
+		   surface, then expanded from the first one on */
+		entry = (Uint8 *)(palette->colors + biClrUsed) - biClrUsed*size;
+		SDL_RWread(src, entry, size, biClrUsed);
+		for ( i = 0; i < (int)biClrUsed; ++i ) {
+			Uint8 b = entry[0], g = entry[1], r = entry[2];
+			palette->colors[i].unused = (size == 4) ? entry[3] : 0;
+			palette->colors[i].r = r;
+			palette->colors[i].g = g;
+			palette->colors[i].b = b;
+			entry += size;
 		}
 		palette->ncolors = biClrUsed;
 	}
@@ -411,20 +455,10 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 	}
 	top = (Uint8 *)surface->pixels;
 	end = (Uint8 *)surface->pixels+(surface->h*surface->pitch);
-	switch (ExpandBMP) {
-		case 1:
-			bmpPitch = (biWidth + 7) >> 3;
-			pad  = (((bmpPitch)%4) ? (4-((bmpPitch)%4)) : 0);
-			break;
-		case 4:
-			bmpPitch = (biWidth + 1) >> 1;
-			pad  = (((bmpPitch)%4) ? (4-((bmpPitch)%4)) : 0);
-			break;
-		default:
-			pad  = ((surface->pitch%4) ?
-					(4-(surface->pitch%4)) : 0);
-			break;
-	}
+	/* The rows of the file are made of whole words, as the ones of the surface */
+	bmpPitch = (biWidth*ExpandBMP + 7) >> 3;
+	pad = -bmpPitch & 3;
+	skip = 0;
 	if ( topDown ) {
 		bits = top;
 	} else {
@@ -434,20 +468,18 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 		switch (ExpandBMP) {
 			case 1:
 			case 4: {
-			Uint8 pixel = 0;
-			int   shift = (8-ExpandBMP);
-			for ( i=0; i<surface->w; ++i ) {
-				if ( i%(8/ExpandBMP) == 0 ) {
-					if ( !SDL_RWread(src, &pixel, 1, 1) ) {
-						SDL_SetError(
-					"Error reading from BMP");
-						was_error = SDL_TRUE;
-						goto done;
-					}
-				}
-				*(bits+i) = (pixel>>shift);
-				pixel <<= ExpandBMP;
-			} }
+			/* The row is read at the end of its place, after the
+			   padding of the previous one, then expanded from its
+			   first pixel on */
+			Uint8 *packed = bits+surface->pitch-bmpPitch;
+			if ( SDL_RWread(src, packed-skip, 1, skip+bmpPitch)
+							 != skip+bmpPitch ) {
+				SDL_SetError("Error reading from BMP");
+				was_error = SDL_TRUE;
+				goto done;
+			}
+			ExpandRow(bits, packed, surface->w, ExpandBMP);
+			skip = pad; }
 			break;
 
 			default:
@@ -479,18 +511,15 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 #endif
 			break;
 		}
-		/* Skip padding bytes, ugh */
-		if ( pad ) {
-			Uint8 padbyte;
-			for ( i=0; i<pad; ++i ) {
-				SDL_RWread(src, &padbyte, 1, 1);
-			}
-		}
 		if ( topDown ) {
 			bits += surface->pitch;
 		} else {
 			bits -= surface->pitch;
 		}
+	}
+	if ( skip ) {
+		Uint8 padbytes[4];
+		SDL_RWread(src, padbytes, 1, skip);
 	}
 	/* The fourth byte is often unused: 0 everywhere means opaque */
 	if ( biBitCount == 32 && biCompression == BI_RGB ) {

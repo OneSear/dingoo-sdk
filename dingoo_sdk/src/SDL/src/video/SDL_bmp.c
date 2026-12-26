@@ -45,12 +45,49 @@
 #endif
 
 
+/* Expands a row of pixels of 1 or 4 bits to 8 bits. They may be at the end of
+   the same row. */
+static void ExpandRow(Uint8 *bits, const Uint8 *packed, int width, int depth)
+{
+	if ( depth == 4 ) {
+		for ( ; width >= 2; width -= 2 ) {
+			Uint8 pixels = *packed++;
+			bits[0] = pixels >> 4;
+			bits[1] = pixels & 15;
+			bits += 2;
+		}
+		if ( width ) {
+			bits[0] = *packed >> 4;
+		}
+	} else {
+		for ( ; width >= 8; width -= 8 ) {
+			Uint8 pixels = *packed++;
+			bits[0] = pixels >> 7;
+			bits[1] = (pixels >> 6) & 1;
+			bits[2] = (pixels >> 5) & 1;
+			bits[3] = (pixels >> 4) & 1;
+			bits[4] = (pixels >> 3) & 1;
+			bits[5] = (pixels >> 2) & 1;
+			bits[6] = (pixels >> 1) & 1;
+			bits[7] = pixels & 1;
+			bits += 8;
+		}
+		if ( width ) {
+			int pixels = *packed;
+			for ( ; width; --width ) {
+				*bits++ = (pixels >> 7) & 1;
+				pixels <<= 1;
+			}
+		}
+	}
+}
+
 SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 {
 	SDL_bool was_error;
 	long fp_offset;
 	int bmpPitch;
-	int i, pad;
+	int i, pad, skip;
 	SDL_Surface *surface;
 	Uint32 Rmask;
 	Uint32 Gmask;
@@ -255,21 +292,10 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 	}
 	top = (Uint8 *)surface->pixels;
 	end = (Uint8 *)surface->pixels+(surface->h*surface->pitch);
-	bmpPitch = surface->pitch;
-	switch (ExpandBMP) {
-		case 1:
-			bmpPitch = (biWidth + 7) >> 3;
-			pad  = (((bmpPitch)%4) ? (4-((bmpPitch)%4)) : 0);
-			break;
-		case 4:
-			bmpPitch = (biWidth + 1) >> 1;
-			pad  = (((bmpPitch)%4) ? (4-((bmpPitch)%4)) : 0);
-			break;
-		default:
-			pad  = ((surface->pitch%4) ?
-					(4-(surface->pitch%4)) : 0);
-			break;
-	}
+	/* The rows of the file are made of whole words, as the ones of the surface */
+	bmpPitch = (biWidth*ExpandBMP + 7) >> 3;
+	pad = -bmpPitch & 3;
+	skip = 0;
 	if ( topDown ) {
 		bits = top;
 	} else {
@@ -279,23 +305,18 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 		switch (ExpandBMP) {
 			case 1:
 			case 4: {
-			/* The row is read at the end of its place, then expanded
-			   from its first pixel on */
+			/* The row is read at the end of its place, after the
+			   padding of the previous one, then expanded from its
+			   first pixel on */
 			Uint8 *packed = bits+surface->pitch-bmpPitch;
-			Uint32 pixel = 0;
-			int   last = (8/ExpandBMP)-1;
-			if ( SDL_RWread(src, packed, 1, bmpPitch) != bmpPitch ) {
+			if ( SDL_RWread(src, packed-skip, 1, skip+bmpPitch)
+							 != skip+bmpPitch ) {
 				SDL_SetError("Error reading from BMP");
 				was_error = SDL_TRUE;
 				goto done;
 			}
-			for ( i=0; i<surface->w; ++i ) {
-				if ( (i&last) == 0 ) {
-					pixel = *packed++;
-				}
-				bits[i] = ((pixel&0xFF)>>(8-ExpandBMP));
-				pixel <<= ExpandBMP;
-			} }
+			ExpandRow(bits, packed, surface->w, ExpandBMP);
+			skip = pad; }
 			break;
 
 			default:
@@ -327,16 +348,15 @@ SDL_Surface * SDL_LoadBMP_RW (SDL_RWops *src, int freesrc)
 #endif
 			break;
 		}
-		/* Skip padding bytes, ugh */
-		if ( pad ) {
-			Uint8 padbytes[4];
-			SDL_RWread(src, padbytes, 1, pad);
-		}
 		if ( topDown ) {
 			bits += surface->pitch;
 		} else {
 			bits -= surface->pitch;
 		}
+	}
+	if ( skip ) {
+		Uint8 padbytes[4];
+		SDL_RWread(src, padbytes, 1, skip);
 	}
 done:
 	if ( was_error ) {
