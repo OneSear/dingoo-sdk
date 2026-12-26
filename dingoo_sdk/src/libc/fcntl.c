@@ -1,100 +1,83 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <errno.h>
 #include "fcntl.h"
 
 
-_fd_t* _fd_list  = NULL;
-int    _fd_count = 0;
+extern _fd_t* _fd_list; // from stdio.c
+extern int    _fd_count;
 
 int open(const char* path, int oflag, ... ) {
-    FILE* tempFile = NULL;
-    int tempFD = 0;
-	char tempMode[16];
-	_fd_t* tempFdList;
-	int i;
-    
-	if(oflag & _O_UNSUPPORTED) {
+	int  tempAccess = (oflag & O_ACCMODE);
+	bool tempExists = true;
+
+	if((tempAccess == 0) || (oflag & _O_UNSUPPORTED)) {
 		errno = EINVAL;
 		return -1;
 	}
-	// TODO - Deal more correctly with certain flags.
 
-	tempFile = fopen(path, "rb");
-	if(oflag & O_CREAT) {
-		if(tempFile == NULL)
-        {
-			tempFile = fopen(path, "wb");
-        }
-		if(tempFile == NULL)
+	if((tempAccess != O_RDONLY) || (oflag & O_CREAT)) {
+		FILE* tempTest = fopen(path, "rb");
+		tempExists = (tempTest != NULL);
+		if(tempExists)
+			fclose(tempTest);
+		if(tempExists && (oflag & O_CREAT) && (oflag & O_EXCL)) {
+			errno = EEXIST;
 			return -1;
-	} else if(tempFile == NULL) {
-		return -1;
-	} else if(oflag & O_TRUNC) {
-		tempFile = fopen(path, "wb");
-		if(tempFile == NULL)
+		}
+		if(!tempExists && !(oflag & O_CREAT)) {
+			errno = ENOENT;
 			return -1;
-	}
-	fclose(tempFile);
-
-	if((oflag & 0x3) == O_RDONLY) {
-		sprintf(tempMode, "rb");
-	} else if((oflag & 0x3) == O_WRONLY) {
-		if(oflag & O_APPEND)
-			sprintf(tempMode, "ab");
-		else
-			sprintf(tempMode, "wb");
-	} else if((oflag & 0x3) == O_RDWR) {
-		if(oflag & O_APPEND)
-			sprintf(tempMode, "ab+");
-		else
-			sprintf(tempMode, "rb+");
-	}
-
-	tempFile = fopen(path, tempMode);
-	if(tempFile == NULL)
-    {
-		return -1;
-    }
-
-	for(i = 0; i < _fd_count; i++) {
-		if(_fd_list[i].stream == NULL) {
-			_fd_list[i].stream = tempFile;
-			_fd_list[i].flags  = oflag;
-			return i;
 		}
 	}
 
-	if(_fd_count == 0)
-    {
-		tempFdList = (_fd_t*)malloc((8 * sizeof(_fd_t)));
-    }
+	bool        tempErase = (!tempExists || ((oflag & O_TRUNC) && (tempAccess != O_RDONLY)));
+	const char* tempMode;
+	if(tempAccess == O_RDONLY)
+		tempMode = "rb";
+	else if(oflag & O_APPEND)
+		tempMode = (tempAccess == O_RDWR ? "ab+" : "ab");
+	else if(tempErase)
+		tempMode = (tempAccess == O_RDWR ? "wb+" : "wb");
 	else
-    {
-		tempFdList = (_fd_t*)realloc(_fd_list, ((_fd_count << 1) * sizeof(_fd_t)));
-    }
+		tempMode = "rb+"; // "wb" would erase the file.
 
-	if(tempFdList == NULL) {
-		fclose(tempFile);
+	FILE* tempFile;
+	if(tempErase && (tempMode[0] != 'w')) {
+		tempFile = fopen(path, "wb");
+		if(tempFile != NULL)
+			fclose(tempFile);
+	}
+	tempFile = fopen(path, tempMode);
+	if(tempFile == NULL) {
+		errno = (tempAccess == O_RDONLY ? ENOENT : EACCES);
 		return -1;
 	}
-	else if (_fd_list == NULL)
-		_fd_list = tempFdList;
 
-	for(i = _fd_count; i < (_fd_count == 0 ? 8 : (_fd_count << 1)); i++)
-    {
-		_fd_list[i].stream = NULL;
-    }
+	int i;
+	for(i = 0; i < _fd_count; i++) {
+		if(_fd_list[i].stream == NULL)
+			break;
+	}
 
-	_fd_list = tempFdList;
-	tempFD = _fd_count;
+	if(i == _fd_count) {
+		int    tempCount = (_fd_count == 0 ? 8 : (_fd_count << 1));
+		_fd_t* tempList  = (_fd_t*)realloc(_fd_list, (tempCount * sizeof(_fd_t)));
+		if(tempList == NULL) {
+			fclose(tempFile);
+			errno = ENOMEM;
+			return -1;
+		}
+		_fd_list = tempList;
+		for(; _fd_count < tempCount; _fd_count++)
+			_fd_list[_fd_count].stream = NULL;
+	}
 
-	_fd_list[tempFD].stream = tempFile;
-	_fd_list[tempFD].flags  = oflag;
-
-	_fd_count = (_fd_count == 0 ? 8 : (_fd_count << 1));
-	return tempFD;
+	_fd_list[i].stream = tempFile;
+	_fd_list[i].flags  = oflag;
+	return i;
 }
 
 int fcntl(int fildes, int cmd, ...) {

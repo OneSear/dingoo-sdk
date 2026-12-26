@@ -33,11 +33,15 @@ typedef struct {
 	_file_type_e type;
 	void*        data;
 	bool         eof;
-	bool         buffer_none;  // Asked by setbuf(stream, NULL).
-	bool         buffer_alloc; // Allocated by fread(), not given to setbuf().
+	bool         error;        // Some bytes of the buffer could not be written.
+	bool         append;       // The writes always go to the end of the file.
+	bool         buffer_none;  // Asked by setbuf(stream, NULL). ungetc() may still allocate a buffer.
+	bool         buffer_alloc; // Allocated by _file_buffer_get(), not given to setbuf().
+	bool         buffer_write; // The small writes may wait in the buffer.
 	uint16_t     buffer_pos;   // Next byte that the application will read.
 	uint16_t     buffer_len;   // Number of bytes read from the file.
-	uint8_t*     buffer;       // Bytes read ahead for the small reads, NULL until the first one.
+	uint16_t     buffer_out;   // Number of bytes to write. The two others are then 0.
+	uint8_t*     buffer;       // Bytes read ahead or written late by the small accesses, NULL until the first one.
 } _file_t;
 
 typedef struct {
@@ -52,6 +56,13 @@ typedef struct {
 
 extern char* _app_path;
 
+// GameMain() calls it at the end. fopen() sets it, so that the applications without files do not take this code.
+void (*_stdio_cleanup)(void) = NULL;
+
+// The open files, closed at the end if the application has not done it. Beyond this number, the writes have no buffer.
+#define _FILE_LIST_SIZE 16
+static _file_t* _file_list[_FILE_LIST_SIZE];
+
 
 
 // The standard streams are only addresses: there is no _file_t behind them.
@@ -59,8 +70,30 @@ static inline bool _file_reserved(FILE* stream) {
 	return (((uintptr_t)stream - (uintptr_t)&_stream_reserved) < sizeof(_stream_reserved));
 }
 
+// Writes the bytes that were waiting in the buffer.
+static bool _file_buffer_flush(_file_t* inFile) {
+	int tempOut = inFile->buffer_out;
+	if(tempOut == 0)
+		return true;
+	inFile->buffer_out = 0;
+	if(fsys_fwrite(inFile->buffer, 1, tempOut, (FILE*)inFile->data) == tempOut)
+		return true;
+	inFile->error = true;
+	return false;
+}
+
+// Returns false if the file must do without a buffer.
+static bool _file_buffer_get(_file_t* inFile) {
+	if(inFile->buffer == NULL) {
+		inFile->buffer       = (uint8_t*)malloc(BUFSIZ);
+		inFile->buffer_alloc = (inFile->buffer != NULL);
+	}
+	return (inFile->buffer != NULL);
+}
+
 // Forgets the bytes read ahead, and returns how many of them the application has not read.
 static long int _file_buffer_clear(_file_t* inFile) {
+	_file_buffer_flush(inFile);
 	long int tempAhead = (inFile->buffer_len - inFile->buffer_pos);
 	inFile->buffer_pos = 0;
 	inFile->buffer_len = 0;
@@ -88,44 +121,43 @@ char* _file_path(const char* inPath) {
 	if(inPath == NULL)
 		return NULL;
 
-	uintptr_t i, j;
-	for(i = 0, j = 0; inPath[i] != '\0'; i++) {
-		if((inPath[i] == '/') || (inPath[i] == '\\'))
-			j = i;
-	}
-
-	char* tempPath = (char*)malloc(strlen(_app_path) + strlen(inPath) + 3);
-	if(tempPath == NULL)
-		return NULL;
 	if((inPath[0] == '/') || (inPath[0] == '\\')) {
 		// TODO - Fix unix style absolute paths.
-		free(tempPath);
 		return NULL;
 	}
 
-	if(inPath[1] == ':')
-		strcpy(tempPath, inPath);
-	else
-		sprintf(tempPath, "%s%s", _app_path, inPath);
+	const char* tempBase = (((inPath[0] != '\0') && (inPath[1] == ':')) ? "" : _app_path);
+	uintptr_t   tempLen  = strlen(tempBase);
+	char*       tempPath = (char*)malloc(tempLen + strlen(inPath) + 1);
+	if(tempPath == NULL)
+		return NULL;
+	strcpy(tempPath, tempBase);
+	strcpy(&tempPath[tempLen], inPath);
 
-	for(i = 0, j = 0; tempPath[i] != '\0'; i++) {
-		if(tempPath[i] == '/')
-			tempPath[i] = '\\';
-		if(tempPath[i] == '\\') {
-			if(tempPath[i + 1] == '.') {
-				if((tempPath[i + 2] == '/') || (tempPath[i + 2] == '\\'))
-					strcpy(&tempPath[i], &tempPath[i + 2]);
-				else if((tempPath[i + 2] == '.') && ((tempPath[i + 3] == '/') || (tempPath[i + 3] == '\\'))) {
-					strcpy(&tempPath[j], &tempPath[i + 3]);
-					i = j;
-				} else j = i;
-			} else j = i;
+	// Copies the path on itself, one name after the other: "." and ".." are resolved, and '\' is the only separator left.
+	char* tempIn  = tempPath;
+	char* tempOut = tempPath;
+	while(*tempIn != '\0') {
+		for(tempLen = 0; (tempIn[tempLen] != '\0') && (tempIn[tempLen] != '/') && (tempIn[tempLen] != '\\'); tempLen++);
+		bool tempMore = (tempIn[tempLen] != '\0');
+		if((tempLen == 2) && (tempIn[0] == '.') && (tempIn[1] == '.')) {
+			// Removes the previous name, but not the drive.
+			if((tempOut - tempPath) > 3) {
+				tempOut--;
+				while((tempOut != tempPath) && (tempOut[-1] != '\\'))
+					tempOut--;
+			}
+		} else if((tempLen != 0) && ((tempLen != 1) || (tempIn[0] != '.'))) {
+			uintptr_t i;
+			for(i = 0; i < tempLen; i++)
+				*tempOut++ = tempIn[i];
+			if(tempMore)
+				*tempOut++ = '\\';
 		}
+		tempIn += (tempLen + tempMore);
 	}
+	*tempOut = '\0';
 
-	char* tempOut = (char*)realloc(tempPath, (strlen(tempPath) + 1));
-	if(tempOut != NULL)
-		return tempOut;
 	return tempPath;
 }
 
@@ -170,6 +202,26 @@ static FILE* _file_open_resource(const char* inName, const char* inMode) {
 }
 #endif
 
+static void _file_list_close(void) {
+	uintptr_t i;
+	for(i = 0; i < _FILE_LIST_SIZE; i++) {
+		if(_file_list[i] != NULL)
+			fclose((FILE*)_file_list[i]);
+	}
+}
+
+// Replaces a file by another one, NULL being a free place.
+static bool _file_list_replace(_file_t* inOld, _file_t* inNew) {
+	uintptr_t i;
+	for(i = 0; i < _FILE_LIST_SIZE; i++) {
+		if(_file_list[i] == inOld) {
+			_file_list[i] = inNew;
+			return true;
+		}
+	}
+	return false;
+}
+
 FILE* fopen(const char* filename, const char* mode) {
 	if(strcmp(filename, "COM0") == 0)
 		return _serial;
@@ -199,24 +251,41 @@ FILE* fopen(const char* filename, const char* mode) {
 	}
 
 	tempFile->eof          = false;
+	tempFile->error        = false;
+	tempFile->append       = (mode[0] == 'a');
 	tempFile->buffer_none  = false;
 	tempFile->buffer_alloc = false;
 	tempFile->buffer_pos   = 0;
 	tempFile->buffer_len   = 0;
+	tempFile->buffer_out   = 0;
 	tempFile->buffer       = NULL;
+	tempFile->buffer_write = (_file_list_replace(NULL, tempFile) && ((mode[0] != 'r') || (strchr(mode, '+') != NULL)));
+	_stdio_cleanup = _file_list_close;
 
 	return (FILE*)tempFile;
 }
+
+// The files of open()
+_fd_t* _fd_list  = NULL;
+int    _fd_count = 0;
 
 int fclose(FILE* stream) {
 	if(_file_reserved(stream))
 		return 0;
 
+	int fd = fileno(stream); // The file may come from open() and fdopen().
+	if(fd >= 0)
+		_fd_list[fd].stream = NULL;
+
 	_file_t* tempFile = (_file_t*)stream;
 
 	int res = 0;
 	if(tempFile->type == _file_type_file) {
+		_file_buffer_flush(tempFile);
+		_file_list_replace(tempFile, NULL);
 		res = fsys_fclose((FILE*)tempFile->data);
+		if(tempFile->error)
+			res = EOF;
 		if(tempFile->buffer_alloc)
 			free(tempFile->buffer);
 	}
@@ -231,11 +300,8 @@ int fclose(FILE* stream) {
 	return res;
 }
 
-extern _fd_t* _fd_list;
-extern int _fd_count;
-
 FILE *fdopen(int fd, const char *mode) {
-    if ((fd >= _fd_count) || (_fd_list[fd].stream == NULL))
+    if ((fd < 0) || (fd >= _fd_count) || (_fd_list[fd].stream == NULL))
     	return NULL;
     switch (_fd_list[fd].flags & 3)
     {
@@ -248,9 +314,6 @@ FILE *fdopen(int fd, const char *mode) {
                 	return NULL;
         	break;
         case O_RDWR:
-        	if ((strchr(mode, 'r') == NULL)
-                || (strchr(mode, 'w') == NULL))
-                	return NULL;
         	break;
         default:
         	return NULL;
@@ -270,7 +333,7 @@ int fileno(FILE *f) {
     return -1;
 }
 
-// Only the reads have a buffer. NULL means that there must be none.
+// NULL means that there must be no buffer.
 void setbuf(FILE *stream, char *buf) {
 	if((stream == NULL) || _file_reserved(stream))
 		return;
@@ -285,6 +348,16 @@ void setbuf(FILE *stream, char *buf) {
 	tempFile->buffer_alloc = false;
 	tempFile->buffer_none  = (buf == NULL);
 	tempFile->buffer       = (uint8_t*)buf;
+}
+
+// The buffer always has BUFSIZ bytes: a smaller one is not used. A line must not wait in it, so _IOLBF means no buffer.
+__attribute__((weak)) int setvbuf(FILE* stream, char* buf, int mode, size_t size) {
+	if((mode != _IOFBF) && (mode != _IOLBF) && (mode != _IONBF))
+		return -1;
+	setbuf(stream, (size >= BUFSIZ ? buf : NULL));
+	if((stream != NULL) && !_file_reserved(stream))
+		((_file_t*)stream)->buffer_none = (mode != _IOFBF);
+	return 0;
 }
 
 
@@ -364,8 +437,10 @@ long int ftell(FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file) {
+		if(tempFile->append)
+			_file_buffer_flush(tempFile);
 		long int tempPos = fsys_ftell((FILE*)tempFile->data);
-		return (tempPos < 0 ? tempPos : (tempPos - (tempFile->buffer_len - tempFile->buffer_pos)));
+		return (tempPos < 0 ? tempPos : (tempPos - (tempFile->buffer_len - tempFile->buffer_pos) + tempFile->buffer_out));
 	}
 
 	if(tempFile->type == _file_type_mem) {
@@ -378,6 +453,17 @@ long int ftell(FILE* stream) {
 
 
 
+__attribute__((weak)) int fgetpos(FILE* stream, fpos_t* pos) {
+	*pos = ftell(stream);
+	return (*pos < 0 ? -1 : 0);
+}
+
+__attribute__((weak)) int fsetpos(FILE* stream, const fpos_t* pos) {
+	return fseek(stream, *pos, SEEK_SET);
+}
+
+
+
 int ferror(FILE* stream) {
 	if(_file_reserved(stream))
 		return 0;
@@ -385,7 +471,7 @@ int ferror(FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file)
-		return fsys_ferror((FILE*)tempFile->data);
+		return (tempFile->error ? 1 : fsys_ferror((FILE*)tempFile->data));
 
 	return 0;
 }
@@ -435,12 +521,7 @@ size_t fread(void* ptr, size_t size, size_t count, FILE* stream) {
 		}
 
 		// The big reads go straight to their destination.
-		bool tempDirect = (tempFile->buffer_none || (tempLeft >= BUFSIZ));
-		if(!tempDirect && (tempFile->buffer == NULL)) {
-			tempFile->buffer       = (uint8_t*)malloc(BUFSIZ);
-			tempFile->buffer_alloc = (tempFile->buffer != NULL);
-			tempDirect             = (tempFile->buffer == NULL);
-		}
+		bool tempDirect = ((tempLeft >= BUFSIZ) || tempFile->buffer_none || !_file_buffer_get(tempFile));
 		_file_buffer_clear(tempFile);
 
 		while(tempLeft != 0) {
@@ -511,7 +592,21 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file) {
-		_file_buffer_sync(tempFile);
+		if(tempFile->buffer_len != 0)
+			_file_buffer_sync(tempFile);
+
+		// The small writes wait in the buffer, the big ones go straight to the file.
+		size_t tempSize = (size * count);
+		if(tempFile->buffer_write && !tempFile->buffer_none && (tempSize < BUFSIZ) && _file_buffer_get(tempFile)) {
+			if(((tempFile->buffer_out + tempSize) > BUFSIZ) && !_file_buffer_flush(tempFile))
+				return 0;
+			memcpy(&tempFile->buffer[tempFile->buffer_out], ptr, tempSize);
+			tempFile->buffer_out += tempSize;
+			return count;
+		}
+		if(!_file_buffer_flush(tempFile))
+			return 0;
+
 		int ret = fsys_fwrite(ptr, size, count, (FILE*)tempFile->data);
 		if((ret < 0) || ((size_t)ret < count))
 			tempFile->eof = true;
@@ -539,13 +634,24 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream) {
 }
 
 int fflush(FILE* stream) {
-	if((stream == NULL) || _file_reserved(stream))
+	if(stream == NULL) {
+		int       tempRet = 0;
+		uintptr_t i;
+		for(i = 0; i < _FILE_LIST_SIZE; i++) {
+			if((_file_list[i] != NULL) && (_file_list[i]->buffer_out != 0) && (fflush((FILE*)_file_list[i]) != 0))
+				tempRet = EOF;
+		}
+		return tempRet;
+	}
+	if(_file_reserved(stream))
 		return 0;
 
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file) {
 		_file_buffer_sync(tempFile);
+		if(tempFile->error)
+			return EOF;
 		return fsys_flush_cache((FILE*)tempFile->data);
 	}
 
@@ -563,7 +669,8 @@ void clearerr(FILE *stream) {
 		fsys_clearerr((FILE*)tempFile->data);
 #endif
 
-	tempFile->eof = false;
+	tempFile->eof   = false;
+	tempFile->error = false;
 }
 
 void rewind(FILE *stream) {
@@ -619,7 +726,8 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 
 	tempFile->type = _file_type_mem;
 	tempFile->data = (void*)tempFileMem;
-	tempFile->eof  = false;
+	tempFile->eof   = false;
+	tempFile->error = false;
 
 	tempFileMem->alloc = (buf == NULL);
 
@@ -634,8 +742,8 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 	tempFileMem->base   = buf;
 	tempFileMem->size   = size;
 	tempFileMem->offset = 0;
-	tempFileMem->read   = (strchr(mode, 'r') != NULL);
-	tempFileMem->write  = (strchr(mode, 'w') != NULL);
+	tempFileMem->read   = (strpbrk(mode, "r+") != NULL);
+	tempFileMem->write  = (strpbrk(mode, "wa+") != NULL); // "rw" has always been accepted here.
 
 	if(strchr(mode, 'a') != NULL) {
 		uintptr_t i;
@@ -666,6 +774,18 @@ int getc(FILE* stream) {
 #undef getchar
 int getchar() {
 	return fgetc(stdin);
+}
+
+// Required for linking symbol externally.
+#undef putc
+__attribute__((weak)) int putc(int c, FILE* stream) {
+	return fputc(c, stream);
+}
+
+// Required for linking symbol externally.
+#undef putchar
+__attribute__((weak)) int putchar(int c) {
+	return fputc(c, stdout);
 }
 
 char* gets(char* s) {
@@ -710,13 +830,42 @@ int fgetc(FILE* stream) {
 	return _file_getc(stream);
 }
 
-int fputc(int c, FILE* stream) {
-	if((c >= 256) || (c < -128))
+// The byte goes back in front of those that are still to be read. The position goes back too.
+__attribute__((weak)) int ungetc(int c, FILE* stream) {
+	if((c == EOF) || _file_reserved(stream))
 		return EOF;
-	char _c = (c > 127 ? (c - 256) : c);
+
+	_file_t* tempFile = (_file_t*)stream;
+
+	if(tempFile->type == _file_type_mem) {
+		_file_mem_t* tempFileMem = (_file_mem_t*)tempFile->data;
+		uint8_t*     tempBase    = (uint8_t*)tempFileMem->base;
+		if((tempFileMem->offset == 0) || (tempBase[tempFileMem->offset - 1] != (uint8_t)c))
+			return EOF;
+		tempFileMem->offset--;
+	} else {
+		if(!_file_buffer_get(tempFile) || !_file_buffer_flush(tempFile))
+			return EOF;
+		if(tempFile->buffer_pos != 0) {
+			tempFile->buffer_pos--;
+		} else {
+			if(tempFile->buffer_len == BUFSIZ)
+				return EOF;
+			memmove(&tempFile->buffer[1], tempFile->buffer, tempFile->buffer_len);
+			tempFile->buffer_len++;
+		}
+		tempFile->buffer[tempFile->buffer_pos] = (uint8_t)c;
+	}
+
+	tempFile->eof = false;
+	return (uint8_t)c;
+}
+
+int fputc(int c, FILE* stream) {
+	unsigned char _c = (unsigned char)c;
 	if(fwrite(&_c, 1, 1, stream) != 1)
 		return EOF;
-	return c;
+	return _c;
 }
 
 
@@ -762,7 +911,9 @@ int fputs(const char* str, FILE* stream) {
 
 int puts(const char* s)
 {
-	return fputs((s), stdout) ;
+	if(fputs(s, stdout) == EOF)
+		return EOF;
+	return fputc('\n', stdout);
 }
 
 // Maybe not the best place for this, but it's the most convinient for now
@@ -807,8 +958,12 @@ int stat(const char *path, struct stat *buf)
     
     memset(buf, 0, sizeof(struct stat));
 
-    tmp_len = strlen(path);
-    if ((tmp_len == 2 || tmp_len == 3) && path[1] == ':')
+    /* fsys_findfirst() wants no slash at the end */
+    tmp_len = strlen(tempPath);
+    while (tmp_len > 3 && tempPath[tmp_len - 1] == '\\')
+        tempPath[--tmp_len] = '\0';
+
+    if (tmp_len <= 3 && tempPath[1] == ':')
     {
         /*
         ** we have a drive letter (that may or may not have a slash)
@@ -818,8 +973,6 @@ int stat(const char *path, struct stat *buf)
         return 0;
     }
 
-    // TODO check for trailing slashes? see opendir() code
-    
     res = fsys_findfirst(tempPath, -1 /* All object types */, &info);
     if(res == 0)
     {

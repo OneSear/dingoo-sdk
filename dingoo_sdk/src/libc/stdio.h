@@ -17,6 +17,10 @@ typedef long int fpos_t;
 
 #define BUFSIZ 512
 
+#define _IOFBF 0
+#define _IOLBF 1
+#define _IONBF 2
+
 #define SEEK_SET FSYS_SEEK_SET
 #define SEEK_CUR FSYS_SEEK_CUR
 #define SEEK_END FSYS_SEEK_END
@@ -35,6 +39,9 @@ extern int snprintf(char *str,size_t count,const char *fmt,...);
 extern int vasprintf(char **ptr, const char *format, va_list ap);
 extern int asprintf(char **ptr, const char *format, ...);
 extern int vfprintf(FILE *stream, const char *format, va_list ap);
+extern int vprintf(const char *format, va_list ap);
+extern int _vsprintf(char *str, const char *format, va_list ap);
+#define vsprintf _vsprintf
 
 extern void perror(const char* prefix);
 
@@ -47,10 +54,13 @@ extern int  fclose(FILE* stream);
 extern FILE *fdopen(int fd, const char *mode);
 extern int fileno(FILE *f);
 extern void setbuf(FILE *stream, char *buf);
+extern int  setvbuf(FILE* stream, char* buf, int mode, size_t size);
 
 extern int      fseek(FILE* stream, long int offset, int origin);
 extern void     rewind(FILE *stream);
 extern long int ftell(FILE* stream);
+extern int      fgetpos(FILE* stream, fpos_t* pos);
+extern int      fsetpos(FILE* stream, const fpos_t* pos);
 extern int      ferror(FILE* stream);
 extern int      feof(FILE* stream);
 extern size_t   fread(void* ptr, size_t size, size_t count, FILE* stream);
@@ -70,9 +80,12 @@ extern char* gets(char* s);
 
 extern int   fgetc(FILE* stream);
 extern int   fputc(int c, FILE* stream);
+extern int   putc(int c, FILE* stream);
+extern int   putchar(int c);
 
 extern char* fgets(char* s, int n, FILE* stream);
 extern int   fputs(const char* str, FILE* stream);
+extern int   puts(const char* s);
 
 extern int ungetc(int _c, FILE *_stream);
 

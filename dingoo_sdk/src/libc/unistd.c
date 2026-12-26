@@ -22,9 +22,8 @@ int close(int fildes) {
         errno = EINVAL;
         return -1;
     }
-    fclose(_fd_list[fildes].stream);
-    _fd_list[fildes].stream = NULL;
-    return 0;
+    int tempClose = fclose(_fd_list[fildes].stream); // It also empties the slot.
+    return (tempClose == EOF ? -1 : 0);
 }
 
 
@@ -58,6 +57,8 @@ ssize_t write(int fildes, const void* buf, size_t nbyte) {
         errno = EINVAL;
         return -1;
     }
+    if (nbyte == 0)
+        return 0;
     int tempWrite = fwrite(buf, 1, nbyte, _fd_list[fildes].stream);
     if(tempWrite == 0)
         return -1;

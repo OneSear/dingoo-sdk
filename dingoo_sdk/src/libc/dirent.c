@@ -12,6 +12,7 @@ typedef struct {
 	int              type;
 	char*            path;
 	bool             eod;
+	bool             opened; // fsys_findclose() is still to be called.
 	struct dirent    cur_entry;
 	bool             was_read;
 	long             offset;
@@ -57,7 +58,6 @@ DIR* opendir(const char* name) {
     /* FIXME I'm not keen on stack allocations mid function this is C not C++! */
     
 	/* Make sure there are no trailing slashes fsys_findfirst() won't find paths with multiple slashes */
-	tmplen = strlen(tempMask);
 	strcpy(tempMask, tempDir->path);
 	tmplen = strlen(tempMask);
 	tmpstrptr = &tempMask[tmplen-1];
@@ -65,9 +65,8 @@ DIR* opendir(const char* name) {
 	strcat(tempMask, "\\*");
 
     
-	if(fsys_findfirst(tempMask, tempDir->type, &(tempDir->info)) != 0) {
-		tempDir->eod = true;
-	}
+	tempDir->opened = (fsys_findfirst(tempMask, tempDir->type, &(tempDir->info)) == 0);
+	tempDir->eod    = !tempDir->opened;
 
 	if(!tempDir->eod) {
 		/* TODO hide attributes & FSYS_ATTR_DISKLABEL ?*/
@@ -86,7 +85,7 @@ int closedir(DIR* dir) {
 	if(dir == NULL)
 		return -1;
 
-	if(!tempDir->eod)
+	if(tempDir->opened)
 		fsys_findclose(&(tempDir->info));
 	if(tempDir->path != NULL)
 		free(tempDir->path);

@@ -27,6 +27,7 @@ char* __to_locale_ansi(wchar_t* inInput) {
 
 char* _app_path = NULL;
 extern char* _app_name;
+extern void (*_stdio_cleanup)(void); // from stdio.c
 
 jmp_buf _libc_exit_jmp_buf;
 int     _libc_exit_status;
@@ -35,10 +36,14 @@ typedef void (*_atexit_func_t)(void);
 extern uintptr_t       _atexit_count;
 extern _atexit_func_t* _atexit_table;
 
+// From dingoo.xn. The functions of the objects that have an init_priority are before __CTOR_LIST__, the first to call being
+// the last one, and after __DTOR_PRIORITY__.
 typedef void (*_PVFV)();
+extern _PVFV __CTOR_PRIORITY__[];
 extern _PVFV __CTOR_LIST__[];
 extern _PVFV __CTOR_END__[];
 extern _PVFV __DTOR_LIST__[];
+extern _PVFV __DTOR_PRIORITY__[];
 extern _PVFV __DTOR_END__[];
 
 #ifdef MPU_JZ4740
@@ -166,27 +171,40 @@ int AppMain(wchar_t* respath, void* unknown) {
 	strcpy(tempPath, __to_locale_ansi((wchar_t*)respath));
 	_app_path_init(tempPath);
 
-	// invoke C++ constructors
-	initterm(__CTOR_LIST__, __CTOR_END__);
+	char* tempArgs[2] = { tempPath, NULL };
 
-	int tempOut;
-	if(!setjmp(_libc_exit_jmp_buf))
-		tempOut = main(1, &tempPath);
-	else
-		tempOut = _libc_exit_status;
+	// The destructors left to call: none until all the objects are built.
+	const _PVFV* volatile tempDtor         = __DTOR_LIST__;
+	const _PVFV* volatile tempDtorPriority = __DTOR_END__;
 
-	// invoke C++ destructors
-	initterm(__DTOR_LIST__, __DTOR_END__);
+	// exit() comes back here from anywhere, even from a constructor or from one of the functions called at the end.
+	if(!setjmp(_libc_exit_jmp_buf)) {
+		// invoke C++ constructors
+		const _PVFV* tempCtor;
+		for(tempCtor = __CTOR_LIST__; tempCtor > __CTOR_PRIORITY__; )
+			(**--tempCtor)();
+		initterm(__CTOR_LIST__, __CTOR_END__);
+		tempDtor = tempDtorPriority = __DTOR_PRIORITY__;
+
+		_libc_exit_status = main(1, tempArgs);
+	}
 
 	// Do atexit stuff.
-	uintptr_t i;
-	if(_atexit_table != NULL) {
-		for(i = _atexit_count; i != 0; i--)
-			_atexit_table[i - 1]();
-		_atexit_count = 0;
-		free(_atexit_table);
-		_atexit_table = NULL;
-	}
+	while(_atexit_count > 0)
+		_atexit_table[--_atexit_count]();
+	free(_atexit_table);
+	_atexit_table = NULL;
+
+	// invoke C++ destructors, in the reverse order of the constructors
+	while(tempDtor > __DTOR_LIST__)
+		(**--tempDtor)();
+	while(tempDtorPriority < __DTOR_END__)
+		(**tempDtorPriority++)();
+
+	if(_stdio_cleanup != NULL)
+		_stdio_cleanup();
+
+	int tempOut = _libc_exit_status;
 
 	free(_app_path);
 	free(tempPath);

@@ -57,12 +57,17 @@ SECTIONS
 		*(.eh_frame*)
 		*(.gcc_except_table*)
 
+		/* The number in .ctors.NNNNN and .dtors.NNNNN is 65535 minus the init_priority of the object. */
 		. = ALIGN(8);
+		__CTOR_PRIORITY__ = ABSOLUTE(.);
+		KEEP(*(SORT(.ctors.*)))
 		__CTOR_LIST__ = ABSOLUTE(.);
-		KEEP(*(SORT(.ctors*)))
+		KEEP(*(.ctors))
 		__CTOR_END__ = ABSOLUTE(.);
 		__DTOR_LIST__ = ABSOLUTE(.);
-		KEEP(*(SORT(.dtors*)))
+		KEEP(*(.dtors))
+		__DTOR_PRIORITY__ = ABSOLUTE(.);
+		KEEP(*(SORT(.dtors.*)))
 		__DTOR_END__ = ABSOLUTE(.);
 
 		*(.lit8) 
