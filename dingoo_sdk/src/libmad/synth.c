@@ -565,7 +565,7 @@ void synth_window(mad_fixed_t const *fe, mad_fixed_t const *fx,
  */
 static
 void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
-		unsigned int nch, unsigned int ns)
+		unsigned int nch, unsigned int first, unsigned int ns)
 {
   unsigned int phase, ch, s;
   mad_fixed_t *pcm, (*filter)[2][16][8];
@@ -573,7 +573,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
   char unused[2 * DCACHE_LINE_SIZE], *line, *last;
 
   for (ch = 0; ch < nch; ++ch) {
-    sbsample = frame->sbsample[ch];
+    sbsample = frame->sbsample[ch] + first;
     filter   = synth->filter[ch];
     phase    = synth->phase;
     pcm      = synth->pcm.samples[ch];
@@ -617,7 +617,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
  */
 static
 void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
-		unsigned int nch, unsigned int ns)
+		unsigned int nch, unsigned int first, unsigned int ns)
 {
   unsigned int phase, ch, s, sb, pe, po;
   mad_fixed_t *pcm1, *pcm2, (*filter)[2][2][16][8];
@@ -634,7 +634,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
     pcm1     = synth->pcm.samples[ch];
 
     for (s = 0; s < ns; ++s) {
-      dct32((*sbsample)[s], phase >> 1,
+      dct32((*sbsample)[first + s], phase >> 1,
 	    (*filter)[0][phase & 1], (*filter)[1][phase & 1]);
 
       pe = phase & ~1;
@@ -754,7 +754,7 @@ void synth_full(struct mad_synth *synth, struct mad_frame const *frame,
  */
 static
 void synth_half(struct mad_synth *synth, struct mad_frame const *frame,
-		unsigned int nch, unsigned int ns)
+		unsigned int nch, unsigned int first, unsigned int ns)
 {
   unsigned int phase, ch, s, sb, pe, po;
   mad_fixed_t *pcm1, *pcm2, (*filter)[2][2][16][8];
@@ -771,7 +771,7 @@ void synth_half(struct mad_synth *synth, struct mad_frame const *frame,
     pcm1     = synth->pcm.samples[ch];
 
     for (s = 0; s < ns; ++s) {
-      dct32((*sbsample)[s], phase >> 1,
+      dct32((*sbsample)[first + s], phase >> 1,
 	    (*filter)[0][phase & 1], (*filter)[1][phase & 1]);
 
       pe = phase & ~1;
@@ -894,7 +894,7 @@ void mad_synth_frame(struct mad_synth *synth, struct mad_frame const *frame)
 {
   unsigned int nch, ns;
   void (*synth_frame)(struct mad_synth *, struct mad_frame const *,
-		      unsigned int, unsigned int);
+		      unsigned int, unsigned int, unsigned int);
 
   nch = MAD_NCHANNELS(&frame->header);
   ns  = MAD_NSBSAMPLES(&frame->header);
@@ -912,7 +912,126 @@ void mad_synth_frame(struct mad_synth *synth, struct mad_frame const *frame)
     synth_frame = synth_half;
   }
 
-  synth_frame(synth, frame, nch, ns);
+  synth_frame(synth, frame, nch, 0, ns);
 
   synth->phase = (synth->phase + ns) % 16;
+}
+
+/*
+ * NAME:	pcm_s16()
+ * DESCRIPTION:	round, clip and interleave the n (a multiple of 4) samples of
+ *		a and those of b
+ */
+static inline
+void pcm_s16(signed short *out, mad_fixed_t const *a, mad_fixed_t const *b,
+	     unsigned int step, unsigned int n)
+{
+  /* with this offset, the samples to clip are those over 2 * MAD_F_ONE */
+  unsigned long const offset = MAD_F_ONE + (1L << (MAD_F_FRACBITS - 16));
+  register unsigned long a0, a1, a2, a3, b0, b1, b2, b3;
+# if defined(MPU_JZ4740)
+  /* the lines of the cache that are going to be filled entirely */
+  char *line = (char *) (((unsigned long) out + DCACHE_LINE_SIZE - 1) &
+			 -DCACHE_LINE_SIZE);
+  char *last = (char *) ((unsigned long) (out + 2 * n) & -DCACHE_LINE_SIZE);
+# endif
+
+  do {
+# if defined(MPU_JZ4740)
+    if (line < last) {
+      __dcache_line_prepare(line);
+      line += DCACHE_LINE_SIZE;
+    }
+# endif
+
+    a0 = a[0 * step];  b0 = b[0 * step];
+    a1 = a[1 * step];  b1 = b[1 * step];
+    a0 += offset;      b0 += offset;
+    a2 = a[2 * step];  b2 = b[2 * step];
+    a3 = a[3 * step];  b3 = b[3 * step];
+    a1 += offset;      b1 += offset;
+    a2 += offset;      b2 += offset;
+    a3 += offset;      b3 += offset;
+
+    if ((a0 | b0 | a1 | b1 | a2 | b2 | a3 | b3) >= 2 * MAD_F_ONE) {
+# define CLIP(x)  \
+      if (x >= 2 * MAD_F_ONE)  \
+	x = (signed long) (x - offset) < 0 ? 0 : 2 * MAD_F_ONE - 1
+
+      CLIP(a0);  CLIP(b0);
+      CLIP(a1);  CLIP(b1);
+      CLIP(a2);  CLIP(b2);
+      CLIP(a3);  CLIP(b3);
+
+# undef CLIP
+    }
+
+# define QUANTIZE(x)	(((x) >> (MAD_F_FRACBITS + 1 - 16)) - 32768)
+# if defined(MPU_JZ4740)
+    /* GCC would extend the sign of the result before it stores it */
+#  define STORE(i, x)	asm ("sh	%1, %0" : "=m" (out[i]) : "r" (QUANTIZE(x)))
+# else
+#  define STORE(i, x)	out[i] = QUANTIZE(x)
+# endif
+
+    STORE(0, a0);  STORE(1, b0);
+    STORE(2, a1);  STORE(3, b1);
+    STORE(4, a2);  STORE(5, b2);
+    STORE(6, a3);  STORE(7, b3);
+
+# undef STORE
+# undef QUANTIZE
+
+    a   += 4 * step;
+    b   += 4 * step;
+    out += 8;
+  }
+  while (n -= 4);
+}
+
+/*
+ * NAME:	synth->frame_s16()
+ * DESCRIPTION:	perform PCM synthesis of frame subband samples, into rounded,
+ *		clipped and interleaved 16-bit samples
+ */
+void mad_synth_frame_s16(struct mad_synth *synth,
+			 struct mad_frame const *frame, signed short *samples)
+{
+  unsigned int nch, ns, s, length;
+  mad_fixed_t const *left  = synth->pcm.samples[0];
+  mad_fixed_t const *right = synth->pcm.samples[1];
+
+  nch = MAD_NCHANNELS(&frame->header);
+  ns  = MAD_NSBSAMPLES(&frame->header);
+
+  synth->pcm.samplerate = frame->header.samplerate;
+  synth->pcm.channels   = nch;
+  synth->pcm.length     = 32 * ns;
+
+  length = 32 * 6;
+
+  if (frame->options & MAD_OPTION_HALFSAMPLERATE) {
+    synth->pcm.samplerate /= 2;
+    synth->pcm.length     /= 2;
+
+    length /= 2;
+  }
+
+  /* six slots at a time (ns is 12, 18 or 36), to stay in the cache */
+
+  for (s = 0; s < ns; s += 6) {
+    if (frame->options & MAD_OPTION_HALFSAMPLERATE)
+      synth_half(synth, frame, nch, s, 6);
+    else
+      synth_full(synth, frame, nch, s, 6);
+
+    synth->phase = (synth->phase + 6) % 16;
+
+    if (nch == 2)
+      pcm_s16(samples, left, right, 1, length);
+    else
+      pcm_s16(samples, left, left + 1, 2, length / 2);
+
+    samples += nch * length;
+  }
 }

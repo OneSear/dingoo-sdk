@@ -905,6 +905,14 @@ void mad_synth_mute(struct mad_synth *);
 
 void mad_synth_frame(struct mad_synth *, struct mad_frame const *);
 
+/*
+ * This one writes the pcm.length samples of each channel, rounded, clipped to
+ * 16 bits and interleaved, to the last argument instead of pcm.samples, whose
+ * content is lost.
+ */
+void mad_synth_frame_s16(struct mad_synth *, struct mad_frame const *,
+			 signed short *);
+
 # endif
 
 /* Id: decoder.h,v 1.17 2004/01/23 09:41:32 rob Exp */
