@@ -38,21 +38,23 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | Tests | Contenu | Parties de l'analyse |
 |---|---|---|
 | `string`, `string_nopref30` | Fonctions mémoire | 3.1 et A.1 |
+| `string_all` | Fonctions de mémoire et de texte, comparées à des versions simples sur des données au hasard | 2.1, 3.1 et 3.14 |
 | `sizes` | Fonctions mémoire : petites tailles et alignements | 2.1 et 3.1 |
 | `gfx`, `gfx_nopref30`, `gfx_32bit` | Fonctions de dessin | 3.2 |
 | `edges`, `edges_32bit`, `clip`, `bugs3` | Fonctions de dessin : bords exacts de l'image et débordements | 2.1 et 6.1 |
 | `effects`, `effects_32bit` | Miroir, zoom, transparence, cercles et disques | 3.10 |
-| `display` | `display_flip()` : formats, tailles, retournements et filtres | 4 et 6.1 |
+| `display` | `display_flip()` : formats, tailles, retournements et filtres | 4, 6.1 et A.7 |
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
-| `opt_*` | Image type avec d'autres options de compilation ou GCC 12 | 5 et A.5 |
+| `opt_*` | Image type avec d'autres options de compilation (`opt_O2_r4000` est le réglage du SDK) ou GCC 12 | 5 et A.5 |
 | `float`, `float2`, `float_ieee` | Nombres flottants, comparés à la norme IEEE 754 | 3.3 |
-| `libm`, `float_all` | Fonctions `float` de libm : durée, puis précision sur 70 millions de valeurs | 3.3 |
+| `libm` | Fonctions mathématiques : durée | 3.3 et 3.14 |
+| `float_all`, `double_all` | Fonctions mathématiques : précision, sur 70 millions de valeurs `float` et 13 millions de valeurs `double` | 2.1 et 3.3 |
 | `tga`, `stdio` | Images TGA et lecture de fichiers | 3.4, 4 et 6.1 |
 | `resource` | Fichiers rangés dans l'application | 3.10 |
-| `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 4, 6.1 et A.3 |
+| `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 3.14, 4, 6.1 et A.3 |
 | `fixmath`, `fixmath2`, `trig` | Virgule fixe | 3.7, 6.1 et A.4 |
 | `fix_all` | Virgule fixe : toutes les racines carrées possibles, tous les angles d'un tour | 2.1 et 3.7 |
-| `sound`, `play`, `wav`, `bugs_mixer` | Mixeur, sortie audio et fichiers WAV | 4, 6.1 et A.3 |
+| `sound`, `play`, `wav`, `bugs_mixer` | Mixeur, sortie audio et fichiers WAV | 3.14, 4, 6.1 et A.3 |
 | `sdl`, `slcd` | SDL : copies, remplissage, horloge et pilote vidéo | 3.1, 4, 6.1 et A.6 |
 | `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | 3.8 et A.6 |
 | `sdlgame`, `sdlgame_rle` | Image de jeu dessinée avec SDL, sans et avec l'option `SDL_RLEACCEL` | 3.8 et A.6 |
@@ -63,7 +65,7 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
 | `outils` | `elf2app`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 6.3 |
 | `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
-| Un dossier de `apps/` | Une petite application (voir ci-dessous) | 3.11 à 3.13 et 6.3 |
+| Un dossier de `apps/`, et `deux_decale` | Une petite application (voir ci-dessous) | 3.11 à 3.14, 6.3 et 6.4 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
 
@@ -74,11 +76,12 @@ Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le l
 | Début du nom | Contenu |
 |---|---|
 | `fgl_` | 3D : dessins au hasard comparés à un calcul exact, textures, modèles, durées |
-| `sdl_` | SDL : petits modes, son, fichiers WAV et BMP, minuteries |
-| `mix_`, `ttf_`, `img_` | SDL_mixer, SDL_ttf et SDL_image |
+| `deux_` | Dessin 2D sur des images de jeu, avec SDL puis SML : `deux_vitesse` les compare à un modèle et les chronomètre. `deux_decale` est la même application, avec un firmware dont les blocs de mémoire commencent au milieu d'une ligne de cache |
+| `sdl_` | SDL : petits modes, conversions de formats, vidéo YUV, son, fichiers WAV et BMP, minuteries |
+| `mix_`, `ttf_`, `img_` | SDL_mixer, SDL_ttf et SDL_image. `mix_vitesse` chronomètre aussi modplay et les conversions de sons de SDL |
 | `mod_` | Musiques MOD, S3M, XM, IT et MED, avec modplay et MikMod |
-| `mp3_`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels |
-| `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices |
+| `mp3_`, `mad_vitesse`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels, et durée de chaque étape du décodage |
+| `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices, avec des durées |
 | `sml_`, `clavier_` | SML, registres du processeur, en-têtes et clavier à l'écran |
 | `libc_`, `cpp_`, `pthread_` | Bibliothèque C, C++ et threads |
 | `exemple_` | Un exemple du SDK, rejoué avec d'autres touches ou d'autres fichiers |
@@ -102,12 +105,12 @@ Le fichier peut contenir 32 touches au plus. Sans `F`, le système demande la fe
 - `mipsim.c` : le simulateur. Ses options et ses hypothèses sont décrites au début du fichier.
 - `apps/` : les petites applications.
 - `src/` : les programmes de test (`t_*.c`) et ce qui remplace le firmware (`stubs*.c`, `fsys.h`).
-- `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples et des petites applications. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM.
+- `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples et des petites applications. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. Pour révéler les oublis d'initialisation, la mémoire libre est remplie de valeurs quelconques, une seule fois, avant le lancement : ce remplissage ne compte donc pas dans les durées. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM.
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `src/fgl_essai.h` et `src/mod_essai.h` : la même chose pour la 3D, et de quoi écrire de petits morceaux de musique.
 - `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
 - `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
-- `pcmdiff.c`, `ieee.c`, `fixall.c` et `floatall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe, les fonctions `float` de libm et `sqrt()`. Ils tournent directement sur l'ordinateur, sans le simulateur.
+- `pcmdiff.c`, `ieee.c`, `fixall.c`, `floatall.c` et `doubleall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` et `double` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG.
 - `reference/` : les résultats de l'analyse.
 
