@@ -32,10 +32,12 @@
 #define _THIS	SDL_AudioDevice *this
 
 struct SDL_PrivateAudioData {
-	OS_EVENT* audio_sem
+	OS_EVENT* audio_sem;
+	int lock_count;
 };
 
 /* Old variable names */
 #define audio_sem 		(this->hidden->audio_sem)
+#define lock_count 		(this->hidden->lock_count)
 
 #endif /* _SDL_lowaudio_h */

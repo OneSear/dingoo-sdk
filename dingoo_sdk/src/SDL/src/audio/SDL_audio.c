@@ -631,6 +631,11 @@ void SDL_AudioQuit(void)
 		if ( audio->thread != NULL ) {
 			SDL_WaitThread(audio->thread, NULL);
 		}
+		/* The driver may still be filling a buffer until it is closed */
+		if ( audio->opened ) {
+			audio->CloseAudio(audio);
+			audio->opened = 0;
+		}
 		if ( audio->mixer_lock != NULL ) {
 			SDL_DestroyMutex(audio->mixer_lock);
 		}
@@ -640,10 +645,6 @@ void SDL_AudioQuit(void)
 		if ( audio->convert.needed ) {
 			SDL_FreeAudioMem(audio->convert.buf);
 
-		}
-		if ( audio->opened ) {
-			audio->CloseAudio(audio);
-			audio->opened = 0;
 		}
 		/* Free the driver data */
 		audio->free(audio);

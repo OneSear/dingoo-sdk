@@ -1468,6 +1468,11 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 		}
 		/* If hi_rate = lo_rate*2^x then conversion is easy */
 		while ( ((lo_rate*2)/100) <= (hi_rate/100) ) {
+			/* The last filter has to be NULL */
+			if ( cvt->filter_index >= (int)SDL_arraysize(cvt->filters)-1 ) {
+				SDL_SetError("Unsupported sound rate");
+				return(-1);
+			}
 			cvt->filters[cvt->filter_index++] = rate_cvt;
 			cvt->len_mult *= len_mult;
 			lo_rate *= 2;

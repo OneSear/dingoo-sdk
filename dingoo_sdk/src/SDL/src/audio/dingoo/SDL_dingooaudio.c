@@ -93,42 +93,54 @@ AudioBootStrap DINGOO_bootstrap = {
 	Audio_Available, Audio_CreateDevice
 };
 
+/* The application may lock the audio several times. The callback does not have to: FillSound() did it. */
 static void DINGOO_LockAudio(_THIS)
 {
 	Uint8 tempError;
-    OSSemPend(audio_sem, 1000, &tempError);
+	if ( audio_sem == NULL || dingooSoundInCallback() )
+		return;
+	if ( lock_count == 0 )
+		OSSemPend(audio_sem, 0, &tempError);
+	lock_count++;
 }
 
 static void DINGOO_UnlockAudio(_THIS)
 {
-    OSSemPost(audio_sem);
+	if ( audio_sem == NULL || dingooSoundInCallback() || lock_count == 0 )
+		return;
+	if ( --lock_count == 0 )
+		OSSemPost(audio_sem);
 }
 
 /* The Dingoo callback for handling the audio buffer */
 static void FillSound(void *stream, uint32_t len)
 {
-	SDL_AudioDevice *audio = (SDL_AudioDevice *)sdl_dingoo_audiodevice;
+	SDL_AudioDevice *this = (SDL_AudioDevice *)sdl_dingoo_audiodevice;
+	Uint8 tempError;
 
 	/* Silence the buffer, since it's ours */
-	SDL_memset(stream, audio->spec.silence, len);
+	SDL_memset(stream, this->spec.silence, len);
 
 	/* Only do something if audio is enabled */
-	if ( ! audio->enabled )
+	if ( ! this->enabled )
 		return;
 
-	if ( ! audio->paused ) {
-		if ( audio->convert.needed ) {
-			SDL_LockAudio();
-			(*audio->spec.callback)(audio->spec.userdata,
-				(Uint8 *)audio->convert.buf,audio->convert.len);
-			SDL_UnlockAudio();
-			SDL_ConvertAudio(&audio->convert);
-			SDL_memcpy(stream,audio->convert.buf,audio->convert.len_cvt);
+	if ( ! this->paused ) {
+		if ( this->convert.needed ) {
+			SDL_memset(this->convert.buf,
+				(this->convert.src_format == AUDIO_U8) ? 0x80 : 0,
+				this->convert.len);
+			OSSemPend(audio_sem, 0, &tempError);
+			(*this->spec.callback)(this->spec.userdata,
+				(Uint8 *)this->convert.buf,this->convert.len);
+			OSSemPost(audio_sem);
+			SDL_ConvertAudio(&this->convert);
+			SDL_memcpy(stream,this->convert.buf,this->convert.len_cvt);
 		} else {
-			SDL_LockAudio();
-			(*audio->spec.callback)(audio->spec.userdata,
+			OSSemPend(audio_sem, 0, &tempError);
+			(*this->spec.callback)(this->spec.userdata,
 						(Uint8 *)stream, len);
-			SDL_UnlockAudio();
+			OSSemPost(audio_sem);
 		}
 	}
 	return;
@@ -150,8 +162,13 @@ Uint8 *DINGOO_GetAudioBuf(_THIS)
 
 void DINGOO_CloseAudio(_THIS)
 {
-	dingooSoundClose();
 	Uint8 tempError;
+	if ( lock_count > 0 ) {
+		/* Otherwise the Update task, which may be waiting for the lock, would never end */
+		lock_count = 0;
+		OSSemPost(audio_sem);
+	}
+	dingooSoundClose();
 	audio_sem = OSSemDel(audio_sem, OS_DEL_ALWAYS, &tempError);
 }
 
@@ -194,6 +211,10 @@ int DINGOO_OpenAudio(_THIS, SDL_AudioSpec *spec)
 	waveformat.channel = spec->channels;
 	waveformat.volume = 30;
 
+	/* The callback is called every 10 ms: two of the three buffers must last at least as long */
+	while (spec->samples * 200 < spec->freq)
+		spec->samples *= 2;
+
 	/* Update the fragment size as size in bytes */
 	SDL_CalculateAudioSpec(spec);
 
@@ -208,12 +229,12 @@ int DINGOO_OpenAudio(_THIS, SDL_AudioSpec *spec)
 	{
 		SDL_SetError("Unable to start Dingoo Sound (init failed)");
 		Uint8 tempError;
-		OSSemDel(audio_sem, OS_DEL_ALWAYS, &tempError);
+		audio_sem = OSSemDel(audio_sem, OS_DEL_ALWAYS, &tempError);
 		return(-1);
 	}
-	dingooSoundPause(false);
-
 	sdl_dingoo_audiodevice = this;
+
+	dingooSoundPause(false);
 
 	/* Ready to go! */
 	return(1);

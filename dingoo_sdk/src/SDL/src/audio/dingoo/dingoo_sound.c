@@ -2,9 +2,9 @@
 
 waveout_inst* woHandle;
 
-OS_STK   TaskStkPlay[TASK_STK_SIZE_PLAY];      // Play task stack
-OS_STK   TaskStkUpdate[TASK_STK_SIZE_UPDATE];  // Update task stack
-char     TaskData[NO_TASKS];                   // Parameters to pass to each task
+static OS_STK*      TaskStk = NULL;            // Stacks: Play task, then Update task
+static uint8_t      TaskPrio[NO_TASKS];        // Priority of each task
+static volatile int TaskRunning[NO_TASKS];
 
 volatile int curReadBuffer;
 int curWriteBuffer;
@@ -25,15 +25,34 @@ void* dingooSoundBuffers[SOUNDBUFFERS];			// Wave audio fragments
 void (*getDataCallback)(void *, uint32_t);
 
 
+// A priority can only be used by one task: skip those of the application
+static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* top)
+{
+	uint8_t error;
+
+	TaskRunning[task] = 1;
+	TaskPrio[task] = TASK_START_PRIO;
+	while ((error = OSTaskCreate(function, (void *) 0, top, TaskPrio[task])) == OS_PRIO_EXIST)
+		TaskPrio[task]++;
+
+	if (error != OS_NO_ERR)
+		TaskRunning[task] = 0;
+	return (error == OS_NO_ERR);
+}
+
 int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(void *, uint32_t))
 {
 	getDataCallback = callback;
 
 	dingooSoundBufferSize = bufsize;
 
+	dingooSoundStarted = true;
+	woHandle = NULL;
 	dingooSoundBufferTotal = (uint8_t*)malloc(SOUNDBUFFERS * dingooSoundBufferSize);
-	if (dingooSoundBufferTotal == NULL)
+	TaskStk = (OS_STK*)malloc((TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE) * sizeof(OS_STK));
+	if (dingooSoundBufferTotal == NULL || TaskStk == NULL)
 	{
+		dingooSoundClose();
 		return -1;
 	}
 
@@ -55,9 +74,13 @@ int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(
 	soundThreadExit = 0;
 	soundThreadPause = 1;
 
-	OSTaskCreate(_dingooSoundPlay, (void *) 0, (void *)&TaskStkPlay[TASK_STK_SIZE_PLAY - 1], TASK_START_PRIO);
-	OSTaskCreate(_dingooSoundUpdate, (void *) 0, (void *)&TaskStkUpdate[TASK_STK_SIZE_UPDATE - 1], TASK_START_PRIO + 1);
-	dingooSoundStarted = true;
+	if (woHandle == NULL
+	 || !_dingooSoundCreateTask(0, _dingooSoundPlay, &TaskStk[TASK_STK_SIZE_PLAY - 1])
+	 || !_dingooSoundCreateTask(1, _dingooSoundUpdate, &TaskStk[TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE - 1]))
+	{
+		dingooSoundClose();
+		return -1;
+	}
 
 	return 0;
 }
@@ -70,12 +93,26 @@ void dingooSoundClose()
 	soundThreadPause = 1;
 	soundThreadExit = 1;
 
-	while (soundThreadExit - 1 < NO_TASKS);  // to avoid pb with waveout_close -> can hang ??
+	while (TaskRunning[0] || TaskRunning[1])  // to avoid pb with waveout_close -> can hang ??
+		OSTimeDly(1);
+	OSTimeDly(1);  // They use their stacks until they are deleted
 
-	if (dingooSoundBufferTotal != NULL)
-		free(dingooSoundBufferTotal);
+	if (woHandle != NULL)
+		waveout_close(woHandle);
 
-	waveout_close(woHandle);
+	free(dingooSoundBufferTotal);
+	dingooSoundBufferTotal = NULL;
+	free(TaskStk);
+	TaskStk = NULL;
+	dingooSoundStarted = false;
+}
+
+// True when it is called by the callback, that is by the Update task
+bool dingooSoundInCallback()
+{
+	OS_STK local;
+	return (TaskStk != NULL && &local >= &TaskStk[TASK_STK_SIZE_PLAY]
+	 && &local < &TaskStk[TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE]);
 }
 
 void dingooSoundPause(bool b)
@@ -160,9 +197,9 @@ void _dingooSoundPlay(void *none)
 		}
 	} while (soundThreadExit == 0); // Until the end of the sound thread
 
-	soundThreadExit++;
+	TaskRunning[0] = 0;
 
-	OSTaskDel(TASK_START_PRIO);
+	OSTaskDel(TaskPrio[0]);
 }
 
 void _dingooSoundUpdate(void *none)
@@ -182,9 +219,9 @@ void _dingooSoundUpdate(void *none)
 		OSTimeDly(1);
 	}
 
-	soundThreadExit++;
+	TaskRunning[1] = 0;
 
-	OSTaskDel(TASK_START_PRIO + 1);
+	OSTaskDel(TaskPrio[1]);
 }
 
 char* dingooSoundLastError()

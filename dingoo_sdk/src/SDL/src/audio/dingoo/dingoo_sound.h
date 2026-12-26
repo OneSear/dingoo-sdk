@@ -12,7 +12,7 @@
 
 #define min(x, y) (x < y ? x : y)
 
-#define TASK_START_PRIO       5
+#define TASK_START_PRIO       5      // The tasks take the first two free priorities from this one on
 #define TASK_STK_SIZE_PLAY    1024   // Size of the Play task's stack (# of WORDs)
 #define TASK_STK_SIZE_UPDATE  16384  // Size of the Update task's stack (# of WORDs). OGG decoding takes about 6000 of them
 #define NO_TASKS              2      // Number of tasks 
@@ -26,6 +26,7 @@ extern char _lastError[];
 
 int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(void *, uint32_t));
 void dingooSoundClose();
+bool dingooSoundInCallback();
 void dingooSoundPause(bool b);
 bool dingooSoundIsPaused();
 void dingooSoundClearBuffers();
