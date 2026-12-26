@@ -67,6 +67,8 @@ u8 OSSemPost(void* e) {
 	return 0;
 }
 void* OSSemCreate(u16 c) { return (void*)(long)(c + 4); }
+u32 OSCPUSaveSR(void) { return 0; }
+void OSCPURestoreSR(u32 status) { (void)status; }
 u8 OSTaskCreate(void* a, void* b, void* c, u8 d) {
 	(void)a;
 	(void)b;

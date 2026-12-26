@@ -493,10 +493,9 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 
 # Tout ce qui se sert du SDK compilé en entier : l'application de test de ses auteurs (dingoo_sdk/test), avec les bibliothèques
 # entières, puis les exemples et les petites applications de test.
-sdk: $B/app $B/mipsim
+sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS))
 	@echo "SDK compilé. Son application de test :"
 	@$B/mipsim $B/app
-	@$(MAKE) $(patsubst %,$B/out/%.txt,apps $(APPS))
 	@./compare.sh apps $(APPS)
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
