@@ -160,6 +160,7 @@ int IMG_isXV(SDL_RWops *src)
 /* Load a XXX type image from an SDL datasource */
 SDL_Surface *IMG_LoadXV_RW(SDL_RWops *src)
 {
+	IMG_SetError("XV images are not supported");
 	return(NULL);
 }
 

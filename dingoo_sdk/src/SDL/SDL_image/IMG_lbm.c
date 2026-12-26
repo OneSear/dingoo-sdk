@@ -496,6 +496,7 @@ int IMG_isLBM(SDL_RWops *src)
 /* Load an IFF type image from an SDL datasource */
 SDL_Surface *IMG_LoadLBM_RW(SDL_RWops *src)
 {
+	IMG_SetError("LBM images are not supported");
 	return(NULL);
 }
 

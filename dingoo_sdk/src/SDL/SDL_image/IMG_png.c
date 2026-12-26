@@ -87,6 +87,7 @@ static struct {
 	void (*png_read_image) (png_structp png_ptr, png_bytepp image);
 	void (*png_read_info) (png_structp png_ptr, png_infop info_ptr);
 	void (*png_read_update_info) (png_structp png_ptr, png_infop info_ptr);
+	void (*png_set_bgr) (png_structp png_ptr);
 	void (*png_set_expand) (png_structp png_ptr);
 	void (*png_set_gray_to_rgb) (png_structp png_ptr);
 	void (*png_set_packing) (png_structp png_ptr);
@@ -173,6 +174,13 @@ int IMG_InitPNG()
 			SDL_UnloadObject(lib.handle);
 			return -1;
 		}
+		lib.png_set_bgr =
+			(void (*) (png_structp))
+			SDL_LoadFunction(lib.handle, "png_set_bgr");
+		if ( lib.png_set_bgr == NULL ) {
+			SDL_UnloadObject(lib.handle);
+			return -1;
+		}
 		lib.png_set_expand =
 			(void (*) (png_structp))
 			SDL_LoadFunction(lib.handle, "png_set_expand");
@@ -244,6 +252,7 @@ int IMG_InitPNG()
 		lib.png_read_image = png_read_image;
 		lib.png_read_info = png_read_info;
 		lib.png_read_update_info = png_read_update_info;
+		lib.png_set_bgr = png_set_bgr;
 		lib.png_set_expand = png_set_expand;
 		lib.png_set_gray_to_rgb = png_set_gray_to_rgb;
 		lib.png_set_packing = png_set_packing;
@@ -313,6 +322,7 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	SDL_Palette *palette;
 	png_bytep *volatile row_pointers;
 	int row, i;
+	int alpha;
 	volatile int ckey = -1;
 	png_color_16 *transv;
 
@@ -377,6 +387,7 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	/* For images with a single "transparent colour", set colour key;
 	   if more than one index has transparency, or if partially transparent
 	   entries exist, use full alpha channel */
+	alpha = (color_type & PNG_COLOR_MASK_ALPHA);
 	if (lib.png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS)) {
 	        int num_trans;
 		Uint8 *trans;
@@ -398,13 +409,22 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 		    } else {
 			/* more than one transparent index, or translucency */
 			lib.png_set_expand(png_ptr);
+			alpha = 1;
 		    }
+		} else if(color_type == PNG_COLOR_TYPE_GRAY) {
+		    /* png_set_expand() made an alpha channel of it */
+		    lib.png_set_gray_to_rgb(png_ptr);
+		    alpha = 1;
 		} else
 		    ckey = 0; /* actual value will be set later */
 	}
 
 	if ( color_type == PNG_COLOR_TYPE_GRAY_ALPHA )
 		lib.png_set_gray_to_rgb(png_ptr);
+
+	/* SDL only has fast blitters for an alpha channel with blue first */
+	if ( alpha && SDL_BYTEORDER == SDL_LIL_ENDIAN )
+		lib.png_set_bgr(png_ptr);
 
 	lib.png_read_update_info(png_ptr, info_ptr);
 
@@ -415,9 +435,9 @@ SDL_Surface *IMG_LoadPNG_RW(SDL_RWops *src)
 	Rmask = Gmask = Bmask = Amask = 0 ; 
 	if ( color_type != PNG_COLOR_TYPE_PALETTE ) {
 		if ( SDL_BYTEORDER == SDL_LIL_ENDIAN ) {
-			Rmask = 0x000000FF;
+			Rmask = alpha ? 0x00FF0000 : 0x000000FF;
 			Gmask = 0x0000FF00;
-			Bmask = 0x00FF0000;
+			Bmask = alpha ? 0x000000FF : 0x00FF0000;
 			Amask = (info_ptr->channels == 4) ? 0xFF000000 : 0;
 		} else {
 		        int s = (info_ptr->channels == 4) ? 0 : 8;

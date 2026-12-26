@@ -497,11 +497,13 @@ int IMG_isXPM(SDL_RWops *src)
 /* Load a XPM type image from an SDL datasource */
 SDL_Surface *IMG_LoadXPM_RW(SDL_RWops *src)
 {
+	IMG_SetError("XPM images are not supported");
 	return(NULL);
 }
 
 SDL_Surface *IMG_ReadXPMFromArray(char **xpm)
 {
+    IMG_SetError("XPM images are not supported");
     return NULL;
 }
 #endif /* not LOAD_XPM */

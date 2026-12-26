@@ -1,0 +1,224 @@
+/* Images de SDL_image fabriquées en mémoire et dessinées sur un fond bleu : BMP 32 bits sans transparence et BMP à masques, PNG gris et à
+ * palette avec transparence, PNG transparents dessinés par la voie rapide de SDL, message d'erreur des formats absents. */
+#include "bench.h"
+#include <SDL.h>
+#include <SDL_image.h>
+#include <stdio.h>
+#include <string.h>
+#include <zlib.h>
+
+static u8 file[8000];
+static int size;
+static SDL_Surface* screen;
+
+static void le(u32 v, int n) {
+	for(; n--; v >>= 8)
+		file[size++] = v;
+}
+static void be(u32 v, int n) {
+	while(n--)
+		file[size++] = v >> 8 * n;
+}
+static void bytes(const void* p, int n) {
+	memcpy(file + size, p, n);
+	size += n;
+}
+
+/* BMP de 2 x 1 pixels */
+static void make_bmp(int bits, int compression, int header, const u32* masks, int count, u32 a, u32 b) {
+	int n = bits / 8, first = 14 + 40 + 4 * count;
+	size = 0;
+	bytes("BM", 2);
+	le(first + 8, 4);
+	le(0, 4);
+	le(first, 4);
+	le(header, 4);
+	le(2, 4);
+	le(1, 4);
+	le(1, 2);
+	le(bits, 2);
+	le(compression, 4);
+	le(8, 4);
+	le(0, 16);
+	while(count--)
+		le(*masks++, 4);
+	le(a, n);
+	le(b, n);
+	le(0, 8 - 2 * n);
+}
+
+static void chunk(const char* type, const void* data, int n) {
+	int from = size + 4;
+	be(n, 4);
+	bytes(type, 4);
+	bytes(data, n);
+	be(crc32(0, file + from, n + 4), 4);
+}
+/* PNG sans compression. « rows » contient les octets des lignes, sans ceux des filtres. */
+static void make_png(int w, int h, int bits, int color, const char* palette, int colors, const char* trns, int trns_size, const void* rows, int pitch) {
+	static u8 raw[6000];
+	int y, n = 7, length = h * (pitch + 1);
+	u32 sum;
+	u8 header[13] = {0, 0, 0, w, 0, 0, 0, h, bits, color, 0, 0, 0};
+	raw[0] = 0x78;
+	raw[1] = 0x01;
+	raw[2] = 1;
+	raw[3] = length;
+	raw[4] = length >> 8;
+	raw[5] = ~length;
+	raw[6] = ~length >> 8;
+	for(y = 0; y < h; y++) {
+		raw[n++] = 0;
+		memcpy(raw + n, (const u8*)rows + y * pitch, pitch);
+		n += pitch;
+	}
+	sum = adler32(1, raw + 7, length);
+	for(y = 24; y >= 0; y -= 8)
+		raw[n++] = sum >> y;
+	size = 0;
+	bytes("\x89PNG\r\n\x1a\n", 8);
+	chunk("IHDR", header, 13);
+	if(palette)
+		chunk("PLTE", palette, 3 * colors);
+	if(trns)
+		chunk("tRNS", trns, trns_size);
+	chunk("IDAT", raw, n);
+	chunk("IEND", "", 0);
+}
+
+static void check(const char* what, const char* got, const char* expected) {
+	char t[200];
+	if(strcmp(got, expected) == 0)
+		sprintf(t, "%s : ok\n", what);
+	else
+		sprintf(t, "%s : FAUX (obtenu %s, attendu %s)\n", what, got, expected);
+	out(2, t);
+}
+static void check_int(const char* what, int got, int expected) {
+	char g[16], e[16];
+	sprintf(g, "%d", got);
+	sprintf(e, "%d", expected);
+	check(what, g, e);
+}
+
+static SDL_Surface* load(void) { return IMG_Load_RW(SDL_RWFromMem(file, size), 1); }
+
+/* Charge l'image et dessine ses deux premiers pixels sur un fond bleu (001f) */
+static void draw(const char* what, const char* expected) {
+	char got[40] = "refus";
+	SDL_Surface* s = load();
+	if(s) {
+		SDL_Rect r = {0, 0, 0, 0};
+		SDL_FillRect(screen, NULL, 0x001f);
+		SDL_BlitSurface(s, NULL, screen, &r);
+		sprintf(got, "%04x %04x", ((u16*)screen->pixels)[0], ((u16*)screen->pixels)[1]);
+		SDL_FreeSurface(s);
+	}
+	check(what, got, expected);
+}
+
+/* Pixels différents de ceux du tableau (rouge, vert, bleu, opacité) */
+static int differences(SDL_Surface* s, const u8* p) {
+	int x, y, n = 0;
+	for(y = 0; y < s->h; y++)
+		for(x = 0; x < s->w; x++, p += 4) {
+			Uint8 c[4];
+			SDL_GetRGBA(((u32*)((u8*)s->pixels + y * s->pitch))[x], s->format, c, c + 1, c + 2, c + 3);
+			n += memcmp(c, p, 4) != 0;
+		}
+	return n;
+}
+
+int main(int argc, char** argv) {
+	static const u32 rgb565[3] = {0xf800, 0x07e0, 0x001f}, argb[4] = {0xff0000, 0xff00, 0xff, 0xff000000};
+	static const char colors[] = "\xff\0\0\0\xff\0\xff\xff\xff";
+	static u8 sprite[32 * 32 * 4];
+	static SDL_Surface* (SDLCALL* const absent[9])(SDL_RWops*) = {IMG_LoadGIF_RW, IMG_LoadJPG_RW, IMG_LoadLBM_RW, IMG_LoadPCX_RW, IMG_LoadPNM_RW,
+		IMG_LoadTIF_RW, IMG_LoadXCF_RW, IMG_LoadXPM_RW, IMG_LoadXV_RW};
+	SDL_Surface *s, *converted;
+	SDL_Rect r = {0, 0, 0, 0};
+	char t[100];
+	u32 c, sum[2];
+	int i, k;
+
+	SDL_Init(SDL_INIT_VIDEO);
+	screen = SDL_SetVideoMode(320, 240, 16, SDL_SWSURFACE);
+
+	/* Rouge et vert, puis rouge et transparent */
+	make_bmp(24, 0, 40, NULL, 0, 0xff0000, 0x00ff00);
+	draw("BMP 24 bits", "f800 07e0");
+	make_bmp(32, 0, 40, NULL, 0, 0x00ff0000, 0x0000ff00);
+	draw("BMP 32 bits, quatrieme octet a 0", "f800 07e0");
+	make_bmp(32, 0, 40, NULL, 0, 0xffff0000, 0x0000ff00);
+	draw("BMP 32 bits avec transparence", "f800 001f");
+	make_bmp(16, 3, 40, rgb565, 3, 0xf800, 0x07e0);
+	draw("BMP 16 bits, 3 masques", "f800 07e0");
+	make_bmp(32, 3, 40, argb, 3, 0x00ff0000, 0x0000ff00);
+	draw("BMP 32 bits, 3 masques", "f800 07e0");
+	make_bmp(32, 3, 56, argb, 4, 0xffff0000, 0x0000ff00);
+	draw("BMP 32 bits, 4 masques, avec transparence", "f800 001f");
+
+	make_png(2, 1, 8, 2, NULL, 0, NULL, 0, colors, 6);
+	draw("PNG RVB", "f800 07e0");
+	make_png(2, 1, 8, 2, NULL, 0, "\0\0\0\xff\0\0", 6, colors, 6);
+	draw("PNG RVB, une couleur transparente", "f800 001f");
+	make_png(2, 1, 8, 3, colors, 3, NULL, 0, "\0\1", 2);
+	draw("PNG a palette", "f800 07e0");
+	make_png(2, 1, 8, 3, colors, 3, "\xff\xff\xff", 3, "\0\1", 2);
+	draw("PNG a palette, tRNS opaque", "f800 07e0");
+	make_png(2, 1, 8, 3, colors, 3, "\xff\0\xff", 3, "\0\1", 2);
+	draw("PNG a palette, une couleur transparente", "f800 001f");
+	make_png(2, 1, 8, 3, colors, 3, "\xff\0\0", 3, "\0\1", 2);
+	draw("PNG a palette, deux couleurs transparentes", "f800 001f");
+	make_png(2, 1, 8, 0, NULL, 0, NULL, 0, "\xff\x80", 2);
+	draw("PNG gris", "ffff 8410");
+	make_png(2, 1, 8, 0, NULL, 0, "\0\x80", 2, "\xff\x80", 2);
+	draw("PNG gris, un gris transparent", "ffff 001f");
+	make_png(2, 1, 4, 0, NULL, 0, "\0\5", 2, "\xf5", 1);
+	draw("PNG gris de 4 bits, un gris transparent", "ffff 001f");
+	make_png(2, 1, 8, 4, NULL, 0, NULL, 0, "\xff\xff\x80\0", 4);
+	draw("PNG gris avec transparence", "ffff 001f");
+	make_png(2, 1, 8, 6, NULL, 0, NULL, 0, "\xff\0\0\xff\0\xff\0\0", 8);
+	draw("PNG RVB avec transparence", "f800 001f");
+
+	/* Image de 32 x 32 : couleurs et opacités au hasard */
+	for(i = 0; i < (int)sizeof(sprite); i++)
+		sprite[i] = rnd() >> 24;
+	make_png(32, 32, 8, 6, NULL, 0, NULL, 0, sprite, 128);
+	s = load();
+	if(s) {
+		sprintf(t, "%08x %08x %08x %08x", s->format->Rmask, s->format->Gmask, s->format->Bmask, s->format->Amask);
+		check("PNG transparent : masques", t, "00ff0000 0000ff00 000000ff ff000000");
+		check_int("  pixels faux, lus avec SDL_GetRGBA()", differences(s, sprite), 0);
+		converted = SDL_DisplayFormatAlpha(s);
+		check_int("  pixels faux apres SDL_DisplayFormatAlpha()", differences(converted, sprite), 0);
+		for(k = 0; k < 2; k++) {
+			SDL_Surface* from = k ? converted : s;
+			for(i = 0; i < 2; i++) {
+				SDL_FillRect(screen, NULL, 0x001f);
+				c = CYC();
+				SDL_BlitSurface(from, NULL, screen, &r);
+				c = CYC() - c;
+			}
+			sum[k] = crc(screen->pixels, 32 * screen->pitch);
+			row(k ? "PNG transparent 32x32 converti puis dessine" : "PNG transparent 32x32 dessine tel quel", c);
+		}
+		check_int("  meme dessin avec et sans SDL_DisplayFormatAlpha()", sum[0] == sum[1], 1);
+		SDL_FreeSurface(converted);
+		SDL_FreeSurface(s);
+	}
+	size /= 2;
+	draw("PNG coupe", "refus");
+
+	for(i = k = 0; i < 9; i++) {
+		SDL_RWops* rw = SDL_RWFromMem(file, size);
+		SDL_ClearError();
+		if(!absent[i](rw) && SDL_GetError()[0])
+			k++;
+		SDL_FreeRW(rw);
+	}
+	check_int("IMG_LoadGIF_RW() et 8 autres formats absents : messages d'erreur", k, 9);
+	SDL_Flip(screen);
+	SDL_Quit();
+	return 0;
+}

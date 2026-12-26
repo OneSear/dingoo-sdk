@@ -482,6 +482,7 @@ int IMG_isJPG(SDL_RWops *src)
 /* Load a JPEG type image from an SDL datasource */
 SDL_Surface *IMG_LoadJPG_RW(SDL_RWops *src)
 {
+	IMG_SetError("JPEG images are not supported");
 	return(NULL);
 }
 

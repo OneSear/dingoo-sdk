@@ -618,6 +618,7 @@ int IMG_isGIF(SDL_RWops *src)
 /* Load a GIF type image from an SDL datasource */
 SDL_Surface *IMG_LoadGIF_RW(SDL_RWops *src)
 {
+	IMG_SetError("GIF images are not supported");
 	return(NULL);
 }
 

@@ -291,6 +291,7 @@ int IMG_isTIF(SDL_RWops *src)
 /* Load a TIFF type image from an SDL datasource */
 SDL_Surface *IMG_LoadTIF_RW(SDL_RWops *src)
 {
+	IMG_SetError("TIFF images are not supported");
 	return(NULL);
 }
 

@@ -346,7 +346,9 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 					Rmask = SDL_ReadLE32(src);
 					Gmask = SDL_ReadLE32(src);
 					Bmask = SDL_ReadLE32(src);
-					Amask = SDL_ReadLE32(src);
+					/* Only the long headers have a fourth mask */
+					if ( biCompression != BI_BITFIELDS || biSize >= 56 )
+						Amask = SDL_ReadLE32(src);
 					break;
 				default:
 					break;
@@ -488,6 +490,16 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 			bits += surface->pitch;
 		} else {
 			bits -= surface->pitch;
+		}
+	}
+	/* The fourth byte is often unused: 0 everywhere means opaque */
+	if ( biBitCount == 32 && biCompression == BI_RGB ) {
+		Uint32 *pix = (Uint32 *)top;
+		while ( pix < (Uint32 *)end && !(*pix & Amask) )
+			++pix;
+		if ( pix == (Uint32 *)end ) {
+			while ( pix > (Uint32 *)top )
+				*--pix |= Amask;
 		}
 	}
 done:

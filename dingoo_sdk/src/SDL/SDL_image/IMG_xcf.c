@@ -819,6 +819,7 @@ int IMG_isXCF(SDL_RWops *src)
 /* Load a XCF type image from an SDL datasource */
 SDL_Surface *IMG_LoadXCF_RW(SDL_RWops *src)
 {
+  IMG_SetError("XCF images are not supported");
   return(NULL);
 }
 

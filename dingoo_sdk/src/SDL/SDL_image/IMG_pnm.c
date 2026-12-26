@@ -253,6 +253,7 @@ int IMG_isPNM(SDL_RWops *src)
 /* Load a PNM type image from an SDL datasource */
 SDL_Surface *IMG_LoadPNM_RW(SDL_RWops *src)
 {
+	IMG_SetError("PNM images are not supported");
 	return(NULL);
 }
 

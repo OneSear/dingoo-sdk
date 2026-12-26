@@ -271,6 +271,7 @@ int IMG_isPCX(SDL_RWops *src)
 /* Load a PCX type image from an SDL datasource */
 SDL_Surface *IMG_LoadPCX_RW(SDL_RWops *src)
 {
+	IMG_SetError("PCX images are not supported");
 	return(NULL);
 }
 
