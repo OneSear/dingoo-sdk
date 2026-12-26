@@ -1005,6 +1005,9 @@ int flush;
             state->mode = LEN;
         case LEN:
             if (have >= INFLATE_FAST_IN && left) {
+#ifdef ASMINF
+              fast:
+#endif
                 RESTORE();
                 inflate_fast(strm, out);
                 LOAD();
@@ -1107,6 +1110,10 @@ int flush;
             state->mode = MATCH;
         case MATCH:
             if (left == 0) goto inf_leave;
+#ifdef ASMINF
+            if (have >= INFLATE_FAST_IN && left >= 3 && state->length >= 3)
+                goto fast;
+#endif
             copy = out - left;
             if (state->offset > copy) {         /* copy from window */
                 copy = state->offset - copy;

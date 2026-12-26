@@ -390,7 +390,8 @@ OFFSET(distbits, struct inflate_state, distbits, 88);
 OFFSET(back, struct inflate_state, back, 7108);
 OFFSET(was, struct inflate_state, was, 7112);
 
-int ZLIB_INTERNAL inflate_fast_mips OF((z_streamp strm, unsigned start));
+int ZLIB_INTERNAL inflate_fast_mips OF((z_streamp strm, unsigned start,
+                                        unsigned length));
 
 void ZLIB_INTERNAL inflate_fast(strm, start)
 z_streamp strm;
@@ -398,7 +399,11 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
 {
     struct inflate_state FAR *state = (struct inflate_state FAR *)strm->state;
 
-    switch (inflate_fast_mips(strm, start)) {
+    switch (inflate_fast_mips(strm, start,
+                              state->mode == MATCH ? state->length : 0)) {
+    case 0:
+        state->mode = LEN;
+        break;
     case 1:
         state->mode = TYPE;
         break;
@@ -416,6 +421,9 @@ unsigned start;         /* inflate()'s starting value for strm->avail_out */
     case 5:
         strm->msg = (char *)"invalid distance too far back";
         state->mode = BAD;
+        break;
+    case 6:
+        state->mode = LIT;
     }
 }
 

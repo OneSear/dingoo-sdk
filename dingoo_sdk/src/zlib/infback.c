@@ -599,6 +599,14 @@ void FAR *out_desc;
             } while (state->length != 0);
             break;
 
+        case LIT:
+            /* set by inflate_fast() at the end of the window */
+            ROOM();
+            *put++ = (unsigned char)(state->length);
+            left--;
+            state->mode = LEN;
+            break;
+
         case DONE:
             /* inflate stream terminated properly -- write leftover output */
             ret = Z_STREAM_END;

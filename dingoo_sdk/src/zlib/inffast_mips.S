@@ -1,12 +1,18 @@
 /*
- * int inflate_fast_mips(z_streamp strm, unsigned start)
+ * int inflate_fast_mips(z_streamp strm, unsigned start, unsigned length)
  *
- * The loop of inflate_fast() for MIPS32, see inffast.c. Returns why it stopped:
- *   0  not enough input or output       3  invalid literal/length code
- *   1  end of block                     4  invalid distance code
- *   2  a match left to the caller       5  distance too far back
+ * The loop of inflate_fast() for MIPS32, see inffast.c. length is what is left of a match, or zero. Returns why it
+ * stopped:
+ *   0  not enough input
+ *   1  end of block
+ *   2  no room for the end of a match, that is in the state
+ *   3  invalid literal/length code
+ *   4  invalid distance code
+ *   5  distance too far back
+ *   6  no room for a literal, that is in the state
  *
- * A value read from memory can only be used after four cycles: something else is done meanwhile, often for the next symbol.
+ * A value read from memory can only be used after four cycles: something else is done meanwhile, often for the next
+ * symbol.
  */
 
 #if defined(__mips__)
@@ -86,6 +92,7 @@ inflate_fast_mips:
 	sw	$16, 16(sp)
 	sw	a0, 12(sp)
 	sw	zero, 0(sp)		/* the result, when everything is right */
+	move	len, a2
 	lw	in, NEXT_IN(a0)
 	lw	v0, AVAIL_IN(a0)
 	lw	out, NEXT_OUT(a0)
@@ -116,6 +123,7 @@ inflate_fast_mips:
 	lw	dcode, DISTCODE(v1)
 	lw	bits, BITS(v1)
 	lw	hold, HOLD(v1)
+	bnez	len, .Lpending
 	move	limit, zero
 
 	/* Bytes for hold, then the entry of the next symbol */
@@ -149,7 +157,8 @@ inflate_fast_mips:
 	sltu	at, out, limit
 	bnez	at, .Lliterals
 	nop
-	beq	out, outend, .Lstop
+	lw	v1, 0(sp)
+	beq	out, outend, .Lfull
 	nop
 	srlv	hold, hold, here
 	bgez	here, .Llength		/* one byte left */
@@ -158,6 +167,27 @@ inflate_fast_mips:
 	sb	v0, 0(out)
 	b	.Lrefill
 	addiu	out, out, 1
+
+	/* No room: one symbol more goes in the state */
+.Lfull:
+	bnez	v1, .Lstop
+	nop
+	srlv	hold, hold, here
+	bgez	here, .Llength
+	subu	bits, more, here
+.Lfull_literal:
+	lw	a3, 12(sp)
+	srl	v0, here, 16
+	andi	here, here, 0xff
+	nop
+	lw	a3, STATE(a3)
+	nop
+	nop
+	nop
+	sw	v0, LENGTH(a3)
+	sw	here, BACK(a3)
+	b	.Lreturn
+	li	v0, 6
 
 	/* Two literals */
 	.align	3
@@ -470,6 +500,7 @@ inflate_fast_mips:
 	srlv	hold, hold, here
 	bgez	here, 2f
 	subu	bits, bits, here
+	beq	out, outend, 3f
 	sllv	v1, next, bits
 	ori	more, bits, 24
 	or	hold, hold, v1
@@ -496,10 +527,12 @@ inflate_fast_mips:
 	addu	in, in, v0
 	lwl	next, 3(in)
 	move	bits, more
-	addu	here, here, a2		/* bits of the whole code, for .Lleave */
+	addu	here, here, a2		/* bits of the whole code, for BACK */
 	nop
 	b	.Llength
 	lwr	next, 0(in)
+3:	b	.Lfull_literal
+	addu	here, here, a2
 
 .Ldistance_other:
 	andi	v0, a2, 0x4000
@@ -535,9 +568,21 @@ inflate_fast_mips:
 	lwr	next, 0(in)
 	srl	v0, a2, 8
 	b	.Ldistance_extra
-	addu	a2, a2, v1		/* bits of the whole code, for .Lleave */
+	addu	a2, a2, v1		/* bits of the whole code, for BACK */
 
-	/* The match goes past the end of the output: its beginning is copied, the caller does the rest */
+	/* A match that another call has begun */
+.Lpending:
+	lw	dist, OFFSET(v1)
+	subu	a2, outend, out
+	sltu	at, a2, len
+	move	a3, v1
+	subu	from, out, dist
+	bnez	at, .Lpart
+	move	v1, hold
+	b	.Lsource
+	sltu	at, from, beg
+
+	/* The match goes past the end of the output: this is only for its beginning */
 .Lleave:
 	move	hold, v1
 	lw	a3, 12(sp)
@@ -558,6 +603,8 @@ inflate_fast_mips:
 	subu	a2, outend, out
 	sltiu	at, a2, 3
 	bnez	at, .Lreturn
+	li	v0, 2
+.Lpart:
 	li	v0, 2
 	subu	len, len, a2
 	sw	len, LENGTH(a3)
