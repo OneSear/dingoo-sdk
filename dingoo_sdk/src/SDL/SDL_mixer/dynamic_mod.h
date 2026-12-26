@@ -32,6 +32,7 @@ typedef struct {
 	CHAR* (*MikMod_InfoDriver)(void);
 	CHAR* (*MikMod_InfoLoader)(void);
 	BOOL (*MikMod_Init)(CHAR*);
+	BOOL (*MikMod_SetNumVoices)(int,int);
 	void (*MikMod_RegisterAllLoaders)(void);
 	void (*MikMod_RegisterDriver)(struct MDRIVER*);
 	int* MikMod_errno;

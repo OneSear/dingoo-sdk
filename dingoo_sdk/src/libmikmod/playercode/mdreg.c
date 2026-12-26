@@ -82,15 +82,17 @@ void _mm_registeralldrivers(void)
 	_mm_registerdriver(&drv_mac);
 #endif
 
+#ifndef NO_FILE_DRIVERS
 	/* Register disk writers */
 	_mm_registerdriver(&drv_raw);
 	_mm_registerdriver(&drv_wav);
+#endif
 
 	/* Register other drivers */
 #ifdef DRV_PIPE
 	_mm_registerdriver(&drv_pipe);
 #endif
-#ifndef macintosh
+#if !defined(macintosh) && !defined(NO_FILE_DRIVERS)
 	_mm_registerdriver(&drv_stdout);
 #endif
 

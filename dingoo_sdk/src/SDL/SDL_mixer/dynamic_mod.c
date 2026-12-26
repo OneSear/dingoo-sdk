@@ -66,6 +66,13 @@ int Mix_InitMOD()
 			SDL_UnloadObject(mikmod.handle);
 			return -1;
 		}
+		mikmod.MikMod_SetNumVoices =
+			(BOOL (*)(int,int))
+			SDL_LoadFunction(mikmod.handle, "MikMod_SetNumVoices");
+		if ( mikmod.MikMod_SetNumVoices == NULL ) {
+			SDL_UnloadObject(mikmod.handle);
+			return -1;
+		}
 		mikmod.MikMod_RegisterAllLoaders =
 			(void (*)(void))
 			SDL_LoadFunction(mikmod.handle, "MikMod_RegisterAllLoaders");
@@ -236,6 +243,7 @@ int Mix_InitMOD()
 		mikmod.MikMod_InfoDriver = MikMod_InfoDriver;
 		mikmod.MikMod_InfoLoader = MikMod_InfoLoader;
 		mikmod.MikMod_Init = MikMod_Init;
+		mikmod.MikMod_SetNumVoices = MikMod_SetNumVoices;
 		mikmod.MikMod_RegisterAllLoaders = MikMod_RegisterAllLoaders;
 		mikmod.MikMod_RegisterDriver = MikMod_RegisterDriver;
 		mikmod.MikMod_errno = &MikMod_errno;

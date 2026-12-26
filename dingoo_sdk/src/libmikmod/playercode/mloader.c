@@ -320,7 +320,7 @@ static void ML_FreeEx(MODULE *mf)
 	}
 	if(mf->samples) {
 		for(t=0;t<mf->numsmp;t++)
-			if(mf->samples[t].length) ML_XFreeSample(&mf->samples[t]);
+			ML_XFreeSample(&mf->samples[t]);
 		free(mf->samples);
 	}
 	memset(mf,0,sizeof(MODULE));

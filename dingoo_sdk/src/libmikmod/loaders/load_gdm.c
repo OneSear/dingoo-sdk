@@ -192,7 +192,7 @@ BOOL GDM_ReadPattern(void)
 					n.effect[i>>6].effect=i&31;
 					n.effect[i>>6].param=_mm_read_UBYTE(modreader);
 					x +=2;
-				} while (i&32);
+				} while ((i&32)&&!_mm_eof(modreader));
 			}
 			memcpy(gdmbuf+(64U*ch)+pos,&n,sizeof(GDMNOTE));
 		}

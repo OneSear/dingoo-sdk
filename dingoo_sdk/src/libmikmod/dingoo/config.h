@@ -47,6 +47,8 @@
 /* #undef DRV_SUN */
 /* Define if the Linux Ultra driver is compiled */
 /* #undef DRV_ULTRA */
+/* Define if the raw, wav and stdout drivers are not compiled */
+#define NO_FILE_DRIVERS 1
 
 /* Define if you want a debug version of the library */
 /* #undef MIKMOD_DEBUG */

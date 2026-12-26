@@ -106,7 +106,7 @@ int MOD_init(SDL_AudioSpec *mixerfmt)
 	*mikmod.md_sndfxvolume = 128;
 	*mikmod.md_pansep  = 128;
 	*mikmod.md_reverb  = 0;
-	*mikmod.md_mode    |= DMODE_HQMIXER|DMODE_SOFT_MUSIC|DMODE_SURROUND;
+	*mikmod.md_mode    |= DMODE_INTERP|DMODE_SOFT_MUSIC|DMODE_SURROUND;
 
 	list = mikmod.MikMod_InfoDriver();
 	if ( list )
@@ -120,7 +120,9 @@ int MOD_init(SDL_AudioSpec *mixerfmt)
 	else
 	  mikmod.MikMod_RegisterAllLoaders();
 
-	if ( mikmod.MikMod_Init(NULL) ) {
+	/* All the voices are allocated here: a change of their number
+	   while loading a song would cut the one being played */
+	if ( mikmod.MikMod_Init(NULL) || mikmod.MikMod_SetNumVoices(64, 0) ) {
 		Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
 		return -1;
 	}
@@ -146,6 +148,7 @@ void MOD_setvolume(MODULE *music, int volume)
 MODULE *MOD_new(const char *file)
 {
 	SDL_RWops *rw;
+	MODULE *module;
 
 	rw = SDL_RWFromFile(file, "rb");
 	if ( rw == NULL ) {
@@ -153,7 +156,9 @@ MODULE *MOD_new(const char *file)
 		SDL_SetError("Couldn't open %s", file);
 		return NULL;
 	}
-	return MOD_new_RW(rw);
+	module = MOD_new_RW(rw);
+	SDL_RWclose(rw);
+	return module;
 }
 
 
@@ -225,7 +230,7 @@ MODULE *MOD_new_RW(SDL_RWops *rw)
 		return NULL;
 	}
 
-	module = MikMod_LoadSongRW(rw,64);
+	module = MikMod_LoadSongRW(rw,0);
 	if (!module) {
 		Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
 		return NULL;
