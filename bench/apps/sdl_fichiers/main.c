@@ -137,6 +137,72 @@ static void test_waves(void) {
 	}
 }
 
+/* ---- Sons compressés en ADPCM : blocs de 512 octets par voie, données au hasard */
+static void make_adpcm(int ms, int channels, int blocks, int samples) {
+	static const short coefficients[] = {256, 0, 512, -256, 0, 0, 192, 64, 240, 0, 460, -208, 392, -232};
+	int i, k, header = (ms ? 7 : 4) * channels, align = 512 * channels;
+	size = 0;
+	put("RIFF");
+	put32(60000);
+	put("WAVEfmt ");
+	put32(ms ? 50 : 20);
+	put16(ms ? 2 : 0x11);
+	put16(channels);
+	put32(22050);
+	put32(11000);
+	put16(align);
+	put16(4);
+	put16(ms ? 32 : 2);
+	put16(samples);
+	if(ms) {
+		put16(7);
+		for(i = 0; i < 14; i++)
+			put16(coefficients[i]);
+	}
+	put("data");
+	put32(blocks * align);
+	for(i = 0; i < blocks; i++) {
+		for(k = 0; k < align; k++)
+			file[size + k] = k < header ? 0 : rnd() >> 8 & 0x9b; /* petites variations */
+		for(k = 0; k < channels; k++)
+			if(ms) {
+				file[size + k] = rnd() % 7;
+				file[size + channels + 2 * k] = 16 + rnd() % 200;
+			} else
+				file[size + 4 * k + 2] = rnd() % 60;
+		size += align;
+	}
+}
+static void test_adpcm(void) {
+	static const char* const names[4] = {"IMA ADPCM, mono", "IMA ADPCM, stereo", "MS ADPCM, mono", "MS ADPCM, stereo"};
+	static const u32 sums[4] = {0x3b0632dc, 0xdee31f82, 0x19cbed8a, 0x3e22a348};
+	int i;
+	u32 c, k, sum;
+	for(i = 0; i < 6; i++) {
+		int ms = i >> 1 & 1, channels = 1 + (i & 1), samples = ms ? 1012 : 1017;
+		SDL_AudioSpec spec, *result_of;
+		Uint8* data = 0;
+		Uint32 length = 0;
+		make_adpcm(ms, channels, 22, i == 4 ? samples + 8 : samples);
+		if(i == 5)
+			file[size - 1024 + 2] = 200; /* numéro de pas trop grand, dernier bloc */
+		SDL_RWops* rw = open();
+		COLDRUN(c, result_of = SDL_LoadWAV_RW(rw, 1, &spec, &data, &length));
+		for(k = sum = 0; k < length / 2 && data; k++)
+			sum = sum * 31 + ((u16*)data)[k];
+		out(2, "SDL_LoadWAV(), ");
+		if(i < 4) {
+			out(2, names[i]);
+			result(!result_of ? SDL_GetError() : length != 44 * samples * channels ? "taille" : sum != sums[i] ? "donnees" : 0);
+			row("  chargement, pour 22 000 echantillons", c / channels);
+		} else {
+			out(2, i == 4 ? "ADPCM, plus d'echantillons que n'en contient un bloc : refus" : "ADPCM, bloc abime");
+			result(!result_of == (i == 4) ? 0 : i == 4 ? "accepte" : SDL_GetError());
+		}
+		SDL_FreeWAV(data);
+	}
+}
+
 /* ---- Images à palette de w x h points. header est la taille de l'en-tête : 12 (OS/2), 40, 108 (V4) ou 124 (V5). */
 static u8 number(int x, int y, int bits) { return (x * 7 ^ y * 11) & ((1 << bits) - 1); }
 static void make_bmp(int w, int h, int bits, int header, int colors) {
@@ -298,6 +364,7 @@ static void test_bmps(void) {
 int main(int argc, char** argv) {
 	SDL_Init(0);
 	test_waves();
+	test_adpcm();
 	test_bmps();
 	SDL_Quit();
 	return 0;

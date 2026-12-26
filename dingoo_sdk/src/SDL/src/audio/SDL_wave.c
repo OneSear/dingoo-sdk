@@ -29,234 +29,67 @@
 
 static int ReadChunk(SDL_RWops *src, Chunk *chunk, Uint32 magic);
 
-struct MS_ADPCM_decodestate {
-	Uint8 hPredictor;
-	Uint16 iDelta;
-	Sint16 iSamp1;
-	Sint16 iSamp2;
-};
-static struct MS_ADPCM_decoder {
-	WaveFMT wavefmt;
-	Uint16 wSamplesPerBlock;
-	Uint16 wNumCoef;
-	Sint16 aCoeff[7][2];
-	/* * * */
-	struct MS_ADPCM_decodestate state[2];
-} MS_ADPCM_state;
+/* The numbers of a WAVE file are little-endian */
+#define GET16(p)	((p)[0] | ((p)[1] << 8))
 
-static int InitMS_ADPCM(WaveFMT *format)
+/* Limit a sample to 16 bits */
+#define CLAMP16(sample)						\
+	if ( sample != (Sint16)sample ) {			\
+		sample = (sample >> 31) ^ 32767;		\
+	}
+
+/* Decode one channel of a block of MS ADPCM */
+static void MS_ADPCM_decode(Sint16 *out, const Uint8 *in, int channels,
+				int channel, int samples, const Sint16 *coeffs)
 {
-	Uint8 *rogue_feel;
-	Uint16 extra_info;
-	int i;
-
-	/* Set the rogue pointer to the MS_ADPCM specific data */
-	MS_ADPCM_state.wavefmt.encoding = SDL_SwapLE16(format->encoding);
-	MS_ADPCM_state.wavefmt.channels = SDL_SwapLE16(format->channels);
-	MS_ADPCM_state.wavefmt.frequency = SDL_SwapLE32(format->frequency);
-	MS_ADPCM_state.wavefmt.byterate = SDL_SwapLE32(format->byterate);
-	MS_ADPCM_state.wavefmt.blockalign = SDL_SwapLE16(format->blockalign);
-	MS_ADPCM_state.wavefmt.bitspersample =
-					 SDL_SwapLE16(format->bitspersample);
-	rogue_feel = (Uint8 *)format+sizeof(*format);
-	if ( sizeof(*format) == 16 ) {
-		extra_info = ((rogue_feel[1]<<8)|rogue_feel[0]);
-		rogue_feel += sizeof(Uint16);
-	}
-	MS_ADPCM_state.wSamplesPerBlock = ((rogue_feel[1]<<8)|rogue_feel[0]);
-	rogue_feel += sizeof(Uint16);
-	MS_ADPCM_state.wNumCoef = ((rogue_feel[1]<<8)|rogue_feel[0]);
-	rogue_feel += sizeof(Uint16);
-	if ( MS_ADPCM_state.wNumCoef != 7 ) {
-		SDL_SetError("Unknown set of MS_ADPCM coefficients");
-		return(-1);
-	}
-	for ( i=0; i<MS_ADPCM_state.wNumCoef; ++i ) {
-		MS_ADPCM_state.aCoeff[i][0] = ((rogue_feel[1]<<8)|rogue_feel[0]);
-		rogue_feel += sizeof(Uint16);
-		MS_ADPCM_state.aCoeff[i][1] = ((rogue_feel[1]<<8)|rogue_feel[0]);
-		rogue_feel += sizeof(Uint16);
-	}
-	return(0);
-}
-
-static Sint32 MS_ADPCM_nibble(struct MS_ADPCM_decodestate *state,
-					Uint8 nybble, Sint16 *coeff)
-{
-	const Sint32 max_audioval = ((1<<(16-1))-1);
-	const Sint32 min_audioval = -(1<<(16-1));
-	const Sint32 adaptive[] = {
+	static const Sint16 adaptive[] = {
 		230, 230, 230, 230, 307, 409, 512, 614,
 		768, 614, 512, 409, 307, 230, 230, 230
 	};
-	Sint32 new_sample, delta;
+	/* The values of all the channels follow one another in the header */
+	int predictor = in[channel];
+	int delta = GET16(in + channels + 2*channel);
+	int sample1 = (Sint16)GET16(in + 3*channels + 2*channel);
+	int sample2 = (Sint16)GET16(in + 5*channels + 2*channel);
+	int coeff1, coeff2;
 
-	new_sample = ((state->iSamp1 * coeff[0]) +
-		      (state->iSamp2 * coeff[1]))/256;
-	if ( nybble & 0x08 ) {
-		new_sample += state->iDelta * (nybble-0x10);
-	} else {
-		new_sample += state->iDelta * nybble;
+	if ( predictor > 6 ) {	/* The file is damaged */
+		predictor = 0;
 	}
-	if ( new_sample < min_audioval ) {
-		new_sample = min_audioval;
-	} else
-	if ( new_sample > max_audioval ) {
-		new_sample = max_audioval;
+	coeff1 = coeffs[2*predictor];
+	coeff2 = coeffs[2*predictor+1];
+
+	/* Store the two initial samples we start with */
+	out += channel;
+	*out = SDL_SwapLE16(sample2);
+	out += channels;
+	*out = SDL_SwapLE16(sample1);
+	out += channels;
+
+	/* The first sample of each byte is in its high bits */
+	in += 7*channels;
+	for ( samples -= 2; samples > 0; --samples ) {
+		int nybble = (in[channel>>1] >> (~channel&1)*4) & 0x0F;
+		int step = delta * adaptive[nybble];
+		int sample = sample1*coeff1 + sample2*coeff2;
+
+		channel += channels;
+		sample2 = sample1;
+		sample1 = sample/256 + delta*((nybble^8)-8);
+		CLAMP16(sample1)
+		*out = SDL_SwapLE16(sample1);
+		out += channels;
+		delta = (Uint16)(step >> 8);
+		if ( step < 16*256 ) delta = 16;
 	}
-	delta = ((Sint32)state->iDelta * adaptive[nybble])/256;
-	if ( delta < 16 ) {
-		delta = 16;
-	}
-	state->iDelta = (Uint16)delta;
-	state->iSamp2 = state->iSamp1;
-	state->iSamp1 = (Sint16)new_sample;
-	return(new_sample);
 }
 
-static int MS_ADPCM_decode(Uint8 **audio_buf, Uint32 *audio_len)
+/* Decode one channel of a block of IMA ADPCM */
+static void IMA_ADPCM_decode(Sint16 *out, const Uint8 *in, int channels,
+			int channel, int samples, const Sint16 *coeffs)
 {
-	struct MS_ADPCM_decodestate *state[2];
-	Uint8 *freeable, *encoded, *decoded;
-	Sint32 encoded_len, samplesleft;
-	Sint8 nybble, stereo;
-	Sint16 *coeff[2];
-	Sint32 new_sample;
-
-	/* Allocate the proper sized output buffer */
-	encoded_len = *audio_len;
-	encoded = *audio_buf;
-	freeable = *audio_buf;
-	*audio_len = (encoded_len/MS_ADPCM_state.wavefmt.blockalign) * 
-				MS_ADPCM_state.wSamplesPerBlock*
-				MS_ADPCM_state.wavefmt.channels*sizeof(Sint16);
-	*audio_buf = (Uint8 *)SDL_malloc(*audio_len);
-	if ( *audio_buf == NULL ) {
-		SDL_Error(SDL_ENOMEM);
-		return(-1);
-	}
-	decoded = *audio_buf;
-
-	/* Get ready... Go! */
-	stereo = (MS_ADPCM_state.wavefmt.channels == 2);
-	state[0] = &MS_ADPCM_state.state[0];
-	state[1] = &MS_ADPCM_state.state[stereo];
-	while ( encoded_len >= MS_ADPCM_state.wavefmt.blockalign ) {
-		/* Grab the initial information for this block */
-		state[0]->hPredictor = *encoded++;
-		if ( stereo ) {
-			state[1]->hPredictor = *encoded++;
-		}
-		state[0]->iDelta = ((encoded[1]<<8)|encoded[0]);
-		encoded += sizeof(Sint16);
-		if ( stereo ) {
-			state[1]->iDelta = ((encoded[1]<<8)|encoded[0]);
-			encoded += sizeof(Sint16);
-		}
-		state[0]->iSamp1 = ((encoded[1]<<8)|encoded[0]);
-		encoded += sizeof(Sint16);
-		if ( stereo ) {
-			state[1]->iSamp1 = ((encoded[1]<<8)|encoded[0]);
-			encoded += sizeof(Sint16);
-		}
-		state[0]->iSamp2 = ((encoded[1]<<8)|encoded[0]);
-		encoded += sizeof(Sint16);
-		if ( stereo ) {
-			state[1]->iSamp2 = ((encoded[1]<<8)|encoded[0]);
-			encoded += sizeof(Sint16);
-		}
-		coeff[0] = MS_ADPCM_state.aCoeff[state[0]->hPredictor];
-		coeff[1] = MS_ADPCM_state.aCoeff[state[1]->hPredictor];
-
-		/* Store the two initial samples we start with */
-		decoded[0] = state[0]->iSamp2&0xFF;
-		decoded[1] = state[0]->iSamp2>>8;
-		decoded += 2;
-		if ( stereo ) {
-			decoded[0] = state[1]->iSamp2&0xFF;
-			decoded[1] = state[1]->iSamp2>>8;
-			decoded += 2;
-		}
-		decoded[0] = state[0]->iSamp1&0xFF;
-		decoded[1] = state[0]->iSamp1>>8;
-		decoded += 2;
-		if ( stereo ) {
-			decoded[0] = state[1]->iSamp1&0xFF;
-			decoded[1] = state[1]->iSamp1>>8;
-			decoded += 2;
-		}
-
-		/* Decode and store the other samples in this block */
-		samplesleft = (MS_ADPCM_state.wSamplesPerBlock-2)*
-					MS_ADPCM_state.wavefmt.channels;
-		while ( samplesleft > 0 ) {
-			nybble = (*encoded)>>4;
-			new_sample = MS_ADPCM_nibble(state[0],nybble,coeff[0]);
-			decoded[0] = new_sample&0xFF;
-			new_sample >>= 8;
-			decoded[1] = new_sample&0xFF;
-			decoded += 2;
-
-			nybble = (*encoded)&0x0F;
-			new_sample = MS_ADPCM_nibble(state[1],nybble,coeff[1]);
-			decoded[0] = new_sample&0xFF;
-			new_sample >>= 8;
-			decoded[1] = new_sample&0xFF;
-			decoded += 2;
-
-			++encoded;
-			samplesleft -= 2;
-		}
-		encoded_len -= MS_ADPCM_state.wavefmt.blockalign;
-	}
-	SDL_free(freeable);
-	return(0);
-}
-
-struct IMA_ADPCM_decodestate {
-	Sint32 sample;
-	Sint8 index;
-};
-static struct IMA_ADPCM_decoder {
-	WaveFMT wavefmt;
-	Uint16 wSamplesPerBlock;
-	/* * * */
-	struct IMA_ADPCM_decodestate state[2];
-} IMA_ADPCM_state;
-
-static int InitIMA_ADPCM(WaveFMT *format)
-{
-	Uint8 *rogue_feel;
-	Uint16 extra_info;
-
-	/* Set the rogue pointer to the IMA_ADPCM specific data */
-	IMA_ADPCM_state.wavefmt.encoding = SDL_SwapLE16(format->encoding);
-	IMA_ADPCM_state.wavefmt.channels = SDL_SwapLE16(format->channels);
-	IMA_ADPCM_state.wavefmt.frequency = SDL_SwapLE32(format->frequency);
-	IMA_ADPCM_state.wavefmt.byterate = SDL_SwapLE32(format->byterate);
-	IMA_ADPCM_state.wavefmt.blockalign = SDL_SwapLE16(format->blockalign);
-	IMA_ADPCM_state.wavefmt.bitspersample =
-					 SDL_SwapLE16(format->bitspersample);
-	rogue_feel = (Uint8 *)format+sizeof(*format);
-	if ( sizeof(*format) == 16 ) {
-		extra_info = ((rogue_feel[1]<<8)|rogue_feel[0]);
-		rogue_feel += sizeof(Uint16);
-	}
-	IMA_ADPCM_state.wSamplesPerBlock = ((rogue_feel[1]<<8)|rogue_feel[0]);
-	return(0);
-}
-
-static Sint32 IMA_ADPCM_nibble(struct IMA_ADPCM_decodestate *state,Uint8 nybble)
-{
-	const Sint32 max_audioval = ((1<<(16-1))-1);
-	const Sint32 min_audioval = -(1<<(16-1));
-	const int index_table[16] = {
-		-1, -1, -1, -1,
-		 2,  4,  6,  8,
-		-1, -1, -1, -1,
-		 2,  4,  6,  8
-	};
-	const Sint32 step_table[89] = {
+	static const Sint8 indices[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+	static const Sint16 steps[89] = {
 		7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
 		34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130,
 		143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
@@ -266,130 +99,119 @@ static Sint32 IMA_ADPCM_nibble(struct IMA_ADPCM_decodestate *state,Uint8 nybble)
 		9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350,
 		22385, 24623, 27086, 29794, 32767
 	};
-	Sint32 delta, step;
+	int sample, index, step;
 
-	/* Compute difference and new sample value */
-	step = step_table[state->index];
-	delta = step >> 3;
-	if ( nybble & 0x04 ) delta += step;
-	if ( nybble & 0x02 ) delta += (step >> 1);
-	if ( nybble & 0x01 ) delta += (step >> 2);
-	if ( nybble & 0x08 ) delta = -delta;
-	state->sample += delta;
+	(void)coeffs;	/* only for MS ADPCM */
 
-	/* Update index value */
-	state->index += index_table[nybble];
-	if ( state->index > 88 ) {
-		state->index = 88;
-	} else
-	if ( state->index < 0 ) {
-		state->index = 0;
-	}
+	/* The header has the initial sample we start with */
+	in += 4*channel;
+	sample = (Sint16)GET16(in);
+	index = (Sint8)in[2];
+	if ( index < 0 ) index = 0;	/* The file is damaged */
+	if ( index > 88 ) index = 88;
+	step = steps[index];
+	out += channel;
+	*out = SDL_SwapLE16(sample);
+	out += channels;
 
-	/* Clamp output sample */
-	if ( state->sample > max_audioval ) {
-		state->sample = max_audioval;
-	} else
-	if ( state->sample < min_audioval ) {
-		state->sample = min_audioval;
-	}
-	return(state->sample);
-}
+	/* Then there are 4 bytes for each channel in turn, that is 8 samples */
+	for ( --samples; samples > 0; samples -= 8 ) {
+		int left = (samples < 8) ? samples : 8;
+		Uint32 bits;
 
-/* Fill the decode buffer with a channel block of data (8 samples) */
-static void Fill_IMA_ADPCM_block(Uint8 *decoded, Uint8 *encoded,
-	int channel, int numchannels, struct IMA_ADPCM_decodestate *state)
-{
-	int i;
-	Sint8 nybble;
-	Sint32 new_sample;
+		in += 4*channels;
+		bits = GET16(in) | ((Uint32)GET16(in + 2) << 16);
+		for ( ; left; --left ) {
+			/* BIT(n) has all its bits equal to the bit n */
+#define BIT(n)	((Sint32)(bits << (31-(n))) >> 31)
+			int sign = BIT(3);
+			int delta = (step >> 3) + (step & BIT(2)) +
+				((step >> 1) & BIT(1)) + ((step >> 2) & BIT(0));
 
-	decoded += (channel * 2);
-	for ( i=0; i<4; ++i ) {
-		nybble = (*encoded)&0x0F;
-		new_sample = IMA_ADPCM_nibble(state, nybble);
-		decoded[0] = new_sample&0xFF;
-		new_sample >>= 8;
-		decoded[1] = new_sample&0xFF;
-		decoded += 2 * numchannels;
-
-		nybble = (*encoded)>>4;
-		new_sample = IMA_ADPCM_nibble(state, nybble);
-		decoded[0] = new_sample&0xFF;
-		new_sample >>= 8;
-		decoded[1] = new_sample&0xFF;
-		decoded += 2 * numchannels;
-
-		++encoded;
+			index += indices[bits & 7];
+			if ( (unsigned)index > 88 ) {
+				index = (index < 0) ? 0 : 88;
+			}
+			step = steps[index];
+			bits >>= 4;
+			sample += (delta ^ sign) - sign;
+			CLAMP16(sample)
+			*out = SDL_SwapLE16(sample);
+			out += channels;
+		}
 	}
 }
 
-static int IMA_ADPCM_decode(Uint8 **audio_buf, Uint32 *audio_len)
+/* Replace samples of 4 bits by samples of 16 bits */
+static int ADPCM_decode(const Chunk *format, Uint8 **audio_buf,
+						Uint32 *audio_len)
 {
-	struct IMA_ADPCM_decodestate *state;
-	Uint8 *freeable, *encoded, *decoded;
-	Sint32 encoded_len, samplesleft;
-	unsigned int c, channels;
+	const Uint8 *info = format->data;
+	int is_ms = (GET16(info) == MS_ADPCM_CODE);
+	int channels = GET16(info + 2);
+	int blockalign = GET16(info + 12);
+	int samples, most;	/* in a block, for each channel */
+	int channel, blocks, i;
+	Sint16 coeffs[14];
+	Uint8 *encoded = *audio_buf, *in;
+	Sint16 *decoded, *out;
+	void (*decode)(Sint16 *, const Uint8 *, int, int, int, const Sint16 *);
 
-	/* Check to make sure we have enough variables in the state array */
-	channels = IMA_ADPCM_state.wavefmt.channels;
-	if ( channels > SDL_arraysize(IMA_ADPCM_state.state) ) {
-		SDL_SetError("IMA ADPCM decoder can only handle %d channels",
-					SDL_arraysize(IMA_ADPCM_state.state));
+	/* After the usual format, there are the size of what follows and the
+	   number of samples in a block, then the coefficients of MS ADPCM */
+	if ( format->length < (is_ms ? 50 : 20) ) {
+		SDL_SetError("WAVE format chunk is too short");
 		return(-1);
 	}
-	state = IMA_ADPCM_state.state;
+	samples = GET16(info + 18);
+	if ( is_ms ) {
+		if ( GET16(info + 20) != 7 ) {
+			SDL_SetError("Unknown set of MS_ADPCM coefficients");
+			return(-1);
+		}
+		for ( i=0; i<14; ++i ) {
+			coeffs[i] = GET16(info + 22 + 2*i);
+		}
+	}
+	if ( channels < 1 || channels > 2 ) {
+		SDL_SetError("ADPCM decoder can only handle 2 channels");
+		return(-1);
+	}
+	most = 0;
+	if ( blockalign >= (is_ms ? 7 : 4)*channels ) {
+		if ( is_ms ) {
+			most = 2 + (blockalign - 7*channels)*2/channels;
+		} else {
+			most = 1 + (blockalign/(4*channels) - 1)*8;
+		}
+	}
+	if ( samples < (is_ms ? 2 : 1) || samples > most ) {
+		SDL_SetError("Wrong size of ADPCM blocks");
+		return(-1);
+	}
 
 	/* Allocate the proper sized output buffer */
-	encoded_len = *audio_len;
-	encoded = *audio_buf;
-	freeable = *audio_buf;
-	*audio_len = (encoded_len/IMA_ADPCM_state.wavefmt.blockalign) * 
-				IMA_ADPCM_state.wSamplesPerBlock*
-				IMA_ADPCM_state.wavefmt.channels*sizeof(Sint16);
-	*audio_buf = (Uint8 *)SDL_malloc(*audio_len);
-	if ( *audio_buf == NULL ) {
+	blocks = *audio_len/blockalign;
+	*audio_len = blocks*samples*channels*sizeof(Sint16);
+	decoded = (Sint16 *)SDL_malloc(*audio_len ? *audio_len : 1);
+	if ( decoded == NULL ) {
 		SDL_Error(SDL_ENOMEM);
 		return(-1);
 	}
-	decoded = *audio_buf;
 
 	/* Get ready... Go! */
-	while ( encoded_len >= IMA_ADPCM_state.wavefmt.blockalign ) {
-		/* Grab the initial information for this block */
-		for ( c=0; c<channels; ++c ) {
-			/* Fill the state information for this block */
-			state[c].sample = ((encoded[1]<<8)|encoded[0]);
-			encoded += 2;
-			if ( state[c].sample & 0x8000 ) {
-				state[c].sample -= 0x10000;
-			}
-			state[c].index = *encoded++;
-			/* Reserved byte in buffer header, should be 0 */
-			if ( *encoded++ != 0 ) {
-				/* Uh oh, corrupt data?  Buggy code? */;
-			}
-
-			/* Store the initial sample we start with */
-			decoded[0] = (Uint8)(state[c].sample&0xFF);
-			decoded[1] = (Uint8)(state[c].sample>>8);
-			decoded += 2;
+	decode = is_ms ? MS_ADPCM_decode : IMA_ADPCM_decode;
+	in = encoded;
+	out = decoded;
+	for ( ; blocks; --blocks ) {
+		for ( channel=0; channel<channels; ++channel ) {
+			decode(out, in, channels, channel, samples, coeffs);
 		}
-
-		/* Decode and store the other samples in this block */
-		samplesleft = (IMA_ADPCM_state.wSamplesPerBlock-1)*channels;
-		while ( samplesleft > 0 ) {
-			for ( c=0; c<channels; ++c ) {
-				Fill_IMA_ADPCM_block(decoded, encoded,
-						c, channels, &state[c]);
-				encoded += 4;
-				samplesleft -= 8;
-			}
-			decoded += (channels * 8 * 2);
-		}
-		encoded_len -= IMA_ADPCM_state.wavefmt.blockalign;
+		in += blockalign;
+		out += samples*channels;
 	}
-	SDL_free(freeable);
+	SDL_free(encoded);
+	*audio_buf = (Uint8 *)decoded;
 	return(0);
 }
 
@@ -399,7 +221,8 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 	int was_error;
 	Chunk chunk;
 	int lenread;
-	int MS_ADPCM_encoded, IMA_ADPCM_encoded;
+	int ADPCM_encoded;
+	Chunk format_chunk;
 	int samplesize;
 
 	/* WAV magic header */
@@ -436,38 +259,27 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 	start = SDL_RWtell(src) - sizeof(Uint32); /* wavelen includes WAVE */
 
 	/* Read the audio data format chunk */
-	if ( ReadChunk(src, &chunk, FMT) < 0 ) {
+	if ( ReadChunk(src, &format_chunk, FMT) < 0 ) {
 		was_error = 1;
 		goto done;
 	}
 
 	/* Decode the audio data format */
-	format = (WaveFMT *)chunk.data;
-	if ( chunk.length < 16 ) {
+	format = (WaveFMT *)format_chunk.data;
+	if ( format_chunk.length < 16 ) {
 		SDL_SetError("WAVE format chunk is too short");
 		was_error = 1;
 		goto done;
 	}
-	MS_ADPCM_encoded = IMA_ADPCM_encoded = 0;
+	ADPCM_encoded = 0;
 	switch (SDL_SwapLE16(format->encoding)) {
 		case PCM_CODE:
 			/* We can understand this */
 			break;
 		case MS_ADPCM_CODE:
-			/* Try to understand this */
-			if ( InitMS_ADPCM(format) < 0 ) {
-				was_error = 1;
-				goto done;
-			}
-			MS_ADPCM_encoded = 1;
-			break;
 		case IMA_ADPCM_CODE:
 			/* Try to understand this */
-			if ( InitIMA_ADPCM(format) < 0 ) {
-				was_error = 1;
-				goto done;
-			}
-			IMA_ADPCM_encoded = 1;
+			ADPCM_encoded = 1;
 			break;
 		case MP3_CODE:
 			SDL_SetError("MPEG Layer 3 data not supported",
@@ -484,7 +296,7 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 	spec->freq = SDL_SwapLE32(format->frequency);
 	switch (SDL_SwapLE16(format->bitspersample)) {
 		case 4:
-			if ( MS_ADPCM_encoded || IMA_ADPCM_encoded ) {
+			if ( ADPCM_encoded ) {
 				spec->format = AUDIO_S16;
 			} else {
 				was_error = 1;
@@ -518,14 +330,10 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 	*audio_len = lenread;
 	*audio_buf = chunk.data;
 
-	if ( MS_ADPCM_encoded ) {
-		if ( MS_ADPCM_decode(audio_buf, audio_len) < 0 ) {
-			was_error = 1;
-			goto done;
-		}
-	}
-	if ( IMA_ADPCM_encoded ) {
-		if ( IMA_ADPCM_decode(audio_buf, audio_len) < 0 ) {
+	if ( ADPCM_encoded ) {
+		if ( ADPCM_decode(&format_chunk, audio_buf, audio_len) < 0 ) {
+			SDL_free(*audio_buf);
+			*audio_buf = NULL;
 			was_error = 1;
 			goto done;
 		}
