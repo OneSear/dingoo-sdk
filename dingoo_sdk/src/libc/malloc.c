@@ -91,69 +91,34 @@ void _alloc_block_cleanup(_alloc_block* inBlock) {
 
 
 
-typedef struct {
-	void* align;
-	void* real;
-	uintptr_t bound;
-	uintptr_t size;
-} _align_block_entry;
-
-typedef struct {
-	_align_block_entry entry[256];
-	void* next;
+// This is written just before each block given by memalign(). The blocks are found by their address, in one of a few lists.
+typedef struct _align_block {
+	struct _align_block* next;
+	void*                real; // What to give back to the firmware.
+	size_t               bound;
+	size_t               size;
 } _align_block;
 
-// This takes 4 KB: it is only created if memalign() needs it.
-_align_block* _align_list = NULL;
+#define _ALIGN_LIST_COUNT 16
+static _align_block* _align_list[_ALIGN_LIST_COUNT];
 
-_align_block* _align_block_create() {
-	_align_block* tempBlock = (_align_block*)__malloc(sizeof(_align_block));
-	if(tempBlock == NULL)
-		return NULL;
-	uintptr_t i;
-	for(i = 0; i < 256; i++) {
-		tempBlock->entry[i].align = NULL;
-		tempBlock->entry[i].real  = NULL;
-	}
-	tempBlock->next = NULL;
-	return tempBlock;
+// Returns what points to this block: *(_align_block_find(inPtr)) is NULL if memalign() did not give it.
+static inline _align_block** _align_block_find(void* inPtr) {
+	_align_block** tempLink = &_align_list[_alloc_block_hash(inPtr) & (_ALIGN_LIST_COUNT - 1)];
+	while((*tempLink != NULL) && ((void*)(*tempLink + 1) != inPtr))
+		tempLink = &((*tempLink)->next);
+	return tempLink;
 }
 
-bool _align_block_add(_align_block* inBlock, void* inAlign, void* inReal, uintptr_t inBoundary, uintptr_t inSize) {
-	uint8_t tempHash = _alloc_block_hash(inAlign);
-	for(; inBlock != NULL; inBlock = inBlock->next) {
-		if(inBlock->entry[tempHash].align == NULL) {
-			inBlock->entry[tempHash].align = inAlign;
-			inBlock->entry[tempHash].real  = inReal;
-			inBlock->entry[tempHash].bound = inBoundary;
-			inBlock->entry[tempHash].size  = inSize;
-			return true;
+static void _align_block_cleanup() {
+	uintptr_t i;
+	for(i = 0; i < _ALIGN_LIST_COUNT; i++) {
+		while(_align_list[i] != NULL) {
+			_align_block* tempBlock = _align_list[i];
+			_align_list[i] = tempBlock->next;
+			__free(tempBlock->real);
 		}
-		if(inBlock->next == NULL)
-			inBlock->next = _align_block_create();
 	}
-	return false;
-}
-
-static inline _align_block_entry* _align_block_find(_align_block* inBlock, void* inAlign) {
-	if(inBlock == NULL)
-		return NULL;
-	uint8_t tempHash = _alloc_block_hash(inAlign);
-	for(; inBlock != NULL; inBlock = inBlock->next) {
-		if(inBlock->entry[tempHash].align == inAlign)
-			return &(inBlock->entry[tempHash]);
-	}
-	return NULL;
-}
-
-void _align_block_cleanup(_align_block* inBlock) {
-	if(inBlock == NULL)
-		return;
-	_align_block_cleanup(inBlock->next);
-	uintptr_t i;
-	for(i = 0; i < 256; i++)
-		__free(inBlock->entry[i].real);
-	__free(inBlock);
 }
 
 
@@ -178,7 +143,7 @@ void* _realloc(void* ptr, size_t size) {
 
 	void* tempAlloc;
 
-	_align_block_entry* tempAlign = _align_block_find(_align_list, ptr);
+	_align_block* tempAlign = *(_align_block_find(ptr));
 	if(tempAlign != NULL) {
 		tempAlloc = memalign(tempAlign->bound, size);
 		if(tempAlloc == NULL)
@@ -203,16 +168,15 @@ void _free(void* ptr) {
 	if(ptr == NULL)
 		return;
 
-	_align_block_entry* tempAlign = _align_block_find(_align_list, ptr);
-	if(tempAlign != NULL) {
-		__free(tempAlign->real);
-		tempAlign->align = NULL;
-		tempAlign->real  = NULL;
-		return;
+	if(!_alloc_block_delete(_alloc_list, ptr)) {
+		_align_block** tempLink  = _align_block_find(ptr);
+		_align_block*  tempAlign = *tempLink;
+		if(tempAlign != NULL) {
+			*tempLink = tempAlign->next;
+			ptr = tempAlign->real;
+		}
 	}
-
 	__free(ptr);
-	_alloc_block_delete(_alloc_list, ptr);
 }
 
 
@@ -238,17 +202,19 @@ void* memalign(size_t align, size_t size) {
 		return tempOut;
 	_free(tempOut);
 
-	void* tempAlloc = __malloc(size + (align - 1));
+	void* tempAlloc = __malloc(sizeof(_align_block) + (align - 1) + size);
 	if(tempAlloc == NULL)
 		return NULL;
-	tempOut = (void*)(((uintptr_t)tempAlloc + (align - 1)) & ~(align - 1));
-	if(_align_list == NULL)
-		_align_list = _align_block_create();
-	if(_align_block_add(_align_list, tempOut, tempAlloc, align, size))
-		return tempOut;
-	__free(tempAlloc);
+	tempOut = (void*)(((uintptr_t)tempAlloc + sizeof(_align_block) + (align - 1)) & ~(align - 1));
 
-	return NULL;
+	_align_block** tempLink  = &_align_list[_alloc_block_hash(tempOut) & (_ALIGN_LIST_COUNT - 1)];
+	_align_block*  tempBlock = ((_align_block*)tempOut - 1);
+	tempBlock->next  = *tempLink;
+	tempBlock->real  = tempAlloc;
+	tempBlock->bound = align;
+	tempBlock->size  = size;
+	*tempLink = tempBlock;
+	return tempOut;
 }
 
 void* valloc(size_t size) {
@@ -264,5 +230,5 @@ bool _memsys_init() {
 
 void _memsys_cleanup() {
 	_alloc_block_cleanup(_alloc_list);
-	_align_block_cleanup(_align_list);
+	_align_block_cleanup();
 }
