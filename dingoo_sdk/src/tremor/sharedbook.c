@@ -297,11 +297,10 @@ void vorbis_book_clear(codebook *b){
   /* static book is not cleared; we're likely called on the lookup and
      the static codebook belongs to the info struct */
   if(b->valuelist)_ogg_free(b->valuelist);
-  if(b->codelist)_ogg_free(b->codelist);
 
   if(b->dec_index)_ogg_free(b->dec_index);
-  if(b->dec_codelengths)_ogg_free(b->dec_codelengths);
   if(b->dec_firsttable)_ogg_free(b->dec_firsttable);
+  if(b->dec_tree)_ogg_free(b->dec_tree);
 
   memset(b,0,sizeof(*b));
 }
@@ -317,6 +316,30 @@ static ogg_uint32_t bitreverse(ogg_uint32_t x){
 static int sort32a(const void *a,const void *b){
   return (**(ogg_uint32_t **)a>**(ogg_uint32_t **)b)-
     (**(ogg_uint32_t **)a<**(ogg_uint32_t **)b);
+}
+
+/* what to find in dec_firsttable or dec_tree for the words lo to hi-1, whose
+   first bits are the same.  The words are sorted, with the first bit on top.
+   A tree with holes gives the word before the hole. */
+static ogg_int32_t _grow_tree(codebook *c,const ogg_uint32_t *codelist,
+			      const ogg_int32_t *words,long lo,long hi,
+			      int bits,long *used){
+  long mid=lo;
+  long n=*used;
+  ogg_int32_t zero,one;
+
+  if(lo==hi)return(words[lo>0?lo-1:0]);
+  if((words[lo]&63)<=bits)return(words[hi-1]);
+
+  while(mid<hi && !((codelist[mid]>>(31-bits))&1))mid++;
+  *used+=2;
+  zero=_grow_tree(c,codelist,words,lo,mid,bits+1,used);
+  one=_grow_tree(c,codelist,words,mid,hi,bits+1,used);
+  if(c->dec_tree){
+    c->dec_tree[n]=zero;
+    c->dec_tree[n+1]=one;
+  }
+  return(-n);
 }
 
 /* decode codebook arrangement is more heavily optimized than encode */
@@ -348,6 +371,8 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     /* perform sort */
     ogg_uint32_t *codes=_make_words(s->lengthlist,s->entries,c->used_entries);
     ogg_uint32_t **codep=(ogg_uint32_t **)alloca(sizeof(*codep)*n);
+    ogg_uint32_t *codelist;
+    ogg_int32_t *words;
     
     if(codes==NULL)goto err_out;
 
@@ -359,7 +384,7 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     qsort(codep,n,sizeof(*codep),sort32a);
 
     sortindex=(int *)alloca(n*sizeof(*sortindex));
-    c->codelist=(ogg_uint32_t *)_ogg_malloc(n*sizeof(*c->codelist));
+    codelist=(ogg_uint32_t *)_ogg_malloc(n*sizeof(*codelist));
     /* the index is a reverse index */
     for(i=0;i<n;i++){
       int position=codep[i]-codes;
@@ -367,68 +392,48 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     }
 
     for(i=0;i<n;i++)
-      c->codelist[sortindex[i]]=codes[i];
+      codelist[sortindex[i]]=codes[i];
     _ogg_free(codes);
     
     
     
     c->valuelist=_book_unquantize(s,n,sortindex,&c->binarypoint);
-    c->dec_index=(int *)_ogg_malloc(n*sizeof(*c->dec_index));
+    if(c->valuelist)
+      c->dec_index=(int *)_ogg_malloc(n*sizeof(*c->dec_index));
     
+    words=(ogg_int32_t *)_ogg_malloc(n*sizeof(*words));
     for(n=0,i=0;i<s->entries;i++)
-      if(s->lengthlist[i]>0)
-	c->dec_index[sortindex[n++]]=i;
-    
-    c->dec_codelengths=(char *)_ogg_malloc(n*sizeof(*c->dec_codelengths));
-    for(n=0,i=0;i<s->entries;i++)
-      if(s->lengthlist[i]>0)
-	c->dec_codelengths[sortindex[n++]]=s->lengthlist[i];
+      if(s->lengthlist[i]>0){
+	int position=sortindex[n++];
+	if(c->dec_index)c->dec_index[position]=i;
+	words[position]=((c->dec_index?position:i)<<6)|s->lengthlist[i];
+	if(c->dec_maxlength<s->lengthlist[i])
+	  c->dec_maxlength=s->lengthlist[i];
+      }
     
     c->dec_firsttablen=_ilog(c->used_entries)-4; /* this is magic */
     if(c->dec_firsttablen<5)c->dec_firsttablen=5;
     if(c->dec_firsttablen>8)c->dec_firsttablen=8;
     
     tabn=1<<c->dec_firsttablen;
-    c->dec_firsttable=(ogg_uint32_t *)_ogg_calloc(tabn,sizeof(*c->dec_firsttable));
-    c->dec_maxlength=0;
-    
-    for(i=0;i<n;i++){
-      if(c->dec_maxlength<c->dec_codelengths[i])
-	c->dec_maxlength=c->dec_codelengths[i];
-      if(c->dec_codelengths[i]<=c->dec_firsttablen){
-	ogg_uint32_t orig=bitreverse(c->codelist[i]);
-	for(j=0;j<(1<<(c->dec_firsttablen-c->dec_codelengths[i]));j++)
-	  c->dec_firsttable[orig|(j<<c->dec_codelengths[i])]=i+1;
-      }
-    }
-    
-    /* now fill in 'unused' entries in the firsttable with hi/lo search
-       hints for the non-direct-hits */
-    {
-      ogg_uint32_t mask=0xfffffffeUL<<(31-c->dec_firsttablen);
-      long lo=0,hi=0;
+    c->dec_firsttable=(ogg_int32_t *)_ogg_calloc(tabn,sizeof(*c->dec_firsttable));
+
+    /* first count the places in the tree, then fill them */
+    for(j=0;j<2;j++){
+      long lo,hi=0,used=1;
       
       for(i=0;i<tabn;i++){
-	ogg_uint32_t word=i<<(32-c->dec_firsttablen);
-	if(c->dec_firsttable[bitreverse(word)]==0){
-	  while((lo+1)<n && c->codelist[lo+1]<=word)lo++;
-	  while(    hi<n && word>=(c->codelist[hi]&mask))hi++;
-	  
-	  /* we only actually have 15 bits per hint to play with here.
-	     In order to overflow gracefully (nothing breaks, efficiency
-	     just drops), encode as the difference from the extremes. */
-	  {
-	    unsigned long loval=lo;
-	    unsigned long hival=n-hi;
-	    
-	    if(loval>0x7fff)loval=0x7fff;
-	    if(hival>0x7fff)hival=0x7fff;
-	    c->dec_firsttable[bitreverse(word)]=
-	      0x80000000UL | (loval<<15) | hival;
-	  }
-	}
+	lo=hi;
+	while(hi<n && (codelist[hi]>>(32-c->dec_firsttablen))==(ogg_uint32_t)i)hi++;
+	c->dec_firsttable[bitreverse((ogg_uint32_t)i<<(32-c->dec_firsttablen))]=
+	  _grow_tree(c,codelist,words,lo,hi,c->dec_firsttablen,&used);
       }
+      if(used==1)break;
+      if(j==0)
+	c->dec_tree=(ogg_int32_t *)_ogg_malloc(used*sizeof(*c->dec_tree));
     }
+    _ogg_free(words);
+    _ogg_free(codelist);
   }
 
   return(0);

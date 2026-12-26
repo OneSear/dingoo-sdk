@@ -178,7 +178,7 @@ vorbis_look_residue *res0_look(vorbis_dsp_state *vd,vorbis_info_mode *vm,
 static int _01inverse(vorbis_block *vb,vorbis_look_residue *vl,
 		      ogg_int32_t **in,int ch,
 		      long (*decodepart)(codebook *, ogg_int32_t *, 
-					 oggpack_buffer *,int,int)){
+					 oggpack_buffer *,int,int,long)){
 
   long i,j,k,l,s;
   vorbis_look_residue0 *look=(vorbis_look_residue0 *)vl;
@@ -222,7 +222,8 @@ static int _01inverse(vorbis_block *vb,vorbis_look_residue *vl,
 	      codebook *stagebook=look->partbooks[partword[j][l][k]][s];
 	      if(stagebook){
 		if(decodepart(stagebook,in[j]+offset,&vb->opb,
-			      samples_per_partition,-8)==-1)goto eopbreak;
+			      samples_per_partition,-8,max-offset)==-1)
+		  goto eopbreak;
 	      }
 	    }
 	  }
@@ -304,7 +305,8 @@ int res2_inverse(vorbis_block *vb,vorbis_look_residue *vl,
 	      if(vorbis_book_decodevv_add(stagebook,in,
 					  i*samples_per_partition+beginoff,ch,
 					  &vb->opb,
-					  samples_per_partition,-8)==-1)
+					  samples_per_partition,-8,
+					  vb->pcmend>>1)==-1)
 		goto eopbreak;
 	    }
 	  }

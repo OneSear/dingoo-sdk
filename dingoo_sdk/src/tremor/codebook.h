@@ -63,11 +63,16 @@ typedef struct codebook{
      entries are populated */
   int           binarypoint;
   ogg_int32_t  *valuelist;  /* list of dim*entries actual entry values */  
-  ogg_uint32_t *codelist;   /* list of bitstream codewords for each entry */
+  int          *dec_index;  /* entry numbers, only next to a valuelist */
 
-  int          *dec_index;  
-  char         *dec_codelengths;
-  ogg_uint32_t *dec_firsttable;
+  /* The first bits of a word are looked up in dec_firsttable, the next
+     ones lead through dec_tree.  Both hold
+       (n<<6)|length  for a word: n is its place in valuelist, or its
+                      entry number if there is no valuelist
+       -n             when the next bit chooses between dec_tree[n] and
+                      dec_tree[n+1] */
+  ogg_int32_t  *dec_firsttable;
+  ogg_int32_t  *dec_tree;
   int           dec_firsttablen;
   int           dec_maxlength;
 
@@ -86,15 +91,20 @@ extern long _book_maptype1_quantvals(const static_codebook *b);
 extern int vorbis_staticbook_unpack(oggpack_buffer *b,static_codebook *c);
 
 extern long vorbis_book_decode(codebook *book, oggpack_buffer *b);
+/* end: values that a[] can hold (after "off", for the last one).  Only a
+   damaged stream has vectors that go past them; the rest is dropped */
 extern long vorbis_book_decodevs_add(codebook *book, ogg_int32_t *a, 
-				     oggpack_buffer *b,int n,int point);
+				     oggpack_buffer *b,int n,int point,
+				     long end);
 extern long vorbis_book_decodev_set(codebook *book, ogg_int32_t *a, 
 				    oggpack_buffer *b,int n,int point);
 extern long vorbis_book_decodev_add(codebook *book, ogg_int32_t *a, 
-				    oggpack_buffer *b,int n,int point);
+				    oggpack_buffer *b,int n,int point,
+				    long end);
 extern long vorbis_book_decodevv_add(codebook *book, ogg_int32_t **a,
 				     long off,int ch, 
-				    oggpack_buffer *b,int n,int point);
+				    oggpack_buffer *b,int n,int point,
+				    long end);
 
 extern int _ilog(unsigned int v);
 

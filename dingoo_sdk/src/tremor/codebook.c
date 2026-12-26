@@ -131,71 +131,81 @@ int vorbis_staticbook_unpack(oggpack_buffer *opb,static_codebook *s){
   return(-1); 
 }
 
-/* the 'eliminate the decode tree' optimization actually requires the
-   codewords to be MSb first, not LSb.  This is an annoying inelegancy
-   (and one of the first places where carefully thought out design
-   turned out to be wrong; Vorbis II and future Ogg codecs should go
-   to an MSb bitpacker), but not actually the huge hit it appears to
-   be.  The first-stage decode table catches most words so that
-   bitreverse is not in the main execution path. */
+/* 32 bits of the stream, from any byte */
+#if defined(__GNUC__) && BYTE_ORDER==LITTLE_ENDIAN
+typedef struct {
+  ogg_uint32_t bits;
+} __attribute__((packed,may_alias)) bits32;
+#  define BITS32(ptr) (((const bits32 *)(ptr))->bits)
+#else
+#  define BITS32(ptr) ((ptr)[0]|((ptr)[1]<<8)|((ptr)[2]<<16)|\
+		       ((ogg_uint32_t)(ptr)[3]<<24))
+#endif
 
-static ogg_uint32_t bitreverse(ogg_uint32_t x){
-  x=    ((x>>16)&0x0000ffff) | ((x<<16)&0xffff0000);
-  x=    ((x>> 8)&0x00ff00ff) | ((x<< 8)&0xff00ff00);
-  x=    ((x>> 4)&0x0f0f0f0f) | ((x<< 4)&0xf0f0f0f0);
-  x=    ((x>> 2)&0x33333333) | ((x<< 2)&0xcccccccc);
-  return((x>> 1)&0x55555555) | ((x<< 1)&0xaaaaaaaa);
+/* The word at the start of "bits", as dec_firsttable has it */
+STIN ogg_int32_t find_word(const codebook *book,ogg_uint32_t bits){
+  ogg_int32_t word=book->dec_firsttable[bits&((1<<book->dec_firsttablen)-1)];
+
+  if(word<0){
+    bits>>=book->dec_firsttablen;
+    do{
+      word=book->dec_tree[(bits&1)-word];
+      bits>>=1;
+    }while(word<0);
+  }
+  return(word);
 }
 
-STIN long decode_packed_entry_number(codebook *book, 
-					      oggpack_buffer *b){
+/* a word near the end of the packet, or of a fragment of it */
+static ogg_int32_t decode_last_words(const codebook *book,oggpack_buffer *b){
   int  read=book->dec_maxlength;
-  long lo,hi;
-  long lok = oggpack_look(b,book->dec_firsttablen);
- 
-  if (lok >= 0) {
-    long entry = book->dec_firsttable[lok];
-    if(entry&0x80000000UL){
-      lo=(entry>>15)&0x7fff;
-      hi=book->used_entries-(entry&0x7fff);
-    }else{
-      oggpack_adv(b, book->dec_codelengths[entry-1]);
-      return(entry-1);
+  long lok=oggpack_look(b,book->dec_firsttablen);
+  ogg_int32_t word;
+
+  if(lok>=0){
+    word=book->dec_firsttable[lok];
+    if(word>=0 && (word&63)<=book->dec_firsttablen){
+      oggpack_adv(b,word&63);
+      return(word);
     }
-  }else{
-    lo=0;
-    hi=book->used_entries;
   }
 
-  lok = oggpack_look(b, read);
+  lok=oggpack_look(b,read);
 
   while(lok<0 && read>1)
-    lok = oggpack_look(b, --read);
+    lok=oggpack_look(b,--read);
 
   if(lok<0){
     oggpack_adv(b,1); /* force eop */
-    return -1;
+    return(-1);
   }
 
-  /* bisect search for the codeword in the ordered list */
-  {
-    ogg_uint32_t testword=bitreverse((ogg_uint32_t)lok);
-
-    while(hi-lo>1){
-      long p=(hi-lo)>>1;
-      long test=book->codelist[lo+p]>testword;    
-      lo+=p&(test-1);
-      hi-=p&(-test);
-    }
-
-    if(book->dec_codelengths[lo]<=read){
-      oggpack_adv(b, book->dec_codelengths[lo]);
-      return(lo);
-    }
+  word=find_word(book,lok);
+  if((word&63)<=read){
+    oggpack_adv(b,word&63);
+    return(word);
   }
-  
-  oggpack_adv(b, read+1);
+
+  oggpack_adv(b,read+1);
   return(-1);
+}
+
+/* With 4 bytes ahead, there are at least 25 bits after headbit, and a word
+   of 24 bits leaves a byte */
+#define WORD_BITS 24
+
+/* returns (n<<6)|length (see codebook.h), or -1 on eof */
+STIN ogg_int32_t decode_word(const codebook *book,oggpack_buffer *b){
+  if(b->headend>=4 && book->dec_maxlength<=WORD_BITS){
+    ogg_int32_t word=find_word(book,BITS32(b->headptr)>>b->headbit);
+    int bits=b->headbit+(word&63);
+
+    b->headptr+=bits>>3;
+    b->headend-=bits>>3;
+    b->headbit=bits&7;
+    return(word);
+  }
+  return(decode_last_words(book,b));
 }
 
 /* Decode side is specced and easier, because we don't need to find
@@ -215,40 +225,33 @@ STIN long decode_packed_entry_number(codebook *book,
 /* returns the [original, not compacted] entry number or -1 on eof *********/
 long vorbis_book_decode(codebook *book, oggpack_buffer *b){
   if(book->used_entries>0){
-    long packed_entry=decode_packed_entry_number(book,b);
-    if(packed_entry>=0)
-      return(book->dec_index[packed_entry]);
+    ogg_int32_t word=decode_word(book,b);
+    if(word>=0)
+      return(book->dec_index?book->dec_index[word>>6]:word>>6);
   }
 
-  /* if there's no dec_index, the codebook unpacking isn't collapsed */
   return(-1);
 }
 
 /* returns 0 on OK or -1 on eof *************************************/
 long vorbis_book_decodevs_add(codebook *book,ogg_int32_t *a,
-			      oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0 && book->valuelist){  
+			      oggpack_buffer *b,int n,int point,long end){
+  if(book->used_entries>0 && book->valuelist){
     int step=n/book->dim;
-    long *entry = (long *)alloca(sizeof(*entry)*step);
     ogg_int32_t **t = (ogg_int32_t **)alloca(sizeof(*t)*step);
     int i,j,o;
     int shift=point-book->binarypoint;
     
+    for (i = 0; i < step; i++) {
+      ogg_int32_t word=decode_word(book,b);
+      if(word==-1)return(-1);
+      t[i] = book->valuelist+(word>>6)*book->dim;
+    }
     if(shift>=0){
-      for (i = 0; i < step; i++) {
-	entry[i]=decode_packed_entry_number(book,b);
-	if(entry[i]==-1)return(-1);
-	t[i] = book->valuelist+entry[i]*book->dim;
-      }
       for(i=0,o=0;i<book->dim;i++,o+=step)
 	for (j=0;j<step;j++)
 	  a[o+j]+=t[j][i]>>shift;
     }else{
-      for (i = 0; i < step; i++) {
-	entry[i]=decode_packed_entry_number(book,b);
-	if(entry[i]==-1)return(-1);
-	t[i] = book->valuelist+entry[i]*book->dim;
-      }
       for(i=0,o=0;i<book->dim;i++,o+=step)
 	for (j=0;j<step;j++)
 	  a[o+j]+=t[j][i]<<-shift;
@@ -258,66 +261,28 @@ long vorbis_book_decodevs_add(codebook *book,ogg_int32_t *a,
 }
 
 long vorbis_book_decodev_add(codebook *book,ogg_int32_t *a,
-			     oggpack_buffer *b,int n,int point){
-  if(book->used_entries>0 && book->valuelist){
-    int i,j,entry;
-    ogg_int32_t *t;
-    int shift=point-book->binarypoint;
-    
-    if(shift>=0){
-      for(i=0;i<n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	t     = book->valuelist+entry*book->dim;
-	for (j=0;j<book->dim;)
-	  a[i++]+=t[j++]>>shift;
-      }
-    }else{
-      for(i=0;i<n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	t     = book->valuelist+entry*book->dim;
-	for (j=0;j<book->dim;)
-	  a[i++]+=t[j++]<<-shift;
-      }
-    }
-  }
-  return(0);
+			     oggpack_buffer *b,int n,int point,long end){
+  return(vorbis_book_decodevv_add(book,&a,0,1,b,n,point,end));
 }
 
 long vorbis_book_decodev_set(codebook *book,ogg_int32_t *a,
 			     oggpack_buffer *b,int n,int point){
   if(book->used_entries>0 && book->valuelist){
-    int i,j,entry;
-    ogg_int32_t *t;
+    int i,j;
     int shift=point-book->binarypoint;
     
-    if(shift>=0){
-      
-      for(i=0;i<n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	t     = book->valuelist+entry*book->dim;
-	for (j=0;j<book->dim;){
-	  a[i++]=t[j++]>>shift;
-	}
-      }
-    }else{
-      
-      for(i=0;i<n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	t     = book->valuelist+entry*book->dim;
-	for (j=0;j<book->dim;){
-	  a[i++]=t[j++]<<-shift;
-	}
-      }
+    for(i=0;i<n;){
+      ogg_int32_t word=decode_word(book,b);
+      const ogg_int32_t *t=book->valuelist+(word>>6)*book->dim;
+      if(word==-1)return(-1);
+      for (j=0;j<book->dim;j++)
+	a[i++]=(shift>=0?t[j]>>shift:t[j]<<-shift);
     }
   }else{
 
     int i,j;
     for(i=0;i<n;){
-      for (j=0;j<book->dim;){
+      for (j=0;j<book->dim;j++){
 	a[i++]=0;
       }
     }
@@ -325,44 +290,86 @@ long vorbis_book_decodev_set(codebook *book,ogg_int32_t *a,
   return(0);
 }
 
-long vorbis_book_decodevv_add(codebook *book,ogg_int32_t **a,\
+/* The words of a partition for one or two channels, straight from the bytes
+   of the fragment */
+STIN long decodevv_add_fast(codebook *book,ogg_int32_t *p,ogg_int32_t *q,
+			    oggpack_buffer *b,int n,int shift){
+  const ogg_int32_t *values=book->valuelist;
+  const ogg_int32_t *stop=p+n;
+  const int dim=book->dim;
+  const unsigned char *ptr=b->headptr;
+  const unsigned char *last=ptr+b->headend-4; /* the last place for BITS32() */
+  int bit=b->headbit;
+
+  do{
+    const ogg_int32_t *t;
+    ogg_int32_t word;
+    int j=dim;
+
+    if(ptr<=last){
+      word=find_word(book,BITS32(ptr)>>bit);
+      bit+=word&63;
+      ptr+=bit>>3;
+      bit&=7;
+    }else{
+      b->headend=last+4-ptr;
+      b->headptr=(unsigned char *)ptr;
+      b->headbit=bit;
+      word=decode_last_words(book,b);
+      if(word==-1)return(-1);
+      ptr=b->headptr;
+      last=ptr+b->headend-4;
+      bit=b->headbit;
+    }
+
+    t=values+(word>>6)*dim;
+    if(q)
+      do{
+	ogg_int32_t x=p[0],y=q[0],u=t[0],v=t[1];
+	*p++=x+(u>>shift);
+	*q++=y+(v>>shift);
+	t+=2;
+      }while((j-=2)>0);
+    else
+      do{
+	*p+++=*t++>>shift;
+      }while(--j>0);
+  }while(p<stop);
+
+  b->headend=last+4-ptr;
+  b->headptr=(unsigned char *)ptr;
+  b->headbit=bit;
+  return(0);
+}
+
+long vorbis_book_decodevv_add(codebook *book,ogg_int32_t **a,
 			      long offset,int ch,
-			      oggpack_buffer *b,int n,int point){
+			      oggpack_buffer *b,int n,int point,long end){
   if(book->used_entries>0 && book->valuelist){
-    long i,j,entry;
+    long i,j;
     int chptr=0;
     int shift=point-book->binarypoint;
-    
-    if(shift>=0){
-      
-      for(i=offset;i<offset+n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	{
-	  const ogg_int32_t *t = book->valuelist+entry*book->dim;
-	  for (j=0;j<book->dim;j++){
-	    a[chptr++][i]+=t[j]>>shift;
-	    if(chptr==ch){
-	      chptr=0;
-	      i++;
-	    }
-	  }
-	}
-      }
-    }else{
-      
-      for(i=offset;i<offset+n;){
-	entry = decode_packed_entry_number(book,b);
-	if(entry==-1)return(-1);
-	{
-	  const ogg_int32_t *t = book->valuelist+entry*book->dim;
-	  for (j=0;j<book->dim;j++){
-	    a[chptr++][i]+=t[j]<<-shift;
-	    if(chptr==ch){
-	      chptr=0;
-	      i++;
-	    }
-	  }
+    int dim=book->dim;
+
+    if(n>0 && shift>=0 && dim>0 && book->dec_maxlength<=WORD_BITS &&
+       (offset+n+dim<=end || n*ch%dim==0)){
+      if(ch==2 && !(dim&1))
+	return(decodevv_add_fast(book,a[0]+offset,a[1]+offset,b,n,shift));
+      if(ch==1)
+	return(decodevv_add_fast(book,a[0]+offset,NULL,b,n,shift));
+    }
+
+    for(i=offset;i<offset+n;){
+      const ogg_int32_t *t;
+      ogg_int32_t word=decode_word(book,b);
+      if(word==-1)return(-1);
+      t=book->valuelist+(word>>6)*dim;
+      for (j=0;j<dim;j++){
+	if(i<end)
+	  a[chptr][i]+=(shift>=0?t[j]>>shift:t[j]<<-shift);
+	if(++chptr==ch){
+	  chptr=0;
+	  i++;
 	}
       }
     }
