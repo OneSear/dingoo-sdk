@@ -82,6 +82,8 @@ struct sideinfo {
 
       /* from main_data */
       unsigned char scalefac[39];	/* scalefac_l and/or scalefac_s */
+
+      unsigned short lines;	/* the lines from this one to 576 are zero */
     } ch[2];
   } gr[2];
 };
@@ -879,7 +881,7 @@ void III_exponents(struct channel const *channel,
  * NAME:	III_requantize()
  * DESCRIPTION:	requantize one (positive) value
  */
-static
+static inline
 mad_fixed_t III_requantize(unsigned int value, signed int exp)
 {
   mad_fixed_t requantized;
@@ -919,11 +921,22 @@ mad_fixed_t III_requantize(unsigned int value, signed int exp)
   return frac ? mad_f_mul(requantized, root_table[3 + frac]) : requantized;
 }
 
-/* we must take care that sz >= bits and sz < sizeof(long) lest bits == 0 */
-# define MASK(cache, sz, bits)	\
-    (((cache) >> ((sz) - (bits))) & ((1 << (bits)) - 1))
-# define MASK1BIT(cache, sz)  \
-    ((cache) & (1 << ((sz) - 1)))
+/*
+ * The cachesz upper bits of bitcache are the next ones to decode: at least 17
+ * after REFILL().  cachesz is lastbits when the data are finished.
+ */
+# define REFILL()  \
+    do {  \
+      if (cachesz < 17) {  \
+	bitcache |= (((unsigned int) byte[0] << 8) | byte[1]) <<  \
+		    (16 - cachesz);  \
+	byte     += 2;  \
+	cachesz  += 16;  \
+	lastbits += 16;  \
+      }  \
+    } while (0)
+# define PEEK(bits)	(bitcache >> (32 - (bits)))
+# define SKIP(bits)	(bitcache <<= (bits), cachesz -= (bits))
 
 /*
  * NAME:	III_huffdecode()
@@ -937,59 +950,53 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 {
   signed int exponents[39], exp;
   signed int const *expptr;
-  struct mad_bitptr peek;
-  signed int bits_left, cachesz;
+  signed int cachesz, lastbits;
+  unsigned char const *byte;
   register mad_fixed_t *xrptr;
   mad_fixed_t const *sfbound;
-  register unsigned long bitcache;
+  register unsigned int bitcache;
 
-  bits_left = (signed) channel->part2_3_length - (signed) part2_length;
-  if (bits_left < 0)
+  lastbits = (signed) part2_length - (signed) channel->part2_3_length;
+  if (lastbits > 0)
     return MAD_ERROR_BADPART3LEN;
 
   III_exponents(channel, sfbwidth, exponents);
 
-  peek = *ptr;
-  mad_bit_skip(ptr, bits_left);
+  byte      = ptr->byte;
+  cachesz   = mad_bit_bitsleft(ptr);  /* 0..8 */
+  mad_bit_skip(ptr, -lastbits);
 
-  /* align bit reads to byte boundaries */
-  cachesz  = mad_bit_bitsleft(&peek);
-  cachesz += ((32 - 1 - 24) + (24 - cachesz)) & ~7;
-
-  bitcache   = mad_bit_read(&peek, cachesz);
-  bits_left -= cachesz;
+  bitcache  = (unsigned int) *byte++ << 24 << (CHAR_BIT - cachesz);
+  lastbits += cachesz;
 
   xrptr = &xr[0];
 
   /* big_values */
   {
-    unsigned int region, rcount;
+    unsigned int region, rcount, i;
     struct hufftable const *entry;
-    union huffpair const *table;
-    unsigned int linbits, startbits, big_values, reqhits;
-    mad_fixed_t reqcache[16];
+    mad_fixed_t const *end, *stop;
+    mad_fixed_t requantized[16];  /* negative if unknown, or too large */
 
     sfbound = xrptr + *sfbwidth++;
     rcount  = channel->region0_count + 1;
 
-    entry     = &mad_huff_pair_table[channel->table_select[region = 0]];
-    table     = entry->table;
-    linbits   = entry->linbits;
-    startbits = entry->startbits;
-
-    if (table == 0)
+    entry = &mad_huff_pair_table[channel->table_select[region = 0]];
+    if (entry->table == 0)
       return MAD_ERROR_BADHUFFTABLE;
 
-    expptr  = &exponents[0];
-    exp     = *expptr++;
-    reqhits = 0;
+    expptr = &exponents[0];
+    exp    = *expptr++;
 
-    big_values = channel->big_values;
+    requantized[0] = 0;
+    for (i = 1; i < 16; ++i)
+      requantized[i] = MAD_F_MIN;
 
-    while (big_values-- && cachesz + bits_left > 0) {
-      union huffpair const *pair;
-      unsigned int clumpsz, value;
-      register mad_fixed_t requantized;
+    end = xrptr + 2 * channel->big_values;
+
+    while (xrptr != end && cachesz > lastbits) {
+      union huffpair const *table;
+      unsigned int linbits, startbits;
 
       if (xrptr == sfbound) {
 	sfbound += *sfbwidth++;
@@ -1002,193 +1009,139 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 	  else
 	    rcount = 0;  /* all remaining */
 
-	  entry     = &mad_huff_pair_table[channel->table_select[++region]];
-	  table     = entry->table;
-	  linbits   = entry->linbits;
-	  startbits = entry->startbits;
-
-	  if (table == 0)
+	  entry = &mad_huff_pair_table[channel->table_select[++region]];
+	  if (entry->table == 0)
 	    return MAD_ERROR_BADHUFFTABLE;
+
+	  requantized[15] = MAD_F_MIN;	/* 15 may announce linbits */
 	}
 
 	if (exp != *expptr) {
 	  exp = *expptr;
-	  reqhits = 0;
+	  for (i = 1; i < 16; ++i)
+	    requantized[i] = MAD_F_MIN;
 	}
 
 	++expptr;
       }
 
-      if (cachesz < 21) {
-	unsigned int bits;
+      table     = entry->table;
+      linbits   = entry->linbits;
+      startbits = entry->startbits;
 
-	bits       = ((32 - 1 - 21) + (21 - cachesz)) & ~7;
-	bitcache   = (bitcache << bits) | mad_bit_read(&peek, bits);
-	cachesz   += bits;
-	bits_left -= bits;
-      }
+      stop = (sfbound < end) ? sfbound : end;
 
-      /* hcod (0..19) */
-
-      clumpsz = startbits;
-      pair    = &table[MASK(bitcache, cachesz, clumpsz)];
-
-      while (!pair->final) {
-	cachesz -= clumpsz;
-
-	clumpsz = pair->ptr.bits;
-	pair    = &table[pair->ptr.offset + MASK(bitcache, cachesz, clumpsz)];
-      }
-
-      cachesz -= pair->value.hlen;
-
-      if (linbits) {
-	/* x (0..14) */
-
-	value = pair->value.x;
-
-	switch (value) {
-	case 0:
+      if (startbits == 0) {  /* no bits, only zeros */
+	do {
 	  xrptr[0] = 0;
-	  break;
-
-	case 15:
-	  if (cachesz < linbits + 2) {
-	    bitcache   = (bitcache << 16) | mad_bit_read(&peek, 16);
-	    cachesz   += 16;
-	    bits_left -= 16;
-	  }
-
-	  value += MASK(bitcache, cachesz, linbits);
-	  cachesz -= linbits;
-
-	  requantized = III_requantize(value, exp);
-	  goto x_final;
-
-	default:
-	  if (reqhits & (1 << value))
-	    requantized = reqcache[value];
-	  else {
-	    reqhits |= (1 << value);
-	    requantized = reqcache[value] = III_requantize(value, exp);
-	  }
-
-	x_final:
-	  xrptr[0] = MASK1BIT(bitcache, cachesz--) ?
-	    -requantized : requantized;
-	}
-
-	/* y (0..14) */
-
-	value = pair->value.y;
-
-	switch (value) {
-	case 0:
 	  xrptr[1] = 0;
-	  break;
 
-	case 15:
-	  if (cachesz < linbits + 1) {
-	    bitcache   = (bitcache << 16) | mad_bit_read(&peek, 16);
-	    cachesz   += 16;
-	    bits_left -= 16;
-	  }
-
-	  value += MASK(bitcache, cachesz, linbits);
-	  cachesz -= linbits;
-
-	  requantized = III_requantize(value, exp);
-	  goto y_final;
-
-	default:
-	  if (reqhits & (1 << value))
-	    requantized = reqcache[value];
-	  else {
-	    reqhits |= (1 << value);
-	    requantized = reqcache[value] = III_requantize(value, exp);
-	  }
-
-	y_final:
-	  xrptr[1] = MASK1BIT(bitcache, cachesz--) ?
-	    -requantized : requantized;
+	  xrptr += 2;
 	}
-      }
-      else {
-	/* x (0..1) */
+	while (xrptr != stop);
 
-	value = pair->value.x;
-
-	if (value == 0)
-	  xrptr[0] = 0;
-	else {
-	  if (reqhits & (1 << value))
-	    requantized = reqcache[value];
-	  else {
-	    reqhits |= (1 << value);
-	    requantized = reqcache[value] = III_requantize(value, exp);
-	  }
-
-	  xrptr[0] = MASK1BIT(bitcache, cachesz--) ?
-	    -requantized : requantized;
-	}
-
-	/* y (0..1) */
-
-	value = pair->value.y;
-
-	if (value == 0)
-	  xrptr[1] = 0;
-	else {
-	  if (reqhits & (1 << value))
-	    requantized = reqcache[value];
-	  else {
-	    reqhits |= (1 << value);
-	    requantized = reqcache[value] = III_requantize(value, exp);
-	  }
-
-	  xrptr[1] = MASK1BIT(bitcache, cachesz--) ?
-	    -requantized : requantized;
-	}
+	continue;
       }
 
-      xrptr += 2;
+      do {
+	union huffpair pair;
+	unsigned int value;
+	register mad_fixed_t x, y, sign;
+
+	REFILL();
+
+	/* hcod (1..19) */
+
+	pair = table[PEEK(startbits)];
+
+	if (!pair.final) {
+	  SKIP(startbits);
+
+	  value = pair.ptr.bits;
+	  pair  = table[pair.ptr.offset + PEEK(value)];
+
+	  while (!pair.final) {
+	    SKIP(value);
+	    REFILL();
+
+	    value = pair.ptr.bits;
+	    pair  = table[pair.ptr.offset + PEEK(value)];
+	  }
+	}
+
+	SKIP(pair.value.hlen);
+
+	/* x and y, each with linbits if it is 15 and a sign if it is not 0 */
+
+# define DECODE(x)  \
+	value = pair.value.x;  \
+	x     = requantized[value];  \
+	if (x < 0) {  \
+	  i = value;  \
+	  if (value == 15 && linbits) {  \
+	    REFILL();  \
+	    value += PEEK(linbits);  \
+	    SKIP(linbits);  \
+	    i = 0;  \
+	  }  \
+	  x = III_requantize(value, exp);  \
+	  if (i)  \
+	    requantized[i] = x;  \
+	}  \
+	value = value != 0;  \
+	sign  = (mad_fixed_t) bitcache >> 31;  \
+	SKIP(value);  \
+	x = (x ^ sign) - sign
+
+	DECODE(x);
+	xrptr[0] = x;
+	DECODE(y);
+	xrptr[1] = y;
+
+# undef DECODE
+
+	xrptr += 2;
+      }
+      while (xrptr != stop && cachesz > lastbits);
     }
   }
 
-  if (cachesz + bits_left < 0)
+  if (cachesz < lastbits)
     return MAD_ERROR_BADHUFFDATA;  /* big_values overrun */
 
   /* count1 */
   {
     union huffquad const *table;
-    register mad_fixed_t requantized;
+    register mad_fixed_t requantized, sign;
 
     table = mad_huff_quad_table[channel->flags & count1table_select];
 
     requantized = III_requantize(1, exp);
 
-    while (cachesz + bits_left > 0 && xrptr <= &xr[572]) {
-      union huffquad const *quad;
+    while (cachesz > lastbits && xrptr <= &xr[572]) {
+      union huffquad quad;
+
+      REFILL();
 
       /* hcod (1..6) */
 
-      if (cachesz < 10) {
-	bitcache   = (bitcache << 16) | mad_bit_read(&peek, 16);
-	cachesz   += 16;
-	bits_left -= 16;
-      }
-
-      quad = &table[MASK(bitcache, cachesz, 4)];
+      quad = table[PEEK(4)];
 
       /* quad tables guaranteed to have at most one extra lookup */
-      if (!quad->final) {
-	cachesz -= 4;
+      if (!quad.final) {
+	SKIP(4);
 
-	quad = &table[quad->ptr.offset +
-		      MASK(bitcache, cachesz, quad->ptr.bits)];
+	quad = table[quad.ptr.offset + PEEK(quad.ptr.bits)];
       }
 
-      cachesz -= quad->value.hlen;
+      SKIP(quad.value.hlen);
+
+      /* v, w, x, y (0..1), each with a sign if it is not 0 */
+
+# define DECODE(line, v)  \
+      sign = (mad_fixed_t) bitcache >> 31;  \
+      xrptr[line] = ((requantized ^ sign) - sign) & -quad.value.v;  \
+      SKIP(quad.value.v)
 
       if (xrptr == sfbound) {
 	sfbound += *sfbwidth++;
@@ -1201,15 +1154,8 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 	++expptr;
       }
 
-      /* v (0..1) */
-
-      xrptr[0] = quad->value.v ?
-	(MASK1BIT(bitcache, cachesz--) ? -requantized : requantized) : 0;
-
-      /* w (0..1) */
-
-      xrptr[1] = quad->value.w ?
-	(MASK1BIT(bitcache, cachesz--) ? -requantized : requantized) : 0;
+      DECODE(0, v);
+      DECODE(1, w);
 
       xrptr += 2;
 
@@ -1224,23 +1170,18 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
 	++expptr;
       }
 
-      /* x (0..1) */
-
-      xrptr[0] = quad->value.x ?
-	(MASK1BIT(bitcache, cachesz--) ? -requantized : requantized) : 0;
-
-      /* y (0..1) */
-
-      xrptr[1] = quad->value.y ?
-	(MASK1BIT(bitcache, cachesz--) ? -requantized : requantized) : 0;
+      DECODE(0, x);
+      DECODE(1, y);
 
       xrptr += 2;
+
+# undef DECODE
     }
 
-    if (cachesz + bits_left < 0) {
+    if (cachesz < lastbits) {
 # if 0 && defined(DEBUG)
       fprintf(stderr, "huffman count1 overrun (%d bits)\n",
-	      -(cachesz + bits_left));
+	      lastbits - cachesz);
 # endif
 
       /* technically the bitstream is misformatted, but apparently
@@ -1250,28 +1191,25 @@ enum mad_error III_huffdecode(struct mad_bitptr *ptr, mad_fixed_t xr[576],
     }
   }
 
-  assert(-bits_left <= MAD_BUFFER_GUARD * CHAR_BIT);
+  assert(lastbits <= MAD_BUFFER_GUARD * CHAR_BIT);
 
 # if 0 && defined(DEBUG)
-  if (bits_left < 0)
-    fprintf(stderr, "read %d bits too many\n", -bits_left);
-  else if (cachesz + bits_left > 0)
-    fprintf(stderr, "%d stuffing bits\n", cachesz + bits_left);
+  if (lastbits > 0)
+    fprintf(stderr, "read %d bits too many\n", lastbits);
+  else if (cachesz > lastbits)
+    fprintf(stderr, "%d stuffing bits\n", cachesz - lastbits);
 # endif
 
   /* rzero */
-  while (xrptr < &xr[576]) {
-    xrptr[0] = 0;
-    xrptr[1] = 0;
-
-    xrptr += 2;
-  }
+  channel->lines = xrptr - &xr[0];
+  memset(xrptr, 0, (576 - channel->lines) * sizeof(mad_fixed_t));
 
   return MAD_ERROR_NONE;
 }
 
-# undef MASK
-# undef MASK1BIT
+# undef REFILL
+# undef PEEK
+# undef SKIP
 
 /*
  * NAME:	III_reorder()
