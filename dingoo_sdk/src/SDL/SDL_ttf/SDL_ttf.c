@@ -76,6 +76,14 @@ typedef struct cached_glyph {
 	Uint16 cached;
 } c_glyph;
 
+/* The offset between two glyphs */
+#define KERNING_SIZE	128
+typedef struct kerning_pair {
+	FT_UInt prev_index;
+	FT_UInt index;
+	int offset;
+} kerning_pair;
+
 /* The structure used to hold internal font information */
 struct _TTF_Font {
 	/* Freetype2 maintains all sorts of useful info itself */
@@ -102,6 +110,9 @@ struct _TTF_Font {
 	c_glyph *current;
 	c_glyph cache[256];
 	c_glyph *others;	/* 256 characters after Latin-1, allocated for the first one */
+
+	/* Cache for the last pairs of glyphs */
+	kerning_pair kerning[KERNING_SIZE];
 
 	/* We are responsible for closing the font stream */
 	SDL_RWops *src;
@@ -909,6 +920,21 @@ int TTF_SizeUTF8(TTF_Font *font, const char *text, int *w, int *h)
 	return status;
 }
 
+/* Each pair of a text is looked for twice: by Size_UNICODE(), then to render */
+static int Get_Kerning(TTF_Font *font, FT_UInt prev_index, FT_UInt index)
+{
+	kerning_pair *pair = &font->kerning[(prev_index*7 + index) % KERNING_SIZE];
+
+	if ( pair->prev_index != prev_index || pair->index != index ) {
+		FT_Vector delta; 
+		FT_Get_Kerning( font->face, prev_index, index, ft_kerning_default, &delta ); 
+		pair->prev_index = prev_index;
+		pair->index = index;
+		pair->offset = delta.x >> 6;
+	}
+	return pair->offset;
+}
+
 /* 'want' can also ask for the pixels, which the render functions need just after */
 static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int want)
 {
@@ -966,9 +992,7 @@ static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int 
 
 		/* handle kerning */
 		if ( use_kerning && prev_index && glyph->index ) {
-			FT_Vector delta; 
-			FT_Get_Kerning( font->face, prev_index, glyph->index, ft_kerning_default, &delta ); 
-			x += delta.x >> 6;
+			x += Get_Kerning(font, prev_index, glyph->index);
 		}
 
 #if 0
@@ -1195,9 +1219,7 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
-			FT_Vector delta; 
-			FT_Get_Kerning( font->face, prev_index, glyph->index, ft_kerning_default, &delta ); 
-			xstart += delta.x >> 6;
+			xstart += Get_Kerning(font, prev_index, glyph->index);
 		}
 		/* Compensate for wrap around bug with negative minx's */
 		if ( (ch == text) && (glyph->minx < 0) ) {
@@ -1450,9 +1472,7 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
-			FT_Vector delta; 
-			FT_Get_Kerning( font->face, prev_index, glyph->index, ft_kerning_default, &delta ); 
-			xstart += delta.x >> 6;
+			xstart += Get_Kerning(font, prev_index, glyph->index);
 		}
 		/* Compensate for the wrap around with negative minx's */
 		if ( (ch == text) && (glyph->minx < 0) ) {
@@ -1694,9 +1714,7 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 		}
 		/* do kerning, if possible AC-Patch */
 		if ( use_kerning && prev_index && glyph->index ) {
-			FT_Vector delta; 
-			FT_Get_Kerning( font->face, prev_index, glyph->index, ft_kerning_default, &delta ); 
-			xstart += delta.x >> 6;
+			xstart += Get_Kerning(font, prev_index, glyph->index);
 		}
 		
 		/* Compensate for the wrap around bug with negative minx's */

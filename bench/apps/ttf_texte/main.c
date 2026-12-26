@@ -1,5 +1,6 @@
-/* SDL_ttf avec la police Share-TechMono.ttf : soulignement des petits caractères dans l'image, mêmes images qu'avant, et caractères
- * gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour les caractères après 255 comme « œ » ou « € »). */
+/* SDL_ttf avec la police Share-TechMono.ttf : soulignement des petits caractères dans l'image, mêmes images qu'avant (avec ou sans
+ * crénage), et caractères gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour les caractères après 255 comme
+ * « œ » ou « € »). */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_ttf.h>
@@ -33,6 +34,33 @@ static TTF_Font* open_font(int points) {
 	rw->write = NULL;
 	rw->close = f_close;
 	return TTF_OpenFontRW(rw, 1, points);
+}
+
+/* La même police avec un crénage : une paire de glyphes sur sept, dans une table « kern » ajoutée à la fin. Elle remplace la table
+ * « GPOS », que FreeType ne lit pas. */
+static u8 kerned[70000], *w;
+static void w16(int v) {
+	*w++ = v >> 8;
+	*w++ = v;
+}
+static TTF_Font* open_kerned_font(int points) {
+	SDL_RWops* rw = SDL_RWFromFile("Share-TechMono.ttf", "rb");
+	int size = SDL_RWread(rw, kerned, 1, 60000), pairs = 0, i, j;
+	u8* pair;
+	SDL_RWclose(rw);
+	pair = w = kerned + size + 18;
+	for(i = 0; i < 98; i++)
+		for(j = i % 7; j < 98; j += 7, pairs++)
+			w16(i), w16(j), w16((i * 37 + j) % 5 * 100 - 100);
+	size = w - kerned;
+	w = pair - 18;
+	w16(0), w16(1), w16(0), w16(14 + 6 * pairs), w16(1), w16(pairs), w16(6 << 10), w16(10), w16(6 * pairs - (6 << 10));
+	for(w = kerned + 12; memcmp(w, "GPOS", 4); w += 16)
+		;
+	memcpy(w, "kern", 4);
+	w += 8;
+	w16((pair - 18 - kerned) >> 16), w16(pair - 18 - kerned), w16(0), w16(18 + 6 * pairs);
+	return TTF_OpenFontRW(SDL_RWFromConstMem(kerned, size), 1, points);
 }
 
 static void check(const char* what, int got, int min, int max) {
@@ -151,6 +179,14 @@ int main(int argc, char** argv) {
 	ten_lines(font, 0, late, 0);
 	check("dix lignes avec des caracteres apres 255 : lectures", reads, 0, 0);
 	row("dix lignes avec des caracteres apres 255", cycles);
+	TTF_CloseFont(font);
+
+	/* Crénage : le cache de SDL_ttf est plus petit que le nombre de paires de ces textes */
+	font = open_kerned_font(16);
+	for(k = sum = 0; k < 9; k++)
+		sum = sum * 31 + ten_lines(font, k % 3, k / 3 % 2 ? late : menu, 0);
+	check_sum("trois modes avec un crenage : images", sum, 0x4f3c4c65);
+	row("dix lignes avec un crenage, affichage suivant", cycles);
 	TTF_CloseFont(font);
 
 	/* Soulignement des caractères bas : l'image n'a qu'une ou deux lignes */
