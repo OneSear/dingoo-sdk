@@ -198,7 +198,8 @@ void vorbis_lsp_to_curve(ogg_int32_t *curve,int *map,int n,int ln,
 #else
 
     qi*=labs(ilsp[0]-wi);
-    pi*=labs(ilsp[1]-wi);
+    if(m>1)pi*=labs(ilsp[1]-wi);
+    else pi<<=14; /* the only coefficient is in qi */
 
     for(j=3;j<m;j+=2){
       if(!(shift=MLOOP_1[(pi|qi)>>25]))
@@ -216,14 +217,16 @@ void vorbis_lsp_to_curve(ogg_int32_t *curve,int *map,int n,int ln,
 
     if(m&1){
       /* odd order filter; slightly assymetric */
-      /* the last coefficient */
-      qi=(qi>>shift)*labs(ilsp[j-1]-wi);
-      pi=(pi>>shift)<<14;
-      qexp+=shift;
+      if(m>1){
+	/* the last coefficient */
+	qi=(qi>>shift)*labs(ilsp[j-1]-wi);
+	pi=(pi>>shift)<<14;
+	qexp+=shift;
 
-      if(!(shift=MLOOP_1[(pi|qi)>>25]))
-	if(!(shift=MLOOP_2[(pi|qi)>>19]))
-	  shift=MLOOP_3[(pi|qi)>>16];
+	if(!(shift=MLOOP_1[(pi|qi)>>25]))
+	  if(!(shift=MLOOP_2[(pi|qi)>>19]))
+	    shift=MLOOP_3[(pi|qi)>>16];
+      }
       
       pi>>=shift;
       qi>>=shift;

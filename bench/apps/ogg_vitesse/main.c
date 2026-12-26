@@ -1,6 +1,6 @@
 /* Vitesse et exactitude de Tremor : transformée seule sur des valeurs au hasard, petits fichiers aux réglages tirés au hasard (voies,
  * tailles de bloc, courbes, couplage, fenêtres mal assorties, son trop fort), puis t.ogg lu par morceaux de toutes tailles. Les sommes
- * attendues viennent de la version d'avant. */
+ * attendues viennent de la version d'avant, sauf pour ordre_un.ogg, où elle lisait hors d'un tableau. */
 #include "bench.h"
 #include <stdio.h>
 #include <string.h>
@@ -54,6 +54,7 @@ int main(void) {
 		{ "fort.ogg", "Son trop fort, blocs de 512 et 4096", 0x215cab5d },
 		{ "six_voies.ogg", "Six voies, blocs de 128 et 512", 0x43964df7 },
 		{ "longs_blocs.ogg", "Blocs de 256 et 8192", 0x12bd7220 },
+		{ "ordre_un.ogg", "Courbe a un seul coefficient", 0x80f96e8e },
 	};
 	u32 h = 0, i, n, pass, time[2] = { 0, 0 };
 	for(n = 64; n <= 8192; n *= 2)
