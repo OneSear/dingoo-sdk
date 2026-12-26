@@ -739,31 +739,26 @@ static void _Eff_position_u16lsb_c6(int chan, void *stream, int len, void *udata
 
 static void _Eff_position_s16lsb(int chan, void *stream, int len, void *udata)
 {
-    /* 16 signed bits (lsb) * 2 channels. */
+    /* 16 signed bits (lsb) * 2 channels, or 1. This is the format of the
+       console, which has no floating point unit: 65536 stands for 1.0. */
     volatile position_args *args = (volatile position_args *) udata;
     Sint16 *ptr = (Sint16 *) stream;
+    int left = (args->left_u8 * args->distance_u8 * 65536u + 65024) / 65025;
+    int right = (args->right_u8 * args->distance_u8 * 65536u + 65024) / 65025;
+    int swap = (args->room_angle == 180);
     int i;
 
-#if 0
-    if (len % (sizeof(Sint16) * 2)) {
-	    fprintf(stderr,"Not an even number of frames! len=%d\n", len);
-	    return;
+    for (i = len / (sizeof (Sint16) * 2); i > 0; i--) {
+        int swapl = (Sint16) SDL_SwapLE16(ptr[0]) * left / 65536;
+        int swapr = (Sint16) SDL_SwapLE16(ptr[1]) * right / 65536;
+        ptr[swap] = (Sint16) SDL_SwapLE16(swapl);
+        ptr[!swap] = (Sint16) SDL_SwapLE16(swapr);
+        ptr += 2;
     }
-#endif
 
-    for (i = 0; i < len; i += sizeof (Sint16) * 2) {
-        Sint16 swapl = (Sint16) ((((float) (Sint16) SDL_SwapLE16(*(ptr+0))) *
-                                    args->left_f) * args->distance_f);
-        Sint16 swapr = (Sint16) ((((float) (Sint16) SDL_SwapLE16(*(ptr+1))) *
-                                    args->right_f) * args->distance_f);
-	if (args->room_angle == 180) {
-        	*(ptr++) = (Sint16) SDL_SwapLE16(swapr);
-        	*(ptr++) = (Sint16) SDL_SwapLE16(swapl);
-	}
-	else {
-        	*(ptr++) = (Sint16) SDL_SwapLE16(swapl);
-        	*(ptr++) = (Sint16) SDL_SwapLE16(swapr);
-	}
+    /* last sample of a mono sound */
+    if (len & sizeof (Sint16)) {
+        *ptr = (Sint16) SDL_SwapLE16((Sint16) SDL_SwapLE16(*ptr) * left / 65536);
     }
 }
 static void _Eff_position_s16lsb_c4(int chan, void *stream, int len, void *udata)
@@ -1546,7 +1541,9 @@ int Mix_SetPosition(int channel, Sint16 angle, Uint8 distance)
     if (f == NULL)
         return(0);
 
-    angle = SDL_abs(angle) % 360;  /* make angle between 0 and 359. */
+    angle %= 360;  /* make angle between 0 and 359. */
+    if (angle < 0)
+        angle += 360;
 
     SDL_LockAudio();
     args = get_position_arg(channel);
