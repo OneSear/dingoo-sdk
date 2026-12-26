@@ -18,7 +18,8 @@
 												forward = !forward; \
 												playpos -= incval; \
 											} else \
-											playpos -= loop_end - loop_start; \
+											do playpos -= loop_end - loop_start; \
+											while (playpos >= loop_end); \
 									} else \
 									{ \
 										playpos = loop_end; \
@@ -29,7 +30,7 @@
 					} else \
 					{ \
 						playpos -= incval; \
-						if (/*playpos <= loop_start*/playpos - loop_start <= incval) \
+						if ((s32)(playpos - loop_start) <= (s32)incval) \
 							{ \
 								if (looped) \
 									{ \
@@ -209,7 +210,7 @@ int mix_s8m_to_s32m_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 
   MIXER_TYPE incval = vinfo->incval;
   MIXER_TYPE loop_end = ((MIXER_TYPE)vinfo->sampleInfo->loop_end) << MIXER_SHIFT;
   MIXER_TYPE loop_start = ((MIXER_TYPE)vinfo->sampleInfo->loop_start) << MIXER_SHIFT;
-  BOOL looped = vinfo->sampleInfo->looped;
+  BOOL looped = vinfo->sampleInfo->looped && loop_start < loop_end;
   BOOL forward = vinfo->forward;
   BOOL pingpong = vinfo->sampleInfo->pingpong;
   s8 *sampledata = vinfo->sampleInfo->sampledata;
@@ -241,7 +242,7 @@ int mix_s16m_to_s32m_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8
   MIXER_TYPE incval = vinfo->incval;
   MIXER_TYPE loop_end = ((MIXER_TYPE)vinfo->sampleInfo->loop_end) << MIXER_SHIFT;
   MIXER_TYPE loop_start = ((MIXER_TYPE)vinfo->sampleInfo->loop_start) << MIXER_SHIFT;
-  BOOL looped = vinfo->sampleInfo->looped;
+  BOOL looped = vinfo->sampleInfo->looped && loop_start < loop_end;
   BOOL forward = vinfo->forward;
   BOOL pingpong = vinfo->sampleInfo->pingpong;
   s16 *sampledata = vinfo->sampleInfo->sampledata;
@@ -274,7 +275,7 @@ int mix_s8m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 
   MIXER_TYPE incval = vinfo->incval;
   MIXER_TYPE loop_end = ((MIXER_TYPE)vinfo->sampleInfo->loop_end) << MIXER_SHIFT;
   MIXER_TYPE loop_start = ((MIXER_TYPE)vinfo->sampleInfo->loop_start) << MIXER_SHIFT;
-  BOOL looped = vinfo->sampleInfo->looped;
+  BOOL looped = vinfo->sampleInfo->looped && loop_start < loop_end;
   BOOL forward = vinfo->forward;
   BOOL pingpong = vinfo->sampleInfo->pingpong;
   s8 * sampledata = vinfo->sampleInfo->sampledata;
@@ -369,7 +370,7 @@ int mix_s16m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8
   MIXER_TYPE incval = vinfo->incval;
   MIXER_TYPE loop_end = ((MIXER_TYPE)vinfo->sampleInfo->loop_end) << MIXER_SHIFT;
   MIXER_TYPE loop_start = ((MIXER_TYPE)vinfo->sampleInfo->loop_start) << MIXER_SHIFT;
-  BOOL looped = vinfo->sampleInfo->looped;
+  BOOL looped = vinfo->sampleInfo->looped && loop_start < loop_end;
   BOOL forward = vinfo->forward;
   BOOL pingpong = vinfo->sampleInfo->pingpong;
   s16 * sampledata = vinfo->sampleInfo->sampledata;

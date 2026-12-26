@@ -83,7 +83,7 @@ static void *loadFile(const char *fname, int *filelength) {
     return NULL;
   }
 
-  fread(file, 1, *filelength, fhandle);
+  (*filelength) = fread(file, 1, *filelength, fhandle);
   fclose(fhandle);
 
   return file;
@@ -230,10 +230,14 @@ void MODFILE_Start(MODFILE *mod) {
   if (mod == NULL)
     return;
 
-  mod->speed = mod->start_speed;
-  MODFILE_SetBPM(mod, mod->start_tempo);
+  MODFILE_Stop(mod);
+
+  mod->speed = mod->start_speed != 0 ? mod->start_speed : 6;
+  MODFILE_SetBPM(mod, mod->start_tempo >= 32 ? mod->start_tempo : 125);
   mod->pattern_line = 0;
   mod->play_position = 0;
+  if (mod->songlength > 0)
+    MODFILE_SetPosition(mod, 0, 0);
 
   mod->patterndelay = 0;
   mod->samplescounter = 0;
@@ -254,22 +258,20 @@ void MODFILE_Start(MODFILE *mod) {
   for (i = 0; i < MODPLAY_MAX_CHANNELS; i++) {
 
     int c;
+    BOOL enabled = mod->channels[i].voiceInfo.enabled;
+    u8 panning = mod->channels[i].default_panning;
 
-    mod->channels[i].voiceInfo.playing = FALSE;
+    memset(&mod->channels[i], 0, sizeof(MOD_Channel));
+    mod->channels[i].voiceInfo.enabled = enabled;
     mod->channels[i].voiceInfo.volume = 64;
-    mod->channels[i].last_instrument = 0;
 
     for (c = 0; c < MODPLAY_NUM_COMMANDS; c++) {
 
       mod->channels[i].effects[c].cur_effect = 255;
       mod->channels[i].effects[c].cur_operand = 255;
-      mod->channels[i].effects[c].vibrato_wave = 0;
-      mod->channels[i].effects[c].tremolo_wave = 0;
-      mod->channels[i].effects[c].tremolo_sintabpos = 0;
-      mod->channels[i].effects[c].vibrato_sintabpos = 0;
     }
 
-    mod->channels[i].voiceInfo.panning = mod->channels[i].default_panning;
+    mod->channels[i].voiceInfo.panning = mod->channels[i].default_panning = panning;
   }
   mod->playing = TRUE;
 }
@@ -316,6 +318,14 @@ void MODFILE_Player(MODFILE *mod) {
   int mixflags;
   u32 retval = 0;
   u8 *buf8 = (u8*)mod->mixingbuf;
+
+  if (!mod->playing || mod->patterns == NULL || mod->tempmixbuf == NULL || mod->samplespertick <= 0) {
+
+    /* Nothing to play (no file, no memory...): silence */
+    memset(mod->mixingbuf, mod->bits != 0 && !mod->mixsigned ? 0x80 : 0, mod->mixingbuflen);
+    mod->notebeats = 0;
+    return;
+  }
 
   if (mod->mixchannels == 2)
     len >>= 1;
@@ -391,9 +401,6 @@ void MODFILE_Free(MODFILE *mod) {
   if (mod == NULL)
     return;
 
-  if (!mod->set)
-    return;
-
   /* Free patterns */
   if (mod->patterns != NULL) {
 
@@ -450,6 +457,11 @@ void MODFILE_Free(MODFILE *mod) {
     free(mod->patternLengths);
     mod->patternLengths = NULL;
   }
+
+  /* The channels still point to the instruments */
+  memset(mod->channels, 0, sizeof(mod->channels));
+  mod->nSFXChannels = 0;
+  mod->songlength = 0;
 
   mod->set = FALSE;
 }
@@ -508,11 +520,9 @@ void MODFILE_SetFormat(MODFILE *mod, int freq, int channels, int bits, BOOL mixs
 
   if (mod->playing) {
 
-    if (mod->tempmixbuf != NULL) {
-
+    if (mod->tempmixbuf != NULL)
       free(mod->tempmixbuf);
-      mod->tempmixbuf = malloc(MODFILE_BPM2SamplesPerTick(mod,32) * sizeof(s32) * 2);
-    }
+    mod->tempmixbuf = malloc(MODFILE_BPM2SamplesPerTick(mod,32) * sizeof(s32) * 2);
     MODFILE_SetBPM(mod, mod->bpm);
   }
 }
@@ -533,7 +543,6 @@ int MODFILE_AllocSFXChannels(MODFILE *mod, int nChannels) {
   for (i = mod->nChannels; i < mod->nChannels + mod->nSFXChannels; i++) {
 
     mod->channels[i].voiceInfo.enabled = TRUE;
-    printf("%d\n", i);
   }
 
   return 0;
@@ -618,6 +627,9 @@ void MODFILE_TriggerSFX(MODFILE *mod, MOD_Instrument *instr, int channel, u8 not
   if (sem >= 12)
     return;
 
+  if (instr->samples[note] == NULL)
+    return;
+
   sfxchan = mod->nChannels + channel;
 
   mod->channels[sfxchan].voiceInfo.playpos = 0;
@@ -647,4 +659,6 @@ void MODFILE_TriggerSFX(MODFILE *mod, MOD_Instrument *instr, int channel, u8 not
   mod->channels[sfxchan].voiceInfo.playing = TRUE;
 
   mod->channels[sfxchan].voiceInfo.panning = 128;
+  mod->channels[sfxchan].voiceInfo.envVolume = 64;
+  mod->channels[sfxchan].voiceInfo.envPanning = 32;
 }

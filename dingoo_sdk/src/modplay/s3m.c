@@ -76,13 +76,17 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
   s3m->nPatterns  = s3mfile[ofs++];
   s3m->nPatterns |= s3mfile[ofs++] << 8;
 
+  if (s3mlength < 0x60 + s3m->songlength + 2 * (s3m->nInstruments + s3m->nPatterns))
+    return -1;
+
   /* 26 */
   s3m->st2_vibrato      = (s3mfile[ofs] & 0x02) != 0;
   s3m->st2_tempo        = (s3mfile[ofs] & 0x04) != 0;
   s3m->amiga_sliding    = (s3mfile[ofs] & 0x08) != 0;
   s3m->optimize_vols    = (s3mfile[ofs] & 0x10) != 0;
   s3m->amiga_boundaries = (s3mfile[ofs] & 0x20) != 0;
-  s3m->enable_sfx       = (s3mfile[ofs] & 0x40) != 0; /* Fast volume slides */
+  s3m->enable_sfx       = (s3mfile[ofs] & 0x40) != 0 || /* Fast volume slides */
+			  (s3mfile[ofs + 2] == 0x00 && s3mfile[ofs + 3] == 0x13); /* Always in version 3.00 */
   ofs += 2;
 
   /* 28 */
@@ -132,11 +136,17 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       s3m->channels[remapChannels[i]].default_panning = s3mfile[ofs] < 8 ? 86 : 167;
     }
   }
+  s3m->channels[s3m->nChannels].voiceInfo.enabled = TRUE;
   s3m->nChannels++; /* Global FX channel */
 
   /* 60 */
-  memcpy(s3m->playlist, &s3mfile[ofs], s3m->songlength);
+  for (i = 0; i < s3m->songlength && i < 256 && s3mfile[ofs + i] != 255; i++)
+    s3m->playlist[i] = s3mfile[ofs + i];
   ofs += s3m->songlength;
+  s3m->songlength = i; /* 255 is the end of the song */
+  s3m->restart_position = 0;
+  if (!MODFILE_CheckOrders(s3m))
+    return -1;
 
   /* Parapointers to intruments */
   /*  s3m->instruments = malloc(s3m->nInstruments * sizeof(MOD_Instrument));*/
@@ -153,7 +163,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
     s3m->instruments[i].volumeFade = 32767;
     /* 0 */
     /*    s3m->instruments[i].adlib = s3mfile[instrPointer++] != 1;*/
-    if (/*!s3m->instruments[i].adlib*/s3mfile[instrPointer++] == 1) {
+    if (instrPointer + 0x50 <= s3mlength && /*!s3m->instruments[i].adlib*/s3mfile[instrPointer++] == 1) {
 
       int sampleseg;
       int j;
@@ -178,7 +188,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       s3m->samples[i].sampleInfo.length = s3mfile[instrPointer] |
 	(s3mfile[instrPointer + 1] << 8) |
 	(s3mfile[instrPointer + 2] << 16) |
-	(s3mfile[instrPointer + 2] << 24);
+	(s3mfile[instrPointer + 3] << 24);
       instrPointer += 4;
 
       /* 14 */
@@ -196,7 +206,8 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       instrPointer += 4;
 
       /* 1c */
-      s3m->samples[i].default_volume = s3mfile[instrPointer++];
+      s3m->samples[i].default_volume = s3mfile[instrPointer] < 64 ? s3mfile[instrPointer] : 64;
+      instrPointer++;
 
       /* 1d */
       instrPointer++;
@@ -212,12 +223,13 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       s3m->samples[i].sampleInfo.pingpong = FALSE;
       instrPointer++;
 
-      if (!s3m->samples[i].sampleInfo.looped) {
-
-	s3m->samples[i].sampleInfo.loop_start =
-	  s3m->samples[i].sampleInfo.loop_end =
-	  s3m->samples[i].sampleInfo.length - 1;
-      }
+      /* The end of the sample can be missing */
+      temp = sampleseg < s3mlength ? s3mlength - sampleseg : 0;
+      if (s3m->samples[i].sampleInfo.bit_16)
+	temp /= 2;
+      if (s3m->samples[i].sampleInfo.length > temp)
+	s3m->samples[i].sampleInfo.length = temp;
+      MODFILE_CheckLoop(&s3m->samples[i].sampleInfo);
 
       /* 20 */
       s3m->samples[i].default_middle_c = s3m->samples[i].middle_c =
@@ -246,6 +258,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       /* 4c */
       if (memcmp(&s3mfile[instrPointer], "SCRS", 4) != 0) {
 
+	MODFILE_Free(s3m);
 	return -1;
       }
 
@@ -264,6 +277,9 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       /* Copy sample data */
       temp = s3m->samples[i].sampleInfo.length *
 	(s3m->samples[i].sampleInfo.bit_16 || s3m->samples[i].sampleInfo.stereo ? 2 : 1);
+
+      if (temp == 0)
+	continue;
 
       /*      s3m->samples[i].sampleInfo.sampledata = malloc(temp);*/
       SAFE_MALLOC(s3m->samples[i].sampleInfo.sampledata, temp);
@@ -311,7 +327,6 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
   for (i = 0; i < s3m->nPatterns; i++, ofs += 2) {
 
     int pattPointer = (s3mfile[ofs] | s3mfile[ofs + 1] << 8) << 4;
-    int pattPackedLen;
     int destChannel;
     int destLine;
 
@@ -320,8 +335,9 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
     SAFE_MALLOC(s3m->patterns[i], sizeof(MOD_Note) * s3m->nChannels * 64);
     memset(s3m->patterns[i], 255, sizeof(MOD_Note) * s3m->nChannels * 64);
 
-    pattPackedLen = s3mfile[pattPointer] |
-      (s3mfile[pattPointer + 1] << 8);
+    if (pattPointer == 0) /* Empty pattern */
+      continue;
+
     pattPointer += 2;
 
     destChannel = destLine = 0;
@@ -329,7 +345,10 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
     while (1) {
 
       int dest;
-      u8 compByte = s3mfile[pattPointer++];
+      u8 compByte = pattPointer < s3mlength ? s3mfile[pattPointer++] : 0;
+
+      if (pattPointer + (compByte & 32 ? 2 : 0) + (compByte & 64 ? 1 : 0) + (compByte & 128 ? 2 : 0) > s3mlength)
+	compByte = 0; /* The end of the pattern is missing */
 
       if (compByte == 0) {
 
@@ -371,15 +390,16 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
 			  				break;
 
 			  			case 'B' - 'A' + 1: /* Jump To Order xy */
-								s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1].effect[0] = EFFECT_STb0;
-								s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1].operand[0] = operand;
+								MODFILE_SetJump(&s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1], EFFECT_STb0, operand);
 	  						effect = EFFECT_NONE;
 	  						operand = 0;
 			  				break;
 			  				
 			  			case 'C' - 'A' + 1: /* Break Pattern */
-								s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1].effect[0] = EFFECT_STd0;
-								s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1].operand[0] = operand;
+								operand = ((operand >> 4) * 10) + (operand & 0x0f);
+								if (operand >= 64)
+									operand = 0;
+								MODFILE_SetJump(&s3m->patterns[i][(destLine * s3m->nChannels) + s3m->nChannels - 1], EFFECT_STd0, operand);
 	  						effect = EFFECT_NONE;
 	  						operand = 0;
 			  				break;
@@ -405,7 +425,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
 			  				break;
 			  			
 			  			case 'I' - 'A' + 1: /* Tremor */
-			  				effect = EFFECT_NONE;
+			  				effect = EFFECT_S3Mi0;
 			  				break;
 			  			
 			  			case 'J' - 'A' + 1: /* Arpeggio */
@@ -465,13 +485,13 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
 				  					break;
 				  				
 				  				case 0x0c: /* Note Cut */
-										effect = EFFECT_STec;
 										operand = operand & 0x0f;
+										effect = operand != 0 ? EFFECT_STec : EFFECT_NONE;
 				  					break;
 				  				
 				  				case 0x0d: /* Note Delay */
 				  					effect = EFFECT_STed;
-				  					operand = operand & 0x0f;
+				  					operand = operand & 0x0f ? operand & 0x0f : 255; /* SD0: never */
 				  					break;
 
 				  				case 0x0e: /* Pattern Delay */

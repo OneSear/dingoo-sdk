@@ -63,11 +63,12 @@ int main(int argc, char** argv) {
 	gfx_init(main_display);
 
   modplay_init(&mod);
-  modplay_loadmod("test.mod", &mod);
+  bool loaded = modplay_loadmod("test.mod", &mod);
   
-	mtaudio_init(sound_thread,22050);
+	if(loaded)
+		mtaudio_init(sound_thread,22050);
 
-	gfx_render_target_clear(gfx_color_rgb(0x00, 0x00, 0x00));
+	gfx_render_target_clear(loaded ? COLOR_BLACK : COLOR_RED); // Red: test.mod could not be read.
 	draw_sine_wave(0x00010000);
 	gfx_render_target_swap();
 
@@ -82,9 +83,12 @@ int main(int argc, char** argv) {
 		control_poll();
 		if(control_check(CONTROL_BUTTON_START).pressed)
 			break;
+
+		OSTimeDly(1); // Leaves the processor to the sound.
 	}
 
-	mtaudio_term();
+	if(loaded)
+		mtaudio_term();
 
   modplay_term(&mod);
 

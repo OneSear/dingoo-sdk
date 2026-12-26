@@ -69,32 +69,82 @@ static const struct {
 };
 
 
-static int getSamplesSize(MODFILE *mod) {
-	
-	int i, s;
-	
-	for (i = s = 0; i < mod->nSamples; i++)
-		s += mod->samples[i].sampleInfo.length;
-	
-	return s;
+/* Note of an Amiga period, the nearest one if exact is FALSE. 0xff if there
+   is none. The periods are sorted, except the last seven. */
+static u8 findNote(u16 period, BOOL exact) {
+
+  int a = 0, b = NUM_AMIGA_FREQS - 8, i;
+
+  if (period == 0)
+    return 0xff;
+
+  while (a < b) { /* Last one >= period */
+
+    i = (a + b + 1) >> 1;
+    if (s3m_amiga2st3[i].amigafreq >= period)
+      a = i;
+    else
+      b = i - 1;
+  }
+  if (s3m_amiga2st3[a].amigafreq == period)
+    return s3m_amiga2st3[a].st3note;
+
+  for (i = NUM_AMIGA_FREQS - 7; i < NUM_AMIGA_FREQS; i++) {
+
+    if (s3m_amiga2st3[i].amigafreq == period)
+      return s3m_amiga2st3[i].st3note;
+  }
+
+  if (exact)
+    return 0xff;
+
+  if (a < NUM_AMIGA_FREQS - 8 &&
+      s3m_amiga2st3[a].amigafreq - period > period - s3m_amiga2st3[a + 1].amigafreq)
+    a++;
+
+  return s3m_amiga2st3[a].st3note;
 }
 
-static int calcNumOfPatterns(MODFILE *mod, int modlength) {
+/* Number of channels of a tag, 0 if it is unknown: old file with 15 instruments */
+static int getNumChannels(u8 *tag) {
+
+  int n = 0;
+
+  if ( (memcmp(tag, "M.K.", 4) == 0) ||
+       (memcmp(tag, "M!K!", 4) == 0) ||
+       (memcmp(tag, "FLT4", 4) == 0) )
+    return 4;
+
+  if (tag[0] >= '0' && tag[0] <= '9') {
+
+    if (memcmp(&tag[1], "CHN", 3) == 0)
+      n = tag[0] - '0';
+    else if (tag[1] >= '0' && tag[1] <= '9' && memcmp(&tag[2], "CH", 2) == 0)
+      n = (tag[0] - '0') * 10 + tag[1] - '0';
+  }
+
+  return n < MODPLAY_MAX_CHANNELS ? n : 0;
+}
+
+/* Number of patterns of a file, whose song is at ofs */
+static int calcNumOfPatterns(u8 *modfile, int modlength, int ofs, int nInstruments, int nChannels) {
 
 	int n1, n2;
 	int i;
-	int patternsSize = 256 * (mod->nChannels - 1);
+	int patternsSize = 256 * nChannels;
 	
-  for (i = n1 = 0; i < mod->songlength; i++) {
+  for (i = n1 = 0; i < modfile[ofs] && i < 128; i++) {
 
-    if (mod->playlist[i] > n1)
-      n1 = mod->playlist[i];
+    if (modfile[ofs + 2 + i] > n1)
+      n1 = modfile[ofs + 2 + i];
   }
   n1++;
 
-  n2 = modlength - getSamplesSize(mod) - 1084;
+  n2 = modlength - ofs - 130 - (nInstruments != 15 ? 4 : 0);
+  for (i = 0; i < nInstruments; i++)
+    n2 -= ((modfile[42 + i * 30] << 8) | modfile[43 + i * 30]) * 2;
   
-  return n2 % patternsSize == 0 ? n2 / patternsSize : n1;
+  return n2 % patternsSize == 0 && n2 / patternsSize > n1 ? n2 / patternsSize : n1;
 }
 
 
@@ -119,63 +169,14 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
   int ofs = 0;
   int i;
   int sampledatalen;
-  int retval = 0;
 
-  if (modfile == NULL || mod == NULL)
+  if (!MODFILE_IsMOD(modfile, modlength) || mod == NULL)
     return -1;
 
   mod->nInstruments = 31;
 
-  if ( (memcmp(&modfile[1080], "M.K.", 4) == 0) ||
-       (memcmp(&modfile[1080], "FLT4", 4) == 0) ) {
-
-    mod->nChannels = 4;
-  } else if (memcmp(&modfile[1080], "2CHN", 4) == 0) {
-
-    mod->nChannels = 2;
-  } else if (memcmp(&modfile[1080], "6CHN", 4) == 0) {
-
-    mod->nChannels = 6;
-  } else if (memcmp(&modfile[1080], "8CHN", 4) == 0) {
-
-    mod->nChannels = 8;
-  } else if (memcmp(&modfile[1080], "10CH", 4) == 0) {
-
-    mod->nChannels = 10;
-  } else if (memcmp(&modfile[1080], "12CH", 4) == 0) {
-
-    mod->nChannels = 12;
-  } else if (memcmp(&modfile[1080], "14CH", 4) == 0) {
-
-    mod->nChannels = 14;
-  } else if (memcmp(&modfile[1080], "16CH", 4) == 0) {
-
-    mod->nChannels = 16;
-  } else if (memcmp(&modfile[1080], "18CH", 4) == 0) {
-
-    mod->nChannels = 18;
-  } else if (memcmp(&modfile[1080], "20CH", 4) == 0) {
-
-    mod->nChannels = 20;
-  } else if (memcmp(&modfile[1080], "22CH", 4) == 0) {
-
-    mod->nChannels = 22;
-  } else if (memcmp(&modfile[1080], "24CH", 4) == 0) {
-
-    mod->nChannels = 24;
-  } else if (memcmp(&modfile[1080], "26CH", 4) == 0) {
-
-    mod->nChannels = 26;
-  } else if (memcmp(&modfile[1080], "28CH", 4) == 0) {
-
-    mod->nChannels = 28;
-  } else if (memcmp(&modfile[1080], "30CH", 4) == 0) {
-
-    mod->nChannels = 30;
-  } else if (memcmp(&modfile[1080], "32CH", 4) == 0) {
-
-    mod->nChannels = 32;
-  } else {
+  mod->nChannels = getNumChannels(&modfile[1080]);
+  if (mod->nChannels == 0) {
 
     mod->nInstruments = 15;
     mod->nChannels = 4;
@@ -209,12 +210,13 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
     temp *= 2;
     mod->samples[i].sampleInfo.length = temp;
     /* Fine tune */
-    temp = modfile[ofs++];
+    temp = modfile[ofs++] & 0x0f;
     if (temp > 7) temp -= 16;
     temp += 8;
     mod->samples[i].default_middle_c = s3m_finetunes[temp];
     /* Volume */
-    mod->samples[i].default_volume = modfile[ofs++];
+    mod->samples[i].default_volume = modfile[ofs] < 64 ? modfile[ofs] : 64;
+    ofs++;
     /* Loop start */
     temp  = modfile[ofs++] << 8;
     temp |= modfile[ofs++];
@@ -233,12 +235,8 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
     mod->samples[i].relative_note = 0;
 
     mod->samples[i].sampleInfo.looped = TRUE;
-    if (temp <= 2) {
-
+    if (temp <= 2)
       mod->samples[i].sampleInfo.looped = FALSE;
-      mod->samples[i].sampleInfo.loop_start = mod->samples[i].sampleInfo.loop_end =
-			mod->samples[i].sampleInfo.length - 1;
-    }
 
     /* Define a new instrument */
     strcpy(mod->instruments[i].name, mod->samples[i].name);
@@ -255,9 +253,12 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
   }
 
   /* Song length */
-  mod->songlength = modfile[ofs++];
-  /* CIAA speed */
-  ofs++;
+  mod->songlength = modfile[ofs] < 128 ? modfile[ofs] : 128;
+  /* Restart position. 127 is the value of Protracker, which has none. */
+  mod->restart_position = 0;
+  if (mod->nInstruments != 15 && modfile[ofs + 1] < mod->songlength && modfile[ofs + 1] != 127)
+    mod->restart_position = modfile[ofs + 1];
+  ofs += 2;
   /* Arrangement */
   memcpy(mod->playlist, &modfile[ofs], 128);
   ofs += 128;
@@ -266,7 +267,12 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
     ofs += 4;
 
   /* Calculate number of patterns */
-  mod->nPatterns = calcNumOfPatterns(mod, modlength);
+  mod->nPatterns = calcNumOfPatterns(modfile, modlength, 20 + 30 * mod->nInstruments, mod->nInstruments, mod->nChannels - 1);
+  if (!MODFILE_CheckOrders(mod)) {
+
+    MODFILE_Free(mod);
+    return -1;
+  }
 /*  for (i = mod->nPatterns = 0; i < mod->songlength; i++) {
 
     if (mod->playlist[i] > mod->nPatterns)
@@ -279,6 +285,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
   /*  mod->patterns = malloc(sizeof(MOD_Note*) * mod->nPatterns);
       mod->patternLengths = malloc(sizeof(int) * mod->nPatterns);*/
   SAFE_MALLOC(mod->patterns, sizeof(MOD_Note*) * mod->nPatterns);
+  memset(mod->patterns, 0, sizeof(MOD_Note*) * mod->nPatterns);
   SAFE_MALLOC(mod->patternLengths, sizeof(int) * mod->nPatterns);
 
   for (i = 0; i < mod->nPatterns; i++) {
@@ -320,22 +327,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 	volume = 255;
 
 	/* Convert note */
-	dnote = 0xff;
-	if (note != 0) {
-
-	  for (j = 0; j < NUM_AMIGA_FREQS; j++) {
-
-	    if (s3m_amiga2st3[j].amigafreq == note)
-	      dnote = s3m_amiga2st3[j].st3note;
-	  }
-	}
-
-	if ((dnote == 0xff) && (note != 0)) { /* Note not found */
-
-  	/*fprintf(stderr, "Note not found: %x\n", note);*/
-
-	  retval = 1;
-	}
+	dnote = findNote(note, FALSE);
 
 	/* Convert effect */
 	switch (effect) {
@@ -374,8 +366,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 	    effect = EFFECT_STa0;
 	    break;
 	  case 0x0b:  /* Pattern jump */
-			globalEffect->effect[0] = EFFECT_STb0;
-			globalEffect->operand[0] = operand;
+			MODFILE_SetJump(globalEffect, EFFECT_STb0, operand);
 	  	effect = EFFECT_NONE;
 	  	operand = 0;
 	    break;
@@ -390,15 +381,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 	    if (operand >= 64)
 	      operand = 0;
 
-	    if (globalEffect->effect[0] == EFFECT_STb0) {
-		    
-		    globalEffect->effect[0] = EFFECT_STg0;
-		    globalEffect->operand[1] = operand;
-	    } else {
-		    
-				globalEffect->effect[0] = EFFECT_STd0;
-				globalEffect->operand[0] = operand;
-  		}
+	    MODFILE_SetJump(globalEffect, EFFECT_STd0, operand);
   		effect = EFFECT_NONE;
   		operand = 0;
 	    break;
@@ -424,7 +407,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 					temp = operand & 0x0f;
 					if (temp > 7) temp -= 16;
 						temp += 8;
-					operand = operand & 0x0f;
+					operand = temp;
 					break;
 	      case 0x06:  /* Pattern loop */
 					operand = operand & 0x0f;
@@ -503,14 +486,15 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
     sampledatalen += mod->samples[i].sampleInfo.length;
   }
 
-  if ((sampledatalen + 1084 + (mod->nPatterns * 64 * (mod->nChannels - 1) * 4)) != modlength) {
-
+  if (modlength - sampledatalen > ofs)
     ofs = modlength - sampledatalen;
-  }
 
   for (i = 0; i < mod->nInstruments; i++) {
 
     mod->samples[i].sampleInfo.sampledata = NULL;
+    if (mod->samples[i].sampleInfo.length > modlength - ofs) /* The end is missing */
+      mod->samples[i].sampleInfo.length = modlength - ofs;
+    MODFILE_CheckLoop(&mod->samples[i].sampleInfo);
     if (mod->samples[i].sampleInfo.length != 0) {
 
       /*      mod->samples[i].sampleInfo.sampledata = malloc(mod->samples[i].sampleInfo.length);*/
@@ -532,7 +516,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 
   mod->filetype = MODULE_MOD;
 
-  return retval;
+  return 0;
 }
 
 
@@ -554,21 +538,44 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
  **/
 BOOL MODFILE_IsMOD(u8 *modfile, int modlength) {
 
-  MODFILE temp;
-  int ret;
+  int nInstruments = 31, nChannels, songlength, size, ofs, i;
 
-  if ((modfile == NULL) || (modlength < 1080))
+  if ((modfile == NULL) || (modlength < 1084))
     return FALSE;
 
-  MODFILE_Init(&temp);
+  nChannels = getNumChannels(&modfile[1080]);
+  if (nChannels == 0) {
 
-  if ((ret = MODFILE_SetMOD(modfile, modlength, &temp)) >= 0) {
-
-    temp.set = TRUE;
-    MODFILE_Free(&temp);
+    nInstruments = 15;
+    nChannels = 4;
   }
 
-  return ret == 0;
+  ofs = 20 + 30 * nInstruments;
+  songlength = modfile[ofs];
+  if (songlength == 0)
+    return FALSE;
+
+  size = 256 * nChannels * calcNumOfPatterns(modfile, modlength, ofs, nInstruments, nChannels);
+  ofs += nInstruments != 15 ? 134 : 130;
+  if (ofs + size > modlength)
+    return FALSE;
+
+  /* Without a tag, only the notes tell a module from another file */
+  if (nInstruments == 15) {
+
+    if (songlength > 128)
+      return FALSE;
+
+    for (i = ofs; i < ofs + size; i += 4) {
+
+      int period = ((modfile[i] & 0x0f) << 8) | modfile[i + 1];
+
+      if ((period != 0) && (findNote(period, TRUE) == 0xff))
+	return FALSE;
+    }
+  }
+
+  return TRUE;
 }
 
 

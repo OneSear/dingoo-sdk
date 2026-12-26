@@ -27,6 +27,9 @@
     return -2; \
   }
 
+/* Next byte of a packed pattern, 0 after its end */
+#define NEXT_BYTE() (ppt < pend ? xmfile[ppt++] : 0)
+
 static int xmfinetab[] = {
 
   7893, 7897, 7900, 7904, 7907, 7911, 7915, 7918, 7922, 7925, 7929, 7932, 7936, 7940, 7943, 7947,
@@ -58,6 +61,38 @@ static u32 getu32(u8 *d) {
 static u16 getu16(u8 *d) {
 
   return d[0] | (d[1] << 8);
+}
+
+/* Is a part of the file inside it? */
+static BOOL inFile(u32 ofs, u32 size, u32 xmlength) {
+
+  return ofs <= xmlength && size <= xmlength - ofs;
+}
+
+/* Number of samples of an instrument, -1 if its header is not in the file */
+static int getNumSamples(u8 *xmfile, u32 xmlength, u32 ofs) {
+
+  int n;
+
+  if (!inFile(ofs, 29, xmlength))
+    return -1;
+
+  n = getu16(&xmfile[ofs + 27]);
+  if (n > 96 || (n > 0 && !inFile(ofs, 241, xmlength)))
+    return -1;
+
+  return n;
+}
+
+static u8 convertXMNote(u8 note) {
+
+  if (note == 97) /* A key off */
+    return 0xfe;
+  if (note == 0 || note > 97)
+    return 0xff;
+
+  note--;
+  return ((note / 12) << 4) | (note % 12);
 }
 
 static int xmgetfinefreq(int fine) {
@@ -93,6 +128,16 @@ static void convertXMVolume(u8 v, u16 *e, u8 *o) {
       *o = v & 0x0f;
       break;
 
+    case 0x0a: /* Vibrato speed */
+      *e = EFFECT_XMva;
+      *o = v & 0x0f;
+      break;
+
+    case 0x0b: /* Vibrato */
+      *e = EFFECT_ST40;
+      *o = v & 0x0f;
+      break;
+
     case 0x0c: /* Set panning */
       *e = EFFECT_ST80;
       *o = (v & 0x0f) << 4;
@@ -105,6 +150,11 @@ static void convertXMVolume(u8 v, u16 *e, u8 *o) {
 
     case 0x0e: /* Panning slide right */
       *e = EFFECT_XM19;
+      *o = (v & 0x0f) << 4;
+      break;
+
+    case 0x0f: /* Porta to note */
+      *e = EFFECT_ST30;
       *o = (v & 0x0f) << 4;
       break;
 
@@ -159,9 +209,8 @@ static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8
       *e = EFFECT_XMa0;
       break;
     case 0x0b:  /* Pattern jump */
-			mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1].effect[0] = EFFECT_STb0;
-			mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1].operand[0] = operand;
-	  	effect = EFFECT_NONE;
+			MODFILE_SetJump(&mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1], EFFECT_STb0, operand);
+	  	*e = EFFECT_NONE;
       break;
     case 0x0c:  /* Set volume */
       *e = EFFECT_STc0;
@@ -171,8 +220,9 @@ static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8
       break;
     case 0x0d:  /* Pattern break */
       operand = ((operand >> 4) * 10) + (operand & 0x0f);
-			mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1].effect[0] = EFFECT_STd0;
-			mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1].operand[0] = operand;
+      if (operand >= 64)
+				operand = 0;
+			MODFILE_SetJump(&mod->patterns[pattern][(pline * mod->nChannels) + mod->nChannels - 1], EFFECT_STd0, operand);
 	  	*e = EFFECT_NONE;
       break;
     case 0x0e:
@@ -255,8 +305,17 @@ static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8
     case 0x11: /* Global volume slide */
       *e = EFFECT_XM11;
       break;
+    case 0x14: /* Key off */
+      *e = EFFECT_XM14;
+      break;
     case 0x19:	/* Panning slide */
       *e = EFFECT_XM19;
+      break;
+    case 0x1b: /* Retrig + volume slide */
+      *e = EFFECT_S3Mq0;
+      break;
+    case 0x1d: /* Tremor */
+      *e = EFFECT_S3Mi0;
       break;
     default:
       *e = EFFECT_NONE;
@@ -266,10 +325,11 @@ static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8
 
 int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
-  int ofs = 0;
-  int bak;
-  int headersize;
+  u32 ofs = 0; /* From the file, which can be damaged: see inFile() */
+  u32 bak;
+  u32 headersize;
   int nSamples = 0;
+  int nPatterns;
   int i;
   int sampleOfs;
 
@@ -277,15 +337,19 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
     return -1;
 
   memcpy(xm->songname, &xmfile[17], 20);
-  xm->songname[17] = '\0';
+  xm->songname[20] = '\0';
 
   ofs = 60;
   headersize = getu32(&xmfile[ofs]);
   xm->songlength = getu16(&xmfile[ofs + 4]);
   xm->restart_position = getu16(&xmfile[ofs + 6]);
+  if (xm->songlength > 256)
+    xm->songlength = 256;
   xm->nChannels = getu16(&xmfile[ofs + 8]);
+  if (xm->nChannels == 0 || xm->nChannels >= MODPLAY_MAX_CHANNELS)
+    return -1;
   xm->nChannels++;
-    xm->nPatterns = getu16(&xmfile[ofs + 10]);
+    nPatterns = xm->nPatterns = getu16(&xmfile[ofs + 10]);
   xm->nInstruments = getu16(&xmfile[ofs + 12]);
   if (getu16(&xmfile[ofs + 14]) & 1)
     xm->period_type = 1;
@@ -295,22 +359,46 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
   xm->start_speed = getu16(&xmfile[ofs + 16]);
   memcpy(xm->playlist, &xmfile[ofs + 20], 256);
 
+  /* A position without pattern plays one more pattern, an empty one */
+  for (i = 0; i < xm->songlength; i++) {
+
+    if (xm->playlist[i] >= nPatterns) {
+
+      xm->playlist[i] = nPatterns;
+      xm->nPatterns = nPatterns + 1;
+    }
+  }
+  if (!MODFILE_CheckOrders(xm))
+    return -1;
+
   ofs += headersize;
 
   /* Load patterns */
   SAFE_MALLOC(xm->patterns, sizeof(MOD_Note*) * xm->nPatterns);
+  memset(xm->patterns, 0, sizeof(MOD_Note*) * xm->nPatterns);
   SAFE_MALLOC(xm->patternLengths, sizeof(int) * xm->nPatterns);
   /*  xm->patterns = malloc(sizeof(MOD_Note*) * xm->nPatterns);
       xm->patternLengths = malloc(sizeof(int) * xm->nPatterns);*/
 
   for (i = 0; i < xm->nPatterns; i++) {
 
-    int packedSize;
+    int packedSize = 0;
 
-    headersize = getu32(&xmfile[ofs]);
-    xm->patternLengths[i] = getu16(&xmfile[ofs + 5]);
-    packedSize = getu16(&xmfile[ofs + 7]);
-    ofs += headersize;
+    xm->patternLengths[i] = 0;
+    if (i < nPatterns) {
+
+      if (!inFile(ofs, 9, xmlength)) {
+
+				MODFILE_Free(xm);
+				return -1;
+      }
+      headersize = getu32(&xmfile[ofs]);
+      xm->patternLengths[i] = getu16(&xmfile[ofs + 5]);
+      packedSize = getu16(&xmfile[ofs + 7]);
+      ofs += headersize;
+    }
+    if (xm->patternLengths[i] == 0)
+      xm->patternLengths[i] = 64;
 
     SAFE_MALLOC(xm->patterns[i], xm->patternLengths[i] * xm->nChannels * sizeof(MOD_Note));
     /*    xm->patterns[i] = malloc(xm->patternLengths[i] * xm->nChannels * sizeof(MOD_Note));*/
@@ -318,7 +406,8 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
     if (packedSize != 0) { /* There is patterndata */
 
-      int ppt = ofs;
+      u32 ppt = ofs;
+      u32 pend = inFile(ofs, packedSize, xmlength) ? ofs + packedSize : xmlength;
       int pline, pchannel;
 
       for (pline = 0; pline < xm->patternLengths[i]; pline++) {
@@ -327,33 +416,24 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
 	  			MOD_Note *destNote = &xm->patterns[i][(pline * xm->nChannels) + pchannel];
 
-	  			if (xmfile[ppt] & 0x80) { /* A packed note */
+	  			if (ppt < pend && (xmfile[ppt] & 0x80)) { /* A packed note */
 
-	    			u8 t = xmfile[ppt++];
+	    			u8 t = NEXT_BYTE();
 	    			u8 effect = 0x00;
 	    			u8 operand = 0x00;
 
 	    			if (t & 1) {
 
-	      			u8 note = xmfile[ppt++];
-
-	      			if (note == 97) { /* A key off */
-
-								destNote->note = 0xfe;
-	      			} else {
-
-								note--;
-								destNote->note = ((note / 12) << 4) | (note % 12);
-	      			}
+	      			destNote->note = convertXMNote(NEXT_BYTE());
 	    			}
 	    			if (t & 2) {
 
-	      			u8 instrument = xmfile[ppt++];
+	      			u8 instrument = NEXT_BYTE();
 	      			destNote->instrument = instrument;
 	    			}
 	    			if (t & 4) {
 
-	      			u8 volume = xmfile[ppt++];
+	      			u8 volume = NEXT_BYTE();
 	      			if (volume == 0)
 	      				destNote->volume = 0xff;
 	      			else
@@ -368,11 +448,11 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	    			}
 	    			if (t & 8) {
 
-	      			effect = xmfile[ppt++];
+	      			effect = NEXT_BYTE();
 	    			}
 	    			if (t & 16) {
 
-	      			operand = xmfile[ppt++];
+	      			operand = NEXT_BYTE();
 	    			}
 
 	    			convertXMEffects(xm, i, pline, effect, operand, &destNote->effect[1], &destNote->operand[1]);
@@ -382,20 +462,11 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	    			u8 t;
 	    			u8 t2;
 
-	    			t = xmfile[ppt++];
+	    			destNote->note = convertXMNote(NEXT_BYTE());
 
-	    			if (t == 97) { /* A key off */
+	    			destNote->instrument = NEXT_BYTE();
 
-	      			destNote->note = 0xfe;
-	    			} else {
-
-	      			t--;
-	      			destNote->note = ((t / 12) << 4) | (t % 12);
-	    			}
-
-	    			destNote->instrument = xmfile[ppt++];
-
-	    			t = xmfile[ppt++];
+	    			t = NEXT_BYTE();
       			if (t == 0)
       				destNote->volume = 0xff;
       			else
@@ -408,8 +479,8 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	      			destNote->volume = t - 0x10;
       			}
 
-	    			t = xmfile[ppt++];
-	    			t2 = xmfile[ppt++];
+	    			t = NEXT_BYTE();
+	    			t2 = NEXT_BYTE();
 	    			convertXMEffects(xm, i, pline, t, t2, &destNote->effect[1], &destNote->operand[1]);
 	  			}
 				}
@@ -423,12 +494,17 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
   nSamples = 0;
   for (i = 0; i < xm->nInstruments; i++) {
 
-    int sheadersize = 0;
+    u32 sheadersize = 0;
     int samplesininstr;
-    int sampledatasize = 0;
+    u32 sampledatasize = 0;
 
+    samplesininstr = getNumSamples(xmfile, xmlength, ofs);
+    if (samplesininstr < 0) {
+
+      xm->nInstruments = i; /* The others are not in the file */
+      break;
+    }
     headersize = getu32(&xmfile[ofs]);
-    samplesininstr = getu16(&xmfile[ofs + 27]);
 
     if (samplesininstr > 0)
       sheadersize = getu32(&xmfile[ofs + 29]);
@@ -443,7 +519,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
       for (j = 0; j < samplesininstr; j++) {
 
-	int ssize = getu32(&xmfile[ofs + 0]);
+	u32 ssize = inFile(ofs, 40, xmlength) ? getu32(&xmfile[ofs + 0]) : 0;
 	sampledatasize += ssize;
 	/*	if (ssize == 0)
 		nSamples--;*/
@@ -459,17 +535,17 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
   /* Load instruments */
   /*  xm->samples = malloc(xm->nSamples * sizeof(MOD_Sample));*/
-  SAFE_MALLOC(xm->samples, xm->nSamples * sizeof(MOD_Sample));
+  SAFE_MALLOC(xm->samples, (xm->nSamples + 1) * sizeof(MOD_Sample)); /* Never 0 byte */
   memset(xm->samples, 0, xm->nSamples * sizeof(MOD_Sample));
   /*  xm->instruments = malloc(xm->nInstruments * sizeof(MOD_Instrument));*/
-  SAFE_MALLOC(xm->instruments, xm->nInstruments * sizeof(MOD_Instrument));
+  SAFE_MALLOC(xm->instruments, (xm->nInstruments + 1) * sizeof(MOD_Instrument));
   memset(xm->instruments, 0, xm->nInstruments * sizeof(MOD_Instrument));
 
   sampleOfs = 0;
 
   for (i = 0; i < xm->nInstruments; i++) {
 
-    int sheadersize = 0;
+    u32 sheadersize = 0;
     int samplesininstr;
     int j;
 
@@ -502,14 +578,15 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
 				u8 dnote = ((j / 12) << 4) | (j % 12);
 
-				xm->instruments[i].samples[dnote] = &xm->samples[(int)(unsigned int)xmfile[ofs + 33 + j] + sampleOfs];
+				if (xmfile[ofs + 33 + j] < samplesininstr)
+	  			xm->instruments[i].samples[dnote] = &xm->samples[(int)(unsigned int)xmfile[ofs + 33 + j] + sampleOfs];
       }
 
       /* Volume envelope */
       if ((xmfile[ofs + 233] & 1) && (xmfile[ofs + 225] > 0)) {
 
 				xm->instruments[i].envVolume.enabled = TRUE;
-				xm->instruments[i].envVolume.numPoints = xmfile[ofs + 225];
+				xm->instruments[i].envVolume.numPoints = xmfile[ofs + 225] < 12 ? xmfile[ofs + 225] : 12;
 
 				/* Looping */
 				if (xmfile[ofs + 233] & 4) {
@@ -532,7 +609,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 				}
 
 				/* Envelope points */
-				xm->instruments[i].envVolume.envPoints = malloc(sizeof(EnvPoint) * (int)xm->instruments[i].envVolume.numPoints);
+				SAFE_MALLOC(xm->instruments[i].envVolume.envPoints, sizeof(EnvPoint) * (int)xm->instruments[i].envVolume.numPoints);
 				for (j = 0; j < xm->instruments[i].envVolume.numPoints; j++) {
 
 	  			xm->instruments[i].envVolume.envPoints[j].x = getu16(&xmfile[ofs + 129 + (j * 4)]);
@@ -547,7 +624,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
       if ((xmfile[ofs + 234] & 1) && (xmfile[ofs + 226] > 0)) {
 
 				xm->instruments[i].envPanning.enabled = TRUE;
-				xm->instruments[i].envPanning.numPoints = xmfile[ofs + 226];
+				xm->instruments[i].envPanning.numPoints = xmfile[ofs + 226] < 12 ? xmfile[ofs + 226] : 12;
 
 				/* Looping */
 				if (xmfile[ofs + 234] & 4) {
@@ -570,7 +647,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 				}
 
 				/* Envelope points */
-				xm->instruments[i].envPanning.envPoints = malloc(sizeof(EnvPoint) * (int)xm->instruments[i].envPanning.numPoints);
+				SAFE_MALLOC(xm->instruments[i].envPanning.envPoints, sizeof(EnvPoint) * (int)xm->instruments[i].envPanning.numPoints);
 				for (j = 0; j < xm->instruments[i].envPanning.numPoints; j++) {
 
 	  			xm->instruments[i].envPanning.envPoints[j].x = getu16(&xmfile[ofs + 177 + (j * 4)]);
@@ -586,7 +663,14 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
       /* Read sample headers */
       for (j = 0; j < samplesininstr; j++) {
 
-				u8 flag = xmfile[ofs + 14];
+				u8 flag;
+
+				if (!inFile(ofs, 40, xmlength)) {
+
+	  			ofs += sheadersize;
+	  			continue;
+				}
+				flag = xmfile[ofs + 14];
 
 				xm->samples[sampleOfs + j].default_volume = 64;
 				xm->samples[sampleOfs + j].middle_c =
@@ -595,12 +679,12 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
 				xm->samples[sampleOfs + j].panning = xmfile[ofs + 15] >> 2;
 				xm->samples[sampleOfs + j].default_volume =
-	  			xm->samples[sampleOfs + j].volume = xmfile[ofs + 12];
+	  			xm->samples[sampleOfs + j].volume = xmfile[ofs + 12] < 64 ? xmfile[ofs + 12] : 64;
 				memcpy(xm->samples[sampleOfs + j].name, &xmfile[ofs + 18], 22);
 				xm->samples[sampleOfs + j].name[22] = '\0';
 				xm->samples[sampleOfs + j].relative_note = xmfile[ofs + 16];
 
-				xm->samples[sampleOfs + j].sampleInfo.length = getu32(&xmfile[ofs + 0]);
+				xm->samples[sampleOfs + j].sampleInfo.length = getu32(&xmfile[ofs + 0]); /* In bytes for now */
 				xm->samples[sampleOfs + j].sampleInfo.loop_start = getu32(&xmfile[ofs + 4]);
 				xm->samples[sampleOfs + j].sampleInfo.loop_end = getu32(&xmfile[ofs + 8]);
 
@@ -609,7 +693,6 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
 				if (xm->samples[sampleOfs + j].sampleInfo.bit_16) {
 
-	  			xm->samples[sampleOfs + j].sampleInfo.length /= 2;
 	  			xm->samples[sampleOfs + j].sampleInfo.loop_start /= 2;
 	  			xm->samples[sampleOfs + j].sampleInfo.loop_end /= 2;
 				}
@@ -635,16 +718,8 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	  			xm->samples[sampleOfs + j].sampleInfo.pingpong = FALSE;
 				}
 
-				if (xm->samples[sampleOfs + j].sampleInfo.looped) {
-
-	  			xm->samples[sampleOfs + j].sampleInfo.loop_end +=
-	    			xm->samples[sampleOfs + j].sampleInfo.loop_start;
-				} else {
-
-	  			xm->samples[sampleOfs + j].sampleInfo.loop_start =
-	    			xm->samples[sampleOfs + j].sampleInfo.loop_end =
-	    				xm->samples[sampleOfs + j].sampleInfo.length - 1;
-				}
+				xm->samples[sampleOfs + j].sampleInfo.loop_end +=
+	  			xm->samples[sampleOfs + j].sampleInfo.loop_start;
 
 				ofs += sheadersize;
 			} /* for (j = 0; j < samplesininstr; j++) */
@@ -652,9 +727,15 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
       /* Read sample data */
       for (j = 0; j < samplesininstr; j++) {
 
-				if (xm->samples[sampleOfs + j].sampleInfo.length != 0) {
+				u32 size = xm->samples[sampleOfs + j].sampleInfo.length;
+				u32 length = inFile(ofs, size, xmlength) ? size : inFile(ofs, 0, xmlength) ? xmlength - ofs : 0;
 
-	  			u32 length = xm->samples[sampleOfs + j].sampleInfo.length;
+				if (xm->samples[sampleOfs + j].sampleInfo.bit_16)
+	  			length /= 2;
+				xm->samples[sampleOfs + j].sampleInfo.length = length;
+				MODFILE_CheckLoop(&xm->samples[sampleOfs + j].sampleInfo);
+
+				if (length != 0) {
 
 	  			if (xm->samples[sampleOfs + j].sampleInfo.bit_16) {
 
@@ -662,10 +743,9 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	    			s16 old, new;
 	    			u32 k;
 
-	    			d = malloc(length * 2);
+	    			SAFE_MALLOC(d, length * 2);
 	    			memcpy(d, &xmfile[ofs], length * 2);
 	    			xm->samples[sampleOfs + j].sampleInfo.sampledata = d;
-	    			ofs += length * 2;
 
 	    			/* Convert the sampledata */
 	    			old = 0;
@@ -681,10 +761,9 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	    			s8 old, new;
 	    			u32 k;
 
-	    			d = malloc(length);
+	    			SAFE_MALLOC(d, length);
 	    			memcpy(d, &xmfile[ofs], length);
 	    			xm->samples[sampleOfs + j].sampleInfo.sampledata = d;
-	    			ofs += length;
 
 	    			/* Convert the sampledata */
 	    			old = 0;
@@ -696,6 +775,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 	    			}
 	  			}
 				}
+				ofs += size;
       }
 
       sampleOfs += samplesininstr;
@@ -724,7 +804,7 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 
 BOOL MODFILE_IsXM(u8 *xmfile, int xmlength) {
 
-  if ((xmfile == NULL) || (xmlength < 1024))
+  if ((xmfile == NULL) || (xmlength < 336))
     return FALSE;
 
   if (memcmp(&xmfile[0], "Extended Module: ", 17) != 0)

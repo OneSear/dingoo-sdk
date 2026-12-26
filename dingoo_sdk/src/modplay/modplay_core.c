@@ -271,6 +271,78 @@ void MODFILE_SetBPM(MODFILE *mod, int bpm) {
   }
 }
 
+/* Goes to a line of the song. The skipped positions (0xfe and 0xff) are
+   jumped over, the end of the song leads to its restart position. */
+void MODFILE_SetPosition(MODFILE *mod, int position, int line) {
+
+  int restart = mod->restart_position;
+
+  while ((position >= mod->songlength) || (mod->playlist[position] >= 0xfe)) {
+
+    if (position < mod->songlength)
+      position++;
+    else {
+
+      position = restart;
+      restart = 0;
+    }
+  }
+
+  mod->play_position = position;
+  mod->pattern_line = line < mod->patternLengths[mod->playlist[position]] ? line : 0;
+}
+
+/* Adds a position jump or a pattern break to the global effect of a line, which can have both */
+void MODFILE_SetJump(MOD_Note *note, u16 effect, u8 operand) {
+
+  u16 old = note->effect[0];
+
+  if ((effect == EFFECT_STd0) && ((old == EFFECT_STb0) || (old == EFFECT_STg0))) {
+
+    note->effect[0] = EFFECT_STg0;
+    note->operand[1] = operand;
+    return;
+  }
+
+  if ((effect == EFFECT_STb0) && ((old == EFFECT_STd0) || (old == EFFECT_STg0))) {
+
+    if (old == EFFECT_STd0)
+      note->operand[1] = note->operand[0];
+    effect = EFFECT_STg0;
+  }
+
+  note->effect[0] = effect;
+  note->operand[0] = operand;
+}
+
+/* Skips the positions without pattern. Returns FALSE if there is nothing to play. */
+BOOL MODFILE_CheckOrders(MODFILE *mod) {
+
+  BOOL ret = FALSE;
+  int i;
+
+  for (i = 0; i < mod->songlength; i++) {
+
+    if (mod->playlist[i] >= mod->nPatterns)
+      mod->playlist[i] = 0xfe;
+    if (mod->playlist[i] < 0xfe)
+      ret = TRUE;
+  }
+
+  return ret;
+}
+
+/* Keeps the loop of a sample inside its data */
+void MODFILE_CheckLoop(MOD_SAMPLEINFO16 *info) {
+
+  if (info->loop_end > info->length)
+    info->loop_end = info->length;
+  if (info->loop_start >= info->loop_end)
+    info->looped = FALSE;
+  if (!info->looped)
+    info->loop_start = info->loop_end = info->length - 1;
+}
+
 static MOD_Note *MODFILE_GetCurPatternData(MODFILE *mod, int patternline, int channel) {
 
   return &mod->patterns[mod->playlist[mod->play_position]]
@@ -333,17 +405,22 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
   BOOL effect_07h = FALSE,
     effect_0ch = FALSE;
   int c;
+  MOD_Sample *sample = NULL;
 
-  if (instrument - 1 >= mod->nInstruments) {
+  if (instrument == 255 || instrument - 1 >= mod->nInstruments) {
 	  
   	return FALSE;
 	}
   
   if (instrument > 0) {
 	  
-	  if (!mod->instruments[instrument - 1].samples[note]) {
+	  /* Without a note, the volume and the panning are those of the last one */
+	  sample = mod->instruments[instrument - 1].samples[note < 254 ? note : mod->channels[channel].last_note];
+	  if (!sample) {
 		  
-	  	return FALSE;
+	  	if (note != 0xfe)
+	  		return FALSE;
+	  	instrument = 0;
   	}
   }
 /*
@@ -403,7 +480,8 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
                     	mod->channels[channel].sample->middle_c,
                     	mod->channels[channel].sample->finetune);
     	mod->channels[channel].cur_note = dnote;
-  	}
+  	} else
+  		mod->channels[channel].voiceInfo.playing = FALSE;
 
     for (c = 0; c < MODPLAY_NUM_COMMANDS; c++)
       mod->channels[channel].effects[c].vibrato_base = mod->channels[channel].st3_period;
@@ -414,29 +492,23 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
 
 /*    mod->channels[channel].voiceInfo.playpos = 0;*/
 		mod->channels[channel].voiceInfo.panning = mod->channels[channel].default_panning;
-		mod->channels[channel].last_instrument = instrument;
-		mod->channels[channel].instrument = &mod->instruments[instrument - 1];
-		mod->channels[channel].voiceInfo.volume = 64;
+		mod->channels[channel].voiceInfo.volume = sample->default_volume;
+    if (sample->panning <= 64) {
 
-    if (mod->channels[channel].sample != NULL) {
-
-	    u8 tmp;
-	    
-    	mod->channels[channel].voiceInfo.volume = mod->channels[channel].sample->default_volume;
-    	ret = mod->channels[channel].voiceInfo.playing = TRUE;
-    	tmp = mod->channels[channel].sample->panning;
-    	if (tmp <= 64) {
-
-      	mod->channels[channel].voiceInfo.panning = tmp == 64 ? 255 : tmp * 4 ;
-    	}
+      mod->channels[channel].voiceInfo.panning = sample->panning == 64 ? 255 : sample->panning * 4;
   	}
 
-    mod->channels[channel].envVolume.envConfig = &mod->channels[channel].instrument->envVolume;
-    EnvTrigger(&mod->channels[channel].envVolume);
-    mod->channels[channel].envPanning.envConfig = &mod->channels[channel].instrument->envPanning;
-    EnvTrigger(&mod->channels[channel].envPanning);
-    mod->channels[channel].volumeFade = 32768;
-    mod->channels[channel].volumeFadeDec = 0;
+    if (note != 0xfe) {
+
+    	mod->channels[channel].last_instrument = instrument;
+    	mod->channels[channel].instrument = &mod->instruments[instrument - 1];
+    	mod->channels[channel].envVolume.envConfig = &mod->channels[channel].instrument->envVolume;
+    	EnvTrigger(&mod->channels[channel].envVolume);
+    	mod->channels[channel].envPanning.envConfig = &mod->channels[channel].instrument->envPanning;
+    	EnvTrigger(&mod->channels[channel].envPanning);
+    	mod->channels[channel].volumeFade = 32768;
+    	mod->channels[channel].volumeFadeDec = 0;
+    }
   }
 
   if (volume <= 64) {
@@ -551,6 +623,8 @@ u32 MODFILE_Process(MODFILE *mod) {
       
       if (doTrigger) {
         
+	    	MOD_Sample *sample = mod->channels[i].sample;
+	    	BOOL forward = mod->channels[i].voiceInfo.forward;
 	    	MIXER_TYPE playpos = mod->channels[i].voiceInfo.playpos;
 	      u32 period = mod->channels[i].st3_period;
 	      u8 panning = mod->channels[i].voiceInfo.panning;
@@ -561,12 +635,15 @@ u32 MODFILE_Process(MODFILE *mod) {
         	retval |= 1 << i;
       	}
 
-       	if (!resetSamplePos) {
+       	if (!resetSamplePos && sample != NULL) { /* The same sample goes on */
 	       		
+       		mod->channels[i].sample = sample;
+       		mod->channels[i].voiceInfo.sampleInfo = &sample->sampleInfo;
        		mod->channels[i].voiceInfo.playpos = playpos;
+       		mod->channels[i].voiceInfo.forward = forward;
      		}
      			
-     		if (!changePeriod) {
+     		if (!changePeriod && sample != NULL) {
 
 	     		MODFILE_SetPeriod(mod, i, period);
      		}
@@ -595,19 +672,8 @@ u32 MODFILE_Process(MODFILE *mod) {
   if (advancePattern) {
 	  
   	mod->pattern_line++;
-  	if (mod->pattern_line >= mod->patternLengths[mod->playlist[mod->play_position]]) {
-
-    	mod->pattern_line = 0;
-    	do {
-
-      	mod->play_position++;
-      	if (mod->play_position >= mod->songlength)
-        	mod->play_position = 0;
-    	} while (mod->playlist[mod->play_position] >= 0xfe);
-  	}
-
-  	if (mod->play_position >= mod->songlength)
-    	mod->play_position = 0;
+  	if (mod->pattern_line >= mod->patternLengths[mod->playlist[mod->play_position]])
+  		MODFILE_SetPosition(mod, mod->play_position + 1, 0);
 	}
 
   return retval;
@@ -682,6 +748,7 @@ int MODFILE_Mix(MODFILE *mod, int flags, void *buf, int nSamples) {
 
     if (channel->voiceInfo.enabled &&
         channel->voiceInfo.playing &&
+        sample != NULL &&
         sample->sampleInfo.sampledata != NULL &&
         channel->voiceInfo.sampleInfo != NULL) {
 
@@ -691,14 +758,13 @@ int MODFILE_Mix(MODFILE *mod, int flags, void *buf, int nSamples) {
                         nSamples,
                         &channel->voiceInfo,
                         ((u32)mod->cur_master_volume *
-                         (u32)mod->master_volume *
                          (u32)mod->musicvolume *
-                         (u32)(channel->volumeFade >> 9)) >> 18
+                         (u32)(channel->volumeFade >> 9)) >> 12
                         );
     }
   }
 
-  for (i = mod->nChannels + 1; i < mod->nChannels + mod->nSFXChannels; i++) {
+  for (i = mod->nChannels; i < mod->nChannels + mod->nSFXChannels; i++) {
 
     MOD_Channel *channel = &mod->channels[i];
     MOD_Sample *sample = channel->sample;
@@ -712,10 +778,8 @@ int MODFILE_Mix(MODFILE *mod, int flags, void *buf, int nSamples) {
                         mod->tempmixbuf,
                         nSamples,
                         &channel->voiceInfo,
-                        ((u32)mod->cur_master_volume *
-                         (u32)mod->master_volume *
-                         (u32)mod->sfxvolume *
-                         (u32)(channel->volumeFade >> 9)) >> 18
+                        ((u32)mod->sfxvolume *
+                         (u32)(channel->volumeFade >> 9)) >> 6
                         );
     }
   }

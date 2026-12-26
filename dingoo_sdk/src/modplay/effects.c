@@ -62,6 +62,31 @@ static u16 wavetab[4][64] = {
  *****************************************************************************/
 
 
+/* Slide up, as far as the highest note of the format */
+static void doSlideUp(MODFILE *mod, int channel, u32 slide) {
+
+	u32 period = mod->channels[channel].st3_period;
+	u32 lowest = mod->filetype == MODULE_MOD ? 113 * 4 : 64;
+
+	if (period > lowest)
+		MODFILE_SetPeriod(mod, channel, period - lowest > slide ? period - slide : lowest);
+}
+
+/* Operand of a fine slide. In an XM file, 0 repeats the previous one. */
+static u8 fineOperand(MODFILE *mod, int channel, int ecol, u8 *bak) {
+
+	u8 operand = mod->channels[channel].effects[ecol].cur_operand;
+
+	if (operand != 0)
+		*bak = operand;
+	else if (mod->filetype == MODULE_XM)
+		operand = *bak;
+
+	return operand;
+}
+
+
+
 /**** EFFECT_NONE */
 static int effect_None_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
@@ -83,7 +108,13 @@ static int effect_None_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_ST00 - Arpeggio */
 static int effect_ST00_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
+	/* Only an S3M file has a 0 operand here, which repeats the previous one */
+	if (note->operand[ecol] != 0)
+		mod->channels[channel].effects[ecol].arpeggio_bak = note->operand[ecol];
+
+	mod->channels[channel].effects[ecol].cur_operand = mod->channels[channel].effects[ecol].arpeggio_bak;
 	mod->channels[channel].effects[ecol].arpeggio_base = mod->channels[channel].st3_period;
+	mod->channels[channel].effects[ecol].arpeggio_count = 0;
 	return 0;
 }
 
@@ -113,10 +144,10 @@ static int effect_ST00_Process(MODFILE *mod, int channel, int ecol) {
   } else if (mod->channels[channel].effects[ecol].arpeggio_count == 1) {
 
     semitone += mod->channels[channel].effects[ecol].cur_operand >> 4;
-    if (semitone > 11) {
+    while (semitone > 11) {
 
       semitone -= 12;
-      octave++;
+      octave = (octave + 1) & 0x0f;
     }
     MODFILE_SetNote(mod, channel,
                     mod->channels[channel].instrument->note[(octave << 4) | semitone],
@@ -125,10 +156,10 @@ static int effect_ST00_Process(MODFILE *mod, int channel, int ecol) {
   } else if (mod->channels[channel].effects[ecol].arpeggio_count == 2) {
 
     semitone += mod->channels[channel].effects[ecol].cur_operand & 0x0f;
-    if (semitone > 11) {
+    while (semitone > 11) {
 
       semitone -= 12;
-      octave++;
+      octave = (octave + 1) & 0x0f;
     }
     MODFILE_SetNote(mod, channel,
                     mod->channels[channel].instrument->note[(octave << 4) | semitone],
@@ -174,12 +205,8 @@ static int effect_ST10_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_ST10_Process(MODFILE *mod, int channel, int ecol) {
 
-  if (mod->speedcounter != 0) {
-
-    u32 period = mod->channels[channel].st3_period;
-    period -= 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
-    MODFILE_SetPeriod(mod, channel, period);
-  }
+  if (mod->speedcounter != 0)
+    doSlideUp(mod, channel, 4 * (u32)mod->channels[channel].effects[ecol].cur_operand);
 	
 	return 0;
 }
@@ -221,11 +248,9 @@ static int effect_ST20_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_ST30 - Tone Portamento */
 static int effect_ST30_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	if (note->operand[ecol] == 0)
-		mod->channels[channel].effects[ecol].cur_operand =
-			mod->channels[channel].effects[ecol].toneporta_bak;
-	else
-		mod->channels[channel].effects[ecol].toneporta_bak = note->operand[ecol];
+	/* The speed is common to the volume column and to the effects of an XM file */
+	if (note->operand[ecol] != 0)
+		mod->channels[channel].effects[0].toneporta_bak = note->operand[ecol];
 
 	return EFFECT_DONOTCHANGEPERIOD |
 				 EFFECT_DONOTRESETSAMPLEPOS;
@@ -233,18 +258,18 @@ static int effect_ST30_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_ST30_Process(MODFILE *mod, int channel, int ecol) {
 	
-  if (mod->speedcounter != 0) {
+  if (mod->speedcounter != 0 && mod->channels[channel].effects[ecol].toneporta_dest != 0) {
 
     if (mod->channels[channel].st3_period > mod->channels[channel].effects[ecol].toneporta_dest) {
 
-      mod->channels[channel].st3_period -= 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
+      mod->channels[channel].st3_period -= 4 * (u32)mod->channels[channel].effects[0].toneporta_bak;
 
       if ((mod->channels[channel].st3_period < mod->channels[channel].effects[ecol].toneporta_dest) ||
           (mod->channels[channel].st3_period & 0x80000000))
         mod->channels[channel].st3_period = mod->channels[channel].effects[ecol].toneporta_dest;
     } else if (mod->channels[channel].st3_period < mod->channels[channel].effects[ecol].toneporta_dest) {
 
-      mod->channels[channel].st3_period += 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
+      mod->channels[channel].st3_period += 4 * (u32)mod->channels[channel].effects[0].toneporta_bak;
 
       if (mod->channels[channel].st3_period > mod->channels[channel].effects[ecol].toneporta_dest)
         mod->channels[channel].st3_period = mod->channels[channel].effects[ecol].toneporta_dest;
@@ -269,15 +294,15 @@ static int effect_ST40_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 	u8 operand;
 	
 	if (note->operand[ecol] != 0)
-		mod->channels[channel].effects[ecol].vibrato_bak = note->operand[ecol];
+		mod->channels[channel].effects[0].vibrato_bak = note->operand[ecol];
 
-	operand = mod->channels[channel].effects[ecol].vibrato_bak;
+	operand = mod->channels[channel].effects[0].vibrato_bak;
 	mod->channels[channel].effects[ecol].cur_operand = operand;
 
 	if (operand & 0x0f)
-  	mod->channels[channel].effects[ecol].vibrato_depth = operand & 0x0f;
+  	mod->channels[channel].effects[0].vibrato_depth = operand & 0x0f;
   if (operand & 0xf0)
-  	mod->channels[channel].effects[ecol].vibrato_freq = (operand >> 4) & 0x0f;
+  	mod->channels[channel].effects[0].vibrato_freq = (operand >> 4) & 0x0f;
 	
 	return 0;
 }
@@ -287,16 +312,16 @@ static int effect_ST40_Process(MODFILE *mod, int channel, int ecol) {
   if (mod->speedcounter != 0) {
 	  
 	  s32 wavetabval = (s32)(s16)
-	  									wavetab[mod->channels[channel].effects[ecol].vibrato_wave & 3]
-	  												 [mod->channels[channel].effects[ecol].vibrato_sintabpos];
+	  									wavetab[mod->channels[channel].effects[0].vibrato_wave & 3]
+	  												 [mod->channels[channel].effects[0].vibrato_sintabpos];
 
 		s32 periodofs = ((s32)(wavetabval * 4 *
-    	(s32)(s16)mod->channels[channel].effects[ecol].vibrato_depth)) >> 7;
+    	(s32)(s16)mod->channels[channel].effects[0].vibrato_depth)) >> 7;
 			
 		MODFILE_SetPeriodOfs(mod, channel, periodofs);
 
-    mod->channels[channel].effects[ecol].vibrato_sintabpos += mod->channels[channel].effects[ecol].vibrato_freq;
-    mod->channels[channel].effects[ecol].vibrato_sintabpos &= 63;
+    mod->channels[channel].effects[0].vibrato_sintabpos += mod->channels[channel].effects[0].vibrato_freq;
+    mod->channels[channel].effects[0].vibrato_sintabpos &= 63;
   }
 
 	return 0;
@@ -352,7 +377,8 @@ static int effect_ST50_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 	
 /*	effect_ST30_Start(mod, channel, ecol, note);*/
 	effect_STa0_Start(mod, channel, ecol, note);
-	return 0;
+	return EFFECT_DONOTCHANGEPERIOD |
+				 EFFECT_DONOTRESETSAMPLEPOS;
 }
 
 static int effect_ST50_Process(MODFILE *mod, int channel, int ecol) {
@@ -409,8 +435,6 @@ static int effect_ST70_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 		mod->channels[channel].effects[ecol].tremolo_bak = note->operand[ecol];
 
 	operand = mod->channels[channel].effects[ecol].cur_operand;
-	
-  mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
 
   if (operand & 0x0f)
   	mod->channels[channel].effects[ecol].tremolo_depth = operand & 0x0f;
@@ -425,7 +449,10 @@ static int effect_ST70_Process(MODFILE *mod, int channel, int ecol) {
   u16 v;
   s16 delta = wavetab[mod->channels[channel].effects[ecol].tremolo_wave & 3][mod->channels[channel].effects[ecol].tremolo_sintabpos];
   delta *= mod->channels[channel].effects[ecol].tremolo_depth;
-  delta >>= 7;
+  delta >>= 6;
+
+  if (mod->speedcounter == 0)
+  	mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
 
   v = mod->channels[channel].effects[ecol].tremolo_base + delta;
 
@@ -477,22 +504,31 @@ static int effect_ST80_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_ST90 - Sample Offset */
 static int effect_ST90_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
+	if (note->operand[ecol] != 0)
+		mod->channels[channel].effects[ecol].offset_bak = note->operand[ecol];
+
+	mod->channels[channel].effects[ecol].cur_operand = mod->channels[channel].effects[ecol].offset_bak;
+	if (note->note >= 254) /* It is the start of a note */
+		mod->channels[channel].effects[ecol].cur_effect = EFFECT_NONE;
+
 /*	return EFFECT_DONOTRESETSAMPLEPOS;*/
 	return 0;
 }
 
 static int effect_ST90_Process(MODFILE *mod, int channel, int ecol) {
 
-	if (mod->speedcounter == 0) {
+	if (mod->speedcounter == 0 && mod->channels[channel].sample != NULL) {
 		
-  	MIXER_TYPE ofs;
+  	MOD_SAMPLEINFO16 *info = &mod->channels[channel].sample->sampleInfo;
+  	u32 ofs = (u32)mod->channels[channel].effects[ecol].cur_operand << 8;
 
-  	ofs = ((MIXER_TYPE)mod->channels[channel].effects[ecol].cur_operand) << (8 + MIXER_SHIFT);
-  	if (ofs > ((MIXER_TYPE)mod->channels[channel].sample->sampleInfo.length) << MIXER_SHIFT)
-	  	mod->channels[channel].voiceInfo.playpos =
-    		((MIXER_TYPE)mod->channels[channel].sample->sampleInfo.length) << MIXER_SHIFT;
-  	else
-  		mod->channels[channel].voiceInfo.playpos = ofs;
+  	if (ofs >= info->length) { /* After the end: the loop, or silence */
+
+  		ofs = info->loop_start;
+  		if (!info->looped)
+  			mod->channels[channel].voiceInfo.playing = FALSE;
+  	}
+  	mod->channels[channel].voiceInfo.playpos = (MIXER_TYPE)ofs << MIXER_SHIFT;
 
   	mod->channels[channel].voiceInfo.forward = TRUE;
 	}
@@ -511,8 +547,7 @@ static int effect_ST90_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STb0 - Position Jump */
 static int effect_STb0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-  mod->play_position = note->operand[ecol];
-  mod->pattern_line = 0;
+  MODFILE_SetPosition(mod, note->operand[ecol], 0);
 
 	return EFFECT_DONOTADVANCEPATTERN;
 }
@@ -557,14 +592,7 @@ static int effect_STc0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STd0 - Pattern Break */
 static int effect_STd0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-  do {
-
-  	mod->play_position++;
-    if (mod->play_position >= mod->songlength)
-      mod->play_position = 0;
-  } while (mod->playlist[mod->play_position] >= 0xfe);
-
-  mod->pattern_line = note->operand[ecol];
+  MODFILE_SetPosition(mod, mod->play_position + 1, note->operand[ecol]);
 
 	return EFFECT_DONOTADVANCEPATTERN;
 }
@@ -585,14 +613,14 @@ static int effect_STd0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STe1 - Fineslide Up */
 static int effect_STe1_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
- 	u32 period = mod->channels[channel].st3_period;
- 	period -= 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
-  MODFILE_SetPeriod(mod, channel, period);
-
 	return 0;
 }
 
 static int effect_STe1_Process(MODFILE *mod, int channel, int ecol) {
+
+	if (mod->speedcounter == 0)
+		doSlideUp(mod, channel, 4 * (u32)fineOperand(mod, channel, ecol,
+			&mod->channels[channel].effects[ecol].fineportaup_bak));
 
 	return 0;
 }
@@ -608,14 +636,14 @@ static int effect_STe1_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STe2 - Fineslide Down */
 static int effect_STe2_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
- 	u32 period = mod->channels[channel].st3_period;
- 	period += 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
- 	MODFILE_SetPeriod(mod, channel, period);
-
 	return 0;
 }
 
 static int effect_STe2_Process(MODFILE *mod, int channel, int ecol) {
+
+	if (mod->speedcounter == 0)
+		MODFILE_SetPeriod(mod, channel, mod->channels[channel].st3_period +
+			4 * (u32)fineOperand(mod, channel, ecol, &mod->channels[channel].effects[ecol].fineportadown_bak));
 
 	return 0;
 }
@@ -631,7 +659,7 @@ static int effect_STe2_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STe4 - Vibrato Control*/
 static int effect_STe4_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
-	mod->channels[channel].effects[ecol].vibrato_wave = note->operand[ecol] & 0x07;
+	mod->channels[channel].effects[0].vibrato_wave = note->operand[ecol] & 0x07;
 	return 0;
 }
 
@@ -651,8 +679,14 @@ static int effect_STe4_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STe5 - Set Finetune */
 static int effect_STe5_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	if (mod->channels[channel].sample)	
-		mod->channels[channel].sample->middle_c =
+	MOD_Sample *sample = mod->channels[channel].sample;
+
+	/* The sample of the note of this line, which starts after the effects */
+	if (note->instrument - 1 < (u32)mod->nInstruments && note->note < 254)
+		sample = mod->instruments[note->instrument - 1].samples[note->note];
+
+	if (sample)
+		sample->middle_c =
 			mod_finetunes[mod->channels[channel].effects[ecol].cur_operand & 0x0f];
 
 	return 0;
@@ -660,15 +694,15 @@ static int effect_STe5_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_STe5_Process(MODFILE *mod, int channel, int ecol) {
 
-	if (mod->channels[channel].sample)	
-		mod->channels[channel].sample->middle_c =
-			mod_finetunes[mod->channels[channel].effects[ecol].cur_operand & 0x0f];
-	
 	return 0;
 }
 
 static int effect_STe5_Stop(MODFILE *mod, int channel, int ecol) {
 	
+	if (mod->channels[channel].sample)	
+		mod->channels[channel].sample->middle_c =
+			mod->channels[channel].sample->default_middle_c;
+
 	return 0;
 }
 
@@ -698,7 +732,7 @@ static int effect_STe6_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 	if (doPatternLoop) {
 		
-		mod->pattern_line = mod->patternloop_to;
+		MODFILE_SetPosition(mod, mod->play_position, mod->patternloop_to);
 		retVal = EFFECT_DONOTADVANCEPATTERN;
 	}
 
@@ -742,8 +776,8 @@ static int effect_STe7_Stop(MODFILE *mod, int channel, int ecol) {
 static int effect_STe8_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
 	mod->channels[channel].voiceInfo.panning =
-		((mod->channels[channel].effects[ecol].cur_operand & 0x0f) + 1) * 16;
-	return 0;
+		(mod->channels[channel].effects[ecol].cur_operand & 0x0f) * 17;
+	return EFFECT_DONOTCHANGEPANNING;
 }
 
 static int effect_STe8_Process(MODFILE *mod, int channel, int ecol) {
@@ -767,14 +801,15 @@ static int effect_STe9_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_STe9_Process(MODFILE *mod, int channel, int ecol) {
 
-	if (mod->speedcounter != 0) {
+	if (mod->speedcounter != 0 && mod->channels[channel].effects[ecol].cur_operand != 0) {
 		
 		if ((mod->speedcounter %
-				 (int)mod->channels[channel].effects[ecol].cur_operand) == 0)
-			MODFILE_TriggerNote(mod, channel,
-					mod->channels[channel].last_note,
-					mod->channels[channel].last_instrument,
-					0xff, 0);
+				 (int)mod->channels[channel].effects[ecol].cur_operand) == 0) {
+
+			mod->channels[channel].voiceInfo.playpos = 0;
+			mod->channels[channel].voiceInfo.playing = mod->channels[channel].sample != NULL;
+			mod->channels[channel].voiceInfo.forward = TRUE;
+		}
 	}
 	
 	return 0;
@@ -791,20 +826,14 @@ static int effect_STe9_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STea - Fine Volume Up */
 static int effect_STea_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	u8 operand;
-	
-	operand = mod->channels[channel].effects[ecol].cur_operand;
-	if (operand != 0)
-		mod->channels[channel].effects[ecol].finevolslideup_bak = operand;
-	else
-		operand = mod->channels[channel].effects[ecol].finevolslideup_bak;
-
-	MODFILE_AddVolume(mod, channel, operand);
-	
 	return 0;
 }
 
 static int effect_STea_Process(MODFILE *mod, int channel, int ecol) {
+
+	if (mod->speedcounter == 0)
+		MODFILE_AddVolume(mod, channel,
+			fineOperand(mod, channel, ecol, &mod->channels[channel].effects[ecol].finevolslideup_bak));
 
 	return 0;
 }
@@ -820,20 +849,14 @@ static int effect_STea_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STeb - Fine Volume Down */
 static int effect_STeb_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	u8 operand;
-	
-	operand = mod->channels[channel].effects[ecol].cur_operand;
-	if (operand != 0)
-		mod->channels[channel].effects[ecol].finevolslidedown_bak = operand;
-	else
-		operand = mod->channels[channel].effects[ecol].finevolslidedown_bak;
-
-	MODFILE_SubVolume(mod, channel, operand);	
-
 	return 0;
 }
 
 static int effect_STeb_Process(MODFILE *mod, int channel, int ecol) {
+
+	if (mod->speedcounter == 0)
+		MODFILE_SubVolume(mod, channel,
+			fineOperand(mod, channel, ecol, &mod->channels[channel].effects[ecol].finevolslidedown_bak));
 
 	return 0;
 }
@@ -854,11 +877,8 @@ static int effect_STec_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_STec_Process(MODFILE *mod, int channel, int ecol) {
 	
-	if (mod->speedcounter != 0) {
-		
-		if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
-			mod->channels[channel].voiceInfo.volume = 0;
-	}
+	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
+		mod->channels[channel].voiceInfo.volume = 0;
 	
 	return 0;
 }
@@ -883,13 +903,8 @@ static int effect_STed_Process(MODFILE *mod, int channel, int ecol) {
 	
 	MOD_Note *note = mod->channels[channel].effects[ecol].notedelay_note;
 	
-	if (mod->speedcounter != 0) {
-		
-		if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand) {
-
-			MODFILE_TriggerNote(mod, channel, note->note, note->instrument, note->volume, note->effect);
-		}
-	}
+	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
+		MODFILE_TriggerNote(mod, channel, note->note, note->instrument, note->volume, note->effect);
 
 	return 0;
 }
@@ -975,8 +990,7 @@ static int effect_STf0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_STg0 - Goto Line */
 static int effect_STg0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
-  mod->play_position = note->operand[ecol];
-  mod->pattern_line = note->operand[ecol + 1];
+  MODFILE_SetPosition(mod, note->operand[ecol], note->operand[ecol + 1]);
 
 	return EFFECT_DONOTADVANCEPATTERN;
 }
@@ -1016,12 +1030,8 @@ static int effect_XM01_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 static int effect_XM01_Process(MODFILE *mod, int channel, int ecol) {
 
-  if (mod->speedcounter != 0) {
-
-    u32 period = mod->channels[channel].st3_period;
-    period -= 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
-    MODFILE_SetPeriod(mod, channel, period);
-  }
+  if (mod->speedcounter != 0)
+    doSlideUp(mod, channel, 4 * (u32)mod->channels[channel].effects[ecol].cur_operand);
 	
 	return 0;
 }
@@ -1134,6 +1144,18 @@ static int effect_XM11_Stop(MODFILE *mod, int channel, int ecol) {
 
 
 
+/**** EFFECT_XM14 - Key Off */
+static int effect_XM14_Process(MODFILE *mod, int channel, int ecol) {
+
+	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
+		MODFILE_TriggerNote(mod, channel, 0xfe, 0, 0xff, 0);
+
+	return 0;
+}
+
+
+
+
 /**** EFFECT_XM19 - Panning Slide */
 static int effect_XM19_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 	
@@ -1209,6 +1231,18 @@ static int effect_XMa0_Stop(MODFILE *mod, int channel, int ecol) {
 
 
 
+/**** EFFECT_XMva - Vibrato Speed (volume column) */
+static int effect_XMva_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
+
+	if (note->operand[ecol] != 0)
+		mod->channels[channel].effects[0].vibrato_freq = note->operand[ecol];
+
+	return 0;
+}
+
+
+
+
 
 
 
@@ -1245,22 +1279,11 @@ static int effect_S3Ma0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_S3Md0 - Volume Slide */
 static int effect_S3Md0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	u8 operand;
-	
 	if (note->operand[ecol] != 0)
 		mod->channels[channel].effects[ecol].volslide_bak = note->operand[ecol];
 
-	mod->channels[channel].effects[ecol].cur_operand = operand =
+	mod->channels[channel].effects[ecol].cur_operand =
 		mod->channels[channel].effects[ecol].volslide_bak;
-
-  if ((operand & 0x0f) == 0x0f) { /* Fine up */
-
-	  MODFILE_AddVolume(mod, channel, operand >> 4);
-  } else
-  if ((operand & 0xf0) == 0xf0) { /* Fine down */
-
-  	MODFILE_SubVolume(mod, channel, operand & 0x0f);
-	}
 
 	return 0;
 }
@@ -1272,6 +1295,9 @@ static int effect_S3Md0_Process(MODFILE *mod, int channel, int ecol) {
 	if ((((operand & 0xf0) != 0xf0) &&
 			 ((operand & 0x0f) != 0x0f)) || (operand == 0xf0) || (operand == 0x0f)) {
 		
+		if (mod->speedcounter == 0 && !mod->enable_sfx)
+			return 0;
+
   	if (mod->channels[channel].effects[ecol].cur_operand & 0x0f) { /* Down */
 
  	  	MODFILE_SubVolume(mod, channel, mod->channels[channel].effects[ecol].cur_operand & 0x0f);
@@ -1280,6 +1306,13 @@ static int effect_S3Md0_Process(MODFILE *mod, int channel, int ecol) {
 
     	MODFILE_AddVolume(mod, channel, mod->channels[channel].effects[ecol].cur_operand >> 4);
   	}
+	} else
+	if (mod->speedcounter == 0) {
+
+		if ((operand & 0x0f) == 0x0f) /* Fine up */
+			MODFILE_AddVolume(mod, channel, operand >> 4);
+		else /* Fine down */
+			MODFILE_SubVolume(mod, channel, operand & 0x0f);
 	}
 
 	return 0;
@@ -1296,26 +1329,11 @@ static int effect_S3Md0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_S3Me0 - Slide Down */
 static int effect_S3Me0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	u8 operand;
-
 	if (note->operand[ecol] != 0)
 		mod->channels[channel].effects[ecol].porta_bak = note->operand[ecol];
 
-	mod->channels[channel].effects[ecol].cur_operand = operand =
+	mod->channels[channel].effects[ecol].cur_operand =
 		mod->channels[channel].effects[ecol].porta_bak;
-
-	if ((operand & 0xf0) == 0xf0) { /* Fine Slide Down */
-			  				
-    u32 period = mod->channels[channel].st3_period;
-    period += (operand & 0x0f) * 4;
-  	MODFILE_SetPeriod(mod, channel, period);
-	} else
-	if ((operand & 0xf0) == 0xe0) { /* Extra Fine Slide Down */
-
-    u32 period = mod->channels[channel].st3_period;
-    period += operand & 0x0f;
-  	MODFILE_SetPeriod(mod, channel, period);
-	}
 
 	return 0;
 }
@@ -1333,6 +1351,11 @@ static int effect_S3Me0_Process(MODFILE *mod, int channel, int ecol) {
     	period += 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
     	MODFILE_SetPeriod(mod, channel, period);
   	}
+	} else
+	if (mod->speedcounter == 0) { /* Fine and Extra Fine Slide Down */
+
+		MODFILE_SetPeriod(mod, channel, mod->channels[channel].st3_period +
+			(operand >= 0xf0 ? (operand & 0x0f) * 4 : operand & 0x0f));
 	}
 
 	return 0;
@@ -1349,26 +1372,11 @@ static int effect_S3Me0_Stop(MODFILE *mod, int channel, int ecol) {
 /**** EFFECT_S3Mfe - Slide Up */
 static int effect_S3Mf0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
-	u8 operand;
-
 	if (note->operand[ecol] != 0)
 		mod->channels[channel].effects[ecol].porta_bak = note->operand[ecol];
 
-	mod->channels[channel].effects[ecol].cur_operand = operand =
+	mod->channels[channel].effects[ecol].cur_operand =
 		mod->channels[channel].effects[ecol].porta_bak;
-
-	if ((operand & 0xf0) == 0xf0) { /* Fine Slide Up */
-			  				
-    u32 period = mod->channels[channel].st3_period;
-    period -= (operand & 0x0f) * 4;
-  	MODFILE_SetPeriod(mod, channel, period);
-	} else
-	if ((operand & 0xf0) == 0xe0) { /* Extra Fine Slide Up */
-
-    u32 period = mod->channels[channel].st3_period;
-    period -= operand & 0x0f;
-  	MODFILE_SetPeriod(mod, channel, period);
-	}
 
 	return 0;
 }
@@ -1380,12 +1388,12 @@ static int effect_S3Mf0_Process(MODFILE *mod, int channel, int ecol) {
 	if (((operand & 0xf0) != 0xf0) &&
 			((operand & 0xf0) != 0xe0)) {
 
-		if (mod->speedcounter != 0) {
-			
-    	u32 period = mod->channels[channel].st3_period;
-    	period -= 4 * (u32)mod->channels[channel].effects[ecol].cur_operand;
-    	MODFILE_SetPeriod(mod, channel, period);
-  	}
+		if (mod->speedcounter != 0)
+			doSlideUp(mod, channel, 4 * (u32)operand);
+	} else
+	if (mod->speedcounter == 0) { /* Fine and Extra Fine Slide Up */
+
+		doSlideUp(mod, channel, operand >= 0xf0 ? (operand & 0x0f) * 4 : operand & 0x0f);
 	}
 	
 	return 0;
@@ -1393,6 +1401,42 @@ static int effect_S3Mf0_Process(MODFILE *mod, int channel, int ecol) {
 
 static int effect_S3Mf0_Stop(MODFILE *mod, int channel, int ecol) {
 	
+	return 0;
+}
+
+
+
+
+/**** EFFECT_S3Mi0 - Tremor */
+static int effect_S3Mi0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
+
+	if (note->operand[ecol] != 0)
+		mod->channels[channel].effects[ecol].tremor_bak = note->operand[ecol];
+
+	return 0;
+}
+
+static int effect_S3Mi0_Process(MODFILE *mod, int channel, int ecol) {
+
+	MOD_ChannelEffect *effect = &mod->channels[channel].effects[ecol];
+	int on = (effect->tremor_bak >> 4) + 1;
+	int off = (effect->tremor_bak & 0x0f) + 1;
+
+	if (mod->speedcounter == 0)
+		effect->tremolo_base = mod->channels[channel].voiceInfo.volume;
+	else if (effect->tremor_bak != 0) {
+
+		effect->tremor_count %= on + off;
+		mod->channels[channel].voiceInfo.volume = effect->tremor_count < on ? effect->tremolo_base : 0;
+		effect->tremor_count++;
+	}
+
+	return 0;
+}
+
+static int effect_S3Mi0_Stop(MODFILE *mod, int channel, int ecol) {
+
+	mod->channels[channel].voiceInfo.volume = mod->channels[channel].effects[ecol].tremolo_base;
 	return 0;
 }
 
@@ -1429,7 +1473,8 @@ static int effect_S3Ml0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *not
 	
 /*	effect_ST30_Start(mod, channel, ecol, note);*/
 	effect_S3Md0_Start(mod, channel, ecol, note);
-	return 0;
+	return EFFECT_DONOTCHANGEPERIOD |
+				 EFFECT_DONOTRESETSAMPLEPOS;
 }
 
 static int effect_S3Ml0_Process(MODFILE *mod, int channel, int ecol) {
@@ -1468,7 +1513,7 @@ static int effect_S3Mq0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *not
 static int effect_S3Mq0_Process(MODFILE *mod, int channel, int ecol) {
 
 	mod->channels[channel].effects[ecol].retrig_count++;
-  if (mod->speedcounter != 0) {
+  if (mod->speedcounter != 0 && (mod->channels[channel].effects[ecol].cur_operand & 0x0f) != 0) {
 
   	if (mod->channels[channel].effects[ecol].retrig_count >=
   			(mod->channels[channel].effects[ecol].cur_operand & 0x0f)) {
@@ -1540,7 +1585,7 @@ static int effect_S3Mq0_Process(MODFILE *mod, int channel, int ecol) {
       }
       /* Retrigger */
       mod->channels[channel].voiceInfo.playpos = 0;
-      mod->channels[channel].voiceInfo.playing = TRUE;
+      mod->channels[channel].voiceInfo.playing = mod->channels[channel].sample != NULL;
       mod->channels[channel].voiceInfo.forward = TRUE;
 /*			MODFILE_TriggerNote(mod, channel,
 					mod->channels[channel].last_note,
@@ -1574,8 +1619,6 @@ static int effect_S3Mr0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *not
 
 	operand = mod->channels[channel].effects[ecol].cur_operand;
 	
-  mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
-
   if (operand & 0x0f)
   	mod->channels[channel].effects[ecol].tremolo_depth = operand & 0x0f;
   if (operand & 0xf0)
@@ -1590,6 +1633,9 @@ static int effect_S3Mr0_Process(MODFILE *mod, int channel, int ecol) {
   s16 delta = wavetab[mod->channels[channel].effects[ecol].tremolo_wave & 3][mod->channels[channel].effects[ecol].tremolo_sintabpos];
   delta *= mod->channels[channel].effects[ecol].tremolo_depth;
   delta >>= 7;
+
+  if (mod->speedcounter == 0)
+  	mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
 
   v = mod->channels[channel].effects[ecol].tremolo_base + delta;
 
@@ -1703,6 +1749,10 @@ const MODPLAY_EffectHandler MODPLAY_EffectHandlers[] = {
 	{ effect_S3Mq0_Start, effect_S3Mq0_Process, effect_S3Mq0_Stop },	/* EFFECT_S3Mq0 */
 	{ effect_S3Mr0_Start, effect_S3Mr0_Process, effect_S3Mr0_Stop },	/* EFFECT_S3Mr0 */
 	{ effect_S3Mt0_Start, effect_S3Mt0_Process, effect_S3Mt0_Stop },	/* EFFECT_S3Mt0 */
+
+	{ effect_S3Mi0_Start, effect_S3Mi0_Process, effect_S3Mi0_Stop },	/* EFFECT_S3Mi0 */
+	{ NULL,               effect_XM14_Process,  NULL              },	/* EFFECT_XM14 */
+	{ effect_XMva_Start,  NULL,                 NULL              },	/* EFFECT_XMva */
 
 	{ NULL, NULL, NULL }
 };

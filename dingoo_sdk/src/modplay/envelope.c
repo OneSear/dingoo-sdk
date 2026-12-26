@@ -84,7 +84,7 @@ BOOL EnvProcess(Envelope *env) {
 
       env->position++;
       relativePos = env->position - x1;
-      env->value = ((dy * relativePos) / dx) + y1;
+      env->value = dx != 0 ? ((dy * relativePos) / dx) + y1 : y2;
 
       if (env->position >= env->envConfig->envPoints[env->curPoint + 1].x) {
 

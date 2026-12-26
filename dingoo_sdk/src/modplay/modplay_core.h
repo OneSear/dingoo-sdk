@@ -39,6 +39,9 @@ typedef struct MOD_ChannelEffect {
   u8 volslide_bak;
   /* Portamento */
   u8 porta_bak;
+  /* Fine portamento */
+  u8 fineportaup_bak;
+  u8 fineportadown_bak;
   /* Tone portamento */
   u8 toneporta_bak;
   u32 toneporta_dest;
@@ -55,6 +58,9 @@ typedef struct MOD_ChannelEffect {
   u8 tremolo_bak;
   int tremolo_wave;
   u8 tremolo_base;
+  /* Tremor */
+  u8 tremor_bak;
+  u8 tremor_count;
   int tremolo_sintabpos;
   /* Retrig */
   u8 retrig_count;
@@ -207,6 +213,11 @@ u8 MODFILE_GetEffectOp(MODFILE*,int,int,int);
 u8 MODFILE_GetNote(MODFILE *mod, int patternline, int channel);
 u32 MODFILE_GetInstr(MODFILE *mod, int patternline, int channel);
 void MODFILE_ClearPattern(MODFILE *mod, int pattern);
+
+void MODFILE_SetPosition(MODFILE *mod, int position, int line);
+void MODFILE_SetJump(MOD_Note *note, u16 effect, u8 operand);
+BOOL MODFILE_CheckOrders(MODFILE *mod);
+void MODFILE_CheckLoop(MOD_SAMPLEINFO16 *info);
 
 void MODFILE_SetNote(MODFILE *mod, int channel, u8 note, int middle_c, s8 finetune);
 void MODFILE_SetPeriodOfs(MODFILE *mod, int channel, s32 periodofs);
