@@ -1,6 +1,6 @@
 /* SDL_ttf avec la police Share-TechMono.ttf : soulignement des petits caractères dans l'image, mêmes images qu'avant (avec ou sans
- * crénage), et caractères gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour les caractères après 255 comme
- * « œ » ou « € »). */
+ * crénage), aucune écriture avant l'image, et caractères gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour
+ * les caractères après 255 comme « œ » ou « € »). */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_ttf.h>
@@ -37,13 +37,14 @@ static TTF_Font* open_font(int points) {
 }
 
 /* La même police avec un crénage : une paire de glyphes sur sept, dans une table « kern » ajoutée à la fin. Elle remplace la table
- * « GPOS », que FreeType ne lit pas. */
+ * « GPOS », que FreeType ne lit pas. Les écarts vont de -unit à 3 unit. ascender est la hauteur d'une ligne au-dessus de sa base (885
+ * dans le fichier). */
 static u8 kerned[70000], *w;
 static void w16(int v) {
 	*w++ = v >> 8;
 	*w++ = v;
 }
-static TTF_Font* open_kerned_font(int points) {
+static TTF_Font* open_kerned_font(int points, int unit, int ascender) {
 	SDL_RWops* rw = SDL_RWFromFile("Share-TechMono.ttf", "rb");
 	int size = SDL_RWread(rw, kerned, 1, 60000), pairs = 0, i, j;
 	u8* pair;
@@ -51,7 +52,7 @@ static TTF_Font* open_kerned_font(int points) {
 	pair = w = kerned + size + 18;
 	for(i = 0; i < 98; i++)
 		for(j = i % 7; j < 98; j += 7, pairs++)
-			w16(i), w16(j), w16((i * 37 + j) % 5 * 100 - 100);
+			w16(i), w16(j), w16((i * 37 + j) % 5 * unit - unit);
 	size = w - kerned;
 	w = pair - 18;
 	w16(0), w16(1), w16(0), w16(14 + 6 * pairs), w16(1), w16(pairs), w16(6 << 10), w16(10), w16(6 * pairs - (6 << 10));
@@ -60,6 +61,10 @@ static TTF_Font* open_kerned_font(int points) {
 	memcpy(w, "kern", 4);
 	w += 8;
 	w16((pair - 18 - kerned) >> 16), w16(pair - 18 - kerned), w16(0), w16(18 + 6 * pairs);
+	for(w = kerned + 12; memcmp(w, "hhea", 4); w += 16)
+		;
+	w = kerned + (w[9] << 16 | w[10] << 8 | w[11]) + 4;
+	w16(ascender);
 	return TTF_OpenFontRW(SDL_RWFromConstMem(kerned, size), 1, points);
 }
 
@@ -182,11 +187,25 @@ int main(int argc, char** argv) {
 	TTF_CloseFont(font);
 
 	/* Crénage : le cache de SDL_ttf est plus petit que le nombre de paires de ces textes */
-	font = open_kerned_font(16);
+	font = open_kerned_font(16, 100, 885);
 	for(k = sum = 0; k < 9; k++)
 		sum = sum * 31 + ten_lines(font, k % 3, k / 3 % 2 ? late : menu, 0);
 	check_sum("trois modes avec un crenage : images", sum, 0x4f3c4c65);
 	row("dix lignes avec un crenage, affichage suivant", cycles);
+	TTF_CloseFont(font);
+
+	/* Crénage qui place des lettres à gauche de l'image, dès sa première ligne : les octets qui la précèdent restent à zéro */
+	font = open_kerned_font(16, 1000, 400);
+	for(k = n = 0; k < 3; k++)
+		for(i = 'A'; i <= 'Z'; i++)
+			for(j = 'A'; j <= 'Z'; j++) {
+				char pair[3] = {i, j, 0};
+				SDL_Surface* image = render(font, k, pair);
+				const u32* before = (u32*)image->pixels - 6;
+				n += (before[0] | before[1] | before[2] | before[3] | before[4] | before[5]) != 0;
+				SDL_FreeSurface(image);
+			}
+	check("lettres placees avant l'image : ecritures avant elle", n, 0, 0);
 	TTF_CloseFont(font);
 
 	/* Une ligne de 20 lettres déjà vues : limites entre l'ancienne durée et la nouvelle */
