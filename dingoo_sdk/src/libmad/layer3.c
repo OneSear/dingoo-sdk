@@ -25,6 +25,12 @@
 
 # include "global.h"
 
+# if defined(MPU_JZ4740)
+#  include <dingoo/cache.h>
+# else
+#  define __dcache_line_fetch(ptr)
+# endif
+
 # include <stdlib.h>
 # include <string.h>
 
@@ -1634,14 +1640,18 @@ void III_imdct_l(mad_fixed_t const [18], mad_fixed_t [36], unsigned int);
 /*
  * NAME:	dctIV()
  * DESCRIPTION:	perform 18-point DCT-IV, the core of the IMDCT, using Szu-Wei
- *		Lee's fast algorithm
+ *		Lee's fast algorithm; the cache lines of overlap, needed next,
+ *		are fetched in the meantime
  */
 static inline
-void dctIV(mad_fixed_t const x[18], mad_fixed_t X[18])
+void dctIV(mad_fixed_t const x[18], mad_fixed_t X[18],
+	   mad_fixed_t const overlap[18])
 {
   mad_fixed_t a, b;
   mad_fixed_t e0, e1, e2, e3, e4, e5, e6, e7, e8;
   mad_fixed_t E[9], o[9];
+
+  __dcache_line_fetch(&overlap[0]);
 
   /*
    * scale by 2 * cos(PI * (2 * i + 1) / (4 * 18)), divide the 18-point SDCT-II
@@ -1667,6 +1677,8 @@ void dctIV(mad_fixed_t const x[18], mad_fixed_t X[18])
 
 # undef SDCT18
 
+  __dcache_line_fetch(&overlap[8]);
+
   SDCT9(e0, e1, e2, e3, e4, e5, e6, e7, e8,
 	E[0], E[1], E[2], E[3], E[4], E[5], E[6], E[7], E[8]);
 
@@ -1674,6 +1686,7 @@ void dctIV(mad_fixed_t const x[18], mad_fixed_t X[18])
   e3 = o[3];  e4 = o[4];  e5 = o[5];
   e6 = o[6];  e7 = o[7];  e8 = o[8];
 
+  __dcache_line_fetch(&overlap[17]);
   SDCT9(e0, e1, e2, e3, e4, e5, e6, e7, e8,
 	e0, e1, e2, e3, e4, e5, e6, e7, e8);
 
@@ -1720,7 +1733,7 @@ void III_hybrid_l(mad_fixed_t const X[18], mad_fixed_t overlap[18],
    * -x[8] to -x[0] and -x[0] to -x[8].
    */
 
-  dctIV(X, x);
+  dctIV(X, x, overlap);
 
   sample = (mad_fixed_t (*)[32]) &sample[0][sb];
 
@@ -2073,6 +2086,18 @@ enum mad_error III_decode(struct mad_bitptr *ptr, struct mad_frame *frame,
       mad_fixed_t (*sample)[32] = &frame->sbsample[ch][18 * gr];
       unsigned int sb, l, sblimit;
       mad_fixed_t output[36];
+
+# if defined(MPU_JZ4740)
+      /* the 18 * 32 samples are all going to be written */
+      {
+	unsigned long line = ((unsigned long) sample + DCACHE_LINE_SIZE - 1) &
+	  -DCACHE_LINE_SIZE;
+
+	for (; line + DCACHE_LINE_SIZE <= (unsigned long) &sample[18];
+	     line += DCACHE_LINE_SIZE)
+	  __dcache_line_prepare(line);
+      }
+# endif
 
       if (channel->block_type == 2) {
 	sblimit = III_reorder(xr[ch], channel, sfbwidth[ch]);
