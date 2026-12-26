@@ -1,6 +1,6 @@
-# Floating point routines that follow IEEE 754. They take the place of the slower ones in the libgcc.a of the compiler, so
-# that applications have nothing to change. They come from compiler-rt 3.9, from the LLVM project (see LICENSE.TXT), except
-# additions, subtractions and multiplications: mips32_*.S makes them, and leaves the rare cases to compiler-rt.
+# Floating point routines that follow IEEE 754, and divisions of 64-bit integers. They take the place of the slower ones in
+# the libgcc.a of the compiler, so that applications have nothing to change. mips32_*.S does the work. It leaves the rare
+# cases (denormals, infinities, NaN, overflows) to compiler-rt 3.9, from the LLVM project (see LICENSE.TXT).
 
 # Define the applications properties here:
 
@@ -16,12 +16,14 @@ CC_OPTS   = -G0 -O2 -std=gnu99 -mips32 -mno-abicalls -fno-pic $(W_OPTS) -D_YUGA_
 
 LIB_PATH  = $(DINGOO_SDK)/lib
 
-OBJS = adddf3.o addsf3.o comparedf2.o comparesf2.o divdf3.o divsf3.o extendsfdf2.o fixdfsi.o fixsfsi.o \
-	floatsidf.o floatsisf.o mips32_double.o mips32_float.o muldf3.o mulsf3.o negdf2.o negsf2.o truncdfsf2.o
+OBJS = adddf3.o addsf3.o divdf3.o divsf3.o extendsfdf2.o muldf3.o mulsf3.o negdf2.o negsf2.o truncdfsf2.o \
+	mips32_divdi3.o mips32_double.o mips32_double_compare.o mips32_double_div.o mips32_double_int.o \
+	mips32_float.o mips32_float_compare.o mips32_float_div.o mips32_float_double.o mips32_float_int.o
 
 # Objects of the original library that define the same functions.
 OLD_OBJS = $(foreach OP, addsub mul div compare eq ne gt ge lt le unord negate, _$(OP)_sf.o _$(OP)_df.o) \
-	_si_to_sf.o _si_to_df.o _sf_to_si.o _df_to_si.o _sf_to_df.o _df_to_sf.o
+	_si_to_sf.o _si_to_df.o _usi_to_sf.o _usi_to_df.o _sf_to_si.o _df_to_si.o _fixunssfsi.o _fixunsdfsi.o \
+	_sf_to_df.o _df_to_sf.o _udivdi3.o _umoddi3.o _divdi3.o _moddi3.o
 
 # Compile rules.
 

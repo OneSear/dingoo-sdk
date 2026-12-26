@@ -13,6 +13,7 @@
 
 ARM_EABI_FNALIAS(d2f, truncdfsf2)
 
-COMPILER_RT_ABI float __truncdfsf2(double a) {
+// Called by __truncdfsf2() in mips32_float_double.S for the uncommon cases.
+COMPILER_RT_ABI float __truncdfsf2_ieee(double a) {
     return __truncXfYf2__(a);
 }

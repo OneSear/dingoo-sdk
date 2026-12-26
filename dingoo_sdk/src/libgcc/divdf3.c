@@ -21,8 +21,9 @@
 
 ARM_EABI_FNALIAS(ddiv, divdf3)
 
+// Called by __divdf3() in mips32_double_div.S for the uncommon cases.
 COMPILER_RT_ABI fp_t
-__divdf3(fp_t a, fp_t b) {
+__divdf3_ieee(fp_t a, fp_t b) {
     
     const unsigned int aExponent = toRep(a) >> significandBits & maxExponent;
     const unsigned int bExponent = toRep(b) >> significandBits & maxExponent;

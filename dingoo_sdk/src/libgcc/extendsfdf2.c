@@ -14,6 +14,7 @@
 
 ARM_EABI_FNALIAS(f2d, extendsfdf2)
 
-COMPILER_RT_ABI double __extendsfdf2(float a) {
+// Called by __extendsfdf2() in mips32_float_double.S for the uncommon cases.
+COMPILER_RT_ABI double __extendsfdf2_ieee(float a) {
     return __extendXfYf2__(a);
 }
