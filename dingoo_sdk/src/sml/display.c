@@ -58,18 +58,64 @@ static void* _display_work_create() {
 static void*    _display_work       = NULL;
 static uint32_t _display_work_count = 0;
 
+// Black bands that display_flip() has left above and below an image, with DISPLAY_KEEP_HEIGHT: they are only drawn again once
+// something else was shown. The firmware may give several memories for the screen in turn: this is known for each of them.
+#define _DISPLAY_BANDS_COUNT 4
+typedef struct {
+	const void* screen; // Memory of the screen.
+	uint32_t    lines;  // Black lines at its top, in the high half, and at its bottom: 0 when nothing is known.
+} _display_bands_t;
+static _display_bands_t _display_bands[_DISPLAY_BANDS_COUNT];
+static uint32_t         _display_bands_next = 0;
+static bool             _display_bands_some = false; // Is anything known? Most programs never use DISPLAY_KEEP_HEIGHT.
+
+// What is known of the memory of the screen at inScreen. A new one takes the place of the oldest one.
+static _display_bands_t* _display_bands_of(const void* inScreen) {
+	uint32_t i;
+	for(i = 0; i < _DISPLAY_BANDS_COUNT; i++) {
+		if(_display_bands[i].screen == inScreen)
+			return &_display_bands[i];
+	}
+	_display_bands_t* tempOut = &_display_bands[_display_bands_next];
+	_display_bands_next = ((_display_bands_next + 1) % _DISPLAY_BANDS_COUNT);
+	tempOut->screen = inScreen;
+	tempOut->lines  = 0;
+	return tempOut;
+}
+
+// Forgets all of them.
+static void _display_bands_forget() {
+	if(_display_bands_some)
+		memset(_display_bands, 0, sizeof(_display_bands));
+	_display_bands_some = false;
+}
+
+// Clears the lines of the screen above inTop and from inBottom on, unless inBlack tells that they are black already. Returns
+// what to remember of them.
+static uint32_t _display_bands_draw(uint16_t* outScreen, uint32_t inTop, uint32_t inBottom, uint32_t inBlack) {
+	uint32_t tempLines = ((inTop << 16) | (SCREEN_HEIGHT - inBottom));
+	if(tempLines != inBlack) {
+		memset(outScreen, 0x00, (inTop * SCREEN_WIDTH * 2));
+		memset(&outScreen[inBottom * SCREEN_WIDTH], 0x00, ((SCREEN_HEIGHT - inBottom) * SCREEN_WIDTH * 2));
+	}
+	return tempLines;
+}
+
 #if SCALE_256_DEST != SCREEN_WIDTH
 	#error "scale.h widens images to the width of the screen"
 #endif
 
 // Is this a display that _scale_256() shows, much faster than what follows and without the memory above? Its lines have 256
-// RGB565 pixels, and it is stretched, but neither flipped nor rotated. When it is smoothed, a line of the image makes two
-// lines of the screen at most: more lines, or fewer lines than the image has, are left to the linear filter.
+// RGB565 pixels, and it is stretched, but neither flipped nor rotated. When its height is stretched and smoothed, a line of
+// the image makes two lines of the screen at most: more lines, or fewer lines than the image has, are left to the linear
+// filter.
 static bool _display_wide(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags) {
 	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inWidth != SCALE_256_SRC))
 		return false;
 	if((inFlags & (DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) != DISPLAY_STRETCH)
 		return false;
+	if(inFlags & DISPLAY_KEEP_HEIGHT)
+		return (inHeight <= SCREEN_HEIGHT);
 	if(inFlags & DISPLAY_FILTER_LINEAR)
 		return ((inHeight >= (SCREEN_HEIGHT / 2)) && (inHeight <= SCREEN_HEIGHT));
 	return true;
@@ -157,7 +203,8 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 				return NULL;
 		} else if((inWidth > SCREEN_WIDTH) || (inHeight > SCREEN_HEIGHT))
 			return NULL;
-	}
+	} else if((inFlags & DISPLAY_KEEP_HEIGHT) && (inHeight > ((inFlags & DISPLAY_ROTATE) ? SCREEN_WIDTH : SCREEN_HEIGHT)))
+		return NULL;
 
 	if(inFlags & DISPLAY_DIRECT) {
 		if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)))
@@ -171,6 +218,7 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 	display* tempDisplay = (display*)malloc(sizeof(display));
 	if(tempDisplay == NULL)
 		return NULL;
+	_display_bands_forget(); // The program may have shown something else by other means.
 	tempDisplay->width   = inWidth;
 	tempDisplay->height  = inHeight;
 	tempDisplay->stride  = (inStride == 0 ? inWidth : inStride);
@@ -255,6 +303,7 @@ display* display_create_fastest() {
 void display_delete(display* inDisplay) {
 	if(inDisplay == NULL)
 		return;
+	_display_bands_forget();
 	if((inDisplay->flags & DISPLAY_PALETTE_STATIC) == 0)
 		free(inDisplay->palette);
 	if((inDisplay->flags & DISPLAY_BUFFER_STATIC) == 0)
@@ -1086,6 +1135,8 @@ void* display_flip(display* inDisplay) {
 		return NULL;
 
 	if(tempFlags & DISPLAY_DIRECT) {
+		if(_display_bands_some)
+			_display_bands_of(inDisplay->buffer)->lines = 0; // The application has drawn there.
 		__dcache_writeback_all();
 		_lcd_set_frame();
 		inDisplay->buffer = _lcd_get_frame();
@@ -1093,14 +1144,30 @@ void* display_flip(display* inDisplay) {
 	}
 
 	uint16_t* tempScreen = (uint16_t*)_lcd_get_frame();
+	// Black bands that this memory of the screen already has: they are forgotten, unless this image leaves them there.
+	_display_bands_t* tempBands = NULL;
+	uint32_t          tempBlack = 0;
+	if(_display_bands_some || (tempFlags & DISPLAY_KEEP_HEIGHT)) {
+		tempBands = _display_bands_of(tempScreen);
+		tempBlack = tempBands->lines;
+		tempBands->lines = 0;
+	}
+
 	bool      tempSimple = ((tempFormat == DISPLAY_FORMAT_RGB565) && ((tempFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) == 0));
 	bool      tempLinear = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_FILTER_LINEAR));
 	if(tempSimple && (inDisplay->width == SCREEN_WIDTH) && (inDisplay->height == SCREEN_HEIGHT) && (inDisplay->stride == SCREEN_WIDTH)) {
 		memcpy(tempScreen, inDisplay->buffer, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
-	} else if(tempSimple && tempLinear && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
+	} else if(tempSimple && tempLinear && ((tempFlags & DISPLAY_KEEP_HEIGHT) == 0) && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
 		_display_half_rgb565(tempScreen, inDisplay);
 	} else if(_display_wide(inDisplay->width, inDisplay->height, tempFlags)) {
-		_scale_256(tempScreen, (SCREEN_WIDTH * 2), SCREEN_HEIGHT, (const uint16_t*)inDisplay->buffer, (inDisplay->stride * 2), inDisplay->height, tempLinear);
+		uint32_t tempLines = SCREEN_HEIGHT, tempTop = 0;
+		if(tempFlags & DISPLAY_KEEP_HEIGHT) {
+			tempLines = inDisplay->height;
+			tempTop   = ((SCREEN_HEIGHT - tempLines) >> 1);
+			tempBands->lines = _display_bands_draw(tempScreen, tempTop, (tempTop + tempLines), tempBlack);
+			_display_bands_some = true;
+		}
+		_scale_256(&tempScreen[tempTop * SCREEN_WIDTH], (SCREEN_WIDTH * 2), tempLines, (const uint16_t*)inDisplay->buffer, (inDisplay->stride * 2), inDisplay->height, tempLinear);
 	} else {
 		bool     tempRotate = ((tempFlags & DISPLAY_ROTATE) != 0);
 		bool     tempHFlip  = ((tempFlags & DISPLAY_HFLIP) != 0);
@@ -1121,24 +1188,32 @@ void* display_flip(display* inDisplay) {
 
 		_display_axis_t tempAxisX, tempAxisY; // Width and height of the image.
 		_display_axis_t *tempScreenX = &tempAxisX, *tempScreenY = &tempAxisY;
+		// With DISPLAY_KEEP_HEIGHT, the height of the image is not stretched.
+		bool     tempKeep   = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_KEEP_HEIGHT));
+		uint32_t tempFlagsY = (tempKeep ? (tempFlags & ~DISPLAY_STRETCH) : tempFlags);
 		if(tempRotate) {
 			// The top of the image goes to the right of the screen, and its left to the top.
 			_display_axis_set(&tempAxisX, inDisplay->width, SCREEN_HEIGHT, tempFlags, tempVFlip);
-			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_WIDTH, tempFlags, !tempHFlip);
+			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_WIDTH, tempFlagsY, !tempHFlip);
 			tempScreenX = &tempAxisY;
 			tempScreenY = &tempAxisX;
 		} else {
 			_display_axis_set(&tempAxisX, inDisplay->width, SCREEN_WIDTH, tempFlags, tempHFlip);
-			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_HEIGHT, tempFlags, tempVFlip);
+			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_HEIGHT, tempFlagsY, tempVFlip);
 		}
 
-		// Around an image smaller than the screen, everything is black.
+		// Around an image smaller than the screen, everything is black. With DISPLAY_KEEP_HEIGHT, the bands above and below an
+		// image that is not rotated are only drawn if they are not there yet.
 		uint32_t tempTop    = tempScreenY->offset;
 		uint32_t tempBottom = (tempTop + tempScreenY->count);
 		uint32_t tempLeft   = tempScreenX->offset;
 		uint32_t tempRight  = (tempLeft + tempScreenX->count);
-		memset(tempScreen, 0x00, (tempTop * SCREEN_WIDTH * 2));
-		memset(&tempScreen[tempBottom * SCREEN_WIDTH], 0x00, ((SCREEN_HEIGHT - tempBottom) * SCREEN_WIDTH * 2));
+		tempKeep  = (tempKeep && !tempRotate);
+		tempBlack = _display_bands_draw(tempScreen, tempTop, tempBottom, (tempKeep ? tempBlack : 0));
+		if(tempKeep) {
+			tempBands->lines = tempBlack;
+			_display_bands_some = true;
+		}
 		if(tempScreenX->count != SCREEN_WIDTH) {
 			for(j = tempTop; j < tempBottom; j++) {
 				memset(&tempScreen[j * SCREEN_WIDTH], 0x00, (tempLeft * 2));

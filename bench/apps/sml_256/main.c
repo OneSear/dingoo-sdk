@@ -1,8 +1,10 @@
 /* Images de 256 points de large, comme celles de beaucoup d'émulateurs, sur les 320 points de l'écran : scale_256_nearest() et
  * scale_256_linear() comparées, point par point, à un modèle écrit simplement, pour des images au hasard à toutes les adresses.
  * Puis display_flip(), qui s'en sert pour un écran de 256 points de large avec DISPLAY_STRETCH : au plus proche, l'image doit
- * rester celle d'avant. Enfin la durée d'une image de 256x224, caches vides, comme dans un émulateur qui vient de la dessiner. */
+ * rester celle d'avant. Avec DISPLAY_KEEP_HEIGHT, seule la largeur est étirée, et les bandes noires ne sont dessinées qu'une fois.
+ * Enfin la durée d'une image de 256x224, caches vides, comme dans un émulateur qui vient de la dessiner. */
 #include "bench.h"
+#include <stdlib.h>
 #include <string.h>
 #include <dingoo/slcd.h>
 #include <sml/display.h>
@@ -254,6 +256,172 @@ static void flips(void) {
 	flip(260, 224, 260, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
 	report("display_flip(), 252 et 260 points de large : filtre lineaire d'avant");
 }
+/* Un écran que l'application remplit elle-même, sans display_create() : son image peut commencer au milieu d'un mot */
+static void handmade(void) {
+	display d = {SW, 224, SW + 1, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, image + 1, NULL};
+	const u16* lcd = _lcd_get_frame();
+	u32 i;
+	model(image + 1, (SW + 1) * 2, 224, DH, 1);
+	if(display_flip(&d) != (void*)(image + 1))
+		wrong += DW * DH;
+	for(i = 0; i < DW * DH; i++)
+		wrong += lcd[i] != want[i];
+	cases++;
+	report("display_flip(), ecran fait a la main, image au milieu d'un mot");
+}
+/* La mémoire de travail du filtre linéaire, 13 Ko, n'est plus réservée pour un écran que scale.h affiche. Le mini-firmware
+ * donne des blocs qui se suivent : l'écart entre deux d'entre eux dit ce qui a été réservé entre-temps. */
+static void memory(void) {
+	u8* a = malloc(1);
+	display* d = display_create(SW, 224, SW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, image, NULL);
+	u8* b = malloc(1);
+	display* e = display_create(252, 224, 252, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, image, NULL);
+	u8* c = malloc(1);
+	out(2, b - a < 4096 ? "display_create(), 256x224 lisse : pas de memoire de travail : ok\n"
+	                    : "display_create(), 256x224 lisse : pas de memoire de travail : FAUX (plus de 4 Ko reserves)\n");
+	out(2, c - b > 13000 ? "display_create(), 252x224 lisse : memoire de travail : ok\n"
+	                     : "display_create(), 252x224 lisse : memoire de travail : FAUX (moins de 13 Ko reserves)\n");
+	display_delete(e);
+	display_delete(d);
+	free(c);
+	free(b);
+	free(a);
+}
+
+/* ---- DISPLAY_KEEP_HEIGHT ---- */
+/* bad : nombre de points faux, ou 1 pour une autre erreur */
+static void say(const char* name, u32 bad) {
+	out(2, name);
+	if(bad) {
+		out(2, " : FAUX (obtenu ");
+		outu(2, bad, 0);
+		out(2, ", attendu 0)\n");
+	} else
+		out(2, " : ok\n");
+}
+/* Couleur attendue au point (x, y) de l'écran pour une image RGB565 de w x h affichée au plus proche avec DISPLAY_STRETCH |
+ * DISPLAY_KEEP_HEIGHT : largeur étirée, hauteur gardée et centrée, du noir autour. Tournée, le haut de l'image va à droite. */
+static u32 kept(u32 w, u32 h, u32 stride, u32 flags, int x, int y) {
+	int rotate = (flags & DISPLAY_ROTATE) != 0, nu = rotate ? DH : DW, nv = rotate ? DW : DH;
+	int u = rotate ? y : x, v = (rotate ? x : y) - (nv - (int)h) / 2;
+	u32 step = w == (u32)nu ? 0x10000 : (w << 16) / nu, pos = w == (u32)nu ? 0 : step >> 1;
+	if(v < 0 || v >= (int)h)
+		return 0;
+	if(flags & (rotate ? DISPLAY_VFLIP : DISPLAY_HFLIP))
+		u = nu - 1 - u;
+	if(rotate ? !(flags & DISPLAY_HFLIP) : flags & DISPLAY_VFLIP)
+		v = h - 1 - v;
+	return image[v * stride + ((pos + u * step) >> 16)];
+}
+/* Nombre de points faux sur l'écran. way 0 : modèle de scale.h entre deux bandes noires. way 1 : kept(). way 2 : filtre linéaire
+ * d'avant sur la largeur seule, entre deux bandes noires. */
+static u32 keep(u32 w, u32 h, u32 stride, u32 flags, int way) {
+	display* d = display_create(w, h, stride, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | flags, image, NULL);
+	const u16* lcd = _lcd_get_frame();
+	int x, y, top = (DH - (int)h) / 2;
+	u32 bad = 0;
+	if(!d || display_flip(d) != (void*)image)
+		return DW * DH;
+	if(way == 0)
+		model(image, stride * 2, h, h, (flags & DISPLAY_FILTER_LINEAR) != 0);
+	for(y = 0; y < DH; y++)
+		for(x = 0; x < DW; x++) {
+			u32 got = lcd[y * DW + x];
+			if(way == 1)
+				bad += got != kept(w, h, stride, flags, x, y);
+			else if(y < top || y >= top + (int)h)
+				bad += got != 0;
+			else
+				bad += way ? !bilinear(got, stride, w, DH, x, y - top) : got != want[(y - top) * DW + x];
+		}
+	display_delete(d);
+	return bad;
+}
+/* Les bandes noires ne sont dessinées qu'une fois : une marque posée dedans reste, jusqu'à ce qu'autre chose soit affiché */
+#define MARKS() (lcd[0] = 0x1234, lcd[DW * DH - 1] = 0x4321)
+#define MARKED() (lcd[0] == 0x1234 && lcd[DW * DH - 1] == 0x4321)
+#define BLACK() (lcd[0] == 0 && lcd[DW * DH - 1] == 0)
+static void bands(void) {
+	u16* lcd = _lcd_get_frame();
+	display* direct = display_create(DW, DH, DW, DISPLAY_FORMAT_RGB565 | DISPLAY_DIRECT, NULL, NULL);
+	display* game = display_create(SW, 224, SW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT, image, NULL);
+	display* small = display_create(SW, 192, SW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT, image, NULL);
+	display* other = display_create(252, 224, 252, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT, image, NULL);
+	display* plain, *turned;
+	u32 i, bad = 0;
+	display_flip(game);
+	MARKS();
+	display_flip(game);
+	display_flip(game);
+	say("bandes noires : laissees telles quelles a l'image suivante", !MARKED());
+	display_flip(small);
+	for(i = 0; i < DW * 24; i++)
+		bad += lcd[i] != 0 || lcd[DW * DH - 1 - i] != 0;
+	say("bandes noires : redessinees pour un ecran d'une autre hauteur", bad);
+	MARKS();
+	display_flip(game);
+	say("bandes noires : redessinees apres un autre ecran", !BLACK());
+	MARKS();
+	display_flip(direct); /* l'application a dessiné elle-même dans la mémoire de l'écran */
+	display_flip(game);
+	say("bandes noires : redessinees apres un ecran DISPLAY_DIRECT", !BLACK());
+	MARKS();
+	display_delete(direct);
+	display_flip(game);
+	say("bandes noires : redessinees apres display_delete()", !BLACK());
+	MARKS();
+	plain = display_create(SW, 224, SW, DISPLAY_FORMAT_RGB565, image, NULL);
+	display_flip(game);
+	say("bandes noires : redessinees apres display_create()", !BLACK());
+	/* les autres formats et largeurs, que display_flip() étire comme avant, gardent aussi leurs bandes */
+	display_flip(other);
+	MARKS();
+	display_flip(other);
+	say("bandes noires, 252 points de large : laissees telles quelles a l'image suivante", !MARKED());
+	display_flip(game); /* mêmes bandes : il n'y a rien à redessiner */
+	say("bandes noires : laissees telles quelles pour un autre ecran de meme hauteur", !MARKED());
+	display_flip(small);
+	display_flip(other);
+	say("bandes noires, 252 points de large : redessinees apres un ecran d'une autre hauteur", !BLACK());
+	/* sans DISPLAY_KEEP_HEIGHT, rien ne change : tout le tour de l'image est noirci à chaque fois */
+	display_flip(plain);
+	MARKS();
+	display_flip(plain);
+	say("sans DISPLAY_KEEP_HEIGHT : tour de l'image noirci a chaque fois", !BLACK());
+	/* image tournée : les bandes sont à gauche et à droite, noircies à chaque fois */
+	turned = display_create(192, 256, 192, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_ROTATE, image, NULL);
+	display_flip(turned);
+	lcd[100 * DW + 5] = 0x1234;
+	display_flip(turned);
+	say("image tournee : bandes noircies a chaque fois", lcd[100 * DW + 5] != 0);
+	display_delete(turned);
+	display_delete(plain);
+	display_delete(other);
+	display_delete(small);
+	display_delete(game);
+}
+static void keeps(void) {
+	static const u32 heights[] = {224, 239, 240, 192, 1};
+	u32 i, bad = 0;
+	for(i = 0; i < 5; i++)
+		bad += keep(SW, heights[i], SW + (i % 3 == 1 ? 1 : i % 3 == 2 ? 8 : 0), 0, 0);
+	say("DISPLAY_KEEP_HEIGHT, 224, 239, 240, 192 et 1 lignes : largeur etiree, hauteur gardee, bandes noires", bad);
+	for(i = 0, bad = 0; i < 5; i++)
+		bad += keep(SW, heights[i], SW + (i % 3 == 1 ? 1 : i % 3 == 2 ? 8 : 0), DISPLAY_FILTER_LINEAR, 0);
+	say("DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR, memes hauteurs : filtre de scale.h", bad);
+	bad = keep(SW, 224, SW, 0, 1) + keep(SW, 224, SW, DISPLAY_HFLIP, 1) + keep(SW, 200, SW + 1, DISPLAY_VFLIP, 1);
+	bad += keep(252, 224, 252, 0, 1) + keep(DW, 200, DW, 0, 1) + keep(100, 100, 100, DISPLAY_HFLIP | DISPLAY_VFLIP, 1);
+	say("DISPLAY_KEEP_HEIGHT, images retournees et autres largeurs", bad);
+	bad = keep(192, 256, 192, DISPLAY_ROTATE, 1) + keep(DH, DW, DH, DISPLAY_ROTATE, 1);
+	bad += keep(160, 144, 160, DISPLAY_ROTATE | DISPLAY_HFLIP, 1) + keep(SW, 224, SW, DISPLAY_ROTATE | DISPLAY_VFLIP, 1);
+	say("DISPLAY_KEEP_HEIGHT, images tournees", bad);
+	bad = keep(252, 224, 252, DISPLAY_FILTER_LINEAR, 2) + keep(160, 144, 160, DISPLAY_FILTER_LINEAR, 2);
+	say("DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR, autres largeurs : filtre lineaire sur la largeur seule", bad);
+	bad = display_create(SW, 241, SW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT, image, NULL) != NULL;
+	bad += display_create(192, 321, 192, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_ROTATE, image, NULL) != NULL;
+	say("DISPLAY_KEEP_HEIGHT, image plus haute que l'ecran : refusee", bad);
+	bands();
+}
 
 /* ---- Durées, caches vides ---- */
 static u32 firmware; /* ce que coûte _lcd_set_frame() dans le mini-firmware, qui recopie l'image et en fait la somme */
@@ -281,6 +449,9 @@ int main(void) {
 	for(i = 0; i < sizeof image / 2; i++)
 		image[i] = rnd();
 	flips();
+	handmade();
+	memory();
+	keeps();
 	for(i = 0; i < sizeof image / 2; i++)
 		image[i] = rnd();
 	COLDRUN(c, copy());
@@ -324,6 +495,12 @@ int main(void) {
 	flip_cost("display_flip(), 256x192 sans etirement", SW, 192, 0);
 	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH", SW, 192, DISPLAY_STRETCH);
 	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR", SW, 192, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT", SW, 224, DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR", SW, 224,
+	          DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR);
+	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT", SW, 192, DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT);
+	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR", SW, 192,
+	          DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR);
 	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_VFLIP", SW, 224, DISPLAY_STRETCH | DISPLAY_VFLIP);
 	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP (filtre d'avant)", SW, 224,
 	          DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP);
