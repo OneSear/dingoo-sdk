@@ -86,6 +86,11 @@ static BOOL read_itcompr8(ITPACK* status,MREADER *reader,SWORD *sl_buffer,UWORD 
 
 	while (dest<end) {
 		needbits=new_count?3:bits;
+		if (needbits>9) {
+			/* error in compressed data... */
+			_mm_errno=MMERR_ITPACK_INVALID_DATA;
+			return 0;
+		}
 		x=havebits=0;
 		while (needbits) {
 			/* feed buffer */
@@ -126,15 +131,9 @@ static BOOL read_itcompr8(ITPACK* status,MREADER *reader,SWORD *sl_buffer,UWORD 
 				continue;
 			}
 		}
-		else if (bits<10) {
-			if (x>=0x100) {
-				bits=x-0x100+1;
-				continue;
-			}
-		} else {
-			/* error in compressed data... */
-			_mm_errno=MMERR_ITPACK_INVALID_DATA;
-			return 0;
+		else if (x>=0x100) {
+			bits=x-0x100+1;
+			continue;
 		}
 
 		if (bits<8) /* extend sign */
@@ -160,6 +159,11 @@ static BOOL read_itcompr16(ITPACK *status,MREADER *reader,SWORD *sl_buffer,UWORD
 
 	while (dest<end) {
 		needbits=new_count?4:bits;
+		if (needbits>17) {
+			/* error in compressed data... */
+			_mm_errno=MMERR_ITPACK_INVALID_DATA;
+			return 0;
+		}
 		x=havebits=0;
 		while (needbits) {
 			/* feed buffer */
@@ -200,15 +204,9 @@ static BOOL read_itcompr16(ITPACK *status,MREADER *reader,SWORD *sl_buffer,UWORD
 				continue;
 			}
 		}
-		else if (bits<18) {
-			if (x>=0x10000) {
-				bits=x-0x10000+1;
-				continue;
-			}
-		} else {
-			 /* error in compressed data... */
-			_mm_errno=MMERR_ITPACK_INVALID_DATA;
-			return 0;
+		else if ((x>=0x10000)&&(x<0x1ffff)) { /* the last value would give 0 bits */
+			bits=x-0x10000+1;
+			continue;
 		}
 
 		if (bits<16) /* extend sign */

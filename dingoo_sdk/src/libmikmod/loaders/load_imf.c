@@ -392,6 +392,7 @@ BOOL IMF_Load(BOOL curious)
 	/* try to read the module header */
 	_mm_read_string(mh->songname,32,modreader);
 	mh->ordnum=_mm_read_I_UWORD(modreader);
+	if(mh->ordnum>256) mh->ordnum=256; /* room in mh->orders */
 	mh->patnum=_mm_read_I_UWORD(modreader);
 	mh->insnum=_mm_read_I_UWORD(modreader);
 	mh->flags =_mm_read_I_UWORD(modreader);

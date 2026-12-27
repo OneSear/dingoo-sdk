@@ -483,6 +483,8 @@ ULONG getfrequency(UWORD flags,ULONG period)
 	if (flags & UF_LINEAR) {
 		SLONG shift = ((SLONG)period / 768) - HIGH_OCTAVE;
 
+		if (shift >= 32) /* the period of a very long slide down */
+			return 0;
 		if (shift >= 0)
 			return lintab[period % 768] >> shift;
 		else
@@ -2551,6 +2553,7 @@ void pt_Notes(MODULE *mod)
 			case UNI_NOTE:
 				funky|=1;
 				a->oldnote=a->anote,a->anote=UniGetByte();
+				if (a->anote>=INSTNOTES) a->anote=INSTNOTES-1; /* the tables of the instruments stop there */
 				a->main.kick =KICK_NOTE;
 				a->main.start=-1;
 				a->sliding=0;

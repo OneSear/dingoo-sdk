@@ -392,8 +392,10 @@ SWORD VC1_SampleLoad(struct SAMPLOAD* sload,int type)
 	}
 
 	/* read sample into buffer */
-	if (SL_Load(Samples[handle],sload,length))
+	if (SL_Load(Samples[handle],sload,length)) {
+		VC1_SampleUnload(handle);
 		return -1;
+	}
 
 	/* Unclick sample */
 	if(s->flags & SF_LOOP) {

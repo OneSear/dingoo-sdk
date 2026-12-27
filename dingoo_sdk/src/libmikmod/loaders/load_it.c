@@ -161,7 +161,8 @@ typedef struct ITNOTE {
 
 static ULONG *paraptr=NULL;	/* parapointer array (see IT docs) */
 static ITHEADER *mh=NULL;
-static ITNOTE *itpat=NULL;	/* allocate to space for one full pattern */
+static ITNOTE *itpat=NULL;	/* space for the largest pattern read so far */
+static ULONG  itpatnotes;	/* notes that it can hold */
 static UBYTE *mask=NULL;	/* arrays allocated to 64 elements and used for */
 static ITNOTE *last=NULL;	/* uncompressing IT's pattern information */
 static int numtrk=0;
@@ -194,7 +195,7 @@ BOOL IT_Init(void)
 {
 	if(!(mh=(ITHEADER*)_mm_malloc(sizeof(ITHEADER)))) return 0;
 	if(!(poslookup=(UBYTE*)_mm_malloc(256*sizeof(UBYTE)))) return 0;
-	if(!(itpat=(ITNOTE*)_mm_malloc(200*64*sizeof(ITNOTE)))) return 0;
+	itpatnotes=0;
 	if(!(mask=(UBYTE*)_mm_malloc(64*sizeof(UBYTE)))) return 0;
 	if(!(last=(ITNOTE*)_mm_malloc(64*sizeof(ITNOTE)))) return 0;
 
@@ -326,9 +327,17 @@ static UBYTE* IT_ConvertTrack(ITNOTE* tr,UWORD numrows)
 static BOOL IT_ReadPattern(UWORD patrows)
 {
 	int row=0,flag,ch,blah;
-	ITNOTE *itt=itpat,*n,*l;
+	ITNOTE *itt,*n,*l;
+	ULONG notes=(ULONG)patrows*of.numchn;
 
-	memset(itt,255,200*64*sizeof(ITNOTE));
+	/* The format stops at 200 rows, but IT_Load() takes the ones of 256 */
+	if(notes>itpatnotes) {
+		_mm_free(itpat);
+		itpatnotes=notes;
+		if(!(itpat=(ITNOTE*)_mm_malloc(itpatnotes*sizeof(ITNOTE)))) return 0;
+	}
+	itt=itpat;
+	memset(itt,255,notes*sizeof(ITNOTE));
 
 	do {
 		if(_mm_eof(modreader)) {
@@ -387,6 +396,7 @@ static void LoadMidiString(MREADER* modreader,CHAR* dest)
 	CHAR *cur,*last;
 
 	_mm_read_UBYTES(dest,32,modreader);
+	dest[32]=0; /* there may be 32 characters without an end */
 	cur=last=dest;
 	/* remove blanks and uppercase all */
 	while(*last) {

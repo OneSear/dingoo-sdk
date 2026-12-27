@@ -126,6 +126,7 @@ void S3MIT_CreateOrders(BOOL curious)
 	of.numpos = 0;
 	memset(of.positions,0,poslookupcnt*sizeof(UWORD));
 	memset(poslookup,-1,256);
+	if(poslookupcnt>256) poslookupcnt=256; /* room in poslookup: the formats have no more orders */
 	for(t=0;t<poslookupcnt;t++) {
 		int order=origpositions[t];
 		if(order==255) order=LAST_PATTERN;
