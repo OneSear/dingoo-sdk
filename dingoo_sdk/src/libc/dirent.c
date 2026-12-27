@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
 
 #include <dingoo/fsys.h>
 
@@ -19,8 +21,7 @@ typedef struct {
 } _dir_t;
 
 
-extern char* _app_path; /* from entry_point.c */
-extern char* _file_path(const char* inPath); /* from stdio.c  */
+extern char* _file_path_get(const char* inPath); /* from stdio.c  */
 
 static unsigned char D_Type(unsigned int fsys_attributes)
 {
@@ -33,54 +34,53 @@ static unsigned char D_Type(unsigned int fsys_attributes)
 }
 
 DIR* opendir(const char* name) {
-	char* tempPath = NULL;
-	_dir_t* tempDir = NULL;
-	int tmplen = 0;
-	char *tmpstrptr=NULL;
-
-
-	tempPath = _file_path(name);
+	char* tempPath = _file_path_get(name);
 	if(tempPath == NULL)
 		return NULL;
-	if(strlen(tempPath) > 258) { // The firmware copies it in 260 characters without any check, "\\*" included.
+
+	/* fsys_findfirst() finds nothing if the path has several separators in a row, and takes 260 characters, "\\*" included. */
+	uintptr_t tempLen = strlen(tempPath);
+	while((tempLen != 0) && (tempPath[tempLen - 1] == '\\'))
+		tempLen--;
+	if(tempLen > 258) {
 		free(tempPath);
+		errno = ENAMETOOLONG;
 		return NULL;
 	}
+	char tempMask[tempLen + 3];
+	memcpy(tempMask, tempPath, tempLen);
+	strcpy(&tempMask[tempLen], "\\*");
 
-	tempDir = (_dir_t*)malloc(sizeof(_dir_t));
+	_dir_t* tempDir = (_dir_t*)malloc(sizeof(_dir_t));
 	if(tempDir == NULL) {
 		free(tempPath);
+		errno = ENOMEM;
 		return NULL;
 	}
-
-	tempDir->path   = tempPath;
-	tempDir->eod    = false;
-	tempDir->offset = 0;
-	tempDir->type   = -1; /* All object types */
-
-	char tempMask[strlen(tempDir->path) + 3];
-    /* FIXME I'm not keen on stack allocations mid function this is C not C++! */
-    
-	/* Make sure there are no trailing slashes fsys_findfirst() won't find paths with multiple slashes */
-	strcpy(tempMask, tempDir->path);
-	tmplen = strlen(tempMask);
-	tmpstrptr = &tempMask[tmplen-1];
-	while (*tmpstrptr == '\\') *tmpstrptr-- = '\0';
-	strcat(tempMask, "\\*");
-
-    
-	tempDir->opened = (fsys_findfirst(tempMask, tempDir->type, &(tempDir->info)) == 0);
-	tempDir->eod    = !tempDir->opened;
+	tempDir->path     = tempPath;
+	tempDir->offset   = 0;
+	tempDir->type     = -1; /* All object types */
+	tempDir->was_read = false;
+	tempDir->opened   = (fsys_findfirst(tempMask, tempDir->type, &(tempDir->info)) == 0);
+	tempDir->eod      = !tempDir->opened;
 
 	if(!tempDir->eod) {
 		/* TODO hide attributes & FSYS_ATTR_DISKLABEL ?*/
 		tempDir->cur_entry.d_ino  = tempDir->info.handle;
 		strcpy(tempDir->cur_entry.d_name, tempDir->info.name);
 		tempDir->cur_entry.d_type = D_Type(tempDir->info.attributes);
+		return (DIR*)tempDir;
 	}
-	tempDir->was_read = false;
 
-	return (DIR*)tempDir;
+	/* The firmware finds nothing in an empty folder, and nothing either in what is not a folder. */
+	struct stat tempStat;
+	if(stat(tempPath, &tempStat) == 0) {
+		if(S_ISDIR(tempStat.st_mode))
+			return (DIR*)tempDir;
+		errno = ENOTDIR;
+	}
+	closedir((DIR*)tempDir);
+	return NULL;
 }
 
 int closedir(DIR* dir) {

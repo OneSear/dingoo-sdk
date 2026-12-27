@@ -196,6 +196,37 @@ char* _file_path(const char* inPath) {
 
 
 
+// Longest path that the firmware can take: it copies it in a block of this size, without any check.
+#define _FILE_PATH_MAX 260
+
+// Gives the path to pass to the firmware, in a block to free, or NULL and a value of errno.
+char* _file_path_get(const char* inPath) {
+	if(inPath == NULL) {
+		errno = EINVAL;
+		return NULL;
+	}
+	char* tempPath = _file_path(inPath);
+	if(tempPath == NULL)
+		tempPath = strdup(inPath);
+	if(tempPath == NULL) {
+		errno = ENOMEM;
+	} else if(strlen(tempPath) > _FILE_PATH_MAX) {
+		free(tempPath);
+		tempPath = NULL;
+		errno = ENAMETOOLONG;
+	}
+	return tempPath;
+}
+
+// The firmware does not say why it refuses to change a file: either it does not exist, or this other reason.
+static int _file_refused(const char* inPath, int inReason) {
+	struct stat tempStat;
+	errno = (stat(inPath, &tempStat) == 0 ? inReason : ENOENT);
+	return -1;
+}
+
+
+
 #ifdef MPU_JZ4740
 // Opens a file stored in the application. It is read at once, and kept in memory until fclose().
 static FILE* _file_open_resource(const char* inName, const char* inMode) {
@@ -254,14 +285,18 @@ static bool _file_list_replace(_file_t* inOld, _file_t* inNew) {
 	return (i < _FILE_LIST_SIZE);
 }
 
-// Longest path that the firmware can take: it copies it in a block of this size, without any check.
-#define _FILE_PATH_MAX 260
-
-#ifdef MPU_JZ4740
 static void* _file_open_checked(const char* inPath, const char* inMode) {
 	void* tempFile = (void*)fsys_fopen(inPath, inMode);
-	return (tempFile == (void*)-1 ? NULL : tempFile); // -1 when the firmware has no memory left.
+	if(tempFile == (void*)-1) { // The firmware has no memory left.
+		errno = ENOMEM;
+		return NULL;
+	}
+	if(tempFile == NULL)
+		errno = (inMode[0] == 'r' ? ENOENT : EACCES);
+	return tempFile;
 }
+
+#ifdef MPU_JZ4740
 
 // Opens a file of the firmware, whose modes are not those of C:
 // - with '+', it never empties the file, even after 'w': the file is emptied first, then opened again;
@@ -269,10 +304,6 @@ static void* _file_open_checked(const char* inPath, const char* inMode) {
 // - 'f', for a file which is only read, makes it keep the place of each cluster of the file: without it, going back in a
 //   large file follows the whole chain of its clusters again.
 static void* _file_open(const char* inPath, const char* inMode) {
-	if(strlen(inPath) > _FILE_PATH_MAX) {
-		errno = ENAMETOOLONG;
-		return NULL;
-	}
 	bool  tempBoth = (strchr(inMode, '+') != NULL);
 	void* tempFile;
 	switch(inMode[0]) {
@@ -295,35 +326,35 @@ static void* _file_open(const char* inPath, const char* inMode) {
 	}
 }
 #else
-static void* _file_open(const char* inPath, const char* inMode) {
-	return (void*)fsys_fopen(inPath, inMode);
-}
+#define _file_open _file_open_checked
 #endif
 
 FILE* fopen(const char* filename, const char* mode) {
 	if(strcmp(filename, "COM0") == 0)
 		return _serial;
 #ifdef MPU_JZ4740
-	if(strncmp(filename, "res:", 4) == 0)
-		return _file_open_resource(&filename[4], mode);
+	if(strncmp(filename, "res:", 4) == 0) {
+		FILE* tempResource = _file_open_resource(&filename[4], mode);
+		if(tempResource == NULL)
+			errno = ENOENT;
+		return tempResource;
+	}
 #endif
 
+	char* tempPath = _file_path_get(filename);
+	if(tempPath == NULL)
+		return NULL;
 	_file_t* tempFile = (_file_t*)malloc(sizeof(_file_t));
 	if(tempFile == NULL) {
+		free(tempPath);
+		errno = ENOMEM;
 		return NULL;
 	}
 
 	memset(tempFile, 0, sizeof(_file_t));
 	tempFile->type = _file_type_file;
-
-	char* tempPath = _file_path(filename);
-	if(tempPath == NULL) {
-		tempFile->data = _file_open(filename, mode);
-	} else {
-		tempFile->data = _file_open(tempPath, mode);
-		free(tempPath);
-	}
-
+	tempFile->data = _file_open(tempPath, mode);
+	free(tempPath);
 	if(tempFile->data == NULL) {
 		free(tempFile);
 		return NULL;
@@ -384,9 +415,9 @@ FILE* freopen(const char* filename, const char* mode, FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 	if(tempFile == NULL)
 		return NULL;
-	_file_t* tempNew = (filename != NULL ? (_file_t*)fopen(filename, mode) : NULL);
 
-	// The stream leaves its file and keeps its structure.
+	// The stream leaves its file and keeps its structure. This file is closed first: the new one may be the same, and the
+	// firmware only writes the size of a file in its folder when it closes it.
 	uint32_t tempStatus = OSCPUSaveSR();
 	int      fd         = _fd_find(stream);
 	if(fd >= 0)
@@ -400,6 +431,8 @@ FILE* freopen(const char* filename, const char* mode, FILE* stream) {
 	if(tempFile->buffer_alloc)
 		free(tempFile->buffer);
 	memset(tempFile, 0, sizeof(_file_t));
+
+	_file_t* tempNew = (filename != NULL ? (_file_t*)fopen(filename, mode) : NULL);
 	if((tempNew == NULL) || (tempNew->type != _file_type_file)) {
 		if(tempNew != NULL)
 			fclose((FILE*)tempNew);
@@ -515,10 +548,23 @@ int fseek(FILE* stream, long int offset, int origin) {
 			}
 		}
 
+		// The firmware takes a place before the beginning of the file for one after its end, and goes to the end.
+		long int tempFrom = ftell(stream);
+		if(((origin != FSYS_SEEK_SET) && (origin != FSYS_SEEK_CUR) && (origin != FSYS_SEEK_END))
+				|| ((origin == FSYS_SEEK_SET) && (offset < 0)) || ((origin == FSYS_SEEK_CUR) && ((tempFrom + offset) < 0))) {
+			errno = EINVAL;
+			return -1;
+		}
+
 		long int tempAhead = _file_buffer_clear(tempFile);
 		if(origin == FSYS_SEEK_CUR)
 			offset -= tempAhead;
 		int pos = fsys_fseek((FILE*)tempFile->data, offset, origin);
+		if((origin == FSYS_SEEK_END) && (offset < 0) && fsys_feof((FILE*)tempFile->data)) {
+			fsys_fseek((FILE*)tempFile->data, tempFrom, FSYS_SEEK_SET);
+			errno = EINVAL;
+			return -1;
+		}
 		//we can detect success only when SET mode
 		if(origin == FSYS_SEEK_SET) {
 			if(pos != offset)
@@ -549,8 +595,10 @@ int fseek(FILE* stream, long int offset, int origin) {
 				return -1;
 		}
 
-		if((tempOffset < 0) || ((size_t)tempOffset > tempFileMem->size))
+		if((tempOffset < 0) || ((size_t)tempOffset > tempFileMem->size)) {
+			errno = EINVAL;
 			return -1;
+		}
 
 		tempFile->buffer_pos = tempOffset;
 		if(!tempFileMem->read)
@@ -782,37 +830,55 @@ void rewind(FILE *stream) {
 
 
 int remove(const char* filename) {
-	char* tempPath = _file_path(filename);
+	char* tempPath = _file_path_get(filename);
 	if(tempPath == NULL)
-		return fsys_remove((char*)filename);
-	int ret = fsys_remove(tempPath);
+		return -1;
+	int tempRet = fsys_remove(tempPath);
+	if(tempRet != 0)
+		tempRet = _file_refused(tempPath, EACCES);
 	free(tempPath);
-	return ret;
+	return tempRet;
+}
+
+// The firmware refuses to give a file the name of another one, that rename() must replace: programs save this way. The other
+// file is set aside until the new one has its name, so that none of them is lost if this fails.
+static int _file_replace(const char* inOld, const char* inNew) {
+	struct stat tempStat;
+	if((stat(inOld, &tempStat) != 0) || S_ISDIR(tempStat.st_mode) || (stat(inNew, &tempStat) != 0) || S_ISDIR(tempStat.st_mode))
+		return -1;
+	if(strcasecmp(inOld, inNew) == 0)
+		return 0;
+
+	uintptr_t tempLen = strlen(inNew);
+	char      tempAside[tempLen + 3];
+	strcpy(tempAside, inNew);
+	strcpy(&tempAside[tempLen], "~0");
+	while(fsys_rename(inNew, tempAside) != 0) {
+		if(++tempAside[tempLen + 1] > '9')
+			return -1;
+	}
+	if(fsys_rename(inOld, inNew) != 0) {
+		fsys_rename(tempAside, inNew);
+		return -1;
+	}
+	fsys_remove(tempAside);
+	return 0;
 }
 
 int rename(const char *oldpath, const char *newpath) {
-	int ret = 0;
-	char* tempOldPath = NULL;
-	char* tempNewPath = NULL;
-    
-	tempOldPath = _file_path(oldpath);
-	if(tempOldPath == NULL)
-		tempOldPath = (char *) oldpath;
-    
-	tempNewPath = _file_path(newpath);
-	if(tempNewPath == NULL)
-		tempNewPath = (char *) newpath;
-    
-	ret = fsys_rename(tempOldPath, tempNewPath);
-	if (ret != 0)
-		errno = EACCES;
-    
-	if(tempOldPath != oldpath)
-		free(tempOldPath);
-	if(tempNewPath != newpath)
-		free(tempNewPath);
-    
-	return ret;
+	char* tempOldPath = _file_path_get(oldpath);
+	char* tempNewPath = _file_path_get(newpath);
+	int   tempRet     = -1;
+	if((tempOldPath != NULL) && (tempNewPath != NULL)) {
+		tempRet = fsys_rename(tempOldPath, tempNewPath);
+		if((tempRet != 0) && (_file_replace(tempOldPath, tempNewPath) == 0))
+			tempRet = 0;
+		if(tempRet != 0)
+			tempRet = _file_refused(tempOldPath, EACCES);
+	}
+	free(tempOldPath);
+	free(tempNewPath);
+	return tempRet;
 }
 
 FILE* fmemopen(void* buf, size_t size, const char* mode) {
@@ -1024,17 +1090,15 @@ int puts(const char* s)
 
 // Maybe not the best place for this, but it's the most convinient for now
 int mkdir(const char *path, mode_t mode) {
-	int ret;
-	char* tempPath = _file_path(path);
 	(void) mode; /* avoid not used warnings */
-	if(tempPath == NULL) {
-		ret = fsys_mkdir(path);
-	} else {
-		ret = fsys_mkdir(tempPath);
-		free(tempPath);
-	}
-
-	return ret;
+	char* tempPath = _file_path_get(path);
+	if(tempPath == NULL)
+		return -1;
+	int tempRet = fsys_mkdir(tempPath);
+	if(tempRet != 0)
+		tempRet = _file_refused(tempPath, EEXIST); // Or a folder of the path is missing.
+	free(tempPath);
+	return tempRet;
 }
 
 /*
@@ -1044,53 +1108,37 @@ int mkdir(const char *path, mode_t mode) {
 */
 int stat(const char *path, struct stat *buf)
 {
-    char* tempPath = NULL;
-    int res = -1;
-    fsys_file_info_t info;
-    int tmp_len=0;
-    char abs_path_str[FILENAME_MAX];
-    
-    /* dumb sanity checks */
-    if (path == NULL)
-        return -1;
-    
-    if (buf == NULL)
-        return -1;
-    
-    /* normalize path before starting */
-    tempPath = realpath(path, abs_path_str);
-    if(tempPath == NULL)
-        return -1;
-    
-    memset(buf, 0, sizeof(struct stat));
+	if(buf == NULL) {
+		errno = EINVAL;
+		return -1;
+	}
+	char* tempPath = _file_path_get(path);
+	if(tempPath == NULL)
+		return -1;
+	memset(buf, 0, sizeof(struct stat));
 
-    /* fsys_findfirst() wants no slash at the end */
-    tmp_len = strlen(tempPath);
-    while (tmp_len > 3 && tempPath[tmp_len - 1] == '\\')
-        tempPath[--tmp_len] = '\0';
+	/* fsys_findfirst() wants no slash at the end */
+	uintptr_t tempLen = strlen(tempPath);
+	while((tempLen > 3) && (tempPath[tempLen - 1] == '\\'))
+		tempPath[--tempLen] = '\0';
 
-    if (tmp_len <= 3 && tempPath[1] == ':')
-    {
-        /*
-        ** we have a drive letter (that may or may not have a slash)
-        ** fsys_findfirst() treats this is a disk label
-        */
-        buf->st_mode = S_IFDIR;
-        return 0;
-    }
+	/* A drive letter, that may or may not have a slash: fsys_findfirst() treats this as a disk label */
+	if((tempLen <= 3) && (tempLen >= 2) && (tempPath[1] == ':')) {
+		free(tempPath);
+		buf->st_mode = S_IFDIR;
+		return 0;
+	}
 
-    if(tmp_len > _FILE_PATH_MAX)
-        return -1;
-    res = fsys_findfirst(tempPath, -1 /* All object types */, &info);
-    if(res == 0)
-    {
-        buf->st_mode = info.attributes; /* or clean up and assign manually.... */
-        buf->st_size = (off_t) info.size; /* st_size is signed, data from fsys* is unsigned */
-        buf->st_mtime = info.time;
-    }
-    
-    if(res == 0)
-        fsys_findclose(&info); /* nothing was opened otherwise, and info holds whatever the stack did */
-
-    return res;
+	fsys_file_info_t tempInfo;
+	int tempRet = fsys_findfirst(tempPath, -1 /* All object types */, &tempInfo);
+	free(tempPath);
+	if(tempRet != 0) {
+		errno = ENOENT;
+		return -1;
+	}
+	fsys_findclose(&tempInfo);
+	buf->st_mode  = tempInfo.attributes; /* or clean up and assign manually.... */
+	buf->st_size  = (off_t)tempInfo.size; /* st_size is signed, data from fsys* is unsigned */
+	buf->st_mtime = tempInfo.time;
+	return 0;
 }

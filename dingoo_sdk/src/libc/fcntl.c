@@ -53,10 +53,8 @@ int open(const char* path, int oflag, ... ) {
 			fclose(tempFile);
 	}
 	tempFile = fopen(path, tempMode);
-	if(tempFile == NULL) {
-		errno = (tempAccess == O_RDONLY ? ENOENT : EACCES);
-		return -1;
-	}
+	if(tempFile == NULL)
+		return -1; // fopen() has set errno.
 
 	int fd = _fd_add(tempFile, oflag);
 	if(fd < 0)
@@ -104,7 +102,7 @@ int fcntl(int fildes, int cmd, ...) {
 	void* flock=NULL;
     
 	if((fildes < 0) || (fildes >= _fd_count) || (_fd_list[fildes].stream == NULL)) {
-		errno = EINVAL;
+		errno = EBADF;
 		return -1;
 	}
 	if((cmd <= 0) || (cmd > _F_LAST)) {
@@ -116,6 +114,7 @@ int fcntl(int fildes, int cmd, ...) {
 
 	switch(cmd) {
 		case F_SETFD:
+		case F_SETFL:
 		case F_SETOWN:
 			va_start(ap, cmd);
 			arg = va_arg(ap, int);
@@ -143,21 +142,18 @@ int fcntl(int fildes, int cmd, ...) {
 		case F_GETFL:
 			return (_fd_list[fildes].flags & (O_ACCMODE | _O_FILE_STATUS));
 		case F_SETFL:
-			arg &= (O_ACCMODE | _O_FILE_STATUS);
-			if(arg & _O_UNSUPPORTED) {
+			// The other bits, as the mode of access, are ignored. The place where write() writes is chosen when the file is opened.
+			arg &= _O_FILE_STATUS;
+			if((arg & _O_UNSUPPORTED) || ((arg ^ _fd_list[fildes].flags) & O_APPEND)) {
 				errno = EINVAL;
 				return -1;
 			}
-			if((arg & O_ACCMODE) != (_fd_list[fildes].flags & O_ACCMODE)) {
-				errno = EINVAL;
-				return -1;
-			}
-			_fd_list[fildes].flags &= ~(O_ACCMODE | _O_FILE_STATUS);
+			_fd_list[fildes].flags &= ~_O_FILE_STATUS;
 			_fd_list[fildes].flags |= arg;
 			return 0;
 		case F_GETOWN:
 		case F_SETOWN:
-			errno = -1;
+			errno = EINVAL;
 			return -1;
 		case F_GETLK:
 		case F_SETLK:

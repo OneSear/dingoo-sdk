@@ -98,6 +98,8 @@ static void* fw_malloc(u32 n) {
 		block[i].at = top;
 		top += size;
 		block_count++;
+		if(top < HEAP_SIZE)
+			((u32*)(HEAP + top))[1] = 0; /* pas de reste d'un ancien bloc : c'est ici que s'arrêtent les tests qui les parcourent */
 	} else if(block[i].size > size) { /* le reste du trou devient un bloc libre : la suite de la table recule */
 		if(block_count == BLOCKS)
 			return 0;
@@ -158,11 +160,22 @@ static void fw_free(void* p) {
 	} else
 		mark(block[i].at, block[i].size, FREED);
 }
+/* Comme le firmware : toujours un nouveau bloc, même plus petit, et sa copie de 32 octets par tour, avec les mêmes pref */
 static void* fw_realloc(void* p, u32 n) {
 	u8* q = fw_malloc(n);
 	if(p && q) {
-		u32 old = ((u32*)((u8*)p - SHIFT))[-8];
-		_memcpy(q, p, old < n ? old : n);
+		u32 old = ((u32*)((u8*)p - SHIFT))[-8], left = old < n ? old : n;
+		const u32* s = p;
+		u32* d = (u32*)q;
+		for(; left >= 32; left -= 32, s += 8, d += 8) {
+			u32 a = s[0], b = s[1], c = s[2], e = s[3];
+			if(left > 348)
+				__asm__ __volatile__("pref 0, 96(%0)\n\tpref 30, 96(%1)" : : "r"(s), "r"(d));
+			d[0] = a, d[1] = b, d[2] = c, d[3] = e;
+			a = s[4], b = s[5], c = s[6], e = s[7];
+			d[4] = a, d[5] = b, d[6] = c, d[7] = e;
+		}
+		_memcpy(d, s, left);
 		fw_free(p);
 	}
 	return q;
@@ -601,7 +614,8 @@ static int fw_wave_write(void* inst, const u8* data, int bytes) {
 	return bytes;
 }
 
-/* ---- Fichiers : ceux du dossier de l'application, et ceux qu'elle crée. Tous les dossiers se confondent. ---- */
+/* ---- Fichiers : ceux du dossier de l'application, et ceux qu'elle crée. Tous les dossiers se confondent, mais ceux que crée
+ * fsys_mkdir() existent, et sont vides. ---- */
 #define CARD      ((u8*)0x82C00000)
 #define CARD_SIZE (1u << 20) /* place pour chaque fichier créé : au-delà, la carte est pleine */
 #define NEW_FILES 16
@@ -616,6 +630,7 @@ static struct handle {
 	u32 size, pos;
 	int number; /* dans new_file, ou -1 */
 	bool read, write, append;
+	bool changed; /* sa taille n'est pas encore dans le dossier */
 } handle[16];
 static u32 files_read;
 static struct handle* new_handle(void) {
@@ -626,10 +641,17 @@ static struct handle* new_handle(void) {
 	check(false, "trop de fichiers ouverts");
 	return 0;
 }
+/* Sur la carte, les noms ne distinguent pas les majuscules */
+static char lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static bool same_name(const char* a, const char* b) {
+	for(; *a && lower(*a) == lower(*b); a++, b++) {
+	}
+	return lower(*a) == lower(*b);
+}
 static const file_t* find(const char* path) {
 	const file_t* f;
 	const char* name = after_last(path, '\\');
-	for(f = files; f->name && !same(f->name, name); f++) {
+	for(f = files; f->name && !same_name(f->name, name); f++) {
 	}
 	return f->name ? f : 0;
 }
@@ -644,7 +666,7 @@ static void set_name(u32 i, const char* path) {
 static int find_new(const char* path) {
 	int i;
 	for(i = 0; i < NEW_FILES; i++)
-		if(new_file[i].name[0] && same(new_file[i].name, after_last(path, '\\')))
+		if(new_file[i].name[0] && same_name(new_file[i].name, after_last(path, '\\')))
 			return i;
 	return -1;
 }
@@ -689,10 +711,25 @@ static void* fw_open(const char* path, const char* mode) {
 	h->number = n;
 	h->pos = 0;
 	h->data = n < 0 ? f->start : CARD + n * CARD_SIZE;
-	h->size = n < 0 ? f->end - f->start : 0;
+	h->size = n < 0 ? f->end - f->start : new_file[n].size;
+	h->changed = false;
 	return h;
 }
-static u32 size_of(struct handle* h) { return h->number < 0 ? h->size : new_file[h->number].size; }
+/* Comme le firmware : un fichier ouvert connaît sa taille du moment où il a été ouvert et de ses propres écritures. Le dossier,
+ * que lisent les autres, ne la reçoit qu'à la fermeture ou avec fsys_flush_cache(). */
+static u32 size_of(struct handle* h) { return h->size; }
+static void write_entry(struct handle* h) {
+	if(h->changed)
+		new_file[h->number].size = h->size;
+	h->changed = false;
+}
+static int fw_flush(void) {
+	u32 i;
+	for(i = 0; i < 16; i++)
+		if(handle[i].data)
+			write_entry(&handle[i]);
+	return 0;
+}
 /* Annonce le fichier qui vient d'être écrit, sauf s'il est resté le même depuis la dernière fois */
 static void show(int n) {
 	u32 size = new_file[n].size, sum = crc(CARD + n * CARD_SIZE, size);
@@ -715,6 +752,7 @@ static int fw_close(struct handle* h) {
 		return -1;
 	}
 	check(h->data != 0, "fclose() d'un fichier deja ferme");
+	write_entry(h);
 	if(h->write)
 		show(h->number);
 	h->data = 0;
@@ -744,8 +782,9 @@ static u32 fw_write(const void* p, u32 size, u32 n, struct handle* h) {
 		return 0;
 	_memcpy((u8*)h->data + h->pos, p, size * n);
 	h->pos += size * n;
-	if(h->pos > size_of(h))
-		new_file[h->number].size = h->pos;
+	if(h->pos > h->size)
+		h->size = h->pos;
+	h->changed = true;
 	return n;
 }
 static int fw_seek(struct handle* h, int offset, int from) {
@@ -765,51 +804,93 @@ static int fw_remove(const char* path) {
 		new_file[n].name[0] = 0;
 	return n >= 0 || find(path) ? 0 : -1;
 }
+/* Refuse un nom déjà pris, comme le firmware */
 static int fw_rename(const char* from, const char* to) {
 	int n = find_new(from);
-	if(n < 0)
+	if(n < 0 || find_new(to) >= 0 || find(to))
 		return -1;
 	set_name(n, to);
 	return 0;
 }
-/* Recherche avec * ou *.ext : les fichiers du dossier, puis les autres. Le texte cherché peut disparaître entre deux appels. */
-static char extension[16];
-static u32 searches; /* recherches ouvertes */
+/* Dossiers créés par l'application */
+#define FOLDERS 8
+static char folder[FOLDERS][64];
+static int find_folder(const char* name) {
+	int i;
+	for(i = 0; i < FOLDERS; i++)
+		if(folder[i][0] && same_name(folder[i], name))
+			return i;
+	return -1;
+}
+static int fw_mkdir(const char* path) {
+	const char* name = after_last(path, '\\');
+	int i, k;
+	if(!*name || find_folder(name) >= 0 || find(path) || find_new(path) >= 0)
+		return -1;
+	for(i = 0; i < FOLDERS && folder[i][0]; i++) {
+	}
+	check(i < FOLDERS, "trop de dossiers crees");
+	for(k = 0; k < 63 && (folder[i][k] = name[k]); k++) {
+	}
+	return 0;
+}
+/* Recherche d'un nom, de * ou de *.ext : les fichiers du dossier de l'application, ceux qu'elle a créés, puis ses dossiers. Rien dans
+ * un dossier qui n'existe pas. Le texte cherché peut disparaître entre deux appels. */
+#define SEARCHES 4
+static struct {
+	bool open, all;
+	char name[64]; /* nom, ou ce qui suit le point avec all */
+	int kind;
+} search[SEARCHES];
 static int fw_find_next(fsys_file_info_t* info) {
-	u32 i, k, count;
+	u32 i, k, count, s = info->handle >> 16;
 	for(count = 0; files[count].name; count++) {
 	}
-	for(k = info->handle; k < count + NEW_FILES; k++) {
-		const char* name = k < count ? files[k].name : new_file[k - count].name;
+	for(k = info->handle & 0xFFFF; k < count + NEW_FILES + FOLDERS; k++) {
+		bool in = k >= count + NEW_FILES;
+		const char* name = k < count ? files[k].name : in ? folder[k - count - NEW_FILES] : new_file[k - count].name;
 		info->handle++;
-		if(!name[0] || (extension[0] && !same(after_last(name, '.'), extension)))
+		if(!name[0] || (search[s].kind >= 0 && in != (search[s].kind == FSYS_FIND_DIRECTORY)))
+			continue;
+		if(search[s].name[0] && !same_name(search[s].all ? after_last(name, '.') : name, search[s].name))
 			continue;
 		for(i = 0; (info->name[i] = name[i]); i++) {
 		}
-		info->size = k < count ? files[k].end - files[k].start : new_file[k - count].size;
-		info->attributes = FSYS_ATTR_FILE;
+		info->size = in ? 0 : k < count ? files[k].end - files[k].start : new_file[k - count].size;
+		info->attributes = in ? FSYS_ATTR_DIR : FSYS_ATTR_FILE;
 		return 0;
 	}
 	return -1;
 }
 static int fw_find_first(const char* path, int kind, fsys_file_info_t* info) {
-	const char* end = after_last(path, '*');
-	u32 i;
-	(void)kind;
-	end = end != path && *end ? after_last(end, '.') : "";
-	for(i = 0; i < sizeof extension - 1 && (extension[i] = end[i]); i++) {
+	const char *name = after_last(path, '\\'), *star = after_last(name, '*');
+	char parent[64];
+	u32 i, s;
+	/* Le dossier où l'on cherche : le lecteur, celui de l'application, ou l'un de ceux qu'elle a créés, qui sont vides */
+	for(i = 0; i < 63 && path + i < name - 1; i++)
+		parent[i] = path[i];
+	parent[i] = 0;
+	if(i > 2 && !same_name(after_last(parent, '\\'), "GAME"))
+		return -1;
+	for(s = 0; s < SEARCHES && search[s].open; s++) {
 	}
-	extension[i] = 0;
-	info->handle = 0;
+	check(s < SEARCHES, "trop de recherches ouvertes");
+	search[s].all = star != name;
+	search[s].kind = kind;
+	if(search[s].all)
+		name = *star ? star + 1 : "";
+	for(i = 0; i < 63 && (search[s].name[i] = name[i]); i++) {
+	}
+	info->handle = s << 16;
 	if(fw_find_next(info) != 0)
 		return -1;
-	searches++;
+	search[s].open = true;
 	return 0;
 }
 static int fw_find_close(fsys_file_info_t* info) {
-	(void)info;
-	check(searches != 0, "fsys_findclose() sans recherche ouverte");
-	searches--;
+	u32 s = info->handle >> 16;
+	check(s < SEARCHES && search[s].open, "fsys_findclose() sans recherche ouverte");
+	search[s % SEARCHES].open = false;
 	return 0;
 }
 
@@ -903,8 +984,8 @@ static const struct {
     {"waveout_close_at_once", fw_wave_close_now}, {"pcm_can_write", fw_wave_can_write},
     {"fsys_fopen", fw_open}, {"fsys_fclose", fw_close}, {"fsys_fread", fw_read}, {"fsys_fwrite", fw_write},
     {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_nothing},
-    {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_nothing}, {"fsys_remove", fw_remove},
-    {"fsys_removeW", fw_removeW}, {"fsys_rename", fw_rename}, {"fsys_mkdir", fw_nothing},
+    {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_flush}, {"fsys_remove", fw_remove},
+    {"fsys_removeW", fw_removeW}, {"fsys_rename", fw_rename}, {"fsys_mkdir", fw_mkdir},
     {"fsys_findfirst", fw_find_first}, {"fsys_findnext", fw_find_next}, {"fsys_findclose", fw_find_close},
     {"get_dl_handle", fw_dl}, {"dl_res_open", fw_res_open}, {"dl_res_get_size", fw_res_size},
     {"dl_res_get_data", fw_res_data}, {"dl_res_close", fw_res_close}, {"__to_locale_ansi", fw_ansi},
@@ -1031,7 +1112,7 @@ int main(void) {
 	check(!sound_open, "la sortie audio est restee ouverte");
 	for(i = 0; i < 16; i++)
 		check(!handle[i].data, "un fichier est reste ouvert");
-	check(!searches, "une recherche de fichiers est restee ouverte");
+	check(!search[0].open && !search[1].open && !search[2].open && !search[3].open, "une recherche de fichiers est restee ouverte");
 	for(i = 0; i < SEMS; i++)
 		check(!sems[i].used, "un semaphore n'est pas supprime");
 	{

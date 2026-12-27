@@ -223,15 +223,18 @@ static void firmware_modes(void) {
 }
 
 /* printf() et les messages d'erreur ne vont nulle part sur la console : freopen() les envoie dans un fichier */
+static char name_[4];
 static int syncs;
+static int (*real_sync)(void);
 static int my_sync(void) {
 	syncs++;
-	return 0;
+	return real_sync();
 }
 static void outputs(void) {
 	u32* jump = (u32*)fsys_flush_cache;
 	u32 real = *jump;
 	FILE* f;
+	real_sync = (int (*)(void))(0x80000000 | (real & 0x03FFFFFF) << 2);
 	*jump = 0x08000000 | ((u32)my_sync >> 2 & 0x03FFFFFF);
 	__dcache_writeback_all();
 	__icache_invalidate_all();
@@ -242,8 +245,9 @@ static void outputs(void) {
 	puts("ligne");
 	putchar('x');
 	fflush(stdout);
-	same("printf(), puts() et putchar() : dans le fichier apres fflush()", get("sortie.txt"), "valeur 42\nligne\nx");
 	ok("  fflush() ne fait pas ecrire tous les disques", syncs, 0);
+	real_sync(); /* sans quoi un second fopen() ne voit pas la nouvelle taille du fichier */
+	same("printf(), puts() et putchar() : au firmware apres fflush()", get("sortie.txt"), "valeur 42\nligne\nx");
 	ok("fclose(stdout)", fclose(stdout), 0);
 	ok("  printf() ensuite : nulle part, sans plantage", printf("perdu\n"), 6);
 	same("  le fichier n'a pas change", get("sortie.txt"), "valeur 42\nligne\nx");
@@ -267,8 +271,42 @@ static void outputs(void) {
 	fclose(f);
 	same("  ce qui etait ecrit avant reste dans le premier", get("a.txt"), "un");
 	same("  la suite va dans le second", get("b.txt"), "deux");
+	/* le meme fichier, pour lire ce qui vient d'y etre ecrit, puis pour le recommencer */
+	f = fopen("a.txt", "w");
+	fputs("bonjour", f);
+	f = freopen("a.txt", "r", f);
+	{
+		char line[20] = "";
+		if(f)
+			fgets(line, sizeof line, f);
+		same("freopen() du meme fichier : ce qui y etait ecrit se lit", line, "bonjour");
+	}
+	f = freopen("a.txt", "w", f);
+	fputs("oui", f);
+	fclose(f);
+	same("  puis en ecriture : le fichier repart de zero", get("a.txt"), "oui");
 	errno = 0;
-	ok("freopen() d'un fichier qui n'existe pas, en lecture", freopen("absent.txt", "r", stdout) == NULL, 1);
+	ok("freopen() d'un fichier qui n'existe pas, en lecture", freopen("absent.txt", "r", stdout) == NULL && errno == ENOENT, 1);
+	errno = 0;
+	ok("fopen() d'un fichier qui n'existe pas, en lecture", fopen("absent.txt", "r") == NULL && errno == ENOENT, 1);
+	/* Une position avant le debut du fichier est refusee, et ne change rien : le firmware irait a la fin */
+	f = fopen("d.txt", "wb+");
+	fputs("0123456789", f);
+	fseek(f, 4, SEEK_SET);
+	errno = 0;
+	ok("fseek(-1, SEEK_SET)", fseek(f, -1, SEEK_SET) != 0 && errno == EINVAL && ftell(f) == 4, 1);
+	ok("fseek(-5, SEEK_CUR) depuis 4", fseek(f, -5, SEEK_CUR) != 0 && ftell(f) == 4, 1);
+	ok("fseek(-11, SEEK_END) d'un fichier de 10 octets", fseek(f, -11, SEEK_END) != 0 && ftell(f) == 4, 1);
+	ok("  la lecture reprend au meme endroit", fgetc(f), '4');
+	ok("fseek(-5, SEEK_CUR) depuis 5, octets lus en avance", fseek(f, -5, SEEK_CUR) == 0 && fgetc(f) == '0', 1);
+	ok("fseek(-6, SEEK_CUR) depuis 1, octets lus en avance", fseek(f, -6, SEEK_CUR) != 0 && ftell(f) == 1, 1);
+	ok("fseek(-10, SEEK_END)", fseek(f, -10, SEEK_END) == 0 && fgetc(f) == '0', 1);
+	fclose(f);
+	remove("d.txt");
+	errno = 0;
+	ok("lseek(), read(), write() et close() d'un numero faux : EBADF",
+	    lseek(77, 0, SEEK_SET) == -1 && errno == EBADF && (errno = 0, read(77, name_, 1)) == -1 && errno == EBADF &&
+	        (errno = 0, write(77, name_, 1)) == -1 && errno == EBADF && (errno = 0, close(77)) == -1 && errno == EBADF, 1);
 	/* Un fichier de fopen() reçoit un numéro quand on le demande : fstat() donne sa taille, fsync() l'écrit sur le disque */
 	{
 		struct stat st;

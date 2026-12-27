@@ -312,6 +312,7 @@ char * realpath(const char * file_name, char *resolved_name)
     
     if (file_name == NULL)
     {
+        errno = EINVAL;
         return NULL;
     }
     
@@ -361,16 +362,18 @@ char * realpath(const char * file_name, char *resolved_name)
     {
         temp_path = _file_path(file_name);
         if (temp_path == NULL)
+            temp_path = strdup(file_name); /* The caller will free() it. */
+        if (temp_path == NULL)
         {
-            temp_path = (char *) file_name;
+            errno = ENOMEM;
+            return NULL;
         }
     }
 
     if (resolved_name != NULL)
     {
         strcpy(resolved_name, temp_path);
-        if (temp_path != file_name)
-            free(temp_path);
+        free(temp_path);
         temp_path = resolved_name;
     }
     return temp_path;
