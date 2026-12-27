@@ -124,7 +124,7 @@ void fgl_ortho(fgl_fix16_t inLeft, fgl_fix16_t inRight, fgl_fix16_t inTop, fgl_f
 	fgl_fix16_t tempMatrix[16] = {
 		fgl_fix16_div(fgl_fix16_from_int(2), (inRight - inLeft)), 0, 0, -fgl_fix16_div((inRight + inLeft), (inRight - inLeft)),
 		0, fgl_fix16_div(fgl_fix16_from_int(2), (inBottom - inTop)), 0, -fgl_fix16_div((inBottom + inTop), (inBottom - inTop)),
-		0, 0, fgl_fix16_div(fgl_fix16_from_int(2), (inFar - inNear)), fgl_fix16_div((inFar + inNear), (inFar - inNear)),
+		0, 0, fgl_fix16_div(fgl_fix16_from_int(2), (inFar - inNear)), -fgl_fix16_div((inFar + inNear), (inFar - inNear)),
 		0, 0, 0, fgl_fix16_one
 	};
 	fgl_matrix_mult(tempMatrix);
@@ -171,6 +171,6 @@ void fgl_perspective(fgl_fix16_t inFovY, fgl_fix16_t inAspect, fgl_fix16_t inNea
 void fgl_viewport(fgl_fix16_t inX, fgl_fix16_t inY, fgl_fix16_t inWidth, fgl_fix16_t inHeight) {
 	fgl_translate(fgl_fix16_one, fgl_fix16_one, fgl_fix16_one);
 	fgl_scale((inWidth >> 1), (inHeight >> 1), (fgl_fix16_one >> 1));
-	if((inX != 0) || (inY != 0))
-		fgl_translate(inX, inY, 0);
+	// Half a pixel more: what draws drops what comes after the point, while a vertex has to go to the nearest pixel.
+	fgl_translate((inX + (fgl_fix16_one >> 1)), (inY + (fgl_fix16_one >> 1)), 0);
 }

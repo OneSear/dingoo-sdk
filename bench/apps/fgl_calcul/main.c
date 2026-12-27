@@ -1,6 +1,55 @@
 /* 3D : calcul à virgule fixe, couleurs, réglages, et transformation des sommets (comparée au calcul fait pas à pas). */
 #include "fgl_essai.h"
 
+/* Projection droite, celle des images en deux dimensions : les bords donnés doivent arriver aux bords de l'image */
+static fgl_vertex_t place(double x, double y, double z) {
+	static fgl_fix16_t m[16];
+	fgl_vertex_t v = sommet(P(x), P(y), 0, 0, 0);
+	v.z = P(z);
+	fgl_matrix_get(m);
+	return fgl_transform_vertex(v, m);
+}
+static void pres_de(const char* nom, fgl_vertex_t v, double x, double y, double z) {
+	sprintf(texte_, "obtenu %d %d %d, attendu %d %d %d, en 1/65536", (int)v.x, (int)v.y, (int)v.z, (int)P(x), (int)P(y), (int)P(z));
+	dit(nom, abs(v.x - P(x)) <= 64 && abs(v.y - P(y)) <= 64 && abs(v.z - P(z)) <= 64, texte_);
+}
+static void projection(void) {
+	fgl_vertex_t v[2];
+	int x, y, faux = 0;
+	fgl_matrix_mode_set(FGL_MATRIX_PROJECTION);
+	fgl_matrix_identity();
+	fgl_ortho(P(-4), P(4), P(3), P(-3), P(1), P(10));
+	verifie("fgl_matrix_mode_get()", fgl_matrix_mode_get(), FGL_MATRIX_PROJECTION);
+	pres_de("fgl_ortho(), coin du plan proche", place(-4, 3, 1), -1, -1, -1);
+	pres_de("fgl_ortho(), coin du plan eloigne", place(4, -3, 10), 1, 1, 1);
+	pres_de("fgl_ortho(), milieu", place(0, 0, 5.5), 0, 0, 0);
+
+	/* Des points posés sur chaque pixel d'une image, avec toutes les étapes */
+	fgl_matrix_identity();
+	fgl_ortho_2d(0, P(320), 0, P(240));
+	fgl_matrix_mode_set(FGL_MATRIX_MODEL);
+	fgl_matrix_identity();
+	fgl_matrix_mode_set(FGL_MATRIX_VIEW);
+	fgl_matrix_identity();
+	fgl_matrix_mode_set(FGL_MATRIX_VIEWPORT);
+	fgl_matrix_identity();
+	fgl_viewport(0, 0, P(320), P(240));
+	fgl_enable(FGL_TRANSFORM);
+	efface(320, 240, 0xFFFF);
+	for(x = 0; x < 320; x++) {
+		v[0] = sommet(P(x), P(x * 239 / 319), 0, 0, 0);
+		v[1] = sommet(P(x + 1), P(x * 239 / 319 + 1), 0, 0, 0);
+		v[0].z = v[1].z = 0;
+		fgl_color_set(0x7777);
+		fgl_draw_array(FGL_SPRITES, v, 2);
+	}
+	for(y = 0; y < 240; y++)
+		for(x = 0; x < 320; x++)
+			faux += pixel(x, y) != (y == x * 239 / 319 ? 0x7777 : FOND);
+	verifie("fgl_ortho_2d(0, 320, 0, 240), 320 points sur une diagonale : pixels faux", faux, 0);
+	fgl_color_set(FGL_COLOR_WHITE);
+}
+
 static int ecart_max;
 static void angle(const char* nom, fgl_fix16_t obtenu, double attendu) {
 	int e = abs(obtenu - (int)(attendu * 65536.0));
@@ -8,6 +57,37 @@ static void angle(const char* nom, fgl_fix16_t obtenu, double attendu) {
 	dit(nom, e <= 676, texte_); /* 0,0103 radian, l'erreur annoncée */
 	if(e > ecart_max)
 		ecart_max = e;
+}
+
+static void couleurs(void) {
+	static const u16 essais[] = {0, 0xFFFF, 0x1234, 0xF81F, 0x07E0, 0x8410};
+	unsigned i, n = 0;
+	uint8_t r, g, b;
+	uint16_t rr, gg, bb;
+	fgl_color_t c;
+	for(i = 0; i < sizeof essais / sizeof *essais; i++) {
+		fgl_color_set(essais[i]);
+		fgl_color_get_3ub(&r, &g, &b);
+		fgl_color_get_3uh(&rr, &gg, &bb);
+		n += r != (rr >> 8) || g != (gg >> 8) || b != (bb >> 8) || r != ((essais[i] >> 11) * 255 + 15) / 31;
+		fgl_color_set_3ub(r, g, b);
+		fgl_color_get(&c);
+		n += c != essais[i];
+		fgl_color_set(0);
+		fgl_color_set_3uh(rr, gg, bb);
+		fgl_color_get(&c);
+		n += c != essais[i];
+	}
+	verifie("fgl_color_set/get_3ub(), _3uh()", n, 0);
+	verifie("fgl_color_halfblend()", fgl_color_halfblend(0xF81F, 0x07E0), 0x7BEF & 0x7BEF);
+	fgl_color_set(FGL_COLOR_WHITE);
+	fgl_depth_buffer_set(prof_);
+	verifie("fgl_depth_buffer_get()", fgl_depth_buffer_get() == prof_, 1);
+	efface(320, 240, 1);
+	fgl_clear_depth(0x1234);
+	fgl_clear(FGL_DEPTH_BUFFER_BIT);
+	verifie("fgl_clear_depth()", prof_[GARDE] + prof_[GARDE + 320 * 240 - 1] + pixel(5, 5), 2 * 0x1234 + FOND);
+	fgl_clear_depth(0xFFFF);
 }
 
 int main() {
@@ -90,6 +170,17 @@ int main() {
 			n += (o.x != fgl_fix16_mul(attendu[0], r) || o.y != fgl_fix16_mul(attendu[1], r) || o.z != fgl_fix16_mul(attendu[2], r) || o.u != v.u || o.v != v.v || o.c != v.c);
 		}
 		verifie("2000 matrices et sommets au hasard : differences", n, 0);
+
+		fgl_matrix_transpose(m[1], m[0]);
+		for(i = n = 0; i < 16; i++)
+			n += m[1][i] != m[0][((i & 3) << 2) + (i >> 2)];
+		fgl_matrix_transpose(m[1], m[1]);
+		verifie("fgl_matrix_transpose()", n + (memcmp(m[0], m[1], sizeof(m[0])) != 0), 0);
+		fgl_matrix_set(m[0]);
+		fgl_matrix_get(m[2]);
+		verifie("fgl_matrix_set()", memcmp(m[0], m[2], sizeof(m[0])), 0);
 	}
+	projection();
+	couleurs();
 	return 0;
 }
