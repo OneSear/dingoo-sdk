@@ -101,7 +101,8 @@ MIKMODAPI void MikMod_RegisterLoader(struct MLOADER* ldr)
 
 BOOL ReadComment(UWORD len)
 {
-	if(len) {
+	if(!len) return 1;
+	{
 		int i;
 
 		if(!(of.comment=(CHAR*)_mm_malloc(len+1))) return 0;
@@ -120,46 +121,34 @@ BOOL ReadComment(UWORD len)
 	return 1;
 }
 
+/* Reads a text of "len" bytes, in lines of "linelen" characters */
 BOOL ReadLinedComment(UWORD len,UWORD linelen)
 {
-	CHAR *tempcomment,*line,*storage;
-	UWORD total=0,t,lines;
-	int i;
+	CHAR *text;
+	int line,i,total,lines=(len+linelen-1)/linelen;
 
-	lines = (len + linelen - 1) / linelen;
-	if (len) {
-		if(!(tempcomment=(CHAR*)_mm_malloc(lines*linelen+1))) return 0;
-		if(!(storage=(CHAR*)_mm_malloc(linelen+1))) {
-			free(tempcomment);
+	if(!len) return 1;
+	if(!(text=(CHAR*)_mm_malloc(len))) return 0;
+	_mm_read_UBYTES(text,len,modreader);
+
+	/* a first pass for the size, a second one for the copy */
+	for(;;) {
+		for(total=line=0;line<len;line+=linelen) {
+			for(i=0;(i<linelen)&&(line+i<len)&&(text[line+i]);i++);
+			while((i)&&(text[line+i-1]==' ')) i--;
+			if(of.comment) {
+				memcpy(of.comment+total,text+line,i);
+				of.comment[total+i]='\r';
+			}
+			total+=i+1;
+		}
+		if((of.comment)||(total==lines)) break;	/* done, or nothing to read */
+		if(!(of.comment=(CHAR*)_mm_malloc(total+1))) {
+			free(text);
 			return 0;
 		}
-		memset(tempcomment, ' ', lines*linelen);
-		_mm_read_UBYTES(tempcomment,len,modreader);
-
-		/* compute message length */
-		for(line=tempcomment,total=t=0;t<lines;t++,line+=linelen) {
-			for(i=linelen;(i>=0)&&(line[i]==' ');i--) line[i]=0;
-			for(i=0;i<linelen;i++) if (!line[i]) break;
-			total+=1+i;
-		}
-
-		if(total>lines) {
-			if(!(of.comment=(CHAR*)_mm_malloc(total+1))) {
-				free(storage);
-				free(tempcomment);
-				return 0;
-			}
-
-			/* convert message */
-			for(line=tempcomment,t=0;t<lines;t++,line+=linelen) {
-				for(i=0;i<linelen;i++) if(!(storage[i]=line[i])) break;
-				storage[i]=0; /* if (i==linelen) */
-				strcat(of.comment,storage);strcat(of.comment,"\r");
-			}
-		}
-		free(storage);
-		free(tempcomment);
 	}
+	free(text);
 	return 1;
 }
 

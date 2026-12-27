@@ -100,7 +100,7 @@ typedef struct S3MNOTE {
 static S3MNOTE   *s3mbuf  = NULL; /* pointer to a complete S3M pattern */
 static S3MHEADER *mh      = NULL;
 static UWORD     *paraptr = NULL; /* parapointer array (see S3M docs) */
-static unsigned int tracker;	/* tracker id */
+static unsigned int tracker;	/* tracker id: rank in S3M_Version[] */
 
 /* tracker identifiers */
 #define NUMTRACKERS 4
@@ -244,7 +244,7 @@ static UBYTE* S3M_ConvertTrack(S3MNOTE* tr)
 		if(vol<255) UniPTEffect(0xc,vol);
 
 		S3MIT_ProcessCmd(tr[t].cmd,tr[t].inf,
-			tracker == 1 ? S3MIT_OLDSTYLE | S3MIT_SCREAM : S3MIT_OLDSTYLE);
+			mh->tracker < 0x1320 ? S3MIT_OLDSTYLE | S3MIT_SCREAM : S3MIT_OLDSTYLE);
 		UniNewline();
 	}
 	return UniDup();
@@ -372,10 +372,6 @@ BOOL S3M_Load(BOOL curious)
 		_mm_read_UBYTES(s.unused,12,modreader);
 		_mm_read_string(s.sampname,28,modreader);
 		_mm_read_string(s.scrs,4,modreader);
-
-		/* ScreamTracker imposes a 64000 bytes (not 64k !) limit */
-		if (s.length > 64000)
-			s.length = 64000;
 
 		if(_mm_eof(modreader)) {
 			_mm_errno = MMERR_LOADING_SAMPLEINFO;

@@ -435,6 +435,8 @@ struct MP_VOICE;
 #define UF_FT2QUIRKS	0x0200 /* emulate some FT2 replay quirks */
 #define UF_PANNING		0x0400 /* module uses panning effects or have
 								  non-tracker default initial panning */
+#define UF_FT2LOOP		0x0800 /* a pattern loop also moves the start of
+								  the next pattern, as in FT2 */
 
 typedef struct MODULE {
 	/* general module information */
@@ -499,6 +501,8 @@ struct MP_VOICE*    voice;       /* Audio Voice information (size md_numchn) */
 		UBYTE       patdly2;     /* patterndelay counter (real one) */
 		SWORD       posjmp;      /* flag to indicate a jump is needed... */
 		UWORD		bpmlimit;	 /* threshold to detect bpm or speed values */
+		UWORD       patloop;     /* first row of the next pattern after a
+		                            pattern loop, with UF_FT2LOOP */
 } MODULE;
 
 /*

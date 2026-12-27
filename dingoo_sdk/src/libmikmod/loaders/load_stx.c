@@ -293,7 +293,8 @@ static BOOL STX_Load(BOOL curious)
 	mh->unknown8    =_mm_read_I_UWORD(modreader);
 	_mm_read_string(mh->scrm,4,modreader);
 
-	if(_mm_eof(modreader)) {
+	if((_mm_eof(modreader))||(!mh->patnum)||(mh->patnum>254)||
+	   (mh->insnum>256)||(mh->ordnum>256)) {
 		_mm_errno = MMERR_LOADING_HEADER;
 		return 0;
 	}

@@ -958,7 +958,12 @@ static void DoEEffects(UWORD tick, UWORD flags, MP_CONTROL *a, MODULE *mod,
 					mod->patpos=0;
 				} else
 					mod->patpos=a->pat_reppos;
-			} else a->pat_reppos=POS_NONE;
+				/* the next pattern of FastTracker 2 starts at the row of the
+				   loop too, unless a Bxx or a Dxx leads to it */
+				if (flags&UF_FT2LOOP)
+					mod->patloop=a->pat_reppos+1;
+			} else if (!(flags&UF_FT2LOOP)) /* FT2 keeps the last E60 */
+				a->pat_reppos=POS_NONE;
 		} else
 			a->pat_reppos=mod->patpos-1; /* set reppos - can be (-1) */
 		break;
@@ -2897,17 +2902,21 @@ void Player_HandleTick(void)
 
 		/* do we have to get a new patternpointer ? (when pf->patpos reaches the
 		   pattern size, or when a patternbreak is active) */
-		if (((pf->patpos>=pf->numrow)&&(pf->numrow>0))&&(!pf->posjmp))
+		if (((pf->patpos>=pf->numrow)&&(pf->numrow>0))&&(!pf->posjmp)) {
 			pf->posjmp=3;
+			pf->patbrk=pf->patloop;
+		}
 
 		if (pf->posjmp) {
 			pf->patpos=pf->numrow?(pf->patbrk%pf->numrow):0;
 			pf->pat_repcrazy=0;
 			pf->sngpos+=(pf->posjmp-2);
-			for (channel=0;channel<pf->numchn;channel++)
-				pf->control[channel].pat_reppos=-1;
+			if (!(pf->flags&UF_FT2LOOP))
+				for (channel=0;channel<pf->numchn;channel++)
+					pf->control[channel].pat_reppos=-1;
 
-			pf->patbrk=pf->posjmp=0;
+			pf->patbrk=pf->posjmp=pf->patloop=0;
+			if (pf->sngpos<0) pf->sngpos=pf->numpos-1;
 			/* handle the "---" (end of song) pattern since it can occur
 			   *inside* the module in some formats */
 			if ((pf->sngpos>=pf->numpos)||
@@ -2922,7 +2931,6 @@ void Player_HandleTick(void)
 					pf->bpm=pf->inittempo<32?32:pf->inittempo;
 				}
 			}
-			if (pf->sngpos<0) pf->sngpos=pf->numpos-1;
 		}
 
 		if (!pf->patdly2)
@@ -2954,6 +2962,7 @@ static void Player_Init_internal(MODULE* mod)
 	for (t=0;t<mod->numchn;t++) {
 		mod->control[t].main.chanvol=mod->chanvol[t];
 		mod->control[t].main.panning=mod->panning[t];
+		mod->control[t].pat_reppos=-1;
 	}
 	
 	mod->sngtime=0;
@@ -2977,6 +2986,7 @@ static void Player_Init_internal(MODULE* mod)
 	mod->posjmp=2; /* make sure the player fetches the first note */
 	mod->numrow=-1;
 	mod->patbrk=0;
+	mod->patloop=0;
 }
 
 BOOL Player_Init(MODULE* mod)

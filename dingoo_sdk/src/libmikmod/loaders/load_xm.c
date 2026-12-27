@@ -447,6 +447,13 @@ static BOOL LoadInstruments(void)
 	INSTRUMENT *d;
 	ULONG next=0;
 	UWORD wavcnt=0;
+	long fileend;
+
+	/* look for the end of the file only once */
+	ck = _mm_ftell(modreader);
+	_mm_fseek(modreader,0,SEEK_END);
+	fileend = _mm_ftell(modreader);
+	_mm_fseek(modreader,ck,SEEK_SET);
 
 	if(!AllocInstruments()) return 0;
 	d=of.instruments;
@@ -461,12 +468,7 @@ static BOOL LoadInstruments(void)
 		ih.size     = _mm_read_I_ULONG(modreader);
 		headend    += ih.size;
 		ck = _mm_ftell(modreader);
-		_mm_fseek(modreader,0,SEEK_END);
-		if ((headend<0) || (_mm_ftell(modreader)<headend) || (headend<ck)) {
-		_mm_fseek(modreader,ck,SEEK_SET);
-		break;
-		}
-		_mm_fseek(modreader,ck,SEEK_SET);
+		if ((headend<0) || (fileend<headend) || (headend<ck)) break;
 		_mm_read_string(ih.name, 22, modreader);
 		ih.type     = _mm_read_UBYTE(modreader);
 		ih.numsmp   = _mm_read_I_UWORD(modreader);
@@ -626,23 +628,9 @@ static BOOL LoadInstruments(void)
 				} else
 					of.numsmp+=ih.numsmp;
 			} else {
-				/* read the remainder of the header */
-				ck = _mm_ftell(modreader);
-				_mm_fseek(modreader,0,SEEK_END);
-				if ((headend<0) || (_mm_ftell(modreader)<headend) || (headend<ck)) {
-				_mm_fseek(modreader,ck,SEEK_SET);
-				break;
-				}
-				_mm_fseek(modreader,ck,SEEK_SET);
-				for(u=headend-_mm_ftell(modreader);u;u--) _mm_read_UBYTE(modreader);
-
-				/* last instrument is at the end of file in version 0x0104 */
-				if(_mm_eof(modreader) && (mh->version<0x0104 || t<of.numins-1)) {
-					free(nextwav);free(wh);
-					nextwav=NULL;wh=NULL;
-					_mm_errno = MMERR_LOADING_SAMPLEINFO;
-					return 0;
-				}
+				/* skip the remainder of the header */
+				if (headend<_mm_ftell(modreader)) break;
+				_mm_fseek(modreader,headend,SEEK_SET);
 			}
 		}
 	}
@@ -688,7 +676,10 @@ BOOL XM_Load(BOOL curious)
 		_mm_errno=MMERR_NOT_A_MODULE;
 		return 0;
 	}
-	_mm_read_UBYTES(mh->orders,256,modreader);
+	_mm_read_UBYTES(mh->orders,mh->songlength,modreader);
+	/* the order list may be shorter than 256 bytes */
+	if((mh->headersize<20)||(mh->headersize>20+256)) mh->headersize=20+256;
+	_mm_fseek(modreader,60+mh->headersize,SEEK_SET);
 
 	if(_mm_eof(modreader)) {
 		_mm_errno = MMERR_LOADING_HEADER;
@@ -723,6 +714,11 @@ BOOL XM_Load(BOOL curious)
 	of.flags    |= UF_XMPERIODS | UF_INST | UF_NOWRAP | UF_FT2QUIRKS |
 				   UF_PANNING;
 	if(mh->flags&1) of.flags |= UF_LINEAR;
+	/* ModPlug Tracker signs as FastTracker 2, with a space more or a song name
+	   that ends with a zero, but it does not play the loops the same way */
+	if((memcmp(mh->trackername,"FastTracker v",13))||
+	   ((mh->trackername[13]!=' ')&&(!memchr(mh->songname,0,20))))
+		of.flags |= UF_FT2LOOP;
 	of.bpmlimit  = 32;
 
 	memset(of.chanvol,64,of.numchn);             /* store channel volumes */

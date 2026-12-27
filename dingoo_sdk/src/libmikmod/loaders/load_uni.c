@@ -413,7 +413,7 @@ static BOOL loadinstr5(void)
 
 		for(u=0;u<numsmp;u++,s++,of.numsmp++) {
 			/* Allocate more room for sample information if necessary */
-			if(of.numsmp+u==wavcnt) {
+			if(of.numsmp==wavcnt) {
 				wavcnt+=UNI_SMPINCR;
 				if(!(wh=realloc(wh,wavcnt*sizeof(UNISMP05)))) {
 					_mm_errno=MMERR_OUT_OF_MEMORY;
@@ -438,6 +438,7 @@ static BOOL loadinstr5(void)
 			s->vibrate =vibrate;
 
 			if(_mm_eof(modreader)) {
+				for(;s>=wh;s--) if(s->samplename) free(s->samplename);
 				free(wh);wh=NULL;
 				_mm_errno=MMERR_LOADING_SAMPLEINFO;
 				return 0;
@@ -556,6 +557,11 @@ BOOL UNI_Load(BOOL curious)
 		mh.flags |= UF_INST | UF_NOWRAP | UF_PANNING;
 	}
 	
+	if(mh.numchn>UF_MAXCHAN) {
+		_mm_errno=MMERR_LOADING_HEADER;
+		return 0;
+	}
+
 	/* set module parameters */
 	of.flags     =mh.flags;
 	of.numchn    =mh.numchn;

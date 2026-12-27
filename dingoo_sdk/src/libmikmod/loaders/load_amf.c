@@ -352,8 +352,8 @@ BOOL AMF_Load(BOOL curious)
 		return 0;
 	}
 
+	memset(mh->panpos,0,32);
 	if(mh->version>=11) {
-		memset(mh->panpos,0,32);
 		_mm_read_SBYTES(mh->panpos,(mh->version>=13)?32:16,modreader);
 	} else
 		_mm_read_UBYTES(channel_remap,16,modreader);
@@ -464,7 +464,7 @@ BOOL AMF_Load(BOOL curious)
 		s.c2spd     =_mm_read_I_UWORD(modreader);
 		if(s.c2spd==8368) s.c2spd=8363;
 		s.volume    =_mm_read_UBYTE(modreader);
-		if(mh->version>=11) {
+		if(mh->version>=10) {
 			s.reppos    =_mm_read_I_ULONG(modreader);
 			s.repend    =_mm_read_I_ULONG(modreader);
 		} else {
@@ -503,6 +503,11 @@ BOOL AMF_Load(BOOL curious)
 	for(realtrackcnt=t=0;t<=mh->numtracks;t++)
 		if (realtrackcnt<track_remap[t])
 			realtrackcnt=track_remap[t];
+	if (realtrackcnt>mh->numtracks) {
+		free(track_remap);
+		_mm_errno=MMERR_LOADING_TRACK;
+		return 0;
+	}
 	for(t=0;t<of.numpat*of.numchn;t++)
 		of.patterns[t]=(of.patterns[t]<=mh->numtracks)?
 		               track_remap[of.patterns[t]]-1:realtrackcnt;

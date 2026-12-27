@@ -206,7 +206,7 @@ BOOL FAR_Load(BOOL curious)
 
 	/* read songtext into comment field */
 	if(mh1->stlen)
-		if (!ReadLinedComment(mh1->stlen, 66)) return 0;
+		if (!ReadLinedComment(mh1->stlen, 132)) return 0;
 
 	/* try to read module header (second part) */
 	_mm_read_UBYTES(mh2->orders,256,modreader);

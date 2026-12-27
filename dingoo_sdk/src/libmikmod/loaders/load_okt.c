@@ -71,6 +71,7 @@ typedef struct OKTNOTE {
 /*========== Loader variables */
 
 static OKTNOTE *okttrk = NULL;
+static char *patbuf = NULL;
 
 /*========== Loader code */
 
@@ -276,9 +277,14 @@ static BOOL OKT_doPATT(void)
 	return 1;
 }
 
+static void OKT_Cleanup(void)
+{
+	_mm_free(patbuf);
+	_mm_free(okttrk);
+}
+
 static BOOL OKT_doPBOD(int patnum)
 {
-	char *patbuf;
 	int rows, i;
 	int u;
 
@@ -312,8 +318,7 @@ static BOOL OKT_doPBOD(int patnum)
 		if (!(of.tracks[patnum * of.numchn + i] = OKT_ConvertTrack(rows)))
 			return 0;
 	}
-	_mm_free(patbuf);
-	_mm_free(okttrk);
+	OKT_Cleanup();
 	return 1;
 }
 
@@ -454,7 +459,7 @@ MIKMODAPI MLOADER load_okt = {
 	NULL,
 	OKT_Test,
 	OKT_Load,
-	NULL,
+	OKT_Cleanup,
 	OKT_LoadTitle
 };
 

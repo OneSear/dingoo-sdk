@@ -317,11 +317,13 @@ void UniEffect(UWORD eff,UWORD dat)
 /*  Appends UNI_PTEFFECTX opcode to the unitrk stream. */
 void UniPTEffect(UBYTE eff, UBYTE dat)
 {
+	/* some loaders give the effect of the file as it is: 16 and more would be
+	   other effects, and the player would read their data as effects */
+	if (eff>=0x10) {
 #ifdef MIKMOD_DEBUG
-	if (eff>=0x10)
 		fprintf(stderr,"UniPTEffect called with incorrect eff value %d\n",eff);
-	else
 #endif
+	} else
 	if((eff)||(dat)||(of.flags&UF_ARPMEM)) UniEffect(UNI_PTEFFECT0+eff,dat);
 }
 

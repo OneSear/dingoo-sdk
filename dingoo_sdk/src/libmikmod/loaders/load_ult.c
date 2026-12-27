@@ -216,8 +216,12 @@ BOOL ULT_Load(BOOL curious)
 	noc=_mm_read_UBYTE(modreader);
 	nop=_mm_read_UBYTE(modreader);
 
+	if(noc>=UF_MAXCHAN) {
+		_mm_errno = MMERR_LOADING_HEADER;
+		return 0;
+	}
 	of.numchn=++noc;
-	of.numpat=++nop;
+	of.numpat=nop+1;
 	of.numtrk=of.numchn*of.numpat;
 	if(!AllocTracks()) return 0;
 	if(!AllocPatterns()) return 0;

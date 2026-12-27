@@ -328,9 +328,10 @@ static BOOL IT_ReadPattern(UWORD patrows)
 {
 	int row=0,flag,ch,blah;
 	ITNOTE *itt,*n,*l;
-	ULONG notes=(ULONG)patrows*of.numchn;
+	ULONG notes=(ULONG)(patrows?patrows:1)*of.numchn;
 
-	/* The format stops at 200 rows, but IT_Load() takes the ones of 256 */
+	/* The format stops at 200 rows, but IT_Load() takes the ones of 256.
+	   A row is always read, even without any */
 	if(notes>itpatnotes) {
 		_mm_free(itpat);
 		itpatnotes=notes;

@@ -160,7 +160,7 @@ typedef struct
 {
 	MREADER mr;
 	long offset;
-	long eof;
+	int eof;	/* as feof(): a read went past the end of the file */
 	SDL_RWops *rw;
 } LMM_MREADER;
 
@@ -170,6 +170,7 @@ BOOL LMM_Seek(struct MREADER *mr,long to,int dir)
 	if ( dir == SEEK_SET ) {
 		to += lmmmr->offset;
 	}
+	lmmmr->eof = 0;
 	return (SDL_RWseek(lmmmr->rw, to, dir) < lmmmr->offset);
 }
 long LMM_Tell(struct MREADER *mr)
@@ -180,7 +181,11 @@ long LMM_Tell(struct MREADER *mr)
 BOOL LMM_Read(struct MREADER *mr,void *buf,size_t sz)
 {
 	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
-	return SDL_RWread(lmmmr->rw, buf, sz, 1);
+	if ( sz && !SDL_RWread(lmmmr->rw, buf, sz, 1) ) {
+		lmmmr->eof = 1;
+		return 0;
+	}
+	return 1;
 }
 int LMM_Get(struct MREADER *mr)
 {
@@ -189,14 +194,12 @@ int LMM_Get(struct MREADER *mr)
 	if ( SDL_RWread(lmmmr->rw, &c, 1, 1) ) {
 		return c;
 	}
+	lmmmr->eof = 1;
 	return EOF;
 }
 BOOL LMM_Eof(struct MREADER *mr)
 {
-	long offset;
-	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
-	offset = LMM_Tell(mr);
-	return offset >= lmmmr->eof;
+	return ((LMM_MREADER*)mr)->eof;
 }
 MODULE *MikMod_LoadSongRW(SDL_RWops *rw, int maxchan)
 {
@@ -207,9 +210,6 @@ MODULE *MikMod_LoadSongRW(SDL_RWops *rw, int maxchan)
 		0
 	};
 	lmmmr.offset = SDL_RWtell(rw);
-	SDL_RWseek(rw, 0, RW_SEEK_END);
-	lmmmr.eof = SDL_RWtell(rw);
-	SDL_RWseek(rw, lmmmr.offset, RW_SEEK_SET);
         lmmmr.rw = rw;
 	return mikmod.Player_LoadGeneric((MREADER*)&lmmmr, maxchan, 0);
 }
