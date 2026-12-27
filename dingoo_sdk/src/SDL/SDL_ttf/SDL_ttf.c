@@ -796,6 +796,10 @@ static Uint16 *UTF8_to_UNICODE(Uint16 *unicode, const char *utf8, int len)
 		}
 		unicode[j] = ch;
 	}
+	if ( i > len ) {
+		/* The text stops in the middle of its last character */
+		--j;
+	}
 	unicode[j] = 0;
 
 	return unicode;
@@ -1362,7 +1366,7 @@ SDL_Surface *TTF_RenderGlyph_Solid(TTF_Font *font, Uint16 ch, SDL_Color fg)
 
 	/* Create the target surface */
 	textbuf = SDL_CreateRGBSurface( SDL_SWSURFACE,
-					glyph->bitmap.pitch,
+					glyph->bitmap.width,
 					glyph->bitmap.rows,
 					8, 0, 0, 0, 0 );
 	if ( ! textbuf ) {
@@ -1383,7 +1387,7 @@ SDL_Surface *TTF_RenderGlyph_Solid(TTF_Font *font, Uint16 ch, SDL_Color fg)
 	src = glyph->bitmap.buffer;
 	dst = (Uint8*) textbuf->pixels;
 	for ( row = 0; row < textbuf->h; ++row ) {
-		memcpy( dst, src, glyph->bitmap.pitch );
+		memcpy( dst, src, glyph->bitmap.width );
 		src += glyph->bitmap.pitch;
 		dst += textbuf->pitch;
 	}

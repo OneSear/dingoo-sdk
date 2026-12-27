@@ -1,6 +1,6 @@
 /* SDL_ttf avec la police Share-TechMono.ttf : soulignement des petits caractères dans l'image, mêmes images qu'avant (avec ou sans
  * crénage), aucune écriture avant l'image, et caractères gardés en mémoire (la police n'est relue ni après TTF_SetFontStyle(), ni pour
- * les caractères après 255 comme « œ » ou « € »). */
+ * les caractères après 255 comme « œ » ou « € »). Puis les mesures de la police et des textes, comparées aux images. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_ttf.h>
@@ -126,6 +126,53 @@ static int underlined(const SDL_Surface* s, int mode) {
 	return 0;
 }
 
+/* Mesures de la police, d'une lettre et d'un texte. La police est à chasse fixe : toutes les lettres avancent de la même largeur. */
+static void sizes(TTF_Font* font) {
+	static const Uint16 unicode[] = {0xFEFF, 'A', 0xE9, 0x20AC, 0}, swapped[] = {0xFFFE, 'A' << 8, 0xE900, 0xAC20, 0};
+	int minx, maxx, miny, maxy, advance, other, w, h, k;
+	SDL_Surface *a, *b;
+	check("TTF_WasInit()", TTF_WasInit(), 1, 1);
+	check("TTF_FontHeight(), TTF_FontAscent(), TTF_FontDescent()", TTF_FontHeight(font) - TTF_FontAscent(font) + TTF_FontDescent(font), 0, 1);
+	check("TTF_FontLineSkip()", TTF_FontLineSkip(font) - TTF_FontHeight(font), 0, 4);
+	check("TTF_FontFaces()", TTF_FontFaces(font), 1, 1);
+	check("TTF_FontFaceIsFixedWidth()", TTF_FontFaceIsFixedWidth(font) != 0, 1, 1);
+	out(2, "TTF_FontFaceFamilyName(), TTF_FontFaceStyleName() : "), out(2, TTF_FontFaceFamilyName(font)), out(2, ", "), out(2, TTF_FontFaceStyleName(font)), out(2, "\n");
+	check("TTF_GlyphMetrics('A')", TTF_GlyphMetrics(font, 'A', &minx, &maxx, &miny, &maxy, &advance), 0, 0);
+	TTF_GlyphMetrics(font, '.', NULL, NULL, NULL, NULL, &other);
+	check("  meme avance que le point", other, advance, advance);
+	a = TTF_RenderGlyph_Solid(font, 'A', fg);
+	check("  largeur de l'image", a->w, maxx - minx, maxx - minx);
+	SDL_FreeSurface(a);
+	check("  dans la hauteur de la ligne", miny >= TTF_FontDescent(font) && maxy <= TTF_FontAscent(font) && maxy > miny, 1, 1);
+	check("TTF_SizeText(\"\")", TTF_SizeText(font, "", &w, &h) * 1000 + w, 0, 0);
+	TTF_SizeText(font, "abc", &w, &h);
+	check("TTF_SizeText(\"abc\")", w * 1000 + h, 3 * advance * 1000 + TTF_FontHeight(font), 3 * advance * 1000 + TTF_FontHeight(font));
+	TTF_SizeUTF8(font, "a\xC3\xA9\xE2\x82\xAC", &w, NULL);
+	check("TTF_SizeUTF8(), 3 lettres de 1, 2 et 3 octets", w, 3 * advance, 3 * advance + 2);
+	TTF_SizeUNICODE(font, unicode, &w, NULL);
+	TTF_SizeUNICODE(font, swapped, &h, NULL);
+	check("TTF_SizeUNICODE(), dans les deux ordres", w == h && w >= 3 * advance, 1, 1);
+	for(k = 0; k < 3; k++) {
+		a = k == 0 ? TTF_RenderText_Solid(font, "\xE9t\xE9", fg) : k == 1 ? TTF_RenderText_Shaded(font, "\xE9t\xE9", fg, bg) : TTF_RenderText_Blended(font, "\xE9t\xE9", fg);
+		b = render(font, k, "\xC3\xA9t\xC3\xA9");
+		check("texte Latin-1 et le meme en UTF-8 : images egales", a->w == b->w && a->h == b->h && !memcmp(a->pixels, b->pixels, a->pitch * a->h), 1, 1);
+		SDL_FreeSurface(a);
+		SDL_FreeSurface(b);
+	}
+	TTF_SetFontStyle(font, TTF_STYLE_BOLD | TTF_STYLE_UNDERLINE);
+	check("TTF_GetFontStyle()", TTF_GetFontStyle(font), TTF_STYLE_BOLD | TTF_STYLE_UNDERLINE, TTF_STYLE_BOLD | TTF_STYLE_UNDERLINE);
+	TTF_GlyphMetrics(font, 'A', NULL, NULL, NULL, NULL, &other);
+	check("  lettre grasse : avance", other > advance, 1, 1);
+	TTF_SetFontStyle(font, TTF_STYLE_NORMAL);
+	/* Un caractère coupé à la fin : ni lui, ni ce qui suit le texte en mémoire */
+	TTF_SizeUTF8(font, "abc\xE2\0\xAC\x80\x80", &w, NULL);
+	check("TTF_SizeUTF8(), dernier caractere coupe apres 1 octet", w, 3 * advance, 3 * advance);
+	TTF_SizeUTF8(font, "abc\xE2\x82\0\xAC\x80\x80", &w, NULL);
+	check("  apres 2 octets", w, 3 * advance, 3 * advance);
+	check("TTF_OpenFont(), fichier absent", TTF_OpenFont("absent.ttf", 12) == NULL, 1, 1);
+	check("TTF_OpenFontIndex(), police 5", TTF_OpenFontIndex("Share-TechMono.ttf", 12, 5) == NULL, 1, 1);
+}
+
 int main(int argc, char** argv) {
 	static const char* const modes[3] = {"Solid", "Shaded", "Blended"};
 	static const int styles[4] = {TTF_STYLE_NORMAL, TTF_STYLE_BOLD, TTF_STYLE_ITALIC, TTF_STYLE_UNDERLINE};
@@ -194,8 +241,9 @@ int main(int argc, char** argv) {
 	row("dix lignes avec un crenage, affichage suivant", cycles);
 	TTF_CloseFont(font);
 
-	/* Crénage qui place des lettres à gauche de l'image, dès sa première ligne : les octets qui la précèdent restent à zéro */
-	font = open_kerned_font(16, 1000, 400);
+	/* Crénage qui place des lettres à gauche de l'image, dès sa première ligne : les octets qui la précèdent restent à zéro. Les
+	 * images font plus de 252 octets : malloc() les demande au firmware, qui met des zéros avant. */
+	font = open_kerned_font(32, 1000, 400);
 	for(k = n = 0; k < 3; k++)
 		for(i = 'A'; i <= 'Z'; i++)
 			for(j = 'A'; j <= 'Z'; j++) {
@@ -238,7 +286,11 @@ int main(int argc, char** argv) {
 		sprintf(t, "TTF_RenderGlyph_%s() souligne, tailles 8 a 13 : images sans soulignement", modes[k]);
 		check(t, n, 0, 0);
 	}
+	font = open_font(14);
+	sizes(font);
+	TTF_CloseFont(font);
 	TTF_Quit();
+	check("TTF_WasInit() apres TTF_Quit()", TTF_WasInit(), 0, 0);
 	SDL_Quit();
 	return 0;
 }
