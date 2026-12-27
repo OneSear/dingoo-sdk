@@ -8,6 +8,10 @@
  *   cache de données vidé à chaque image et à chaque buffer de son.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
+ * Avec TIMES, il note les cycles passés dans l'application à chaque image. Ses malloc(), realloc() et free() en font partie, car
+ * les deux SDK ne les appellent pas aussi souvent.
+ * Avec REAL_TIME, l'horloge suit au contraire les cycles de l'application, à 336 MHz, et les fichiers qu'elle a écrits sont
+ * affichés à la fin : c'est pour les applications qui se chronomètrent elles-mêmes.
  * Sortie 1 : dernière image affichée, au format PPM. Sortie 2 : résumé. */
 #include "bench.h"
 #include <dingoo/audio.h>
@@ -182,7 +186,9 @@ static void* fw_realloc(void* p, u32 n) {
 }
 
 /* ---- Tâches ---- */
+#ifndef TICK
 #define TICK    10010u /* µs : l'horloge temps réel de la console donne 99,9 pas par seconde */
+#endif
 #define NEVER   0xFFFFFFFFu
 #define PLAYER  23 /* priorité de la tâche principale du firmware : l'application y tourne */
 #define TASKS   64
@@ -257,6 +263,12 @@ static void schedule(void) {
 }
 /* Le temps passe. Les tâches plus prioritaires se réveillent pendant ce temps : chacune prend le processeur au bon moment. */
 static void spend(u32 us) {
+#ifdef REAL_TIME
+	static u32 seen;
+	u32 passed = ((u32)sc(9012, 0, 0, 0) - seen) / 336;
+	seen += passed * 336;
+	now += passed;
+#endif
 	alone = 0;
 	sc(9010, (long)interrupt, 100000000, 0);
 	do {
@@ -379,7 +391,9 @@ static void fw_time_dly(u32 ticks) {
 		wait_ticks(ticks);
 }
 /* Lire l'heure prend un peu de temps : une application qui attend en la relisant sans arrêt finit par la voir changer */
+#ifndef READING
 #define READING 20
+#endif
 static u32 fw_time_get(void) {
 	if(masked)
 		late += READING;
@@ -447,16 +461,28 @@ static int fw_sem_post(sem_t* sem) {
 static u16 lcd[320 * 240] __attribute__((aligned(32))), shown[320 * 240] __attribute__((aligned(32)));
 static u32 images, images_sum;
 static void* fw_lcd_get(void) { return lcd; }
+#ifdef TIMES
+#define SHOWN_TIMES 1024
+static u32 when[SHOWN_TIMES];
+#endif
 /* Le firmware vide tout le cache de données avant de lancer le transfert : l'application n'a pas à le faire */
 static void fw_lcd_set(void) {
 	u32 i;
+#ifdef TIMES
+	if(images < SHOWN_TIMES)
+		when[images] = sc(9012, 0, 0, 0);
+#endif
 	sc(9005, 0, 0, 0);
 	for(i = 0; i < sizeof shown; i += 32)
 		asm volatile(".set push\n.set mips32\ncache 0x11, 0(%0)\n.set pop" : : "r"((u8*)shown + i));
 	sc(9007, (long)shown, (long)lcd, sizeof lcd);
 	images++;
 	images_sum = (images_sum ^ crc(shown, sizeof shown)) * 16777619u;
+#ifdef REAL_TIME
+	spend(0);
+#else
 	spend(2 * TICK);
+#endif
 }
 
 /* ---- Touches : A au bout d'une seconde, puis les autres. Ensuite, de quoi quitter l'application : START et SELECT deux fois,
@@ -787,6 +813,15 @@ static u32 fw_write(const void* p, u32 size, u32 n, struct handle* h) {
 	h->changed = true;
 	return n;
 }
+#ifdef REAL_TIME /* la copie faite par le firmware compte aussi : sans elle, une lecture ne prendrait presque aucun temps */
+static u32 timed_read(void* p, u32 size, u32 n, struct handle* h) {
+	sc(9013, 1, 0, 0);
+	n = fw_read(p, size, n, h);
+	sc(9013, 0, 0, 0);
+	return n;
+}
+#define fw_read timed_read
+#endif
 static int fw_seek(struct handle* h, int offset, int from) {
 	check(h->data != 0, "fseek() dans un fichier ferme");
 	if(from != FSYS_SEEK_SET && from != FSYS_SEEK_CUR && from != FSYS_SEEK_END)
@@ -968,6 +1003,30 @@ static void fw_icache_all(void) {
 }
 static void fw_abort(void) { finish("abort()"); }
 
+#if defined TIMES || defined REAL_TIME
+static void* timed_malloc(u32 n) {
+	void* p;
+	sc(9013, 1, 0, 0);
+	p = fw_malloc(n);
+	sc(9013, 0, 0, 0);
+	return p;
+}
+static void timed_free(void* p) {
+	sc(9013, 1, 0, 0);
+	fw_free(p);
+	sc(9013, 0, 0, 0);
+}
+static void* timed_realloc(void* p, u32 n) {
+	sc(9013, 1, 0, 0);
+	p = fw_realloc(p, n);
+	sc(9013, 0, 0, 0);
+	return p;
+}
+#define fw_malloc  timed_malloc
+#define fw_free    timed_free
+#define fw_realloc timed_realloc
+#endif
+
 static const struct {
 	const char* name;
 	void* function;
@@ -1051,6 +1110,18 @@ static void finish(const char* why) {
 	out(2, " blocs\n  ");
 	out(2, why ? why : problem ? problem : "fin normale");
 	out(2, "\n");
+#ifdef TIMES
+	out(2, "  temps :");
+	for(i = 0; i < images && i < SHOWN_TIMES; i++)
+		say(" ", when[i]);
+	say(" fin ", sc(9012, 0, 0, 0));
+	out(2, "\n");
+#endif
+#ifdef REAL_TIME
+	for(i = 0; i < NEW_FILES; i++)
+		if(new_file[i].name[0])
+			sc(4004, 2, (long)(CARD + i * CARD_SIZE), new_file[i].size);
+#endif
 	for(i = 0; i < 320 * 240; i++) {
 		rgb[3 * i] = (shown[i] >> 11) * 255 / 31;
 		rgb[3 * i + 1] = (shown[i] >> 5 & 63) * 255 / 63;

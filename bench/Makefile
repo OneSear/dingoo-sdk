@@ -29,7 +29,7 @@ EXTRA  := -w -MMD -MP
 .SUFFIXES:
 .DELETE_ON_ERROR:
 .SECONDARY:
-.PHONY: test qemu sdk gcc12 clean
+.PHONY: test qemu sdk origine vitesse gcc12 clean
 test:
 
 # ---------------------------------------------------------------- Les deux SDK
@@ -523,6 +523,81 @@ $B/out/sdl_attente_repli.txt: $B/apps/sdl_attente/sdl_attente.app $B/o/apres/sta
 	$(call run_app,sdl_attente_repli,$<,,)
 	@echo "  sdl_attente_repli"
 
+# ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK
+
+# Le SDK d'origine, compilé en entier de la même façon que $(FULL)
+WHOLE_avant := $(abspath $B/sdk_origine)
+WHOLE_apres := $(FULL)
+$(WHOLE_avant)/.stamp: export DINGOO_SDK := $(WHOLE_avant)
+$(WHOLE_avant)/.stamp:
+	@mkdir -p $B/log
+	@rm -rf $(DINGOO_SDK) && cp -R $(SDK_avant) $(DINGOO_SDK)
+	@cd $(DINGOO_SDK) && bash ./install > ../log/sdk_origine.txt 2>&1 || { tail -n 30 ../log/sdk_origine.txt; false; }
+	@touch $@
+
+# origine : les exemples du SDK d'origine, avec leurs propres Makefiles. Le firmware note le temps passé dans l'application à chaque
+# image. Lire l'heure y prend une milliseconde : une application qui attend en la relisant semblerait travailler, sinon.
+OLD_SAMPLES := $(notdir $(patsubst %/Makefile,%,$(wildcard $(SDK_avant)/samples/*/Makefile)))
+TIMED       := $B/o/apres/start.o $B/o/apres/firmware_temps.o
+$(eval $(call variant_rules,apres,firmware_temps,src/firmware.c,-DTIMES -DREADING=1000))
+define origin_rules
+$B/origine/$1/.stamp: $(WHOLE_$1)/.stamp
+	@rm -rf $$(@D) && mkdir -p $B/origine && cp -R $(SDK_avant)/samples $$(@D)
+	@touch $$@
+$B/origine/$1/%/.stamp: $B/origine/$1/.stamp
+	@$$(MAKE) -C $$(@D) DINGOO_SDK=$(WHOLE_$1) > $B/log/origine_$1_$$*.txt 2>&1 \
+		|| { tail -n 30 $B/log/origine_$1_$$*.txt; false; }
+	@touch $$@
+$B/out/origine/$1_%.txt: FIRMWARE := $(TIMED)
+$B/out/origine/$1_%.txt: $B/origine/$1/%/.stamp $(TIMED) $B/mipsim
+	@mkdir -p $$(@D)
+	$$(call run_app,origine_$1_$$*,$B/origine/$1/$$*/*.[as][pi][pm],$$(if $$(filter \
+		tga_viewer_sim posix_readdir,$$*),$(VIEWED)) $$(call shown,$B/origine/$1/$$*),)
+	@stat -c '  application : %s octets' $B/origine/$1/$$*/*.[as][pi][pm] >> $$@
+endef
+$(foreach v,$(VERSIONS),$(eval $(call origin_rules,$v)))
+$B/out/origine.txt: $(foreach s,$(OLD_SAMPLES),$(VERSIONS:%=$B/out/origine/%_$s.txt)) origine.awk
+	@awk -f origine.awk $(filter %.txt,$^) > $@
+	@echo "  origine"
+
+# vitesse : le programme de vitesse/, qui chronomètre une trentaine d'opérations avec l'horloge de la console. build/vitesse/
+# reçoit les deux .app à lancer sur une vraie console. Dans le simulateur, les essais sont plus courts et répartis en trois parties,
+# avec une horloge dix fois plus fine.
+NAME_avant  := master
+NAME_apres  := v2
+SPEED_PARTS := 0-12 12-21 21-30
+SPEED_SIM   := -DSTEPS=200 -DSTEP_TIME=100100
+SPEED_FILES := $(addprefix $(SDK_avant)/samples/,sml_sprite_demo SDLPong) media
+SPEED_LIBS  := $(addprefix -l,SDL tremor mad mikmod freetype png z m fgl sml c jz4740 gcc)
+CLOCKED     := $B/o/apres/start.o $B/o/apres/firmware_reel.o
+$(eval $(call variant_rules,apres,firmware_reel,src/firmware.c,-DREAL_TIME -DREADING=1 -DTICK=1001u))
+# $(call speed_rules,version,autre version,dossier,options)
+define speed_rules
+$3/vitesse_$(NAME_$1).app: $(wildcard vitesse/*) media/t.mp3 media/t.ogg $(WHOLE_$1)/.stamp Makefile
+	@mkdir -p $$(@D)
+	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(WHOLE_$1)/include \
+		-I$(WHOLE_$1)/include/SDL -DVERSION='"$(NAME_$1)"' -DOTHER_VERSION='"$(NAME_$2)"' $4 -c vitesse/main.c -o $3/$1.o
+	@$(CC412) $(ARCH) $(SPEED_FILES:%=-Wa,-I%) -c vitesse/donnees.S -o $3/$1_donnees.o
+	@$(LD412) $3/$1.o $3/$1_donnees.o $(if $(filter apres,$1),--gc-sections) --script $(WHOLE_$1)/lib/dingoo.xn \
+		-L$(WHOLE_$1)/lib $(SPEED_LIBS) -o $$(@:.app=.elf)
+	@cd $$(@D) && $(WHOLE_$1)/tools/elf2app/elf2app vitesse_$(NAME_$1)
+endef
+# $(call speed_part,version,autre version,premier essai,dernier essai)
+define speed_part
+$(call speed_rules,$1,$2,$B/vitesse/$3,$(SPEED_SIM) -DFIRST=$3 -DLAST=$4)
+$B/out/vitesse/$1_$3.txt: FIRMWARE := $(CLOCKED)
+$B/out/vitesse/$1_$3.txt: $B/vitesse/$3/vitesse_$(NAME_$1).app $(CLOCKED) $B/mipsim
+	@mkdir -p $$(@D)
+	$$(call run_app,vitesse_$1_$3,$$<,$$< vitesse/touches.txt,)
+endef
+$(eval $(call speed_rules,avant,apres,$B/vitesse,))
+$(eval $(call speed_rules,apres,avant,$B/vitesse,))
+$(foreach p,$(SPEED_PARTS),$(eval $(call speed_part,avant,apres,$(firstword $(subst -, ,$p)),$(lastword $(subst -, ,$p)))))
+$(foreach p,$(SPEED_PARTS),$(eval $(call speed_part,apres,avant,$(firstword $(subst -, ,$p)),$(lastword $(subst -, ,$p)))))
+$B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(firstword $(subst -, ,$p)).txt)) vitesse.awk
+	@awk -f vitesse.awk $(filter %.txt,$^) > $@
+	@echo "  vitesse"
+
 # ---------------------------------------------------------------- Commandes
 
 test: $(TESTS:%=$B/out/%.txt)
@@ -561,6 +636,12 @@ $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S s
 	done
 	@$(LD412) $(LDFLAGS) $(foreach f,printf fprintf sprintf abort,--defsym $f=_$f) -o $@ $B/o/app/*.o \
 		$(FULL)/test/main.o -L$(FULL)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
+
+# Les deux SDK face à face. ./run.sh seul n'y passe pas : il faut aussi compiler tout le SDK d'origine.
+vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app)
+origine vitesse: %: $B/out/%.txt
+	@cat $B/out/$@.txt
+	@./compare.sh $@
 
 # Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
 # Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.

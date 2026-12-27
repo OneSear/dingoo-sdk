@@ -32,6 +32,9 @@
  *         reprendre
  *   9011  à chaque écriture à une adresse, recopie ce que d'autres contiennent à ce moment-là. Reçoit cette adresse, et une
  *         liste de paires : adresse à lire, copie
+ *   9012  renvoie le nombre de cycles passés dans l'application, c'est-à-dire à partir de 0x80a00000 et non dans le programme
+ *         du banc
+ *   9013  compte aussi ce que fait le programme du banc comme du temps de l'application (1), ou non (0)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +61,9 @@ static struct {
 static u32 handler;       /* appel 9010 */
 static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
 static u32 watched, watch_list, watch_count; /* appel 9011 */
+#define APPLICATION 0x80a00000u
+static u64 in_app;                 /* appel 9012 */
+static u32 app_from = APPLICATION; /* appel 9013 */
 static int profile;
 static u64 budget = 3000000000ull;
 
@@ -642,6 +648,12 @@ int main(int ac, char** av) {
 					handler = R[4];
 					alarm = icount + R[5];
 					R[2] = 0;
+				} else if(n == 9012) {
+					R[2] = (u32)in_app;
+					R[3] = (u32)(in_app >> 32);
+				} else if(n == 9013) {
+					app_from = R[4] ? 0 : APPLICATION;
+					R[2] = 0;
 				} else if(n == 9011) {
 					watched = R[4];
 					watch_list = R[5];
@@ -1171,5 +1183,7 @@ int main(int ac, char** av) {
 				npc = nn;
 		} else
 			npc = nn;
+		if(p >= app_from)
+			in_app += cyc - c0;
 	}
 }

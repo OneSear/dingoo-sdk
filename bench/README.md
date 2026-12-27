@@ -7,6 +7,8 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 ./run.sh gfx sound    # quelques tests seulement, avec leurs résultats
 ./run.sh qemu         # vérifie que QEMU calcule la même chose que le simulateur
 ./run.sh sdk          # compile tout le SDK, puis lance l'application de test de ses auteurs, les 21 exemples et les petites applications
+./run.sh origine      # compile les exemples du SDK d'origine avec chacun des deux SDK, sans rien y changer, et les compare
+./run.sh vitesse      # la même chose avec un programme de vitesse, et prépare les deux .app à lancer sur la console
 ./run.sh gcc12        # compile les bibliothèques C du SDK avec GCC 12 et affiche ce qui bloque
 ./run.sh clean        # vide build/
 ```
@@ -32,6 +34,13 @@ Seul `opt_O3_unroll` peut différer sans raison : avec `-funroll-loops`, GCC 4.
 Avec le SDK d'origine, les tests `bugs_sqrt`, `bugs_mixer` et `trig` finissent exprès sur `instruction budget exceeded` : ils montrent des boucles sans fin.
 
 Pour adopter les nouveaux résultats comme références, après un `./run.sh` complet : `cp build/out/*.txt reference/`.
+
+## Comparer les deux SDK
+
+`./run.sh origine` et `./run.sh vitesse` opposent le SDK d'origine, compilé en entier lui aussi, et celui du dépôt sur des programmes complets. À deux, elles prennent environ une minute avec quatre cœurs. `./run.sh` seul ne les lance pas. L'annexe A.9 de l'analyse présente leurs résultats.
+
+- **`origine`** compile les 20 exemples du SDK d'origine avec leurs propres Makefiles, sans rien y changer. Elle donne pour chacun les cycles d'une image et ceux du lancement, la mémoire et la taille du `.app`. Les cycles sont ceux de l'application et du SDK : le firmware et les attentes n'y sont pas.
+- **`vitesse`** compile `vitesse/main.c`, qui chronomètre trente opérations avec la seule horloge du système, celle dont dispose aussi une vraie console. Dans le simulateur, les essais sont raccourcis. Les versions complètes, à copier sur la console, sont `build/vitesse/vitesse_master.app` et `build/vitesse/vitesse_v2.app`. La partie 10 de l'analyse dit comment s'en servir.
 
 ## Tests
 
@@ -117,7 +126,7 @@ Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20
 | Son | Neuf fréquences, deux buffers, et une écriture qui attend qu'un buffer se libère |
 | Fichiers | Les modes d'ouverture du firmware, et −1 au lieu de `NULL` quand la mémoire manque. Un chemin de plus de 260 caractères ou un mode de 10 caractères ou plus sont signalés : le vrai firmware y écrase sa mémoire. `fsys_rename()` refuse un nom déjà pris, et la taille d'un fichier n'arrive dans son dossier qu'à la fermeture |
 
-Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres fonctions, et il n'interrompt une tâche que si elle tourne très longtemps sans l'appeler. Rien de tout cela n'a tourné sur une console : la partie 10 de l'[analyse](../ANALYSE_PERFORMANCES.md) donne les essais à y faire.
+Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres fonctions, sauf avec `./run.sh vitesse`, où il suit les cycles du processeur. Il n'interrompt une tâche que si elle tourne très longtemps sans l'appeler. Rien de tout cela n'a tourné sur une console : la partie 10 de l'[analyse](../ANALYSE_PERFORMANCES.md) donne les essais à y faire.
 
 ## Contenu du dossier
 
@@ -129,8 +138,9 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `src/memoire.h` : la mémoire qu'une petite application a réservée, pour vérifier que rien n'est perdu.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.
+- `vitesse/` : le programme de vitesse pour la console. Il ne se sert que de ce que les deux SDK ont en commun.
 - `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
-- `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
+- `merge.awk`, `origine.awk`, `vitesse.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
 - `pcmdiff.c`, `ieee.c`, `fixall.c`, `floatall.c` et `doubleall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` et `double` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG, et leur début en ADPCM (`ffmpeg.wav` et `sox.wav`).
 - `reference/` : les résultats de l'analyse.
