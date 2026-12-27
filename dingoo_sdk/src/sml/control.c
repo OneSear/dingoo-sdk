@@ -52,13 +52,22 @@ void control_poll() {
 	_control_read(_control_status);
 	_control_lock = 0;
 
-	uintptr_t i;
-	for(i = 0; i < 32; i++) {
-		if((_control_status[0].status ^ _control_status[1].status) & (1 << i))
+	// The duration is only used for the keys which are pressed: most of the time, there is none.
+	uint32_t tempChanged = control_changes();
+	uint32_t tempKeys    = (_control_status[0].status | tempChanged);
+	while(tempKeys != 0) {
+		uint32_t i       = (31 - __builtin_clz(tempKeys));
+		uint32_t tempBit = (1 << i);
+		tempKeys ^= tempBit;
+		if(tempChanged & tempBit)
 			_control_duration[i] = 0;
 		else if(_control_duration[i] < _control_repeat)
 			_control_duration[i] += tempDelta;
 	}
+}
+
+uint32_t control_changes() {
+	return (_control_lock == 0 ? (_control_status[0].status ^ _control_status[1].status) : 0);
 }
 
 control_state control_check(uint32_t inControl) {

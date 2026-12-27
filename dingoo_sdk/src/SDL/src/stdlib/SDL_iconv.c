@@ -323,7 +323,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 			{
 				Uint8 *p = (Uint8 *)src;
 				size_t left = 0;
-				SDL_bool overlong = SDL_FALSE;
+				Uint32 lowest = 0; /* A shorter sequence holds what is below */
 				if ( p[0] >= 0xFC ) {
 					if ( (p[0] & 0xFE) != 0xFC ) {
 						/* Skip illegal sequences
@@ -331,9 +331,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 						*/
 						ch = UNKNOWN_UNICODE;
 					} else {
-						if ( p[0] == 0xFC ) {
-							overlong = SDL_TRUE;
-						}
+						lowest = 0x4000000;
 						ch = (Uint32)(p[0] & 0x01);
 						left = 5;
 					}
@@ -344,9 +342,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 						*/
 						ch = UNKNOWN_UNICODE;
 					} else {
-						if ( p[0] == 0xF8 ) {
-							overlong = SDL_TRUE;
-						}
+						lowest = 0x200000;
 						ch = (Uint32)(p[0] & 0x03);
 						left = 4;
 					}
@@ -357,9 +353,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 						*/
 						ch = UNKNOWN_UNICODE;
 					} else {
-						if ( p[0] == 0xF0 ) {
-							overlong = SDL_TRUE;
-						}
+						lowest = 0x10000;
 						ch = (Uint32)(p[0] & 0x07);
 						left = 3;
 					}
@@ -370,9 +364,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 						*/
 						ch = UNKNOWN_UNICODE;
 					} else {
-						if ( p[0] == 0xE0 ) {
-							overlong = SDL_TRUE;
-						}
+						lowest = 0x800;
 						ch = (Uint32)(p[0] & 0x0F);
 						left = 2;
 					}
@@ -383,9 +375,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 						*/
 						ch = UNKNOWN_UNICODE;
 					} else {
-						if ( (p[0] & 0xCE) == 0xC0 ) {
-							overlong = SDL_TRUE;
-						}
+						lowest = 0x80;
 						ch = (Uint32)(p[0] & 0x1F);
 						left = 1;
 					}
@@ -418,7 +408,7 @@ size_t SDL_iconv(SDL_iconv_t cd,
 					++src;
 					--srclen;
 				}
-				if ( overlong ) {
+				if ( ch < lowest ) {
 					/* Potential security risk
 					return SDL_ICONV_EILSEQ;
 					*/
@@ -546,22 +536,22 @@ size_t SDL_iconv(SDL_iconv_t cd,
 			break;
 		    case ENCODING_UCS2:
 			{
-				Uint16 *p = (Uint16 *)src;
+				Uint16 W; /* The text may be at any address */
 				if ( srclen < 2 ) {
 					return SDL_ICONV_EINVAL;
 				}
-				ch = *p;
+				SDL_memcpy(&W, src, 2);
+				ch = W;
 				src += 2;
 				srclen -= 2;
 			}
 			break;
 		    case ENCODING_UCS4:
 			{
-				Uint32 *p = (Uint32 *)src;
 				if ( srclen < 4 ) {
 					return SDL_ICONV_EINVAL;
 				}
-				ch = *p;
+				SDL_memcpy(&ch, src, 4);
 				src += 4;
 				srclen -= 4;
 			}
@@ -764,28 +754,28 @@ size_t SDL_iconv(SDL_iconv_t cd,
 			break;
 		    case ENCODING_UCS2:
 			{
-				Uint16 *p = (Uint16 *)dst;
+				Uint16 W;
 				if ( ch > 0xFFFF ) {
 					ch = UNKNOWN_UNICODE;
 				}
 				if ( dstlen < 2 ) {
 					return SDL_ICONV_E2BIG;
 				}
-				*p = (Uint16)ch;
+				W = (Uint16)ch;
+				SDL_memcpy(dst, &W, 2);
 				dst += 2;
 				dstlen -= 2;
 			}
 			break;
 		    case ENCODING_UCS4:
 			{
-				Uint32 *p = (Uint32 *)dst;
 				if ( ch > 0x7FFFFFFF ) {
 					ch = UNKNOWN_UNICODE;
 				}
 				if ( dstlen < 4 ) {
 					return SDL_ICONV_E2BIG;
 				}
-				*p = ch;
+				SDL_memcpy(dst, &ch, 4);
 				dst += 4;
 				dstlen -= 4;
 			}
@@ -855,6 +845,7 @@ char *SDL_iconv_string(const char *tocode, const char *fromcode, const char *inb
 				stringsize *= 2;
 				string = SDL_realloc(string, stringsize);
 				if ( !string ) {
+					SDL_free(oldstring);
 					SDL_iconv_close(cd);
 					return NULL;
 				}

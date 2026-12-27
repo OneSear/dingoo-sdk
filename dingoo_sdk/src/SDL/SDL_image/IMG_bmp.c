@@ -340,9 +340,17 @@ static SDL_Surface *LoadBMP_RW (SDL_RWops *src, int freesrc)
 			ExpandBMP = biBitCount;
 			biBitCount = 8;
 			break;
-		default:
+		case 8:
+		case 15:
+		case 16:
+		case 24:
+		case 32:
 			ExpandBMP = 0;
 			break;
+		default:
+			SDL_SetError("%d-bit BMP files not supported", biBitCount);
+			was_error = SDL_TRUE;
+			goto done;
 	}
 
 	/* RLE4 and RLE8 BMP compression is supported */

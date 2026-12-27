@@ -32,13 +32,35 @@
 
 /* Helper functions */
 /*
+ * Find where a color is in a pixel, and how many of its 8 bits the pixel does
+ * not have.  A color of more bits, such as the 10 bits of some BMP files, is
+ * known by its 8 highest ones.
+ */
+static void FindColor(Uint32 mask, Uint8 *shift, Uint8 *loss)
+{
+	int first = 0, bits = 0;
+
+	if ( mask ) {
+		for ( ; !(mask&0x01); mask >>= 1 )
+			++first;
+		for ( ; (mask&0x01); mask >>= 1 )
+			++bits;
+	}
+	if ( bits > 8 ) {
+		first += (bits - 8);
+		bits = 8;
+	}
+	*shift = first;
+	*loss = 8 - bits;
+}
+
+/*
  * Allocate a pixel format structure and fill it according to the given info.
  */
 SDL_PixelFormat *SDL_AllocFormat(int bpp,
 			Uint32 Rmask, Uint32 Gmask, Uint32 Bmask, Uint32 Amask)
 {
 	SDL_PixelFormat *format;
-	Uint32 mask;
 
 	/* Allocate an empty pixel format structure */
 	format = SDL_malloc(sizeof(*format));
@@ -54,38 +76,10 @@ SDL_PixelFormat *SDL_AllocFormat(int bpp,
 	format->BytesPerPixel = (bpp+7)/8;
 	if ( Rmask || Bmask || Gmask ) { /* Packed pixels with custom mask */
 		format->palette = NULL;
-		format->Rshift = 0;
-		format->Rloss = 8;
-		if ( Rmask ) {
-			for ( mask = Rmask; !(mask&0x01); mask >>= 1 )
-				++format->Rshift;
-			for ( ; (mask&0x01); mask >>= 1 )
-				--format->Rloss;
-		}
-		format->Gshift = 0;
-		format->Gloss = 8;
-		if ( Gmask ) {
-			for ( mask = Gmask; !(mask&0x01); mask >>= 1 )
-				++format->Gshift;
-			for ( ; (mask&0x01); mask >>= 1 )
-				--format->Gloss;
-		}
-		format->Bshift = 0;
-		format->Bloss = 8;
-		if ( Bmask ) {
-			for ( mask = Bmask; !(mask&0x01); mask >>= 1 )
-				++format->Bshift;
-			for ( ; (mask&0x01); mask >>= 1 )
-				--format->Bloss;
-		}
-		format->Ashift = 0;
-		format->Aloss = 8;
-		if ( Amask ) {
-			for ( mask = Amask; !(mask&0x01); mask >>= 1 )
-				++format->Ashift;
-			for ( ; (mask&0x01); mask >>= 1 )
-				--format->Aloss;
-		}
+		FindColor(Rmask, &format->Rshift, &format->Rloss);
+		FindColor(Gmask, &format->Gshift, &format->Gloss);
+		FindColor(Bmask, &format->Bshift, &format->Bloss);
+		FindColor(Amask, &format->Ashift, &format->Aloss);
 		format->Rmask = Rmask;
 		format->Gmask = Gmask;
 		format->Bmask = Bmask;
@@ -392,29 +386,41 @@ Uint32 SDL_MapRGBA
 	}
 }
 
+/*
+ * This makes sure that the result is mapped to the
+ * interval [0..255], and the maximum value for each
+ * component is 255. This is important to make sure
+ * that white is indeed reported as (255, 255, 255),
+ * and that opaque alpha is 255.
+ */
+static __inline__ Uint8 Widen(unsigned v, unsigned loss)
+{
+	if ( loss <= 4 ) {
+		return((v << loss) + (v >> (8 - (loss << 1))));
+	}
+	/* Less than 4 bits, such as the alpha of a 1555 pixel: they are
+	   repeated several times */
+	if ( loss < 8 ) {
+		unsigned bits;
+
+		v <<= loss;
+		for ( bits=8-loss; bits<8; bits<<=1 ) {
+			v |= v >> bits;
+		}
+		return(v);
+	}
+	return(0);
+}
+
 void SDL_GetRGBA(Uint32 pixel, const SDL_PixelFormat * const fmt,
 		 Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
 {
 	if ( fmt->palette == NULL ) {
-	        /*
-		 * This makes sure that the result is mapped to the
-		 * interval [0..255], and the maximum value for each
-		 * component is 255. This is important to make sure
-		 * that white is indeed reported as (255, 255, 255),
-		 * and that opaque alpha is 255.
-		 * This only works for RGB bit fields at least 4 bit
-		 * wide, which is almost always the case.
-		 */
-	        unsigned v;
-		v = (pixel & fmt->Rmask) >> fmt->Rshift;
-		*r = (v << fmt->Rloss) + (v >> (8 - (fmt->Rloss << 1)));
-		v = (pixel & fmt->Gmask) >> fmt->Gshift;
-		*g = (v << fmt->Gloss) + (v >> (8 - (fmt->Gloss << 1)));
-		v = (pixel & fmt->Bmask) >> fmt->Bshift;
-		*b = (v << fmt->Bloss) + (v >> (8 - (fmt->Bloss << 1)));
+		*r = Widen((pixel & fmt->Rmask) >> fmt->Rshift, fmt->Rloss);
+		*g = Widen((pixel & fmt->Gmask) >> fmt->Gshift, fmt->Gloss);
+		*b = Widen((pixel & fmt->Bmask) >> fmt->Bshift, fmt->Bloss);
 		if(fmt->Amask) {
-		        v = (pixel & fmt->Amask) >> fmt->Ashift;
-			*a = (v << fmt->Aloss) + (v >> (8 - (fmt->Aloss << 1)));
+			*a = Widen((pixel & fmt->Amask) >> fmt->Ashift, fmt->Aloss);
 		} else {
 		        *a = SDL_ALPHA_OPAQUE;
                 }
@@ -430,14 +436,9 @@ void SDL_GetRGB(Uint32 pixel, const SDL_PixelFormat * const fmt,
                 Uint8 *r,Uint8 *g,Uint8 *b)
 {
 	if ( fmt->palette == NULL ) {
-	        /* the note for SDL_GetRGBA above applies here too */
-	        unsigned v;
-		v = (pixel & fmt->Rmask) >> fmt->Rshift;
-		*r = (v << fmt->Rloss) + (v >> (8 - (fmt->Rloss << 1)));
-		v = (pixel & fmt->Gmask) >> fmt->Gshift;
-		*g = (v << fmt->Gloss) + (v >> (8 - (fmt->Gloss << 1)));
-		v = (pixel & fmt->Bmask) >> fmt->Bshift;
-		*b = (v << fmt->Bloss) + (v >> (8 - (fmt->Bloss << 1)));
+		*r = Widen((pixel & fmt->Rmask) >> fmt->Rshift, fmt->Rloss);
+		*g = Widen((pixel & fmt->Gmask) >> fmt->Gshift, fmt->Gloss);
+		*b = Widen((pixel & fmt->Bmask) >> fmt->Bshift, fmt->Bloss);
 	} else {
 		*r = fmt->palette->colors[pixel].r;
 		*g = fmt->palette->colors[pixel].g;
@@ -459,7 +460,25 @@ void SDL_ApplyGamma(Uint16 *gamma, SDL_Color *colors, SDL_Color *output,
 }
 
 /* Map from Palette to Palette */
-static Uint8 *Map1to1(SDL_Palette *src, SDL_Palette *dst, int *identical)
+/* The table has a color for each value that a pixel of that many bits can have: a
+   damaged image may have pixels above the last color of its palette. */
+static Uint8 *AllocMap(int bits, int ncolors, int bpp)
+{
+	int size = 1 << bits;
+	Uint8 *map;
+
+	if ( size < ncolors ) {
+		size = ncolors;
+	}
+	map = (Uint8 *)SDL_malloc(size*bpp);
+	if ( map == NULL ) {
+		SDL_OutOfMemory();
+	} else {
+		SDL_memset(map+ncolors*bpp, 0, (size-ncolors)*bpp);
+	}
+	return(map);
+}
+static Uint8 *Map1to1(int bits, SDL_Palette *src, SDL_Palette *dst, int *identical)
 {
 	Uint8 *map;
 	int i;
@@ -475,9 +494,8 @@ static Uint8 *Map1to1(SDL_Palette *src, SDL_Palette *dst, int *identical)
 		}
 		*identical = 0;
 	}
-	map = (Uint8 *)SDL_malloc(src->ncolors);
+	map = AllocMap(bits, src->ncolors, 1);
 	if ( map == NULL ) {
-		SDL_OutOfMemory();
 		return(NULL);
 	}
 	for ( i=0; i<src->ncolors; ++i ) {
@@ -496,9 +514,8 @@ static Uint8 *Map1toN(SDL_PixelFormat *src, SDL_PixelFormat *dst)
 	SDL_Palette *pal = src->palette;
 
 	bpp = ((dst->BytesPerPixel == 3) ? 4 : dst->BytesPerPixel);
-	map = (Uint8 *)SDL_malloc(pal->ncolors*bpp);
+	map = AllocMap(src->BitsPerPixel, pal->ncolors, bpp);
 	if ( map == NULL ) {
-		SDL_OutOfMemory();
 		return(NULL);
 	}
 
@@ -526,7 +543,7 @@ static Uint8 *MapNto1(SDL_PixelFormat *src, SDL_PixelFormat *dst, int *identical
 	dithered.ncolors = 256;
 	SDL_DitherColors(colors, 8);
 	dithered.colors = colors;
-	return(Map1to1(&dithered, pal, identical));
+	return(Map1to1(8, &dithered, pal, identical));
 }
 
 SDL_BlitMap *SDL_AllocBlitMap(void)
@@ -592,7 +609,7 @@ int SDL_MapSurface (SDL_Surface *src, SDL_Surface *dst)
 			     ((dst->flags & SDL_HWSURFACE) == SDL_HWSURFACE) ) {
 				map->identity = 1;
 			} else {
-				map->table = Map1to1(srcfmt->palette,
+				map->table = Map1to1(srcfmt->BitsPerPixel, srcfmt->palette,
 					dstfmt->palette, &map->identity);
 			}
 			if ( ! map->identity ) {

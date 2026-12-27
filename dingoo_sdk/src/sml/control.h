@@ -79,6 +79,11 @@ extern void          control_direct(bool inDirect);
 */
 extern control_state control_check(uint32_t inControl);
 
+/*! Gets all the control buttons that have changed since the last poll at once: most of the time, there is none.
+	\return one bit for each control button, such as 1 << CONTROL_BUTTON_START
+*/
+extern uint32_t      control_changes();
+
 /*! Ignores all the controls for the specified duration.
 	\param inDuration the duration, in the unit of the timers: timer_resolution is one second
 */

@@ -1,9 +1,11 @@
 /* Conversions de SDL entre deux formats de points : tous les formats de 15 à 32 bits et 8 bits avec une palette, avec ou sans
- * couleur transparente, puis les mêmes copies avec de la transparence (celle de l'image entière ou celle de chaque point). Chaque
+ * couleur transparente, puis les mêmes copies avec de la transparence (celle de l'image entière ou celle de chaque point), puis les
+ * images dont les points sont des numéros de couleurs (8 bits et 1 bit) vers tous les formats et vers d'autres palettes. Chaque
  * point est comparé à un modèle, puis les copies courantes sont chronométrées sur une image de la taille de l'écran, et sur une
  * petite image. */
 #include "bench.h"
 #include <SDL.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -68,6 +70,8 @@ static void palette(SDL_Surface* s, int swap) {
 }
 #define W 90
 #define H 4
+/* Une composante d'un point, sur 8 bits */
+static int part(u32 pixel, u32 mask) { return mask ? (pixel & mask) >> first_bit(mask) << (8 - bit_count(mask)) : 0; }
 static void test(void) {
 	int f, t, key, x, y, total = 0;
 	u32 bad = 0, around = 0;
@@ -114,8 +118,71 @@ static void test(void) {
 	} else out(2, "ok\n");
 	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
 }
-/* Une composante d'un point, sur 8 bits */
-static int part(u32 pixel, u32 mask) { return mask ? (pixel & mask) >> first_bit(mask) << (8 - bit_count(mask)) : 0; }
+/* Images de 8 bits et de 1 bit, dont les points sont des numéros dans une palette. Vers 8 bits, la palette d'arrivée est la même, ou
+ * les mêmes couleurs dans un autre ordre. */
+static void indexed(void) {
+	int bits, t, same, key, alpha, x, y, i, total = 0;
+	u32 bad = 0, around = 0;
+	SDL_Color colors[256], others[256];
+	for(i = 0; i < 256; i++) {
+		colors[i].r = i;
+		colors[i].g = i * 7;
+		colors[i].b = 255 - i;
+		others[i ^ 0x5a] = colors[i];
+	}
+	for(bits = 8; bits > 0; bits -= 7)
+		for(t = 0; t < FORMATS; t++)
+			for(same = 0; same < (t == INDEX ? 2 : 1); same++)
+				for(key = 0; key < 2; key++)
+					for(alpha = 0; alpha < (t == INDEX ? 1 : 2); alpha++) {
+						int sx = bits == 8 ? rnd() % 5 : 0, dx = rnd() % 19, w = 1 + rnd() % (W - 20);
+						SDL_Surface *s = SDL_CreateRGBSurface(SDL_SWSURFACE, W, H, bits, 0, 0, 0, 0), *d = create(t, W, H), *before = create(t, W, H);
+						int to = d->format->BytesPerPixel;
+						SDL_Rect r = {sx, 0, w, H}, r2 = {dx, 0, 0, 0};
+						for(y = 0; y < s->pitch * H; y++) ((u8*)s->pixels)[y] = rnd() >> 8;
+						for(y = 0; y < d->pitch * H; y++) ((u8*)before->pixels)[y] = ((u8*)d->pixels)[y] = rnd() >> 8;
+						SDL_SetColors(s, colors, 0, bits == 8 ? 256 : 2);
+						if(t == INDEX) SDL_SetColors(d, same ? colors : others, 0, 256);
+						SDL_SetAlpha(s, alpha ? SDL_SRCALPHA : 0, alpha ? 100 : SDL_ALPHA_OPAQUE);
+						if(key) SDL_SetColorKey(s, SDL_SRCCOLORKEY, 1);
+						if(key && bits == 8)
+							for(x = 0; x < W; x += 3) ((u8*)s->pixels)[s->pitch + x] = 1;
+						SDL_BlitSurface(s, &r, d, &r2);
+						for(y = 0; y < H; y++)
+							for(x = 0; x < W; x++) {
+								const u8* line = (u8*)s->pixels + y * s->pitch;
+								u32 got = get((u8*)d->pixels + y * d->pitch + x * to, to), old = get((u8*)before->pixels + y * d->pitch + x * to, to);
+								int p = x - dx + sx;
+								SDL_Color c;
+								if(x < dx || x >= dx + w) {
+									around += got != old;
+									continue;
+								}
+								p = bits == 8 ? line[p] : line[p >> 3] >> (7 - (p & 7)) & 1;
+								total++;
+								c = colors[p];
+								if(key && p == 1) bad += got != old;
+								else if(t == INDEX) bad += got != (same ? p : p ^ 0x5a);
+								else if(!alpha) bad += got != SDL_MapRGB(d->format, c.r, c.g, c.b);
+								else for(i = 0; i < 3; i++) {
+									int mask = formats[t].mask[i], from = part(old, mask), v = i == 0 ? c.r : i == 1 ? c.g : c.b;
+									bad += abs(from + (v - from) * 100 / 255 - part(got, mask)) > (512 >> bit_count(mask)) + 9;
+								}
+							}
+						SDL_FreeSurface(s);
+						SDL_FreeSurface(d);
+						SDL_FreeSurface(before);
+						SDL_Delay(1);
+					}
+	outu(2, total, 0);
+	out(2, " points de 8 bits et de 1 bit, vers 14 formats et deux palettes : ");
+	if(bad) {
+		out(2, "FAUX, ");
+		outu(2, bad, 0);
+		out(2, " points\n");
+	} else out(2, "ok\n");
+	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
+}
 /* Copies avec transparence. SDL a plusieurs façons d'arrondir, et réduit parfois l'alpha à 5 bits : un point est juste s'il est à
  * moins de deux niveaux de couleur, plus 9 niveaux sur 255. */
 static void blend(void) {
@@ -227,6 +294,7 @@ int main(int argc, char** argv) {
 	SDL_SetVideoMode(320, 240, 16, SDL_SWSURFACE);
 	test();
 	blend();
+	indexed();
 	measure(BGR24, RGB565, 320, 240, 0, 0);
 	measure(RGB24, RGB565, 320, 240, 0, 0);
 	measure(XRGB, RGB565, 320, 240, 0, 0);
@@ -250,6 +318,11 @@ int main(int argc, char** argv) {
 	measure(INDEX, RGB565, 320, 240, 0, 128);
 	measure(BGR24, XRGB, 320, 240, 0, 128);
 	measure(BGR24, RGB565, 32, 32, 0, 128);
+	measure(INDEX, RGB565, 320, 240, 0, 0);
+	measure(INDEX, RGB565, 320, 240, 1, 0);
+	measure(INDEX, BGR24, 320, 240, 0, 0);
+	measure(INDEX, XRGB, 320, 240, 0, 0);
+	measure(INDEX, XRGB, 320, 240, 1, 0);
 	SDL_Quit();
 	return 0;
 }

@@ -30,6 +30,7 @@
 
 #include <sml/control.h>
 #include <sml/timer.h>
+#include <dingoo/entry.h>
 
 static SDLKey keymap[32];
 static SDL_keysym *TranslateKey(int scancode, SDL_keysym *keysym);
@@ -41,13 +42,15 @@ void SLCD_PumpEvents(_THIS)
 {
 	SDL_keysym keysym;
 	int pressed, scancode;
+	Uint32 changes;
 
 	// Poll keys
 	control_poll();
 
-	for (scancode = 0; scancode < 32; scancode++)
+	changes = control_changes();
+	for (scancode = 0; changes != 0; scancode++, changes >>= 1)
 	{
-		if (control_check(scancode).changed)
+		if (changes & 1)
 		{
 			if (control_check(scancode).pressed)
 				pressed = SDL_PRESSED;
@@ -61,7 +64,7 @@ void SLCD_PumpEvents(_THIS)
 	if (!dingooIgnoreOSEvents)
 	{
 		// Quit on system events
-		if (sys_judge_event(NULL) < 0)
+		if (_sys_judge_event(NULL) < 0)
 		{
 			posted = SDL_PrivateQuit();
 		}

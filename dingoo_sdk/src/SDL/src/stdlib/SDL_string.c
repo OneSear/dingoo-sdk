@@ -456,27 +456,11 @@ static const char ntoa_table[] = {
 #ifndef HAVE__LTOA
 char *SDL_ltoa(long value, char *string, int radix)
 {
-    char *bufp = string;
-
     if ( value < 0 ) {
-        *bufp++ = '-';
-        value = -value;
-    }
-    if ( value ) {
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-        }
+        *string = '-';
+        SDL_ultoa(-(unsigned long)value, string+1, radix);
     } else {
-        *bufp++ = '0';
-    }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    if ( *string == '-' ) {
-        SDL_strrev(string+1);
-    } else {
-        SDL_strrev(string);
+        SDL_ultoa(value, string, radix);
     }
 
     return string;
@@ -554,27 +538,11 @@ unsigned long SDL_strtoul(const char *string, char **endp, int base)
 #ifndef HAVE__I64TOA
 char *SDL_lltoa(Sint64 value, char *string, int radix)
 {
-    char *bufp = string;
-
     if ( value < 0 ) {
-        *bufp++ = '-';
-        value = -value;
-    }
-    if ( value ) {
-        while ( value > 0 ) {
-            *bufp++ = ntoa_table[value % radix];
-            value /= radix;
-        }
+        *string = '-';
+        SDL_ulltoa(-(Uint64)value, string+1, radix);
     } else {
-        *bufp++ = '0';
-    }
-    *bufp = '\0';
-
-    /* The numbers went into the string backwards. :) */
-    if ( *string == '-' ) {
-        SDL_strrev(string+1);
-    } else {
-        SDL_strrev(string);
+        SDL_ulltoa(value, string, radix);
     }
 
     return string;

@@ -197,7 +197,7 @@ static Uint32 SDLCALL once(Uint32 interval, void* n) {
 static void test_timers(void) {
 	SDL_TimerID first;
 	SDL_Event e;
-	u32 i, received = 0;
+	u32 i, received = 0, first_cycle;
 	check("SDL_SetTimer(), resultat", SDL_SetTimer(20, alarm) == 0, 1, 1);
 	SDL_Delay(400);
 	check("SDL_SetTimer(20, ...), appels en 400 ms avec SDL_Delay()", fired[0], 18, 21);
@@ -206,6 +206,12 @@ static void test_timers(void) {
 		SDL_PollEvent(&e);
 	check("SDL_SetTimer(20, ...), appels en 400 ms avec SDL_PollEvent()", fired[0], 18, 21);
 	SDL_SetTimer(0, NULL);
+	while(SDL_PollEvent(&e)) {
+	}
+	first_cycle = CYC();
+	for(i = 0; i < 100; i++)
+		SDL_PollEvent(&e);
+	row("SDL_PollEvent(), rien ne se passe, moyenne de 100", (CYC() - first_cycle) / 100);
 	fired[0] = 0;
 	SDL_Delay(100);
 	check("SDL_SetTimer(0, NULL), appels ensuite", fired[0], 0, 0);

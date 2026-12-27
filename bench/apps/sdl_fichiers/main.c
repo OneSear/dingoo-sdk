@@ -1,4 +1,5 @@
-/* SDL_LoadWAV(), SDL_LoadBMP() et IMG_LoadBMP_RW() avec des fichiers tels que les écrivent d'autres logiciels, ou coupés, puis SDL_SaveBMP().
+/* SDL_LoadWAV(), SDL_LoadBMP() et IMG_LoadBMP_RW() avec des fichiers tels que les écrivent d'autres logiciels, coupés ou abîmés, puis
+ * SDL_SaveBMP().
  * Les fichiers sont fabriqués en mémoire. Compte aussi les lectures et les écritures : sur la console, chacune est lente. */
 #include "bench.h"
 #include <SDL.h>
@@ -361,10 +362,96 @@ static void test_bmps(void) {
 	result(wrong_bmp(s, 8));
 	SDL_FreeSurface(s);
 }
+/* ---- Images abîmées ou peu courantes */
+static SDL_Surface* load_bmp(int i) { return i ? IMG_LoadBMP_RW(open()) : SDL_LoadBMP_RW(open(), 1); }
+static const char* const loaders[2] = {"SDL_LoadBMP(), ", "IMG_LoadBMP_RW(), "};
+static const char* accepted(int at, int value) {
+	SDL_Surface* s;
+	int i;
+	const char* got = 0;
+	file[at] = value;
+	file[at + 1] = file[at + 2] = file[at + 3] = value >> 8;
+	for(i = 0; i < 2; i++)
+		if((s = load_bmp(i)) != 0) {
+			got = i ? "accepte par IMG_LoadBMP_RW()" : "accepte par SDL_LoadBMP()";
+			SDL_FreeSurface(s);
+		}
+	return got;
+}
+static void test_odd_bmps(void) {
+	static const u32 dark[4] = {0x3FFFFFFF, 0x3FF00000, 512 << 20 | 512 << 10 | 512, 3}, converted[4] = {0xFFFF, 0xF800, 0x8410, 0};
+	static const u8 rgb[4][3] = {{255, 255, 255}, {255, 0, 0}, {128, 128, 128}, {0, 0, 0}};
+	static const struct {
+		u32 pixel, bits, red, green, blue, alpha;
+		u8 r, g, b, a;
+	} known[] = {{0xFFFF, 16, 0x7C00, 0x3E0, 0x1F, 0x8000, 255, 255, 255, 255}, {0x7FFF, 16, 0x7C00, 0x3E0, 0x1F, 0x8000, 255, 255, 255, 0},
+	    {0xBFFFFFFF, 32, 0x3FF00000, 0xFFC00, 0x3FF, 0xC0000000, 255, 255, 255, 170}, {0x29, 8, 0xE0, 0x1C, 3, 0, 36, 73, 85, 255},
+	    {0x8421, 16, 0xF000, 0xF00, 0xF0, 0xF, 136, 68, 34, 17}};
+	SDL_Surface *s, *screen = SDL_CreateRGBSurface(0, 40, 40, 16, 0xF800, 0x7E0, 0x1F, 0);
+	u8 r, g, b, a;
+	int i, x, y;
+	u32 k;
+	make_bmp(16, 16, 8, 40, 256);
+	out(2, "BMP de 2 bits par point : refuse"), result(accepted(28, 2));
+	make_bmp(16, 16, 8, 40, 256);
+	out(2, "BMP de 12 bits par point : refuse"), result(accepted(28, 12));
+	make_bmp(16, 16, 8, 40, 256);
+	out(2, "BMP de largeur negative : refuse"), result(accepted(18, -16));
+	/* IMG_LoadBMP_RW() lit toujours 16 couleurs, car des fichiers en annoncent moins qu'ils n'en ont */
+	make_bmp(40, 40, 4, 40, 4);
+	out(2, "SDL_LoadBMP(), points au dela de la derniere couleur : noirs");
+	if((s = load_bmp(0)) != 0) {
+		const char* problem = 0;
+		SDL_FillRect(screen, 0, 0x1234);
+		SDL_BlitSurface(s, 0, screen, 0);
+		for(y = 0; y < 40; y++)
+			for(x = 0; x < 40; x++) {
+				int n = number(x, y, 4), color = n < 4 ? n * 7 >> 3 << 11 | n * 5 >> 2 << 5 | n * 3 >> 3 : 0;
+				if(((Uint16*)((u8*)screen->pixels + y * screen->pitch))[x] != color)
+					problem = "couleurs";
+			}
+		SDL_FreeSurface(s);
+		result(problem);
+	} else
+		result("chargement");
+	for(i = 0; i < 2; i++) {
+		const char* problem = "chargement";
+		make_bmp(4, 1, 32, 40, 0);
+		size = 30, put32(3); /* les masques suivent l'en-tête */
+		size = 54, put32(0x3FF00000), put32(0xFFC00), put32(0x3FF);
+		file[10] = 66;
+		for(x = 0; x < 4; x++)
+			put32(dark[x]);
+		if((s = load_bmp(i)) != 0) {
+			problem = 0;
+			SDL_BlitSurface(s, 0, screen, 0);
+			for(x = 0; x < 4; x++) {
+				SDL_GetRGB(((Uint32*)s->pixels)[x], s->format, &r, &g, &b);
+				if(r != rgb[x][0] || g != rgb[x][1] || b != rgb[x][2])
+					problem = "SDL_GetRGB()";
+				else if(((Uint16*)screen->pixels)[x] != converted[x])
+					problem = "copie";
+			}
+			SDL_FreeSurface(s);
+		}
+		out(2, loaders[i]), out(2, "couleurs de 10 bits"), result(problem);
+	}
+	out(2, "SDL_GetRGBA(), couleurs de 1, 2, 3, 4 et 10 bits");
+	for(k = 0, i = 0; k < sizeof known / sizeof *known; k++) {
+		s = SDL_CreateRGBSurface(0, 1, 1, known[k].bits, known[k].red, known[k].green, known[k].blue, known[k].alpha);
+		SDL_GetRGBA(known[k].pixel, s->format, &r, &g, &b, &a);
+		i |= r != known[k].r || g != known[k].g || b != known[k].b || a != known[k].a;
+		SDL_FreeSurface(s);
+	}
+	result(i ? "valeurs" : 0);
+	out(2, "SDL_CreateRGBSurface() d'une taille negative : refuse"), result(SDL_CreateRGBSurface(0, -5, 5, 16, 0, 0, 0, 0) ? "accepte" : 0);
+	SDL_FreeSurface(screen);
+}
 int main(int argc, char** argv) {
 	SDL_Init(0);
 	test_waves();
 	test_adpcm();
+	test_odd_bmps();
 	test_bmps();
 	SDL_Quit();
 	return 0;

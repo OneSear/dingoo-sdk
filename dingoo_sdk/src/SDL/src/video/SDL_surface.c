@@ -68,7 +68,7 @@ static SDL_Surface * CreateSurface (Uint32 flags,
 
 	/* Make sure the size requested doesn't overflow our datatypes */
 	/* Next time I write a library like SDL, I'll use int for size. :) */
-	if ( width >= 16384 || height >= 65536 ) {
+	if ( width < 0 || height < 0 || width >= 16384 || height >= 65536 ) {
 		SDL_SetError("Width or height is too large");
 		return(NULL);
 	}

@@ -63,6 +63,11 @@ int main(int argc, char** argv) {
 	out(2, s);
 	ok("control_poll() : appuis vus avec l'etat du firmware", a_poll > 0, 1);
 	ok("control_poll() apres control_direct(true) : appuis vus sur les broches", a_direct > 0, 1);
+	/* Aucune touche ne change : le cas de presque toutes les images */
+	start = CYC();
+	for(ms = 0; ms < 100; ms++)
+		control_poll();
+	row("control_poll(), rien ne change, moyenne de 100", (CYC() - start) / 100);
 	control_term();
 	return 0;
 }
