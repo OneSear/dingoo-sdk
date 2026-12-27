@@ -31,6 +31,7 @@ typedef struct {
 	SDL_bool freerw;
 	long  start;
 	long  stop;
+	struct WAVAdpcm *adpcm;		/* NULL if the file isn't compressed */
 	SDL_AudioCVT cvt;
 } WAVStream;
 

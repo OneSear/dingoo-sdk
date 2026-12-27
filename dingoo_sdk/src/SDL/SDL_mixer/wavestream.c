@@ -35,6 +35,8 @@
 #include "SDL_mixer.h"
 #include "wavestream.h"
 
+#include <sml/adpcm.h>
+
 /*
     Taken with permission from SDL_wave.h, part of the SDL library,
     available at: http://www.libsdl.org/
@@ -54,6 +56,7 @@
 #define DATA		0x61746164		/* "data" */
 #define PCM_CODE	1
 #define ADPCM_CODE	2
+#define IMA_ADPCM_CODE	0x11
 #define WAVE_MONO	1
 #define WAVE_STEREO	2
 #define MAX_CHUNK	0x0FFFFFFF	/* a longer chunk: damaged file */
@@ -81,6 +84,23 @@ typedef struct WaveFMT {
 #define COMM		0x4d4d4f43		/* "COMM" */
 
 
+/* IMA ADPCM files are read a block at a time, and decoded right where the
+   samples are needed.  The counts are in samples, of all the channels at once.
+ */
+struct WAVAdpcm {
+	Sint32 table[ADPCM_TABLE_SIZE];
+	adpcm_channel_t state[2];
+	int channels;
+	int blocksize;		/* bytes in a block of the file */
+	Uint32 samples;		/* length of the song */
+	Uint32 left;		/* what is left to play */
+	Uint32 unread;		/* bytes to read from the file */
+	int used, ready;	/* bytes of the block: decoded, and read */
+	int kept;		/* samples at the end of extra[]: decoded, not played */
+	Sint16 extra[8*2];
+	Uint8 block[1];		/* the last member, longer than that */
+};
+
 /* Currently we only support a single stream at a time */
 static WAVStream *music = NULL;
 
@@ -90,7 +110,8 @@ static int wavestream_volume = MIX_MAX_VOLUME;
 
 /* Function to load the WAV/AIFF stream */
 static SDL_RWops *LoadWAVStream (SDL_RWops *rw, SDL_AudioSpec *spec,
-					long *start, long *stop);
+					long *start, long *stop,
+					struct WAVAdpcm **adpcm);
 static SDL_RWops *LoadAIFFStream (SDL_RWops *rw, SDL_AudioSpec *spec,
 					long *start, long *stop);
 
@@ -142,7 +163,7 @@ WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw, const char *magic)
 		memset(wave, 0, (sizeof *wave));
 		if ( strcmp(magic, "RIFF") == 0 ) {
 			wave->rw = LoadWAVStream(rw, &wavespec,
-					&wave->start, &wave->stop);
+					&wave->start, &wave->stop, &wave->adpcm);
 		} else
 		if ( strcmp(magic, "FORM") == 0 ) {
 			wave->rw = LoadAIFFStream(rw, &wavespec,
@@ -165,16 +186,105 @@ WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw, const char *magic)
 void WAVStream_Start(WAVStream *wave)
 {
 	SDL_RWseek (wave->rw, wave->start, RW_SEEK_SET);
+	if ( wave->adpcm ) {
+		wave->adpcm->left = wave->adpcm->samples;
+		wave->adpcm->unread = wave->stop - wave->start;
+		wave->adpcm->used = wave->adpcm->ready = 0;
+		wave->adpcm->kept = 0;
+	}
 	music = wave;
+}
+
+/* Decode the next samples of an IMA ADPCM file, and give how many there are */
+static int ReadADPCM(SDL_RWops *src, struct WAVAdpcm *adpcm, Sint16 *data, int samples)
+{
+	int channels = adpcm->channels;
+	int group = (channels == 2) ? 8 : 2;	/* samples decoded at once */
+	int done = 0;
+
+	if ( (Uint32)samples > adpcm->left ) {
+		samples = adpcm->left;
+	}
+	while ( done < samples ) {
+		int count = samples - done;
+
+		if ( adpcm->kept ) {
+			if ( count > adpcm->kept ) {
+				count = adpcm->kept;
+			}
+			memcpy(data, &adpcm->extra[(group - adpcm->kept)*channels],
+						count*channels*sizeof(*data));
+			adpcm->kept -= count;
+		} else if ( adpcm->used + group*channels/2 > adpcm->ready ) {
+			/* The next block, which begins with one sample */
+			int size = adpcm->blocksize;
+			if ( (Uint32)size > adpcm->unread ) {
+				size = adpcm->unread;
+			}
+			adpcm->unread -= size;
+			adpcm->ready = SDL_RWread(src, adpcm->block, 1, size);
+			adpcm->used = 4*channels;
+			if ( adpcm->ready < adpcm->used ) {
+				adpcm->left = done;	/* the file can't be read any more */
+				adpcm->ready = 0;
+				break;
+			}
+			adpcm_block_begin(adpcm->state, data, adpcm->block, channels);
+			count = 1;
+		} else {
+			/* As many as possible right into the data */
+			Sint16 *dest = data;
+			int size = (adpcm->ready - adpcm->used)*2/channels;
+			if ( size > count ) {
+				size = count;
+			}
+			count = size - size%group;
+			if ( count == 0 ) {
+				dest = adpcm->extra;
+				adpcm->kept = group;
+			}
+			size = (count ? count : group)*channels/2;
+			adpcm_decode(adpcm->table, adpcm->state, dest,
+					&adpcm->block[adpcm->used], size, channels);
+			adpcm->used += size;
+		}
+		data += count*channels;
+		done += count;
+	}
+	adpcm->left -= done;
+	return(done);
+}
+
+/* Give the number of bytes that are left to play, once decoded */
+static Uint32 SongLeft(WAVStream *wave)
+{
+	long pos;
+
+	if ( wave->adpcm ) {
+		return(wave->adpcm->left*wave->adpcm->channels*sizeof(Sint16));
+	}
+	pos = SDL_RWtell(wave->rw);
+	return((pos < wave->stop) ? wave->stop - pos : 0);
+}
+
+/* Read the next bytes of a song, once decoded */
+static int ReadSong(WAVStream *wave, Uint8 *data, int len)
+{
+	if ( wave->adpcm ) {
+		int samplesize = wave->adpcm->channels*sizeof(Sint16);
+		return(ReadADPCM(wave->rw, wave->adpcm, (Sint16 *)data,
+					len/samplesize)*samplesize);
+	}
+	return(SDL_RWread(wave->rw, data, 1, len));
 }
 
 /* Play some of a stream previously started with WAVStream_Start() */
 int WAVStream_PlaySome(Uint8 *stream, int len)
 {
-	long pos;
+	Uint32 song;
 	int left = 0;
 
-	if ( music && ((pos=SDL_RWtell(music->rw)) < music->stop) ) {
+	if ( music && (song=SongLeft(music)) != 0 ) {
 		if ( music->cvt.needed ) {
 			int original_len;
 
@@ -191,12 +301,12 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 				}
 				music->cvt.len = original_len;
 			}
-			if ( (music->stop - pos) < original_len ) {
-				left = (original_len - (music->stop - pos));
+			if ( song < (Uint32)original_len ) {
+				left = original_len - song;
 				original_len -= left;
 				left = (int)((double)left*music->cvt.len_ratio);
 			}
-			original_len = SDL_RWread(music->rw, music->cvt.buf,1,original_len);
+			original_len = ReadSong(music, music->cvt.buf, original_len);
 			/* At least at the time of writing, SDL_ConvertAudio()
 			   does byte-order swapping starting at the end of the
 			   buffer. Thus, if we are reading 16-bit samples, we
@@ -211,14 +321,14 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 			SDL_MixAudio(stream, music->cvt.buf, music->cvt.len_cvt, wavestream_volume);
 		} else {
 			Uint8 *data;
-			if ( (music->stop - pos) < len ) {
-				left = (len - (music->stop - pos));
+			if ( song < (Uint32)len ) {
+				left = len - song;
 				len -= left;
 			}
 			data = SDL_stack_alloc(Uint8, len);
 			if (data)
 			{		
-				len = SDL_RWread(music->rw, data, 1, len);
+				len = ReadSong(music, data, len);
 				SDL_MixAudio(stream, data, len, wavestream_volume);
 				SDL_stack_free(data);
 			}	
@@ -244,6 +354,7 @@ void WAVStream_FreeSong(WAVStream *wave)
 		if ( wave->cvt.buf ) {
 			free(wave->cvt.buf);
 		}
+		free(wave->adpcm);
 		free(wave);
 	}
 }
@@ -254,25 +365,36 @@ int WAVStream_Active(void)
 	int active;
 
 	active = 0;
-	if ( music && (SDL_RWtell(music->rw) < music->stop) ) {
+	if ( music && SongLeft(music) != 0 ) {
 		active = 1;
 	}
 	return(active);
 }
 
-/* Look for a chunk of a WAVE file and stop at the beginning of its data */
-static int FindChunk(SDL_RWops *src, Uint32 magic, Uint32 *length)
+/* Look for a chunk of a WAVE file and stop at the beginning of its data.
+   The number of samples comes from the "fact" chunk, if there is one before.
+ */
+static int FindChunk(SDL_RWops *src, Uint32 magic, Uint32 *length, Uint32 *samples)
 {
 	Uint32 header[2];
 
 	while ( SDL_RWread(src, header, sizeof(header), 1) == 1 ) {
+		Uint32 skip;
+
 		*length = SDL_SwapLE32(header[1]);
 		if ( SDL_SwapLE32(header[0]) == magic ) {
 			return(0);
 		}
+		if ( *length > MAX_CHUNK ) {
+			break;
+		}
 		/* A padding byte follows the chunks of odd length */
-		if ( *length > MAX_CHUNK ||
-		     SDL_RWseek(src, *length + (*length & 1), RW_SEEK_CUR) < 0 ) {
+		skip = *length + (*length & 1);
+		if ( SDL_SwapLE32(header[0]) == FACT && skip >= 4 ) {
+			*samples = SDL_ReadLE32(src);
+			skip -= 4;
+		}
+		if ( SDL_RWseek(src, skip, RW_SEEK_CUR) < 0 ) {
 			break;
 		}
 	}
@@ -296,11 +418,38 @@ static long FindEnd(SDL_RWops *src, long start, Uint32 length, int samplesize)
 	return(start + length - length % samplesize);
 }
 
+/* Prepare the decoder of a song, which may end before its last block does */
+static struct WAVAdpcm *NewADPCM(Uint32 length, int blocksize, int channels, Uint32 samples)
+{
+	struct WAVAdpcm *adpcm;
+	Uint32 most;
+
+	most = adpcm_sample_count(length, blocksize, channels);
+	if ( most == 0 ) {
+		Mix_SetError("Unknown IMA ADPCM data format");
+		return(NULL);
+	}
+	adpcm = (struct WAVAdpcm *)malloc(sizeof(*adpcm) + blocksize);
+	if ( adpcm == NULL ) {
+		SDL_OutOfMemory();
+		return(NULL);
+	}
+	adpcm_table_init(adpcm->table);
+	adpcm->channels = channels;
+	adpcm->blocksize = blocksize;
+	adpcm->samples = (samples && samples < most) ? samples : most;
+	return(adpcm);
+}
+
 static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
-					long *start, long *stop)
+					long *start, long *stop,
+					struct WAVAdpcm **adpcm)
 {
 	int was_error;
+	int is_adpcm = 0;
+	int bits;
 	Uint32 length;
+	Uint32 samples = 0;
 
 	/* WAV magic header */
 	Uint32 RIFFchunk;
@@ -323,7 +472,7 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 	}
 
 	/* Read the audio data format chunk */
-	if ( FindChunk(src, FMT, &length) < 0 ) {
+	if ( FindChunk(src, FMT, &length, &samples) < 0 ) {
 		was_error = 1;
 		goto done;
 	}
@@ -340,6 +489,9 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 		case PCM_CODE:
 			/* We can understand this */
 			break;
+		case IMA_ADPCM_CODE:
+			is_adpcm = 1;
+			break;
 		default:
 			Mix_SetError("Unknown WAVE data format");
 			was_error = 1;
@@ -347,7 +499,11 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 	}
 	memset(spec, 0, (sizeof *spec));
 	spec->freq = SDL_SwapLE32(format.frequency);
-	switch (SDL_SwapLE16(format.bitspersample)) {
+	bits = SDL_SwapLE16(format.bitspersample);
+	if ( is_adpcm ) {
+		bits = (bits == 4) ? 16 : 0;	/* once decoded */
+	}
+	switch (bits) {
 		case 8:
 			spec->format = AUDIO_U8;
 			break;
@@ -368,13 +524,20 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 	spec->samples = 4096;		/* Good default buffer size */
 
 	/* Set the file offset to the DATA chunk data */
-	if ( FindChunk(src, DATA, &length) < 0 ) {
+	if ( FindChunk(src, DATA, &length, &samples) < 0 ) {
 		was_error = 1;
 		goto done;
 	}
 	*start = SDL_RWtell(src);
 	*stop = FindEnd(src, *start, length,
-			spec->channels * ((spec->format & 0xFF) / 8));
+			is_adpcm ? 1 : spec->channels * ((spec->format & 0xFF) / 8));
+	if ( is_adpcm ) {
+		*adpcm = NewADPCM(*stop - *start, SDL_SwapLE16(format.blockalign),
+						spec->channels, samples);
+		if ( *adpcm == NULL ) {
+			was_error = 1;
+		}
+	}
 
 done:
 	if ( was_error ) {
