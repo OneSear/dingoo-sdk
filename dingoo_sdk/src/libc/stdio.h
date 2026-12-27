@@ -100,6 +100,7 @@ extern int   puts(const char* s);
 extern int ungetc(int _c, FILE *_stream);
 
 extern int sscanf(const char *text, const char *fmt, ...);
+extern int vsscanf(const char *text, const char *fmt, va_list ap);
 
 #define getc fgetc
 #define putc fputc

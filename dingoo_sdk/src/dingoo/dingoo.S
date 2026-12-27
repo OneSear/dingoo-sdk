@@ -150,7 +150,6 @@ _start_on_stack:
 	function printf
 	function realloc
 	function sprintf
-	function sscanf
 	function vsprintf
 	function GUI_Exec
 	function GUI_Lock

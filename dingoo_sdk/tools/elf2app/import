@@ -119,7 +119,6 @@ malloc
 printf
 realloc
 sprintf
-sscanf
 vsprintf
 GUI_Exec
 GUI_Lock

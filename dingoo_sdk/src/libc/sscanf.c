@@ -1,383 +1,279 @@
+/*
+** sscanf(), vsscanf()
+**
+** Conversions: d i u o x X p c s [ n and, for the floating-point numbers, e f g a and their capitals; with '*', a width and the sizes hh, h, l,
+** ll, L, q, j, z, t, and I64 which the sources written for Windows use.
+*/
 
 #include <ctype.h>
-#include <string.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-// <stdbool.h> no longer gives these names, which many sources define themselves.
-#define TRUE  true
-#define FALSE false
-
-#define isupperhex(X)   (((X) >= 'A') && ((X) <= 'F'))
-#define islowerhex(X)   (((X) >= 'a') && ((X) <= 'f'))
-
-static size_t ScanLong(const char *text, int radix, long *valuep)
+// These three functions read <width> characters at most, and return the address of the next one, or NULL if there is no number.
+static const char* scan_integer(const char* text, unsigned int width, unsigned int base, unsigned long long* value)
 {
-    const char *textstart = text;
-    long value = 0;
-    bool negative = FALSE;
+	const char* first;
+	unsigned long long number;
+	unsigned int low = 0, high = 0; // the two halves of the number: GCC would call a function to multiply 64 bits
+	bool negative = (*text == '-');
 
-    if ( *text == '-' ) {
-        negative = TRUE;
-        ++text;
-    }
-    if ( radix == 16 && strncmp(text, "0x", 2) == 0 ) {
-        text += 2;
-    }
-    for ( ; ; ) {
-        int v;
-        if ( isdigit((unsigned char) *text) ) {
-            v = *text - '0';
-        } else if ( radix == 16 && isupperhex(*text) ) {
-            v = 10 + (*text - 'A');
-        } else if ( radix == 16 && islowerhex(*text) ) {
-            v = 10 + (*text - 'a');
-        } else {
-            break;
-        }
-        value *= radix;
-        value += v;
-        ++text;
-    }
-    if ( valuep ) {
-        if ( negative && value ) {
-            *valuep = -value;
-        } else {
-            *valuep = value;
-        }
-    }
-    return (text - textstart);
+	if(negative || *text == '+') {
+		++text;
+		--width;
+	}
+	if((base == 0 || base == 16) && *text == '0' && (text[1] == 'x' || text[1] == 'X') && isxdigit(text[2]) && width > 2) {
+		base = 16;
+		text += 2;
+		width -= 2;
+	}
+	if(base == 0)
+		base = (*text == '0') ? 8 : 10;
+
+	for(first = text; width != 0; ++text, --width) {
+		unsigned int digit = *text - '0';
+		if(digit > 9) {
+			digit = (*text | 0x20) - 'a';
+			if(digit > 5)
+				break;
+			digit += 10;
+		}
+		if(digit >= base)
+			break;
+		number = (unsigned long long)low * base + digit;
+		low = (unsigned int)number;
+		high = high * base + (unsigned int)(number >> 32);
+	}
+	number = ((unsigned long long)high << 32) | low;
+	*value = negative ? -number : number;
+	return (text == first) ? NULL : text;
 }
 
-static size_t ScanUnsignedLong(const char *text, int radix, unsigned long *valuep)
+static const char* scan_float(const char* text, double* value)
 {
-    const char *textstart = text;
-    unsigned long value = 0;
-
-    if ( radix == 16 && strncmp(text, "0x", 2) == 0 ) {
-        text += 2;
-    }
-    for ( ; ; ) {
-        int v;
-        if ( isdigit((unsigned char) *text) ) {
-            v = *text - '0';
-        } else if ( radix == 16 && isupperhex(*text) ) {
-            v = 10 + (*text - 'A');
-        } else if ( radix == 16 && islowerhex(*text) ) {
-            v = 10 + (*text - 'a');
-        } else {
-            break;
-        }
-        value *= radix;
-        value += v;
-        ++text;
-    }
-    if ( valuep ) {
-        *valuep = value;
-    }
-    return (text - textstart);
+	char* end;
+	*value = strtod(text, &end);
+	return (end == text) ? NULL : end;
 }
 
-static size_t ScanUintPtrT(const char *text, int radix, uintptr_t *valuep)
+static const char* __attribute__((__noinline__)) scan_short_float(const char* text, unsigned int width, double* value)
 {
-    const char *textstart = text;
-    uintptr_t value = 0;
+	char part[64];
+	const char* end;
 
-    if ( radix == 16 && strncmp(text, "0x", 2) == 0 ) {
-        text += 2;
-    }
-    for ( ; ; ) {
-        int v;
-        if ( isdigit((unsigned char) *text) ) {
-            v = *text - '0';
-        } else if ( radix == 16 && isupperhex(*text) ) {
-            v = 10 + (*text - 'A');
-        } else if ( radix == 16 && islowerhex(*text) ) {
-            v = 10 + (*text - 'a');
-        } else {
-            break;
-        }
-        value *= radix;
-        value += v;
-        ++text;
-    }
-    if ( valuep ) {
-        *valuep = value;
-    }
-    return (text - textstart);
+	if(width > sizeof(part) - 1)
+		width = sizeof(part) - 1;
+	part[0] = '\0';
+	strncat(part, text, width);
+	end = scan_float(part, value);
+	return (end == NULL) ? NULL : text + (end - part);
 }
 
-static size_t ScanFloat(const char *text, double *valuep)
+// The characters between [ and ], one bit for each. Returns the address of the ].
+static const char* read_set(const char* format, uint32_t* set)
 {
-    const char *textstart = text;
-    unsigned long lvalue = 0;
-    double value = 0.0;
-    bool negative = FALSE;
+	bool other = (*format == '^');
+	unsigned int c, last, i;
 
-    if ( *text == '-' ) {
-        negative = TRUE;
-        ++text;
-    }
-    text += ScanUnsignedLong(text, 10, &lvalue);
-    value += lvalue;
-    if ( *text == '.' ) {
-        int mult = 10;
-        ++text;
-        while ( isdigit((unsigned char) *text) ) {
-            lvalue = *text - '0';
-            value += (double)lvalue / mult;
-            mult *= 10;
-            ++text;
-        }
-    }
-    if ( valuep ) {
-        if ( negative && value ) {
-            *valuep = -value;
-        } else {
-            *valuep = value;
-        }
-    }
-    return (text - textstart);
+	if(other)
+		++format;
+	for(i = 0; i < 8; ++i)
+		set[i] = 0;
+	do { // a ] in first place belongs to the set
+		c = last = (unsigned char)*format;
+		if(c == '\0')
+			return format;
+		if(format[1] == '-' && format[2] != ']' && format[2] != '\0') {
+			last = (unsigned char)format[2];
+			format += 2;
+		}
+		for(; c <= last; ++c)
+			set[c >> 5] |= 1u << (c & 31);
+	} while(*++format != ']');
+	if(other) {
+		for(i = 0; i < 8; ++i)
+			set[i] = ~set[i];
+	}
+	set[0] &= ~1u; // the end of the text
+	return format;
 }
 
-int sscanf(const char *text, const char *fmt, ...)
+// <size>: as many as there are 'l' (1: long, 2: long long) or 'h' (-1: short, -2: char)
+static void store(void* target, int size, unsigned long long value)
 {
-    va_list ap;
-    int retval = 0;
-
-    va_start(ap, fmt);
-    while ( *fmt ) {
-        if ( *fmt == ' ' ) {
-            while ( isspace((unsigned char) *text) ) {
-                ++text;
-            }
-            ++fmt;
-            continue;
-        }
-        if ( *fmt == '%' ) {
-            bool done = FALSE;
-            long count = 0;
-            int radix = 10;
-            enum {
-                DO_SHORT,
-                DO_INT,
-                DO_LONG,
-                DO_LONGLONG
-            } inttype = DO_INT;
-            bool suppress = FALSE;
-
-            ++fmt;
-            if ( *fmt == '%' ) {
-                if ( *text == '%' ) {
-                    ++text;
-                    ++fmt;
-                    continue;
-                }
-                break;
-            }
-            if ( *fmt == '*' ) {
-                suppress = TRUE;
-                ++fmt;
-            }
-            fmt += ScanLong(fmt, 10, &count);
-
-            if ( *fmt == 'c' ) {
-                if ( ! count ) {
-                    count = 1;
-                }
-                if ( suppress ) {
-                    while ( count-- ) {
-                        ++text;
-                    }
-                } else {
-                    char *valuep = va_arg(ap, char*);
-                    while ( count-- ) {
-                        *valuep++ = *text++;
-                    }
-                    ++retval;
-                }
-                continue;
-            }
-
-            while ( isspace((unsigned char) *text) ) {
-                ++text;
-            }
-
-            /* FIXME: implement more of the format specifiers */
-            while (!done) {
-                switch(*fmt) {
-                    case '*':
-                        suppress = TRUE;
-                        break;
-                    case 'h':
-                        if ( inttype > DO_SHORT ) {
-                            ++inttype;
-                        }
-                        break;
-                    case 'l':
-                        if ( inttype < DO_LONGLONG ) {
-                            ++inttype;
-                        }
-                        break;
-                    case 'I':
-                        if ( strncmp(fmt, "I64", 3) == 0 ) {
-                            fmt += 2;
-                            inttype = DO_LONGLONG;
-                        }
-                        break;
-                    case 'i':
-                        {
-                            int index = 0;
-                            if ( text[index] == '-' ) {
-                                ++index;
-                            }
-                            if ( text[index] == '0' ) {
-                                if ( tolower((unsigned char) text[index+1]) == 'x' ) {
-                                    radix = 16;
-                                } else {
-                                    radix = 8;
-                                }
-                            }
-                        }
-                        /* Fall through to %d handling */
-                    case 'd':
-			{
-		            long value;
-		            text += ScanLong(text, radix, &value);
-		            if ( ! suppress ) {
-		                switch (inttype) {
-		                    case DO_SHORT:
-		                        { short* valuep = va_arg(ap, short*);
-		                            *valuep = (short)value;
-		                        }
-		                        break;
-		                    case DO_INT:
-		                        { int* valuep = va_arg(ap, int*);
-		                            *valuep = (int)value;
-		                        }
-		                        break;
-		                    case DO_LONG:
-		                        { long* valuep = va_arg(ap, long*);
-		                            *valuep = value;
-		                        }
-		                        break;
-		                    case DO_LONGLONG:
-		                        /* Handled above */
-		                        break;
-		                }
-		                ++retval;
-			    }
-                        done = TRUE;
-			}
-                        break;
-                    case 'o':
-                        if ( radix == 10 ) {
-                            radix = 8;
-                        }
-                        /* Fall through to unsigned handling */
-                    case 'x':
-                    case 'X':
-                        if ( radix == 10 ) {
-                            radix = 16;
-                        }
-                        /* Fall through to unsigned handling */
-                    case 'u':
-                        {
-                            unsigned long value;
-                            text += ScanUnsignedLong(text, radix, &value);
-                            if ( ! suppress ) {
-                                switch (inttype) {
-                                    case DO_SHORT:
-                                        { short* valuep = va_arg(ap, short*);
-                                            *valuep = (short)value;
-                                        }
-                                        break;
-                                    case DO_INT:
-                                        { int* valuep = va_arg(ap, int*);
-                                            *valuep = (int)value;
-                                        }
-                                        break;
-                                    case DO_LONG:
-                                        { long* valuep = va_arg(ap, long*);
-                                            *valuep = value;
-                                        }
-                                        break;
-                                    case DO_LONGLONG:
-                                        /* Handled above */
-                                        break;
-                                }
-                                ++retval;
-                            }
-                        }
-                        done = TRUE;
-                        break;
-                    case 'p':
-                        {
-                            uintptr_t value;
-                            text += ScanUintPtrT(text, 16, &value);
-                            if ( ! suppress ) {
-                                void** valuep = va_arg(ap, void**);
-                                *valuep = (void*)value;
-                                ++retval;
-                            }
-                        }
-                        done = TRUE;
-                        break;
-                    case 'f':
-                        {
-                            double value;
-                            text += ScanFloat(text, &value);
-                            if ( ! suppress ) {
-                                float* valuep = va_arg(ap, float*);
-                                *valuep = (float)value;
-                                ++retval;
-                            }
-                        }
-                        done = TRUE;
-                        break;
-                    case 's':
-                        if ( suppress ) {
-                            while ( !isspace((unsigned char) *text) ) {
-                                ++text;
-                                if ( count ) {
-                                    if ( --count == 0 ) {
-                                        break;
-                                    }
-                                }
-                            }
-                        } else {
-                            char *valuep = va_arg(ap, char*);
-                            while ( !isspace((unsigned char) *text) ) {
-                                *valuep++ = *text++;
-                                if ( count ) {
-                                    if ( --count == 0 ) {
-                                        break;
-                                    }
-                                }
-                            }
-                            *valuep = '\0';
-                            ++retval;
-                        }
-                        done = TRUE;
-                        break;
-                    default:
-                        done = TRUE;
-                        break;
-                }
-                ++fmt;
-            }
-            continue;
-        }
-        if ( *text == *fmt ) {
-            ++text;
-            ++fmt;
-            continue;
-        }
-        /* Text didn't match format specifier */
-        break;
-    }
-    va_end(ap);
-
-    return retval;
+	if(size >= 2)
+		*(unsigned long long*)target = value;
+	else if(size >= 0)
+		*(unsigned int*)target = (unsigned int)value;
+	else if(size == -1)
+		*(unsigned short*)target = (unsigned short)value;
+	else
+		*(unsigned char*)target = (unsigned char)value;
 }
 
+int vsscanf(const char* text, const char* format, va_list ap)
+{
+	const char* start = text;
+	int count = 0;
+
+	for(; *format != '\0'; ++format) {
+		bool suppress = false;
+		unsigned int width = 0;
+		int size = 0;
+		void* target = NULL;
+		char* string;
+		char conversion;
+
+		if(isspace(*format)) {
+			while(isspace(*text))
+				++text;
+			continue;
+		}
+		if(*format != '%') {
+			if(*text == '\0')
+				goto end_of_text;
+			if(*text++ != *format)
+				return count;
+			continue;
+		}
+
+		if(*++format == '*') {
+			suppress = true;
+			++format;
+		}
+		for(; isdigit(*format); ++format)
+			width = width * 10 + (*format - '0');
+		if(width == 0)
+			width = UINT_MAX;
+		for(;; ++format) {
+			if(*format == 'l')
+				++size;
+			else if(*format == 'h')
+				--size;
+			else if(*format == 'L' || *format == 'q' || *format == 'j')
+				size = 2;
+			else if(*format == 'I' && format[1] == '6' && format[2] == '4') {
+				size = 2;
+				format += 2;
+			} else if(*format != 'z' && *format != 't')
+				break;
+		}
+		conversion = *format;
+		if(conversion == '\0')
+			break;
+		if(!suppress && conversion != '%')
+			target = va_arg(ap, void*);
+		if(conversion == 'n') {
+			if(target != NULL)
+				store(target, size, text - start);
+			continue;
+		}
+		if(conversion != 'c' && conversion != '[') {
+			while(isspace(*text))
+				++text;
+		}
+		if(*text == '\0')
+			goto end_of_text;
+
+		string = (char*)target;
+		switch(conversion) {
+			case '%':
+				if(*text++ != '%')
+					return count;
+				continue;
+
+			case 'c':
+				if(width == UINT_MAX)
+					width = 1;
+				for(; width != 0 && *text != '\0'; --width, ++text) {
+					if(string != NULL)
+						*string++ = *text;
+				}
+				break;
+
+			case 's':
+				do {
+					if(string != NULL)
+						*string++ = *text;
+					++text;
+				} while(--width != 0 && *text != '\0' && !isspace(*text));
+				if(string != NULL)
+					*string = '\0';
+				break;
+
+			case '[':
+				{
+					uint32_t set[8];
+					const char* first = text;
+					format = read_set(format + 1, set);
+					if(*format == '\0')
+						return count;
+					for(; (set[(unsigned char)*text >> 5] >> (*text & 31)) & 1; ++text) {
+						if(string != NULL)
+							*string++ = *text;
+						if(--width == 0) {
+							++text;
+							break;
+						}
+					}
+					if(text == first)
+						return count;
+					if(string != NULL)
+						*string = '\0';
+				}
+				break;
+
+			case 'e': case 'f': case 'g': case 'a':
+			case 'E': case 'F': case 'G': case 'A':
+				{
+					double value;
+					text = (width == UINT_MAX) ? scan_float(text, &value) : scan_short_float(text, width, &value);
+					if(text == NULL)
+						return count;
+					if(target == NULL)
+						break;
+					if(size > 0) // a long double is a double here
+						*(double*)target = value;
+					else
+						*(float*)target = (float)value;
+				}
+				break;
+
+			case 'd': case 'u': case 'i': case 'o': case 'x': case 'X': case 'p':
+				{
+					unsigned long long value;
+					unsigned int base = (conversion == 'd' || conversion == 'u') ? 10 : (conversion == 'i') ? 0 : (conversion == 'o') ? 8 : 16;
+					text = scan_integer(text, width, base, &value);
+					if(text == NULL)
+						return count;
+					if(target != NULL)
+						store(target, size, value);
+				}
+				break;
+
+			default:
+				return count;
+		}
+		if(target != NULL)
+			++count;
+	}
+	return count;
+
+end_of_text:
+	return (count == 0) ? EOF : count;
+}
+
+int sscanf(const char* text, const char* format, ...)
+{
+	va_list ap;
+	int count;
+
+	va_start(ap, format);
+	count = vsscanf(text, format, ap);
+	va_end(ap);
+	return count;
+}
