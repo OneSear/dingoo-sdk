@@ -12,6 +12,10 @@ extern "C"
 
 typedef FSYS_FILE FILE;
 typedef long int fpos_t;
+#ifndef __off_t_defined
+#define __off_t_defined
+typedef int32_t off_t; // Also in <sys/types.h>
+#endif
 
 #define EOF -1
 
@@ -63,6 +67,8 @@ extern int  setvbuf(FILE* stream, char* buf, int mode, size_t size);
 extern int      fseek(FILE* stream, long int offset, int origin);
 extern void     rewind(FILE *stream);
 extern long int ftell(FILE* stream);
+extern int      fseeko(FILE* stream, off_t offset, int origin);
+extern off_t    ftello(FILE* stream);
 extern int      fgetpos(FILE* stream, fpos_t* pos);
 extern int      fsetpos(FILE* stream, const fpos_t* pos);
 extern int      ferror(FILE* stream);

@@ -194,3 +194,58 @@ int isatty(int fildes)
     }
     return 0;
 }
+
+int fsync(int fildes)
+{
+    if((fildes < 0) || (fildes >= _fd_count) || (_fd_list[fildes].stream == NULL)) {
+        errno = EBADF;
+        return -1;
+    }
+    if(fflush(_fd_list[fildes].stream) != 0) {
+        errno = EIO;
+        return -1;
+    }
+    return 0;
+}
+
+/*
+** dup()
+**
+** A second descriptor would keep the FILE that close() frees with the first one. As with fcntl(F_DUPFD), there is none.
+*/
+int dup(int fildes)
+{
+    if((fildes < 0) || (fildes >= _fd_count) || (_fd_list[fildes].stream == NULL)) {
+        errno = EBADF;
+        return -1;
+    }
+    errno = ENOSYS;
+    return -1;
+}
+
+/*
+** access()
+**
+** The files of the card have no permissions: what exists can be read, written and searched.
+** A file is one that can be opened, as for open(). stat() tells whether the path is a folder.
+*/
+int access(const char *path, int amode)
+{
+    struct stat st;
+
+    if((amode & ~(R_OK | W_OK | X_OK)) != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    FILE* tempFile = fopen(path, "rb");
+    if(tempFile != NULL) {
+        fclose(tempFile);
+        return 0;
+    }
+    if((stat(path, &st) == 0) && S_ISDIR(st.st_mode))
+        return 0;
+
+    errno = ENOENT;
+    return -1;
+}

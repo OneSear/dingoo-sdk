@@ -13,7 +13,10 @@ extern "C"
 #define	BIG_ENDIAN 4321
 #define	BYTE_ORDER LITTLE_ENDIAN
 
-typedef int32_t off_t;
+#ifndef __off_t_defined
+#define __off_t_defined
+typedef int32_t off_t; // Also in <stdio.h>
+#endif
 typedef int32_t ino_t;
 
 typedef intptr_t ssize_t;
