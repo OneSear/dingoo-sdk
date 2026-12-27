@@ -27,30 +27,31 @@ int main(void) {
 	out(1, "crc=");
 	outx(1, crc(dst, sizeof dst));
 	out(1, "\n");
-	/* Le compteur qui fait les ticks, arrêté au début de l'un d'eux. Seul le SDK corrigé le lit. */
-	REG_TCU_TCSR(0) = TCU_TCSR_RTC_EN;
-	REG_TCU_TDFR(0) = 327;
-	REG_TCU_TER = 1;
-	/* Un tick dure 10,01 ms. Vérifié sur 30 jours pour l'horloge, sur 10 minutes pour les attentes. */
+	/* Sans le compteur fin du SDK corrigé (voir t_clock.c et l'application sdl_attente) : l'heure vient des pas du système,
+	 * de 328 / 32 768 s chacun. Vérifié sur 30 jours pour l'horloge, à une milliseconde près, et sur 10 minutes pour les
+	 * attentes : sans rien pour savoir où en est le pas en cours, elles durent jusqu'à un pas de trop, jamais moins. */
+	REG_CPM_CLKGR = CPM_CLKGR_TCU;
 	SDL_StartTicks();
-	for(os_time = 0; os_time < 258900000; os_time += 12347)
-		wrong += SDL_GetTicks() != os_time * 1001ull / 100;
-	for(i = 1; i < 600000; i += i < 5000 ? 1 : 37) {
-		u32 us, off;
-		os_time = os_delayed = 0;
-		SDL_Delay(i);
-		us = os_time * 10010 + os_delayed * 1000;
-		off = us > i * 1000 ? us - i * 1000 : i * 1000 - us;
-		if(off > worst)
-			worst = off;
+	for(os_time = 0; os_time < 258900000; os_time += 12347) {
+		u32 exact = (u32)(os_time * 10250ull / 1024);
+		wrong += exact - SDL_GetTicks() > 1;
 	}
-	out(1, "SDL_GetTicks() : ");
+	for(i = 1; i < 600000; i += i < 5000 ? 1 : 37) {
+		u32 us, before = os_time;
+		os_delayed = 0;
+		SDL_Delay(i);
+		us = (u32)((os_time - before) * 10250000ull / 1024) + os_delayed * 1000;
+		if(us + 1000 < i * 1000) /* la boucle du firmware compte en millisecondes */
+			wrong++;
+		else if(us > i * 1000 && us - i * 1000 > worst)
+			worst = us - i * 1000;
+	}
+	out(1, "SDL_GetTicks() et SDL_Delay() trop courtes : ");
 	outu(1, wrong, 0);
-	out(1, " fausses ; SDL_Delay(), erreur la plus grande en us : ");
+	out(1, " fausses ; SDL_Delay(), duree en trop la plus grande en us : ");
 	outu(1, worst, 0);
 	out(1, "\n");
-	REG_TCU_TCNT(0) = 100;
-	WARMRUN(c5, (os_time = 123456, SDL_GetTicks()));
+	WARMRUN(c5, (os_time += 123456, SDL_GetTicks()));
 	row("SDL, copie opaque 320x240", c1);
 	row("SDL, copie opaque 32x32", c2);
 	row("SDL, copie transparente 32x32", c3);

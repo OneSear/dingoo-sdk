@@ -21,6 +21,10 @@ extern char *getcwd(char *buf, size_t size);
 
 extern int isatty(int fildes);
 
+// These wait for at least the time given: asleep for the whole ticks of the system (10 ms), then awake on the clock.
+extern int          usleep(unsigned int useconds);
+extern unsigned int sleep(unsigned int seconds);
+
 #ifdef __cplusplus
 }
 #endif

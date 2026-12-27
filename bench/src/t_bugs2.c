@@ -198,7 +198,13 @@ int main(void) {
 			} else
 				N(tv.tv_usec);
 			P(" (attendu ");
+#ifdef ORIGINAL
 			N((t[k] % 100) * 10000);
+#else
+			/* un pas du système dure 328 / 32 768 s, et l'heure est comptée par pas de 5 microsecondes */
+			N((u32)(t[k] * 10250000ull / 1024 % 1000000));
+			P(", a 6 pres");
+#endif
 			P(")\n");
 		}
 	}

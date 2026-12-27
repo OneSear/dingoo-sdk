@@ -9,73 +9,109 @@
 
 
 
-// Timer of the processor which makes the ticks: it interrupts the processor 100 times per second.
+// The ticks of the firmware come from the real-time clock: one every 328 periods of its 32 768 Hz crystal, that is 10.01 ms,
+// and nothing tells where the current one is. The SDK therefore starts a timer of its own, which nothing else uses: it counts
+// 46 875 times per second from the 12 MHz crystal, whatever the clock of the processor, and never interrupts it. Its 16 bits
+// start again from 0 every 1.4 s: the ticks tell how many times it did so between two readings.
+#define _TIMER_CHANNEL 5
+#define _TIMER_FLAGS   ((1 << _TIMER_CHANNEL) | (1 << (_TIMER_CHANNEL + 16)))
+
+enum { _TIMER_NONE, _TIMER_STARTED, _TIMER_STILL, _TIMER_RUNS, _TIMER_LOST };
+
 static struct {
-	bool               searched;
-	volatile uint16_t* count;    // Its counter, NULL without this timer
-	uint32_t           last;     // Last value of the counter, before it starts again from 0
-	uint32_t           scale;    // 2^32 divided by the length of a tick
-	uint32_t           flag;     // Set at the end of a tick, until the system has counted this tick
-	uint32_t           ticks;    // Last results of _ticks_get(), which never goes back
-	uint32_t           fraction;
-} _timer = { .searched = false, .count = NULL };
+	uint8_t  state;
+	uint8_t  still;    // Readings in a row where it had not moved although it should have
+	uint16_t last;     // Last value of the timer
+	uint32_t os;       // Tick of the last reading
+	uint32_t check;    // Tick when it was first found still
+	uint32_t ticks;    // Time: hundredths of a second, each being 1875 quarters of a step of the timer
+	uint32_t quarters;
+	uint32_t offset;   // Hundredths to add to the time of the ticks, once the timer is lost
+	uint32_t given;    // Last results of _ticks_get(), which never goes back
+	uint32_t given_fraction;
+} _timer = { .state = _TIMER_NONE };
 
-static __attribute__((noinline)) void _timer_find() {
-	uintptr_t i;
-	for(i = 0; (i < 8) && !(REG_CPM_CLKGR & CPM_CLKGR_TCU); i++) {
-		uint32_t tempFlag = (1 << i);
-		uint32_t tempIRQ  = (i == 0 ? IRQ_TCU0 : (i == 1 ? IRQ_TCU1 : IRQ_TCU2));
-		if(!(REG_TCU_TER & tempFlag) || (REG_TCU_TMR & tempFlag) || (REG_INTC_IMR & (1 << tempIRQ)))
-			continue;
-
-		uint32_t tempControl = REG_TCU_TCSR(i);
-		uint32_t tempFreq    = JZ_EXTAL;
-		if(tempControl & TCU_TCSR_PCK_EN)
-			tempFreq = __cpm_get_pclk();
-		else if(tempControl & TCU_TCSR_RTC_EN)
-			tempFreq = JZ_EXTAL2;
-		tempFreq >>= (2 * ((tempControl & TCU_TCSR_PRESCALE_MASK) >> TCU_TCSR_PRESCALE_BIT));
-
-		uint32_t tempLength = (REG_TCU_TDFR(i) + 1);
-		int32_t  tempError  = ((tempLength * OS_TICKS_PER_SEC) - tempFreq);
-		if((tempError < 0 ? -tempError : tempError) > (int32_t)(tempFreq >> 6))
-			continue;
-
-		_timer.count = &REG_TCU_TCNT(i);
-		_timer.last  = (tempLength - 1);
-		_timer.scale = (0xFFFFFFFF / tempLength);
-		_timer.flag  = tempFlag;
-		break;
-	}
-	_timer.searched = true;
+static __attribute__((noinline)) void _timer_start(uint32_t inTicks) {
+	_timer.state = _TIMER_LOST;
+	if(REG_CPM_CLKGR & CPM_CLKGR_TCU)
+		return;
+	REG_TCU_TSCR = (1 << _TIMER_CHANNEL); // Its clock runs.
+	REG_TCU_TECR = (1 << _TIMER_CHANNEL);
+	REG_TCU_TMSR = _TIMER_FLAGS;          // No interrupt: the firmware restarts the console when it gets one it doesn't know.
+	REG_TCU_TCSR(_TIMER_CHANNEL) = (TCU_TCSR_EXT_EN | TCU_TCSR_PRESCALE256);
+	REG_TCU_TDFR(_TIMER_CHANNEL) = 0xFFFF;
+	REG_TCU_TDHR(_TIMER_CHANNEL) = 0xFFFF;
+	REG_TCU_TCNT(_TIMER_CHANNEL) = 0;
+	REG_TCU_TFCR = _TIMER_FLAGS;
+	REG_TCU_TESR = (1 << _TIMER_CHANNEL);
+	_timer.state    = _TIMER_STARTED;
+	_timer.last     = 0;
+	_timer.os       = inTicks;
+	_timer.ticks    = (inTicks + (inTicks >> 10)); // The time of the ticks alone, see below.
+	_timer.quarters = (((inTicks & 1023) * 1875) >> 10);
 }
 
 uint32_t _ticks_get(uint32_t* outFraction) {
-	if(!_timer.searched)
-		_timer_find();
-
 	uint32_t tempStatus = OSCPUSaveSR();
-	uint32_t tempCount  = 0;
-	if(_timer.count != NULL) {
-		// The manual doesn't say if the interrupt comes when the counter gets to its last value or when it leaves this value.
-		// Waiting for the latter, 30 us at most, makes them the same.
-		uintptr_t tempTries = 10000;
-		while(((tempCount = *_timer.count) >= _timer.last) && (--tempTries != 0));
-		if(tempTries == 0)
-			_timer.count = NULL; // It has stopped.
-	}
-	uint32_t tempTicks = OSTimeGet();
-	if((_timer.count != NULL) && (REG_TCU_TFR & _timer.flag)) {
-		// The tick is over, but the system can't count it as long as the interrupts are off.
-		tempTicks++;
-		tempCount = *_timer.count;
+	uint32_t tempOS     = OSTimeGet();
+	if(_timer.state == _TIMER_NONE)
+		_timer_start(tempOS);
+
+	uint32_t tempTicks, tempFraction;
+	uint32_t tempCount = (_timer.state != _TIMER_LOST ? REG_TCU_TCNT(_TIMER_CHANNEL) : 0);
+	uint32_t tempPast  = (tempOS - _timer.os);
+	uint32_t tempSteps = ((tempCount - _timer.last) & 0xFFFF);
+	// It should move in 3 ticks. But it also comes back to the same value every 1.4 s: it is only given up when two
+	// readings in a row, 3 ticks apart or more, find it where it was.
+	if(tempSteps != 0) {
+		_timer.still = 0;
+		if(_timer.state != _TIMER_LOST)
+			_timer.state = _TIMER_RUNS;
+	} else if(_timer.state == _TIMER_STARTED) {
+		if(tempPast >= 3) {
+			_timer.state = _TIMER_STILL;
+			_timer.check = tempOS;
+		}
+	} else if(_timer.state == _TIMER_STILL) {
+		if((tempOS - _timer.check) >= 3)
+			_timer.state = _TIMER_LOST;
+	} else if((_timer.state == _TIMER_RUNS) && (tempPast >= 3) && (++_timer.still >= 2)) {
+		// The time goes on from the last reading, with the ticks.
+		_timer.offset = (_timer.ticks - (_timer.os + (_timer.os >> 10)));
+		_timer.state  = _TIMER_LOST;
 	}
 
-	uint32_t tempFraction = (tempCount < _timer.last ? (tempCount * _timer.scale) : 0);
-	if((tempTicks == _timer.ticks) && (tempFraction < _timer.fraction))
-		tempFraction = _timer.fraction;
-	_timer.ticks    = tempTicks;
-	_timer.fraction = tempFraction;
+	if(_timer.state == _TIMER_RUNS) {
+		if(tempPast > 100000) {
+			// A quarter of an hour without any reading. The two crystals may differ by more than half a turn of the timer
+			// after such a time: the ticks alone tell how long it was.
+			_timer.ticks += (tempPast + (tempPast >> 10));
+			tempSteps = 0;
+		} else {
+			// A tick lasts 15 375 000 / 32 768 steps: the turns of the timer are those which the reading doesn't show.
+			uint32_t tempAll = (uint32_t)(((uint64_t)tempPast * 15375000) >> 15);
+			if(tempAll > (tempSteps + 0x8000))
+				tempSteps += ((tempAll - tempSteps + 0x8000) & ~0xFFFF);
+		}
+		_timer.quarters += (tempSteps << 2);
+		_timer.ticks    += (_timer.quarters / 1875);
+		_timer.quarters %= 1875;
+		_timer.last      = tempCount;
+		_timer.os        = tempOS;
+		tempTicks        = _timer.ticks;
+		tempFraction     = (_timer.quarters * 2290649); // 2^32 / 1875
+	} else {
+		// The ticks alone: each lasts 1025 / 1024 hundredths of a second.
+		tempTicks    = (tempOS + (tempOS >> 10) + _timer.offset);
+		tempFraction = ((((tempOS & 1023) * 1875) >> 10) * 2290649);
+	}
+
+	if(((int32_t)(tempTicks - _timer.given) < 0) || ((tempTicks == _timer.given) && (tempFraction < _timer.given_fraction))) {
+		tempTicks    = _timer.given;
+		tempFraction = _timer.given_fraction;
+	}
+	_timer.given          = tempTicks;
+	_timer.given_fraction = tempFraction;
 	OSCPURestoreSR(tempStatus);
 
 	*outFraction = tempFraction;
@@ -95,6 +131,14 @@ static uint32_t _ticks_convert(uint32_t inUnits) {
 	return ((tempTicks * inUnits) + (uint32_t)(((uint64_t)tempFraction * inUnits) >> 32));
 }
 
+bool _ticks_fine(void) {
+#ifdef MPU_JZ4740
+	return ((_timer.state == _TIMER_RUNS) || (_timer.state == _TIMER_STARTED));
+#else
+	return false;
+#endif
+}
+
 clock_t clock() {
 	return (clock_t)_ticks_convert(CLOCKS_PER_SEC / OS_TICKS_PER_SEC);
 }
@@ -103,20 +147,60 @@ unsigned int _tick_count_get() {
 	return _ticks_convert(GetTickCount_Resolution / OS_TICKS_PER_SEC);
 }
 
-// Number of seconds since 1970 according to the real-time clock, if the firmware has set it.
+// The A320 has no calendar: the firmware uses its real-time clock to count the ticks. The time is therefore the number of
+// seconds since the console was switched on.
 time_t time(time_t* timer) {
 	time_t tempTime = -1;
 #ifdef MPU_JZ4740
-	// The manual asks to read the counter until it gives the same value twice.
-	uint32_t tempSeconds;
-	do {
-		tempSeconds = REG_RTC_RSR;
-	} while(tempSeconds != REG_RTC_RSR);
-	tempTime = tempSeconds;
+	uint32_t tempFraction;
+	tempTime = (time_t)(_ticks_get(&tempFraction) / OS_TICKS_PER_SEC);
 #endif
 	if(timer != NULL)
 		*timer = tempTime;
 	return tempTime;
+}
+
+// Waits for at least inMicroseconds: asleep as long as whole ticks remain, since the system can't wait for less, then awake.
+int usleep(unsigned int inMicroseconds) {
+	uint32_t tempFraction;
+	uint32_t tempTicks = _ticks_get(&tempFraction);
+	uint64_t tempStart = (((uint64_t)tempTicks * 10000) + (((uint64_t)tempFraction * 10000) >> 32));
+	uint32_t tempLeft  = inMicroseconds;
+	while(tempLeft != 0) {
+		// OSTimeDly() ends with a tick, the first one being already on its way: it never lasts more than what it is given.
+		uint32_t tempSleep = (tempLeft / 10010);
+		bool     tempMore  = (tempSleep > 0xFFFE);
+		if(tempMore)
+			tempSleep = 0xFFFE;
+#ifdef MPU_JZ4740
+		if(!_ticks_fine() && !tempMore) {
+			// Without the timer, the time only moves with the ticks, and nothing tells how much of the current one is left:
+			// one more, so that the wait is never too short, then the loop of the firmware for the rest. A tick lasts
+			// 10 250 000 / 1024 microseconds.
+			if(tempSleep != 0)
+				OSTimeDly(tempSleep + 1);
+			tempLeft -= (uint32_t)(((uint64_t)tempSleep * 10250000) >> 10);
+			if(tempLeft != 0)
+				delay_ms((tempLeft + 999) / 1000);
+			return 0;
+		}
+#endif
+		if(tempSleep != 0)
+			OSTimeDly(tempSleep);
+		tempTicks = _ticks_get(&tempFraction);
+		uint64_t tempPast = ((((uint64_t)tempTicks * 10000) + (((uint64_t)tempFraction * 10000) >> 32)) - tempStart);
+		tempLeft = (tempPast >= inMicroseconds ? 0 : (inMicroseconds - (uint32_t)tempPast));
+	}
+	return 0;
+}
+
+unsigned int sleep(unsigned int inSeconds) {
+	while(inSeconds > 4000) {
+		usleep(4000000000u);
+		inSeconds -= 4000;
+	}
+	usleep(inSeconds * 1000000);
+	return 0;
 }
 
 

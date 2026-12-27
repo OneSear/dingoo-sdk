@@ -1,10 +1,21 @@
 /* Heure et date : clock(), gettimeofday(), time() avec une horloge simulée, puis chaque jour de 1902 à 2037
  * (partie 6). */
 #include "bench.h"
+#include "time.c" /* pour remettre son horloge à zéro */
 #include <sys/time.h>
-#include <time.h>
-#define RTC (*(volatile u32*)0xB0003004) /* secondes comptées par l'horloge du JZ4740 */
+#define CLKGR (*(volatile u32*)0xB0000020) /* bit 1 : horloge des compteurs du JZ4740 arrêtée */
 extern u32 ticks;
+void delay_ms(u32 ms) {}
+/* L'horloge du SDK ne revient jamais en arrière : pour changer d'heure, elle doit repartir de son état initial */
+static void set(u32 t) {
+#ifndef ORIGINAL
+	volatile u8* p = (volatile u8*)&_timer; /* sans memset(), que ce test n'a pas */
+	u32 i;
+	for(i = 0; i < sizeof _timer; i++)
+		p[i] = 0;
+#endif
+	ticks = t;
+}
 #ifdef ORIGINAL
 #define gmtime localtime /* absente de l'ancien SDK */
 #endif
@@ -24,6 +35,7 @@ int main(void) {
 	u32 i, bad = 0, bad_mk = 0, days = 0;
 	int y, m, d, wday = 3, yday; /* le 1er janvier 1902 était un mercredi */
 	time_t day = -24837 * 86400;
+#ifdef ORIGINAL
 	/* le compteur du système avance 100 fois par seconde */
 	for(i = 0; i < 1000; i++) {
 		struct timeval tv;
@@ -35,23 +47,45 @@ int main(void) {
 		ticks += 100;
 		bad_mk += clock() - before != CLOCKS_PER_SEC;
 	}
+#else
+	/* Sans le compteur fin (voir t_clock.c), l'heure vient des pas du système : 328 périodes de 32 768 Hz chacun, soit
+	 * 1 025 / 1 024 centièmes de seconde. Les heures croissent : l'horloge ne revient jamais en arrière. */
+	CLKGR = 2;
+	for(i = 0, ticks = 0; i < 1000; i++) {
+		struct timeval tv;
+		unsigned long long us;
+		u32 before;
+		ticks += rnd() >> (i % 13 + 9);
+		us = (unsigned long long)ticks * 10250000 / 1024;
+		before = clock();
+		gettimeofday(&tv, 0);
+		/* à 6 microsecondes près : l'heure est comptée par quarts de pas du compteur fin */
+		bad += tv.tv_sec != (u32)(us / 1000000) || us % 1000000 - tv.tv_usec > 6;
+		ticks += 1024;
+		bad_mk += clock() - before != 1025 * (CLOCKS_PER_SEC / 100);
+		bad_mk += time(0) != (time_t)((us + 10250000) / 1000000);
+	}
+#endif
 	line("gettimeofday()        : ", bad, 1000);
-	line("clock(), une seconde  : ", bad_mk, 1000);
-	for(ticks = 429496; ticks < 429498; ticks++) {
+	line("clock() et time(), 1 024 pas du systeme plus tard : ", bad_mk, 2000);
+	for(set(429496); ticks < 429498; ticks++) {
 		out(1, "clock() au tick ");
 		outu(1, ticks, 0);
 		out(1, " : ");
 		outu(1, clock(), 0);
 		out(1, "\n");
 	}
-	for(ticks = 1, i = clock(); clock() >= i; ticks += 360000)
+	for(set(1), i = clock(); clock() >= i; ticks += 360000)
 		i = clock();
 	out(1, "clock() ne repart pas de 0 pendant ");
 	outu(1, ticks / 360000 - 1, 0);
 	out(1, " h\n");
-	RTC = 1234567890;
+	/* La console n'a pas de calendrier : time() compte les secondes depuis l'allumage */
+	set(360000);
 	day = time(0);
-	out(1, day == 1234567890 && time(&day) == 1234567890 && day == 1234567890 ? "time() : juste\n" : "time() : faux\n");
+	out(1, "time() une heure apres l'allumage (360 000 pas de 10,01 ms) : ");
+	outu(1, (u32)day, 0);
+	out(1, time(&day) == 3603 && day == 3603 ? ", pareil par son argument\n" : ", different par son argument\n");
 	bad = bad_mk = 0;
 	day = -24837 * 86400;
 	for(y = 1902; y < 2038; y++)

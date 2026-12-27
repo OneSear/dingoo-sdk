@@ -33,12 +33,12 @@
 
 static uint32_t start;
 
-/* A tick lasts 10.01 ms. There is no floating point unit, so stay with integers. */
+/* _ticks_get() counts in hundredths of a second. There is no floating point unit, so stay with integers. */
 static uint32_t current_ms(void)
 {
 	uint32_t fraction;
 	uint32_t ticks = _ticks_get(&fraction);
-	return ticks * 10 + ticks / 100 + (uint32_t)(((uint64_t)fraction * 10) >> 32);
+	return ticks * 10 + (uint32_t)(((uint64_t)fraction * 10) >> 32);
 }
 
 void SDL_StartTicks(void)
@@ -52,37 +52,68 @@ Uint32 SDL_GetTicks(void)
 	return(current_ms() - start);
 }
 
-void SDL_Delay(Uint32 ms)
+/* Sleeps for some ticks of the system. There is no thread for the timers: they run here and in SDL_PumpEvents() */
+static void wait_ticks(uint32_t ticks)
 {
-	Uint32 begin = SDL_GetTicks(), left = ms;
-
-	/* There is no thread for the timers: they run here and in SDL_PumpEvents() */
+	while (SDL_timer_running && ticks > 1)
+	{
+		OSTimeDly(1);
+		SDL_ThreadedTimerCheck();
+		ticks--;
+	}
+	OSTimeDly(ticks);
 	if (SDL_timer_running)
 	{
 		SDL_ThreadedTimerCheck();
 	}
-	while (left >= 10)
+}
+
+void SDL_Delay(Uint32 ms)
+{
+	/* Times in hundredths of a second, with 32 bits after the point */
+	uint32_t fraction, ticks = _ticks_get(&fraction);
+	int64_t left = (int64_t)(((uint64_t)ms << 32) / 10);
+	uint64_t end = (((uint64_t)ticks << 32) | fraction) + left;
+
+	if (SDL_timer_running)
 	{
-		Uint32 ticks = left / 1001 * 100 + left % 1001 * 100 / 1001, passed;
-		if (SDL_timer_running || ticks < 1)
-		{
-			ticks = 1;
-		}
-		/* This may last up to one tick less, as it began in the middle of a tick: look at the clock again */
-		OSTimeDly(ticks < 65535 ? ticks : 65535);
-		if (SDL_timer_running)
-		{
-			SDL_ThreadedTimerCheck();
-		}
-		passed = SDL_GetTicks() - begin;
-		left = passed < ms ? ms - passed : 0;
+		SDL_ThreadedTimerCheck();
 	}
+	while (left > 0)
+	{
+		uint32_t whole, parts;
+		int more;
+
+		/* The system can only sleep until one of its ticks: OSTimeDly() ends with the last one it is given, and the first
+		   one is already on its way. The rest is waited awake, on the clock. A tick lasts 1025 / 1024 hundredths of a
+		   second: the time left is counted in 1024ths of a hundredth. */
+		whole = (uint32_t)(left >> 32);
+		more = whole >= 60000;
+		parts = more ? 0 : (uint32_t)(left >> 22);
+		ticks = more ? 59000 : parts / 1025;
 #ifdef MPU_JZ4740
-	if (left > 0)
-	{
-		delay_ms(left);
-	}
+		if (!_ticks_fine() && !more)
+		{
+			/* Without the timer, the clock only moves with the ticks, and nothing tells how much of the current one is
+			   left: one more, so that the delay is never too short, then the loop of the firmware for the rest */
+			if (ticks > 0)
+			{
+				wait_ticks(ticks + 1);
+			}
+			if (parts % 1025 > 0)
+			{
+				delay_ms((parts % 1025 * 10 + 1023) / 1024);
+			}
+			break;
+		}
 #endif
+		if (ticks > 0)
+		{
+			wait_ticks(SDL_timer_running ? 1 : ticks);
+		}
+		ticks = _ticks_get(&fraction);
+		left = (int64_t)(end - (((uint64_t)ticks << 32) | fraction));
+	}
 }
 
 /* This is only called if the event thread is not running */
