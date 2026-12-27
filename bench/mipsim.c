@@ -1118,6 +1118,12 @@ int main(int ac, char** av) {
 				tlb[i].lo[0] = cp0[2];
 				tlb[i].lo[1] = cp0[3];
 				tlb[i].mask = cp0[5] & 0x1fffe000u;
+				/* Deux entrées pour la même adresse traduite : le processeur s'arrêterait sur une erreur */
+				for(u32 j = 0; j < 32 && tlb[i].hi < 0x80000000u; j++) {
+					u32 both = tlb[i].mask | tlb[j].mask | 0x1fff;
+					if(j != i && !((tlb[i].hi ^ tlb[j].hi) & ~both) && (tlb[j].lo[0] | tlb[j].lo[1]) & 2)
+						die("TLB : deux entrees pour la meme adresse", tlb[i].hi);
+				}
 			} else if(rs == 16 && fn == 1) { /* tlbr */
 				u32 i = cp0[0] & 31;
 				ISSUE();
