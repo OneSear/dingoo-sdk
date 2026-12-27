@@ -221,6 +221,47 @@ void* valloc(size_t size) {
 	return memalign(_VALLOC_PAGE_BOUNDRY, size); // TODO - Work out actual page boundary.
 }
 
+// The firmware has no function which tells how much of its memory is free: this one asks it for blocks of various sizes,
+// and gives them back at once. A dozen of calls: the firmware looks for a block in a list, which is quick.
+size_t malloc_largest(void) {
+	size_t tempFits = 0;          // The largest size which is known to fit.
+	size_t tempFails = (32 << 20); // The console has 32 MB in all.
+	while((tempFails - tempFits) > 4096) {
+		size_t tempSize  = (tempFits + ((tempFails - tempFits) >> 1));
+		void*  tempBlock = __malloc(tempSize);
+		if(tempBlock != NULL) {
+			__free(tempBlock);
+			tempFits = tempSize;
+		} else {
+			tempFails = tempSize;
+		}
+	}
+	return tempFits;
+}
+
+size_t malloc_available(void) {
+	// Takes the largest block left, again and again, then gives them all back. Each one holds the address of the previous one.
+	void*  tempList  = NULL;
+	size_t tempTotal = 0;
+	for(;;) {
+		size_t tempSize = malloc_largest();
+		if(tempSize < 4096)
+			break;
+		void** tempBlock = (void**)__malloc(tempSize);
+		if(tempBlock == NULL)
+			break;
+		*tempBlock = tempList;
+		tempList   = tempBlock;
+		tempTotal += tempSize;
+	}
+	while(tempList != NULL) {
+		void* tempNext = *(void**)tempList;
+		__free(tempList);
+		tempList = tempNext;
+	}
+	return tempTotal;
+}
+
 
 
 bool _memsys_init() {

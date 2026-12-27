@@ -12,6 +12,23 @@
 	.text
 	.set noreorder
 
+# int _start_on_stack(int (*function)(char*), char* argument, void* top)
+# Calls the function on another stack, whose top is a multiple of 8, then comes back on the first one.
+	.globl _start_on_stack
+	.type _start_on_stack, @function
+_start_on_stack:
+	addiu	$6, $6, -32
+	sw	$29, 24($6)
+	sw	$31, 28($6)
+	move	$29, $6
+	move	$25, $4
+	jalr	$25
+	move	$4, $5
+	lw	$31, 28($29)
+	lw	$29, 24($29)
+	jr	$31
+	nop
+
 	function ap_lcd_set_frame
 	function lcd_set_frame
 	function lcd_get_frame

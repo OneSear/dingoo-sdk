@@ -44,10 +44,25 @@ int dl_main(void* inInstance, int inReason) {
 	return 0;
 }
 
+// The applications that define this variable, with APP_STACK_SIZE() of dingoo/entry.h, run on a stack of their own of this
+// size, in bytes. The others run on the stack of the task of the firmware: 64 KB, with tables of the system just below.
+extern const uintptr_t _app_stack_size __attribute__((weak));
+
+// Calls a function on another stack, whose top is a multiple of 8. See dingoo.S.
+extern int _start_on_stack(int (*inFunction)(char*), char* inArgument, void* inTop);
+
 int AppMain(char* inPath) {
 	if(inPath == NULL)
 		return 0;
-	GameMain(inPath);
+	if((&_app_stack_size != NULL) && (_app_stack_size != 0)) {
+		uint8_t* tempStack = (uint8_t*)malloc(_app_stack_size);
+		if(tempStack == NULL)
+			return 0;
+		_start_on_stack(GameMain, inPath, (void*)((uintptr_t)(tempStack + _app_stack_size) & ~(uintptr_t)7));
+		free(tempStack);
+	} else {
+		GameMain(inPath);
+	}
 	return 1;
 }
 
