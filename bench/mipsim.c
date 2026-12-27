@@ -15,7 +15,10 @@
  *   -s F   ajoute à ce profil les fonctions d'un second programme : l'application que le premier lance
  *
  * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
- * Caches : 16 Ko chacun, 4 voies, lignes de 32 octets, LRU, write-back.
+ * Caches : 16 Ko chacun, 4 voies, lignes de 32 octets, LRU, write-back. Avec -c, le cache d'instructions garde ce qu'il a lu :
+ * du code modifié sans vider les caches n'est pas vu. L'instruction cache agit sur une ligne des deux caches.
+ * Coprocesseur 0 : registres de la TLB et instructions tlbwi, tlbwr, tlbr et tlbp. Les adresses de 0x04000000 à 0x7fffffff
+ * passent par la TLB ; une adresse sans page arrête le programme. Config7 : le bit 1 vide la prédiction de branchement.
  *
  * Appels système : exit (4001) et write (4004), comme sous Linux, plus ceux du banc :
  *   9001  renvoie le nombre de cycles écoulés
@@ -65,6 +68,16 @@ typedef struct {
 	u64 ready[128][4]; /* moment où une ligne chargée en avance par pref devient utilisable */
 } cache_t;
 static cache_t D, I;
+/* Option -c : le cache d'instructions garde ce qu'il a lu en mémoire vive. Du code écrit sans vider les caches reste donc
+ * l'ancien, comme sur la console. */
+static uint8_t Idata[128][4][32];
+static const uint8_t* iline;
+static u32 lastline = ~0u;
+/* Registres du coprocesseur 0 et table des adresses virtuelles (TLB) : 32 entrées de deux pages chacune */
+static u32 cp0[32];
+static struct {
+	u32 hi, lo[2], mask;
+} tlb[32];
 static u64 tick;
 static struct {
 	u32 pc, target;
@@ -197,16 +210,24 @@ static void wb_all(void) {
 			D.valid[s][w] = D.dirty[s][w] = 0;
 		}
 }
-/* Instruction cache, pour le cache de données. 1 : réécrit et libère une ligne désignée par son numéro. Les autres désignent
- * une adresse. 0x11 : libère la ligne sans la réécrire. 0x15 : la réécrit et la libère. 0x19 : la réécrit. */
+/* Instruction cache (manuel du coeur XBurst-1, partie 6.6.1).
+ * Cache d'instructions : 0x00 et 0x08 libèrent une ligne désignée par son numéro, 0x10 celle d'une adresse.
+ * Cache de données : 0x01 réécrit et libère une ligne désignée par son numéro, 0x09 la libère sans la réécrire. Les autres
+ * désignent une adresse. 0x11 : libère la ligne sans la réécrire. 0x15 : la réécrit et la libère. 0x19 : la réécrit. */
 static void cache_op(u32 op, u32 a) {
 	u32 set = (a >> 5) & 127;
 	int w = (a >> 12) & 3;
-	if(op != 0x01 && op != 0x11 && op != 0x15 && op != 0x19)
+	if(op == 0x00 || op == 0x08 || op == 0x10) {
+		if(op != 0x10 || look(&I, a, &w))
+			I.valid[set][w] = 0;
+		lastline = ~0u;
 		return;
-	if((op != 0x01 && !look(&D, a, &w)) || !D.valid[set][w])
+	}
+	if(op != 0x01 && op != 0x09 && op != 0x11 && op != 0x15 && op != 0x19)
 		return;
-	if(op == 0x11)
+	if((op != 0x01 && op != 0x09 && !look(&D, a, &w)) || !D.valid[set][w])
+		return;
+	if(op == 0x11 || op == 0x09)
 		D.dirty[set][w] = 0;
 	write_back(set, w);
 	leave(set, w);
@@ -254,6 +275,20 @@ static inline void check_width(u32 op, u32 a) {
 	else if(a >= 0x13010084 && a < 0x13010090)
 		bad_width += size[op] != 2;
 }
+/* Registres du TCU qui mettent des bits à 1 ou à 0 dans un autre (manuel du JZ4740, partie 8) : marche des compteurs,
+ * drapeaux, masques d'interruption, arrêt des horloges */
+static void tcu_registers(u32 a) {
+	static const u8 target[16] = {[5] = 0x10, [6] = 0x10, [9] = 0x20, [10] = 0x20, [13] = 0x30, [14] = 0x30, [11] = 0x1c,
+	                              [15] = 0x1c};
+	u32 off = a & 0x3c, *from = (u32*)(mem + 0x2000 + off), *to = (u32*)(mem + 0x2000 + target[off >> 2]);
+	if(!target[off >> 2])
+		return;
+	if(off == 0x14 || off == 0x24 || off == 0x34 || off == 0x2c)
+		*to |= *from;
+	else
+		*to &= ~*from;
+	*from = 0;
+}
 static void cold(void) {
 	for(int s = 0; s < 128 && ram; s++)
 		for(int w = 0; w < 4; w++)
@@ -261,23 +296,26 @@ static void cold(void) {
 	memset(&D, 0, sizeof D);
 	memset(&I, 0, sizeof I);
 	memset(btb, 0, sizeof btb);
+	lastline = ~0u;
 	bus_free = cyc;
 }
 
-static u32 lastline = ~0u;
 static inline void fetch(u32 a) {
 	u32 l = a >> 5;
 	if(l == lastline)
 		return;
 	lastline = l;
 	int w;
+	u32 set = (a >> 5) & 127;
 	if(!look(&I, a, &w)) {
-		u32 set = (a >> 5) & 127;
 		bus_fill(0);
 		I.valid[set][w] = 1;
 		I.tag[set][w] = a >> 12;
 		I.lru[set][w] = ++tick;
+		if(ram)
+			memcpy(Idata[set][w], ram + (a & MASK & ~31u), 32);
 	}
+	iline = Idata[set][w];
 }
 static inline void branch(u32 p, int taken, u32 target, int likely) {
 	int i = (p >> 2) & 63, hit = btb[i].pc == p;
@@ -419,6 +457,26 @@ static void check_memory(const char* m, u32 a) {
 	if(ram && (a < 0x00100000u || a >= 0xc0000000u))
 		die(m, a);
 }
+/* Adresses virtuelles de 0x04000000 à 0x7fffffff : elles passent par la TLB, comme sur la console. Le résultat est l'adresse
+ * correspondante du segment kseg0. Plus bas, le banc garde ses propres programmes, sans traduction. */
+static u32 tlb_find(u32 a, int wr) {
+	for(int i = 0; i < 32; i++) {
+		u32 pair = tlb[i].mask | 0x1fff; /* masque des deux pages de l'entrée */
+		if(((a ^ tlb[i].hi) & ~pair) != 0)
+			continue;
+		if(!(tlb[i].lo[0] & tlb[i].lo[1] & 1) && ((tlb[i].hi ^ cp0[10]) & 0xff)) /* ni globale, ni du même ASID */
+			continue;
+		u32 page = (pair + 1) >> 1, lo = tlb[i].lo[(a & page) != 0];
+		if(!(lo & 2))
+			die("TLB : page invalide", a);
+		if(wr && !(lo & 4))
+			die("TLB : page en lecture seule", a);
+		return 0x80000000u | ((((lo >> 6) << 12) & ~(page - 1)) & 0x1fffffffu) | (a & (page - 1));
+	}
+	die("TLB : adresse sans page", a);
+	return 0;
+}
+static inline u32 xlat(u32 a, int wr) { return (u32)(a - 0x04000000u) < 0x7c000000u ? tlb_find(a, wr) : a; }
 
 int main(int ac, char** av) {
 	const char* second = 0;
@@ -466,8 +524,8 @@ int main(int ac, char** av) {
 			npc = p + 4;
 		}
 		u64 c0 = cyc;
-		fetch(p);
-		u32 x = *(u32*)(mem + (p & MASK));
+		fetch(xlat(p, 0));
+		u32 x = ram ? *(const u32*)(iline + (p & 28)) : *(u32*)(mem + (p & MASK));
 		u32 op = x >> 26, rs = (x >> 21) & 31, rt = (x >> 16) & 31, rd = (x >> 11) & 31, sh = (x >> 6) & 31,
 		    fn = x & 63;
 		s32 im = (int16_t)x;
@@ -921,7 +979,7 @@ int main(int ac, char** av) {
 			USE(rs);
 			if(op == 34 || op == 38)
 				USE(rt);
-			u32 a = R[rs] + im;
+			u32 a = xlat(R[rs] + im, 0);
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
@@ -976,7 +1034,7 @@ int main(int ac, char** av) {
 		case 56: {
 			USE(rs);
 			USE(rt);
-			u32 a = R[rs] + im;
+			u32 a = xlat(R[rs] + im, 1);
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
@@ -1012,8 +1070,11 @@ int main(int ac, char** av) {
 				break;
 			}
 			}
-			if(a >> 29 == 5)
+			if(a >> 29 == 5) {
+				if((a & 0x1fffffc0u) == 0x10002000u)
+					tcu_registers(a);
 				dma_channels();
+			}
 			if((a & ~3u) == watched)
 				for(u32 i = 0; i < watch_count; i++) {
 					u32* pair = (u32*)(mem + (watch_list & MASK)) + 2 * i;
@@ -1025,15 +1086,53 @@ int main(int ac, char** av) {
 			USE(rs);
 			ISSUE();
 			cyc++;
-			cache_op(rt, R[rs] + im);
+			cache_op(rt, rt & 0x10 ? xlat(R[rs] + im, 0) : R[rs] + im);
 			break;
 		case 51:
 			USE(rs);
 			ISSUE();
+			if((u32)(R[rs] + im - 0x04000000u) < 0x7c000000u) /* adresse virtuelle : pref ne fait rien, pour simplifier */
+				break;
 			if(rt == 30)
 				pref30(R[rs] + im);
 			else
 				prefetch(R[rs] + im);
+			break;
+		case 16: /* coprocesseur 0 : seuls les registres dont le SDK se sert existent */
+			if(rs == 0) { /* mfc0 */
+				ISSUE();
+				SETR(rt, rd == 16 && (x & 7) ? 0 : cp0[rd]);
+				rdy[rt] = 0;
+			} else if(rs == 4) { /* mtc0 */
+				USE(rt);
+				ISSUE();
+				if(rd == 16 && (x & 7) == 7) { /* Config7, bit 1 : oublie les branchements appris */
+					if(R[rt] & 2)
+						memset(btb, 0, sizeof btb);
+				} else if(!(x & 7))
+					cp0[rd] = R[rt];
+			} else if(rs == 16 && (fn == 2 || fn == 6)) { /* tlbwi, tlbwr : celle-ci n'écrit jamais une entrée réservée */
+				u32 i = fn == 2 ? cp0[0] & 31 : cp0[6] < 32 ? 31 - (u32)(icount % (32 - cp0[6])) : 31;
+				ISSUE();
+				tlb[i].hi = cp0[10];
+				tlb[i].lo[0] = cp0[2];
+				tlb[i].lo[1] = cp0[3];
+				tlb[i].mask = cp0[5] & 0x1fffe000u;
+			} else if(rs == 16 && fn == 1) { /* tlbr */
+				u32 i = cp0[0] & 31;
+				ISSUE();
+				cp0[10] = tlb[i].hi;
+				cp0[2] = tlb[i].lo[0];
+				cp0[3] = tlb[i].lo[1];
+				cp0[5] = tlb[i].mask;
+			} else if(rs == 16 && fn == 8) { /* tlbp */
+				ISSUE();
+				cp0[0] = 0x80000000u;
+				for(u32 i = 0; i < 32; i++)
+					if(!((cp0[10] ^ tlb[i].hi) & ~(tlb[i].mask | 0x1fff)))
+						cp0[0] = i;
+			} else
+				die("COP0", x);
 			break;
 		default: die("opcode", op);
 		}

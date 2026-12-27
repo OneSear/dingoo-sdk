@@ -2,6 +2,10 @@
  * - Il la charge à son adresse, branche les fonctions du firmware qu'elle demande, puis appelle dl_main() et AppMain().
  * - Il fait tourner ses tâches comme µC/OS-II : la plus prioritaire de celles qui n'attendent rien garde le processeur.
  * - Il joue toujours la même partie : les mêmes touches aux mêmes moments. Un fichier touches.txt peut en donner une autre.
+ * - Il se comporte comme le firmware officiel (versions 1.20 et 1.22), d'après la lecture de son code : rythme donné par
+ *   l'horloge temps réel et non par un compteur, pile et registre gp d'une nouvelle tâche, application dans la tâche de
+ *   priorité 23 sur une pile de 64 Ko, modes de fsys_fopen(), son sur deux buffers, touches relues toutes les 20 ms,
+ *   cache de données vidé à chaque image et à chaque buffer de son.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
  * Sortie 1 : dernière image affichée, au format PPM. Sortie 2 : résumé. */
@@ -56,47 +60,73 @@ void* _memset(void* d, int v, size_t n) {
 #define SHIFT 0
 #endif
 #define HEAP      ((u8*)0x81000000)
-#define HEAP_SIZE (28u << 20)
+#define HEAP_SIZE (15u << 20) /* ce qui reste à l'application : le tas de la console fait 16 Mo, firmware compris */
 #define USED      0x600DB10Cu
 #define FREED     0xF4EEB10Cu
-static u32 heap_end, in_use, peak, blocks;
+/* Comme le firmware : le premier bloc libre assez grand, en partant du début, et deux blocs libres voisins n'en font qu'un.
+ * Chaque bloc commence par un en-tête du banc de 32 octets : taille demandée, marque, puis des zéros. Un bloc occupe sa taille
+ * demandée, plus 40 octets et le décalage, arrondie à 32 octets : un bloc libre « demande » ce qu'il faut pour remplir sa
+ * place. Les tests qui parcourent les blocs (src/mod_essai.h) comptent de la même façon. */
+#define OVERHEAD (32 + SHIFT + 8)
+static u32 in_use, peak, blocks, lowest; /* lowest : aucun bloc libre avant celui-là */
+static u32 block_size(const u32* head) { return (head[0] + OVERHEAD + 31) & ~31u; }
+static void set_free(u32 at, u32 size) {
+	u32* head = (u32*)(HEAP + at);
+	head[0] = size - OVERHEAD;
+	head[1] = FREED;
+}
 static void fill_heap(void) { /* au départ, pour que malloc() ne coûte rien de plus dans les mesures */
 	u32 *p = (u32*)HEAP, *end = (u32*)(HEAP + HEAP_SIZE);
 	for(; p < end; p += 8)
 		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = FILL * 0x01010101u;
+	set_free(0, HEAP_SIZE);
 }
 static void* fw_malloc(u32 n) {
-	u32* head = (u32*)(HEAP + heap_end);
-	u32 size = (n + 32 + SHIFT + 8 + 31) & ~31u;
+	u32 size = (n + OVERHEAD + 31) & ~31u, at, i;
 	if(n > HEAP_SIZE) /* plus que la mémoire de la console : c'est à l'application de le voir */
 		return 0;
-	if(heap_end + size > HEAP_SIZE) {
-		check(false, "memoire pleine");
-		return 0;
+	for(at = lowest; at < HEAP_SIZE; at += block_size((u32*)(HEAP + at))) {
+		u32 *head = (u32*)(HEAP + at), room;
+		if(head[1] != FREED)
+			continue;
+		room = block_size(head);
+		while(at + room < HEAP_SIZE && ((u32*)(HEAP + at + room))[1] == FREED) /* les blocs libres qui suivent s'y ajoutent */
+			room += block_size((u32*)(HEAP + at + room));
+		set_free(at, room);
+		if(room < size)
+			continue;
+		if(room > size)
+			set_free(at + size, room - size);
+		head[0] = n;
+		head[1] = USED;
+		head[2] = head[3] = head[4] = head[5] = head[6] = head[7] = 0;
+		for(i = 0; i < 8; i++)
+			((u8*)(head + 8) + SHIFT)[n + i] = FILL;
+		while(lowest < HEAP_SIZE && ((u32*)(HEAP + lowest))[1] == USED)
+			lowest += block_size((u32*)(HEAP + lowest));
+		blocks++;
+		in_use += n;
+		if(in_use > peak)
+			peak = in_use;
+		return (u8*)(head + 8) + SHIFT;
 	}
-	heap_end += size;
-	head[0] = n;
-	head[1] = USED;
-	head[2] = head[3] = head[4] = head[5] = head[6] = head[7] = 0;
-	blocks++;
-	in_use += n;
-	if(in_use > peak)
-		peak = in_use;
-	return (u8*)(head + 8) + SHIFT;
+	return 0; /* plus de bloc assez grand d'un seul tenant */
 }
 static void fw_free(void* p) {
-	u32 *head = (u32*)((u8*)p - SHIFT) - 8, i;
+	u32 *head = (u32*)((u8*)p - SHIFT) - 8, at = (u8*)head - HEAP, i;
 	if(!p)
 		return;
-	if((u8*)p < HEAP || (u8*)p >= HEAP + heap_end || ((u32)head & 31) || head[1] != USED) {
+	if((u8*)p < HEAP || (u8*)p >= HEAP + HEAP_SIZE || ((u32)head & 31) || head[1] != USED) {
 		check(false, "free() d'un bloc inconnu");
 		return;
 	}
 	for(i = 0; i < 8; i++)
 		check(((u8*)p)[head[0] + i] == FILL, "ecriture apres la fin d'un bloc");
-	head[1] = FREED;
 	blocks--;
 	in_use -= head[0];
+	set_free(at, block_size(head));
+	if(at < lowest)
+		lowest = at;
 }
 static void* fw_realloc(void* p, u32 n) {
 	u8* q = fw_malloc(n);
@@ -109,15 +139,16 @@ static void* fw_realloc(void* p, u32 n) {
 }
 
 /* ---- Tâches ---- */
-#define TICK    10000u /* µs */
+#define TICK    10010u /* µs : l'horloge temps réel de la console donne 99,9 pas par seconde */
 #define NEVER   0xFFFFFFFFu
-#define PLAYER  60 /* priorité de l'application elle-même */
+#define PLAYER  23 /* priorité de la tâche principale du firmware : l'application y tourne */
 #define TASKS   64
 typedef struct {
 	u32 count;
 	bool used;
 } sem_t;
-static sem_t sems[16];
+#define SEMS 20 /* ce que le firmware laisse à peu près à l'application */
+static sem_t sems[SEMS];
 static u32 now; /* µs */
 static struct {
 	u32* sp; /* sa pile, 0 si la tâche n'existe pas */
@@ -128,24 +159,31 @@ static struct {
 } task[TASKS]; /* une seule tâche par priorité */
 static u32 current = PLAYER, created, alone, *deleted;
 extern void switch_to(u32** save, u32* sp);
+extern int on_stack(void* function, u32 argument, u32* top);
 extern void interrupt(void);
+static void counters(void);
 /* interrupt() est appelée par le simulateur quand l'application calcule depuis longtemps sans rien demander au firmware.
  * $27 contient l'adresse où elle en était. */
 asm(".text\n.set noreorder\n.set noat\n"
     ".globl switch_to\nswitch_to:\n"
-    "addiu $29,$29,-40\n sw $16,0($29)\n sw $17,4($29)\n sw $18,8($29)\n sw $19,12($29)\n sw $20,16($29)\n"
-    "sw $21,20($29)\n sw $22,24($29)\n sw $23,28($29)\n sw $30,32($29)\n sw $31,36($29)\n sw $29,0($4)\n"
+    "addiu $29,$29,-48\n sw $16,0($29)\n sw $17,4($29)\n sw $18,8($29)\n sw $19,12($29)\n sw $20,16($29)\n"
+    "sw $21,20($29)\n sw $22,24($29)\n sw $23,28($29)\n sw $30,32($29)\n sw $31,36($29)\n sw $28,40($29)\n sw $29,0($4)\n"
     "move $29,$5\n lw $16,0($29)\n lw $17,4($29)\n lw $18,8($29)\n lw $19,12($29)\n lw $20,16($29)\n"
-    "lw $21,20($29)\n lw $22,24($29)\n lw $23,28($29)\n lw $30,32($29)\n lw $31,36($29)\n"
-    "jr $31\n addiu $29,$29,40\n"
+    "lw $21,20($29)\n lw $22,24($29)\n lw $23,28($29)\n lw $30,32($29)\n lw $31,36($29)\n lw $28,40($29)\n"
+    "jr $31\n addiu $29,$29,48\n"
+    /* on_stack(fonction, argument, sommet) : appelle une fonction de l'application sur la pile de 64 Ko */
+    ".globl on_stack\non_stack:\n"
+    "addiu $6,$6,-16\n sw $29,0($6)\n sw $31,4($6)\n move $29,$6\n move $25,$4\n jalr $25\n move $4,$5\n"
+    "lw $31,4($29)\n lw $29,0($29)\n jr $31\n nop\n"
+    /* le firmware range 192 octets sur la pile de la tâche à chaque interruption */
     ".globl interrupt\ninterrupt:\n"
-    "addiu $29,$29,-104\n sw $1,16($29)\n sw $2,20($29)\n sw $3,24($29)\n sw $4,28($29)\n sw $5,32($29)\n sw $6,36($29)\n"
+    "addiu $29,$29,-192\n sw $1,16($29)\n sw $2,20($29)\n sw $3,24($29)\n sw $4,28($29)\n sw $5,32($29)\n sw $6,36($29)\n"
     "sw $7,40($29)\n sw $8,44($29)\n sw $9,48($29)\n sw $10,52($29)\n sw $11,56($29)\n sw $12,60($29)\n sw $13,64($29)\n"
     "sw $14,68($29)\n sw $15,72($29)\n sw $24,76($29)\n sw $25,80($29)\n sw $31,84($29)\n sw $27,88($29)\n mfhi $8\n"
     "mflo $9\n sw $8,92($29)\n jal interrupted\n sw $9,96($29)\n lw $8,92($29)\n lw $9,96($29)\n mthi $8\n mtlo $9\n"
     "lw $1,16($29)\n lw $2,20($29)\n lw $3,24($29)\n lw $4,28($29)\n lw $5,32($29)\n lw $6,36($29)\n lw $7,40($29)\n"
     "lw $8,44($29)\n lw $9,48($29)\n lw $10,52($29)\n lw $11,56($29)\n lw $12,60($29)\n lw $13,64($29)\n lw $14,68($29)\n"
-    "lw $15,72($29)\n lw $24,76($29)\n lw $25,80($29)\n lw $31,84($29)\n lw $27,88($29)\n jr $27\n addiu $29,$29,104\n"
+    "lw $15,72($29)\n lw $24,76($29)\n lw $25,80($29)\n lw $31,84($29)\n lw $27,88($29)\n jr $27\n addiu $29,$29,192\n"
     ".set at\n.set reorder\n");
 static void finish(const char* why);
 static bool masked; /* interruptions coupées par OSCPUSaveSR() : aucune autre tâche ne peut passer */
@@ -168,6 +206,7 @@ static void schedule(void) {
 		}
 	} while(next == TASKS);
 	current = next;
+	counters();
 	if(next != old)
 		switch_to(task[old].sp ? &task[old].sp : &deleted, task[next].sp);
 }
@@ -189,6 +228,8 @@ static void wait(u32 us) {
 	task[current].wake = us == NEVER ? NEVER : now + us;
 	spend(0);
 }
+/* Comme OSTimeDly() : jusqu'au énième pas d'horloge à venir, donc moins de n pas entiers */
+static void wait_ticks(u32 ticks) { wait((now / TICK + ticks) * TICK - now); }
 /* L'application attend sans doute un résultat d'une autre tâche : le temps passe jusqu'au prochain réveil de l'une d'elles. */
 void interrupted(void) {
 	u32 i, first = NEVER;
@@ -206,13 +247,17 @@ static void start_task(void) {
 	task[current].run(task[current].data);
 	finish("une tache s'est terminee sans OSTaskDel()");
 }
+/* OSTaskCreate() du firmware : ptos est le dernier mot de la pile, et la tâche démarre avec sp = ptos + 4 et gp = 0x900dcafe.
+ * Les priorités 2, 36, 62 et 63 sont celles de tâches du firmware. */
 static int fw_task_create(void (*run)(void*), void* data, u32* stack, u8 prio) {
 	if(prio >= TASKS)
 		return 42; /* OS_PRIO_INVALID */
-	if(task[prio].sp)
+	if(task[prio].sp || prio == 2 || prio == 36 || prio >= 62)
 		return 40; /* OS_PRIO_EXIST */
-	task[prio].sp = (u32*)((u32)(stack - 32) & ~7u);
+	check(((u32)stack & 7) == 4, "pile d'une tache mal alignee");
+	task[prio].sp = (u32*)((u32)stack + 4 - 48);
 	task[prio].sp[9] = (u32)start_task;
+	task[prio].sp[10] = 0x900dcafe;
 	task[prio].run = run;
 	task[prio].data = data;
 	task[prio].wake = now;
@@ -230,19 +275,49 @@ static int fw_task_del(u8 prio) {
 	schedule(); /* ne revient pas si la tâche se supprime elle-même */
 	return 0;
 }
-/* Compteur du TCU qui fait les ticks. L'horloge de 32 768 Hz donne 328 pas par tick, donc un tick de 10,01 ms : la durée mesurée
- * sur la console par les auteurs du portage de SDL. Le compteur ne reste jamais sur sa dernière valeur : ici, le temps n'avance
- * pas pendant qu'une application attend la suivante (voir t_clock.c). Avec NO_TIMER, il n'y a pas de compteur. */
-#define STEPS 328
-static void start_timer(void) {
-	REG_TCU_TDFR(0) = STEPS - 1;
-	REG_TCU_TCSR(0) = TCU_TCSR_RTC_EN;
-	REG_TCU_TER = 1;
+/* Horloges. Les pas viennent de l'horloge temps réel (RTC) : son compteur de « secondes » compte en fait les pas depuis
+ * l'allumage. Aucun compteur du TCU ne tourne tant que l'application n'en lance pas un : il avance alors avec le temps du
+ * banc, à partir du quartz de 12 MHz ou de celui de 32 768 Hz. Avec NO_TIMER, ces compteurs restent à zéro. */
+static u32 counter_start[8];
+static bool counter_on[8];
+static u32 keys_at(u32 t);
+static void counters(void) {
+	/* Touches : broche du port D pour chaque bit de l'état que donne le firmware (START est sur la broche 17 du port C) */
+	static const u8 pin[12][2] = {{0, 31}, {1, 21}, {2, 6}, {19, 16}, {6, 20}, {27, 27},
+	                              {5, 28}, {18, 18}, {14, 8}, {15, 29}, {17, 10}, {29, 7}};
+	u32 i, held = keys_at(now / TICK), d = ~0u;
+	for(i = 0; i < 12; i++)
+		if(held >> pin[i][1] & 1)
+			d &= ~(1u << pin[i][0]); /* une broche est à 0 tant que sa touche est enfoncée */
+	REG_GPIO_PXPIN(3) = d;
+	REG_GPIO_PXPIN(2) = held >> 11 & 1 ? ~(1u << 17) : ~0u;
+	BENCH_NOW = now;
+	REG_RTC_RSR = now / TICK;
+#ifndef NO_TIMER
+	for(i = 0; i < 8; i++) {
+		u32 control = REG_TCU_TCSR(i), steps = (REG_TCU_TDFR(i) & 0xFFFF) + 1, d, count = 0, shift = 2 * (control >> 3 & 7);
+		if(!(REG_TCU_TER >> i & 1)) {
+			counter_on[i] = false;
+			continue;
+		}
+		if(!counter_on[i]) {
+			counter_on[i] = true;
+			counter_start[i] = now;
+		}
+		d = now - counter_start[i];
+		if(control & 4) { /* quartz de 12 MHz : 12 pas par microseconde, avant division */
+			unsigned long long steps12 = (unsigned long long)d * 12;
+			u32 high = steps12 >> 32, low = (u32)steps12;
+			count = shift ? low >> shift | high << (32 - shift) : low;
+		} else if(control & 2) /* 32 768 Hz : 512 pas pour 15 625 microsecondes */
+			count = (d / 15625 * 512 + d % 15625 * 512 / 15625) >> shift;
+		REG_TCU_TCNT(i) = count % steps;
+	}
+#endif
 }
 static u32 late; /* temps à compter quand les interruptions seront remises en marche */
 static u32 fw_save_sr(void) {
-	u32 old = masked, count = now % TICK * STEPS / TICK;
-	REG_TCU_TCNT(0) = count < STEPS - 1 ? count : STEPS - 2;
+	u32 old = masked;
 	masked = true;
 	return old;
 }
@@ -254,23 +329,28 @@ static void fw_restore_sr(u32 old) {
 		spend(us);
 	}
 }
-static void fw_time_dly(u16 ticks) { wait(ticks * TICK); }
+static void fw_time_dly(u32 ticks) {
+	if(ticks)
+		wait_ticks(ticks);
+}
+/* Lire l'heure prend un peu de temps : une application qui attend en la relisant sans arrêt finit par la voir changer */
+#define READING 20
 static u32 fw_time_get(void) {
 	if(masked)
-		late += TICK / 20;
+		late += READING;
 	else
-		spend(TICK / 20);
+		spend(READING);
 	return now / TICK;
 }
-static u32 fw_tick_count(void) {
-	spend(TICK / 20);
-	return now;
+static u32 fw_tick_count(void) { /* GetTickCount() : des microsecondes, mais par pas de 10 ms */
+	spend(READING);
+	return now / TICK * 10000;
 }
 static void fw_delay_ms(u32 ms) { spend(ms * 1000); }
 static void fw_delay_us(u32 us) { spend(us); }
 static sem_t* fw_sem_create(u16 count) {
 	u32 i;
-	for(i = 0; i < 16; i++)
+	for(i = 0; i < SEMS; i++)
 		if(!sems[i].used) {
 			sems[i].used = true;
 			sems[i].count = count;
@@ -295,7 +375,10 @@ static void fw_sem_pend(sem_t* sem, u16 timeout, u8* error) {
 		return;
 	}
 	task[current].waits = sem;
-	wait(timeout ? timeout * TICK : NEVER);
+	if(timeout)
+		wait_ticks(timeout);
+	else
+		wait(NEVER);
 	if(task[current].waits)
 		*error = 10; /* OS_TIMEOUT */
 	task[current].waits = 0;
@@ -319,8 +402,10 @@ static int fw_sem_post(sem_t* sem) {
 static u16 lcd[320 * 240] __attribute__((aligned(32))), shown[320 * 240] __attribute__((aligned(32)));
 static u32 images, images_sum;
 static void* fw_lcd_get(void) { return lcd; }
+/* Le firmware vide tout le cache de données avant de lancer le transfert : l'application n'a pas à le faire */
 static void fw_lcd_set(void) {
 	u32 i;
+	sc(9005, 0, 0, 0);
 	for(i = 0; i < sizeof shown; i += 32)
 		asm volatile(".set push\n.set mips32\ncache 0x11, 0(%0)\n.set pop" : : "r"((u8*)shown + i));
 	sc(9007, (long)shown, (long)lcd, sizeof lcd);
@@ -359,8 +444,8 @@ static void read_keys(const char* s) {
 				}
 	}
 }
-static u32 keys(void) {
-	u32 t = now / TICK, i, status = 0;
+static u32 keys_at(u32 t) {
+	u32 i, status = 0;
 	if(presses) {
 		for(i = 0; i < presses; i++)
 			if(t - press[i].when < 10)
@@ -383,55 +468,104 @@ static u32 keys(void) {
 		return 0;
 	return (t - 250) / 70 % 5 < 2 ? KEY(11) | KEY(10) : KEY(31);
 }
+/* Le firmware relit les touches 20 ms après le premier appui, puis toutes les 20 ms tant que l'une d'elles est enfoncée.
+ * « pressed » et « released » ne valent que pour la dernière lecture. X tenu 0,92 s : _sys_judge_event() renvoie -2, puis de
+ * nouveau toutes les 100 ms. */
+static u32 key_state, key_down, key_up, scanned, x_held;
+static bool x_event;
+static void scan_keys(void) {
+	u32 last = now / TICK / 2;
+	if(last - scanned > 1000)
+		scanned = last - 1000;
+	while(scanned < last) {
+		u32 status = (scanned++, keys_at(scanned * 2 - (key_state ? 0 : 2)));
+		if(status || key_state) {
+			key_down = status & ~key_state;
+			key_up = key_state & ~status;
+			key_state = status;
+		}
+		x_held = status & KEY(16) ? x_held + 1 : 0;
+		if(x_held >= 46 && (x_held - 46) % 5 == 0)
+			x_event = true;
+	}
+}
 static void check_end(void) {
 	if(now > (last_tick + 400) * TICK)
 		finish("l'application ne se termine pas");
 }
 static void fw_keys(KEY_STATUS* k) {
-	static u32 last;
-	u32 status = keys();
-	k->pressed = status & ~last;
-	k->released = last & ~status;
-	k->status = last = status;
+	scan_keys();
+	k->pressed = key_down;
+	k->released = key_up;
+	k->status = key_state;
 	spend(TICK / 20);
 	check_end();
 }
-static int fw_judge(void* event) {
-	(void)event;
+static int fw_judge(void) {
 	spend(TICK / 20);
 	check_end();
-	return now > last_tick * TICK ? -1 : 0;
-}
-
-/* ---- Son : le temps de le jouer passe, avec 60 ms d'avance au plus ---- */
-#define AHEAD 60000u
-static waveout_args sound;
-static u32 sound_bytes, sound_sum = 2166136261u, sound_end;
-static bool sound_open;
-static void* fw_wave_open(waveout_args* args) {
-	check(!sound_open, "sortie audio deja ouverte");
-	check(args->sample_rate >= 8000 && args->sample_rate <= 48000 && args->channel - 1u < 2 && args->volume <= 30 &&
-	      (args->format == 8 || args->format == 16), "format audio inconnu");
-	sound = *args;
-	sound_open = true;
-	return &sound;
-}
-static int fw_wave_close(void* inst) {
-	check(inst == &sound && sound_open, "fermeture d'une sortie audio qui n'est pas ouverte");
-	sound_open = false;
+	scan_keys();
+	if(now > last_tick * TICK)
+		return -1;
+	if(x_event) {
+		x_event = false;
+		return -2;
+	}
 	return 0;
 }
-static int fw_wave_can_write(void) { return sound_end < now + AHEAD; }
+
+/* ---- Son, comme le firmware : deux buffers, de 8 192 échantillons au plus. waveout_write() en remplit un par morceau et
+ * attend qu'il y en ait un de libre. Neuf fréquences existent : toute autre est jouée à 8 000 Hz. Le 8 bits est inaudible. ---- */
+static waveout_args sound;
+static u32 sound_bytes, sound_sum = 2166136261u, sound_end[2]; /* fin des deux derniers morceaux reçus */
+static bool sound_open;
+static void* fw_wave_open(waveout_args* args) {
+	static const u32 rates[9] = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000};
+	u32 i;
+	check(!sound_open, "sortie audio deja ouverte");
+	check(args->channel - 1u < 2 && args->volume <= 30, "format audio inconnu");
+	check(args->format == 16, "son en 8 bits : inaudible sur la console");
+	sound = *args;
+	for(i = 0; i < 9 && rates[i] != args->sample_rate; i++) {
+	}
+	if(i == 9) {
+		check(false, "frequence audio inconnue du firmware : son joue a 8000 Hz");
+		sound.sample_rate = 8000;
+	}
+	sound_open = true;
+	return (void*)1; /* toujours 1 : il n'y a qu'une sortie */
+}
+static int fw_wave_can_write(void) { return sound_end[0] <= now; } /* un des deux buffers est libre */
+static int fw_wave_close_now(void) {
+	check(sound_open, "fermeture d'une sortie audio qui n'est pas ouverte");
+	sound_open = false;
+	return 1;
+}
+static int fw_wave_close(void) { /* attend la fin du son déjà donné */
+	if(sound_end[1] > now)
+		wait(sound_end[1] - now);
+	return fw_wave_close_now();
+}
 static int fw_wave_write(void* inst, const u8* data, int bytes) {
-	int i;
-	check(inst == &sound && sound_open, "son joue sans sortie audio");
+	u32 frame = sound.channel * 2, most = 8192 * frame;
+	int i, done = 0;
+	(void)inst;
+	check(sound_open, "son joue sans sortie audio");
+	if(bytes <= 0)
+		return -1;
 	for(i = 0; i < bytes; i++)
 		sound_sum = (sound_sum ^ data[i]) * 16777619u;
 	sound_bytes += bytes;
-	if(sound_end < now)
-		sound_end = now;
-	sound_end += bytes / (sound.channel * sound.format / 8) * 1000u / (sound.sample_rate / 50) * 20;
-	wait(sound_end > now + AHEAD ? sound_end - now - AHEAD : 0);
+	while(done < bytes) {
+		u32 part = (u32)(bytes - done) < most ? (u32)(bytes - done) : most, us;
+		if(sound_end[0] > now)
+			wait(sound_end[0] - now);
+		us = part / frame * 1000u / (sound.sample_rate / 50) * 20;
+		sound_end[0] = sound_end[1];
+		sound_end[1] = (sound_end[1] > now ? sound_end[1] : now) + us;
+		sc(9005, 0, 0, 0); /* le firmware vide le cache de données à chaque morceau */
+		done += part;
+	}
 	return bytes;
 }
 
@@ -482,16 +616,30 @@ static int find_new(const char* path) {
 			return i;
 	return -1;
 }
-/* Modes de fopen(). Un fichier du dossier de l'application n'est jamais modifié : l'écriture se fait dans une copie. */
+/* Modes de fsys_fopen(), comme le firmware : r, w ou a, puis b, t, f ou +. Avec +, le fichier n'est PAS vidé, même après w.
+ * Le firmware recopie le mode dans 10 octets et le chemin dans 260 caractères, sans contrôle : au-delà, il écrase sa mémoire.
+ * Il renvoie -1, et non NULL, quand la mémoire lui manque : ici, pour un nom qui contient « sans_memoire ».
+ * Un fichier du dossier de l'application n'est jamais modifié : l'écriture se fait dans une copie. */
 static void* fw_open(const char* path, const char* mode) {
 	const file_t* f = find(path);
-	struct handle* h = new_handle();
-	bool both = false;
+	struct handle* h;
+	bool both = false, empty;
 	int i, n = find_new(path);
+	for(i = 0; path[i]; i++) {
+	}
+	check(i <= 260, "chemin de plus de 260 caracteres donne au firmware");
 	for(i = 0; mode[i]; i++)
 		both |= mode[i] == '+';
+	check(i < 10, "mode de fopen() de 10 caracteres ou plus donne au firmware");
+	if(mode[0] != 'r' && mode[0] != 'w' && mode[0] != 'a')
+		return 0;
+	for(i = 0; path[i]; i++)
+		if(same(path + i, "sans_memoire"))
+			return (void*)-1;
+	h = new_handle();
 	if(!h || (mode[0] == 'r' && !f && n < 0))
 		return 0;
+	empty = mode[0] == 'w' && !both;
 	h->read = mode[0] == 'r' || both;
 	h->write = mode[0] != 'r' || both;
 	h->append = mode[0] == 'a';
@@ -500,10 +648,10 @@ static void* fw_open(const char* path, const char* mode) {
 		}
 		check(!new_file[n].name[0], "trop de fichiers crees");
 		set_name(n, path);
-		new_file[n].size = f && mode[0] != 'w' ? f->end - f->start : 0;
+		new_file[n].size = f && !empty ? f->end - f->start : 0;
 		_memcpy(CARD + n * CARD_SIZE, f ? f->start : 0, new_file[n].size);
 	}
-	if(mode[0] == 'w')
+	if(empty)
 		new_file[n].size = 0;
 	files_read += mode[0] == 'r';
 	h->number = n;
@@ -530,6 +678,10 @@ static void show(int n) {
 	out(2, "\n");
 }
 static int fw_close(struct handle* h) {
+	if(!h || h == (void*)-1) {
+		check(false, "fsys_fclose() sans fichier");
+		return -1;
+	}
 	check(h->data != 0, "fclose() d'un fichier deja ferme");
 	if(h->write)
 		show(h->number);
@@ -538,10 +690,14 @@ static int fw_close(struct handle* h) {
 }
 static u32 fw_read(void* p, u32 size, u32 n, struct handle* h) {
 	check(h->data != 0 && h->read, "lecture d'un fichier ferme ou ouvert en ecriture");
-	if(!size || h->pos >= size_of(h))
+	if(!size || !n || h->pos >= size_of(h))
 		return 0;
-	if(n > (size_of(h) - h->pos) / size)
-		n = (size_of(h) - h->pos) / size;
+	if(size * n > size_of(h) - h->pos) { /* le firmware compte comme lu un dernier élément incomplet */
+		u32 bytes = size_of(h) - h->pos;
+		_memcpy(p, h->data + h->pos, bytes);
+		h->pos += bytes;
+		return n - (size * n - bytes) / size;
+	}
 	_memcpy(p, h->data + h->pos, size * n);
 	h->pos += size * n;
 	return n;
@@ -562,8 +718,12 @@ static u32 fw_write(const void* p, u32 size, u32 n, struct handle* h) {
 }
 static int fw_seek(struct handle* h, int offset, int from) {
 	check(h->data != 0, "fseek() dans un fichier ferme");
+	if(from != FSYS_SEEK_SET && from != FSYS_SEEK_CUR && from != FSYS_SEEK_END)
+		return -1;
 	h->pos = offset + (from == FSYS_SEEK_SET ? 0 : from == FSYS_SEEK_CUR ? h->pos : size_of(h));
-	return h->pos;
+	if(h->pos > size_of(h)) /* au-delà de la fin ou avant le début : le firmware s'arrête à la fin */
+		h->pos = size_of(h);
+	return h->pos; /* la nouvelle position, et non 0 */
 }
 static int fw_tell(struct handle* h) { return h->pos; }
 static int fw_eof(struct handle* h) { return h->pos >= size_of(h); }
@@ -674,10 +834,12 @@ static char* fw_ansi(const u16* s) {
 	text[i] = 0;
 	return text;
 }
+/* __to_unicode_le() : le firmware n'a de place que pour ses propres tâches. Dans une autre, il ne convertit que deux
+ * caractères. */
 static u16* fw_unicode(const char* s) {
 	static u16 text[256];
-	int i;
-	for(i = 0; i < 255 && s[i]; i++)
+	int i, most = current == PLAYER ? 255 : 2;
+	for(i = 0; i < most && s[i]; i++)
 		text[i] = s[i];
 	text[i] = 0;
 	return text;
@@ -685,6 +847,12 @@ static u16* fw_unicode(const char* s) {
 static int fw_removeW(const u16* path) { return fw_remove(fw_ansi(path)); }
 static int fw_nothing(void) { return 0; }
 static void fw_write_back(void) { sc(9005, 0, 0, 0); }
+/* __icache_invalidate_all() : libère les 512 lignes du cache d'instructions */
+static void fw_icache_all(void) {
+	u32 a;
+	for(a = 0x80000000; a < 0x80004000; a += 32)
+		asm volatile(".set push\n.set mips32\ncache 0x08, 0(%0)\n.set pop" : : "r"(a));
+}
 static void fw_abort(void) { finish("abort()"); }
 
 static const struct {
@@ -692,13 +860,15 @@ static const struct {
 	void* function;
 } firmware[] = {{"malloc", fw_malloc}, {"free", fw_free}, {"realloc", fw_realloc}, {"memcpy", _memcpy}, {"memset", _memset},
     {"_lcd_get_frame", fw_lcd_get}, {"lcd_get_frame", fw_lcd_get}, {"_lcd_set_frame", fw_lcd_set},
-    {"lcd_set_frame", fw_lcd_set}, {"_kbd_get_status", fw_keys}, {"_sys_judge_event", fw_judge},
+    {"lcd_set_frame", fw_lcd_set}, {"ap_lcd_set_frame", fw_lcd_set}, {"lcd_get_cframe", fw_nothing},
+    {"lcd_flip", fw_nothing}, {"_kbd_get_status", fw_keys}, {"_sys_judge_event", fw_judge},
     {"sys_judge_event", fw_judge}, {"OSTimeGet", fw_time_get}, {"OSTimeDly", fw_time_dly}, {"GetTickCount", fw_tick_count},
     {"delay_ms", fw_delay_ms}, {"mdelay", fw_delay_ms}, {"udelay", fw_delay_us}, {"OSTaskCreate", fw_task_create},
     {"OSTaskDel", fw_task_del}, {"OSCPUSaveSR", fw_save_sr}, {"OSCPURestoreSR", fw_restore_sr},
     {"OSSemCreate", fw_sem_create}, {"OSSemDel", fw_sem_del}, {"OSSemPend", fw_sem_pend},
     {"OSSemPost", fw_sem_post}, {"waveout_open", fw_wave_open}, {"waveout_close", fw_wave_close},
     {"waveout_write", fw_wave_write}, {"waveout_can_write", fw_wave_can_write}, {"waveout_set_volume", fw_nothing},
+    {"waveout_close_at_once", fw_wave_close_now}, {"pcm_can_write", fw_wave_can_write},
     {"fsys_fopen", fw_open}, {"fsys_fclose", fw_close}, {"fsys_fread", fw_read}, {"fsys_fwrite", fw_write},
     {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_nothing},
     {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_nothing}, {"fsys_remove", fw_remove},
@@ -706,7 +876,7 @@ static const struct {
     {"fsys_findfirst", fw_find_first}, {"fsys_findnext", fw_find_next}, {"fsys_findclose", fw_find_close},
     {"get_dl_handle", fw_dl}, {"dl_res_open", fw_res_open}, {"dl_res_get_size", fw_res_size},
     {"dl_res_get_data", fw_res_data}, {"dl_res_close", fw_res_close}, {"__to_locale_ansi", fw_ansi},
-    {"__to_unicode_le", fw_unicode}, {"__dcache_writeback_all", fw_write_back}, {"__icache_invalidate_all", fw_nothing},
+    {"__to_unicode_le", fw_unicode}, {"__dcache_writeback_all", fw_write_back}, {"__icache_invalidate_all", fw_icache_all},
     {"detect_clock", fw_nothing}, {"abort", fw_abort}, {0, 0}};
 
 /* ---- Lancement ---- */
@@ -781,28 +951,33 @@ int main(void) {
 	const u32* imports = (const u32*)(app + head[0x28 / 4]);
 	u8* base = (u8*)head[0x78 / 4];
 	u32 size = head[0x6C / 4], total = head[0x7C / 4], i;
-	int (*load)(void*, int) = (void*)head[0x74 / 4];
-	int (*run)(const u16*) = exported("AppMain");
-	int (*extension)(char*) = exported("getext");
+	void* load = (void*)head[0x74 / 4];
+	void* run = exported("AppMain");
+	void* extension = exported("getext");
+	/* pile de la tâche principale : 64 Ko, au-dessus des tables du système, figurées ici par 1 Ko à ne pas toucher */
+	static u32 stack[(1024 + 65536) / 4] __attribute__((aligned(8)));
+	u32* const top = stack + sizeof stack / 4;
 	bool viewer = exported("GetFileType") != 0;
 	static char path[64] = "A:\\GAME\\", text[4] = "???";
 	static u32 dummy;
 
-#ifndef NO_TIMER
-	start_timer();
-#endif
 	fill_heap();
+	for(i = 0; i < 256; i++)
+		stack[i] = FILL * 0x01010101u;
+	check((u32)base + total <= (u32)HEAP, "l'application depasse les 6 Mo entre 0x80A00000 et le tas");
 	_memset(base, FILL, total + 64);
 	_memcpy(base, app + head[0x68 / 4], size);
 	for(i = 0; i < imports[0]; i++)
 		link_import(imports, i);
+	sc(9002, 0, 0, 0); /* comme dl_load() : le nouveau code quitte le cache de données, et les deux caches sont vidés */
 	task[PLAYER].sp = &dummy;
+	counters();
 	if(find("touches.txt"))
 		read_keys((const char*)find("touches.txt")->start);
 
 	check((void*)load == exported("dl_main"), "dl_main n'est pas le point d'entree");
-	check(extension(text) == 1 && !text[0] && !extension(0), "getext()");
-	if(load(0, 0) != 0)
+	check(on_stack(extension, (u32)text, top) == 1 && !text[0] && !on_stack(extension, 0, top), "getext()");
+	if(on_stack(load, 0, top) != 0) /* le firmware ignore ce résultat ; le SDK d'origine ne renvoie rien d'autre que 0 */
 		finish("dl_main() a refuse le lancement");
 	for(i = size; i < total - 15; i++) /* la taille indiquée par elf2app peut dépasser de 15 octets */
 		check(!base[i], "variables non mises a zero");
@@ -815,17 +990,22 @@ int main(void) {
 	/* une application .sim reçoit le chemin du fichier choisi par le joueur, une .app reçoit le sien */
 	for(i = 0; (path[8 + i] = (viewer ? files[0].name : "ESSAI.APP")[i]); i++) {
 	}
-	check(run(0) == 0, "AppMain(NULL)");
-	check(run(fw_unicode(path)) == 1, "AppMain()");
+	check(on_stack(run, 0, top) == 0, "AppMain(NULL)");
+	check(on_stack(run, (u32)fw_unicode(path), top) == 1, "AppMain()");
+	for(i = 0; i < 256; i++)
+		check(stack[i] == FILL * 0x01010101u, "pile de 64 Ko depassee");
 	for(i = 0; i < TASKS; i++)
 		check(i == PLAYER || !task[i].sp, "une tache tourne encore");
 	check(!sound_open, "la sortie audio est restee ouverte");
 	for(i = 0; i < 16; i++)
 		check(!handle[i].data, "un fichier est reste ouvert");
 	check(!searches, "une recherche de fichiers est restee ouverte");
-	for(i = 0; i < 16; i++)
+	for(i = 0; i < SEMS; i++)
 		check(!sems[i].used, "un semaphore n'est pas supprime");
-	load(0, 1);
+	{
+		int (*unload)(void*, int) = load;
+		unload(0, 1);
+	}
 	check(!blocks, "memoire non liberee");
 	finish(0);
 	return 0;

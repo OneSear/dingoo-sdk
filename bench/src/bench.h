@@ -25,6 +25,9 @@ static inline long sc(long n, long a, long b, long c) {
 	return v0;
 }
 #define CYC() ((u32)sc(9001, 0, 0, 0))
+/* Heure exacte du petit firmware (src/firmware.c), en microsecondes. Elle n'avance que pendant ses fonctions : celles qui
+ * attendent, et un peu chaque lecture de l'heure. Les calculs de l'application ne durent rien. */
+#define BENCH_NOW (*(volatile u32*)0xB00F0000)
 #define COLD() sc(9002, 0, 0, 0)
 
 static inline void out(int fd, const char* s) {

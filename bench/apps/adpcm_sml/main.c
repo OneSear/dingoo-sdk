@@ -24,10 +24,14 @@ static void check(const char* file, const char* name, u32 got, u32 good) {
 	out(2, line);
 }
 /* Remplace une fonction du firmware dans la table de l'application, et rend l'ancienne */
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
 static void* replace(void* function, void* other) {
 	u32* jump = function;
 	void* old = (void*)(0x80000000 | (*jump & 0x03FFFFFF) << 2);
 	*jump = 0x08000000 | ((u32)other >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all(); /* le processeur ne voit le nouveau saut qu'une fois les caches vidés */
+	__icache_invalidate_all();
 	return old;
 }
 static int (*real_write)(waveout_inst*, char*, int);

@@ -116,10 +116,11 @@ static void compare(const char* name, int rate, int sides, int frames) {
 			wrong += sound[0][k] != sound[1][k];
 			loud += sound[0][k] != 0;
 		}
-		sprintf(line, "%s, sortie %d Hz %s, tampon de %d, %s : %d valeurs, ", name, rate, sides == 1 ? "mono" : "stereo",
-		        frames, how[i], n[1]);
+		/* le silence qui suit la fin du son dépend du moment où l'application la remarque : seul ce qui s'entend est compté */
+		sprintf(line, "%s, sortie %d Hz %s, tampon de %d, %s : %d valeurs non nulles, ", name, rate,
+		        sides == 1 ? "mono" : "stereo", frames, how[i], loud);
 		out(2, line);
-		check(n[0] < 0 || n[1] < 0 ? "REFUSE" : loud < 1000 ? "SILENCE" : "fausses", wrong + (n[0] != n[1]), 0);
+		check(n[0] < 0 || n[1] < 0 ? "REFUSE" : loud < 1000 ? "SILENCE" : "fausses", wrong, 0);
 	}
 	Mix_FreeMusic(music[0]);
 	Mix_FreeMusic(music[1]);
