@@ -1,7 +1,9 @@
 /* Deux tâches se servent de fichiers en même temps. Aucune ligne ne doit être perdue ou abîmée :
  * - quand elles écrivent dans le même fichier, chacune pendant que l'écriture de l'autre attend la carte ;
  * - quand la plus prioritaire interrompt l'autre dans fwrite(), à n'importe quelle instruction ;
- * - quand chacune ouvre son fichier, la plus prioritaire interrompant l'autre dans fopen() ou open(). */
+ * - quand chacune ouvre son fichier, la plus prioritaire interrompant l'autre dans fopen() ou open().
+ * Puis elles demandent et rendent de la mémoire, la plus prioritaire interrompant l'autre à n'importe quelle instruction : chaque
+ * bloc doit n'appartenir qu'à une tâche. */
 #include "bench.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -117,6 +119,44 @@ static void creator(void* data) {
 		second_fd = create("b.txt");
 	}
 }
+/* Mémoire : chaque tâche a ses blocs, et vérifie leur contenu avant de les rendre */
+#define SLOTS 150
+static struct {
+	u8* memory;
+	u16 size;
+	u8 value;
+} slot[2][SLOTS];
+static volatile int lost, turns;
+static void change(int who, u32 number) {
+	int k = number % SLOTS, i;
+	u8* p = slot[who][k].memory;
+	if(p) {
+		for(i = 0; i < slot[who][k].size; i++)
+			lost += p[i] != (u8)(slot[who][k].value + i);
+		free(p);
+		slot[who][k].memory = NULL;
+	} else {
+		int size = number >> 8 & 15 ? number >> 12 & 127 : number >> 12 & 1023;
+		p = malloc(size);
+		slot[who][k].memory = p;
+		slot[who][k].size = size;
+		slot[who][k].value = number >> 24;
+		for(i = 0; i < size; i++)
+			p[i] = (u8)((number >> 24) + i);
+	}
+}
+static u32 next(u32* seed) { return *seed = *seed * 1664525 + 1013904223; }
+static void taker(void* data) {
+	static u32 seed = 99;
+	u8 error;
+	for(;;) {
+		idle = true;
+		OSSemPend(arrival, 0, &error);
+		change(1, next(&seed) >> 3);
+		change(1, next(&seed) >> 3);
+		turns++;
+	}
+}
 static bool written(const char* name) {
 	FILE* in = fopen(name, "rb");
 	bool found = fgetc(in) != EOF;
@@ -189,6 +229,7 @@ int main(int argc, char** argv) {
 		fputs("a", file);
 		while(second == NULL);
 		fflush(NULL);
+		fsys_flush_cache(file); /* la taille des fichiers encore ouverts, pour ceux qui les ouvrent */
 		j += written("a.txt") && written("b.txt");
 		fclose(file);
 		fclose(second);
@@ -208,8 +249,25 @@ int main(int argc, char** argv) {
 		j += close(fd) == 0 && close(second_fd) == 0 && written("a.txt") && written("b.txt");
 	}
 	OSTaskDel(10);
-	OSSemDel(arrival, OS_DEL_ALWAYS, &error);
 	sprintf(line, "deux open() a la fois : fichiers ecrits et fermes : %d fois sur 5000 : %s\n", j, j == 5000 ? "ok" : "FAUX");
 	out(2, line);
+
+	u32 seed = 7;
+	OSTaskCreate(taker, NULL, top, 10);
+	for(i = 0; i < 60000; i++) {
+		interrupt_after(i % 700 + 1);
+		change(0, next(&seed) >> 3);
+	}
+	while(!idle)
+		OSTimeDly(1);
+	OSTaskDel(10);
+	for(i = 0; i < 2; i++)
+		for(j = 0; j < SLOTS; j++)
+			if(slot[i][j].memory)
+				change(i, j);
+	sprintf(line, "malloc() et free() dans les deux : octets abimes : %d, %s : %s\n", lost,
+	    turns > 10000 ? "plus de 10 000 interruptions" : "trop peu d'interruptions", !lost && turns > 10000 ? "ok" : "FAUX");
+	out(2, line);
+	OSSemDel(arrival, OS_DEL_ALWAYS, &error);
 	return 0;
 }

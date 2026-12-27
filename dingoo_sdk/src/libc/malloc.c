@@ -3,6 +3,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <dingoo/ucos2.h>
 
 #define _VALLOC_PAGE_BOUNDRY 4096
 
@@ -55,15 +56,26 @@ _alloc_block* _alloc_block_create() {
 	return tempBlock;
 }
 
+// Changes a pointer if it still has the value that was read: another task may have changed it since. Tells whether it did.
+static bool _alloc_swap(void** ioPtr, void* inOld, void* inNew) {
+	uint32_t tempStatus = OSCPUSaveSR();
+	bool     tempSame   = (*ioPtr == inOld);
+	if(tempSame)
+		*ioPtr = inNew;
+	OSCPURestoreSR(tempStatus);
+	return tempSame;
+}
+
 static inline bool _alloc_block_add(_alloc_block* inBlock, void* inPtr) {
 	uint8_t tempHash = _alloc_block_hash(inPtr);
 	for(; inBlock != NULL; inBlock = inBlock->next) {
-		if(inBlock->ptr[tempHash] == NULL) {
-			inBlock->ptr[tempHash] = inPtr;
+		if((inBlock->ptr[tempHash] == NULL) && _alloc_swap(&inBlock->ptr[tempHash], NULL, inPtr))
 			return true;
+		if(inBlock->next == NULL) {
+			_alloc_block* tempNext = _alloc_block_create();
+			if((tempNext != NULL) && !_alloc_swap(&inBlock->next, NULL, tempNext))
+				__free(tempNext);
 		}
-		if(inBlock->next == NULL)
-			inBlock->next = _alloc_block_create();
 	}
 	return false;
 }
@@ -71,10 +83,8 @@ static inline bool _alloc_block_add(_alloc_block* inBlock, void* inPtr) {
 static inline bool _alloc_block_delete(_alloc_block* inBlock, void* inPtr) {
 	uint8_t tempHash = _alloc_block_hash(inPtr);
 	for(; inBlock != NULL; inBlock = inBlock->next) {
-		if(inBlock->ptr[tempHash] == inPtr) {
-			inBlock->ptr[tempHash] = NULL;
+		if((inBlock->ptr[tempHash] == inPtr) && _alloc_swap(&inBlock->ptr[tempHash], inPtr, NULL))
 			return true;
-		}
 	}
 	return false;
 }
@@ -123,7 +133,263 @@ static void _align_block_cleanup() {
 
 
 
+// The small blocks do not come from the firmware one by one. It keeps a table of all its blocks, and reads it from the
+// beginning at each malloc() and at each free(): with 1000 blocks, both together take 20000 cycles. It also adds 24 bytes to
+// each block. Here they are cut out of larger blocks of the firmware, the arenas, whose pages of 1 KB hold blocks of the same
+// size. What is known of a page is apart from the blocks: a program which writes after the end of a block, or frees it
+// twice, does no more harm than with the firmware.
+#define _POOL_MAX    252 // Bytes in the largest of the small blocks.
+#define _POOL_SPARE  4   // Bytes left after each block: many a program forgets the end of a text, and the firmware leaves 16.
+#define _POOL_PAGE   1024
+#define _POOL_KINDS  20
+#define _POOL_ARENAS 24
+#define _POOL_AFTER  32  // The first ones come from the firmware all the same: a program with few of them needs no arena.
+
+// Size of the blocks of each kind, in units of 8 bytes: those above 16 units are chosen to fill a page.
+static const uint8_t  _pool_units[_POOL_KINDS] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 21, 25, 32 };
+static const uint8_t  _pool_kind[16] = { 16, 16, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 19, 19, 19, 19 }; // From 17 units.
+// 32768 / size, rounded up: tells which block of a page an address is in, without a division.
+#define _inverse(inUnits) ((32768 + (inUnits) - 1) / (inUnits))
+static const uint16_t _pool_inverse[_POOL_KINDS] = {
+	_inverse(1),  _inverse(2),  _inverse(3),  _inverse(4),  _inverse(5),  _inverse(6),  _inverse(7),  _inverse(8),  _inverse(9),  _inverse(10),
+	_inverse(11), _inverse(12), _inverse(13), _inverse(14), _inverse(15), _inverse(16), _inverse(18), _inverse(21), _inverse(25), _inverse(32)
+};
+
+typedef struct _pool_page {
+	struct _pool_page* next;     // Pages of the same kind which have a free block, or empty pages of the same arena.
+	struct _pool_page* previous;
+	uint8_t*           memory;
+	uint32_t           free[4];  // A bit for each block, from the highest one: set when it is free.
+	uint8_t            kind;
+	uint8_t            count;    // Blocks in the page.
+	uint8_t            left;     // How many are free.
+} _pool_page;
+
+typedef struct {
+	uint8_t*    memory; // The pages, and their size in bytes.
+	uintptr_t   size;
+	_pool_page* page;   // What is known of them, in the same order.
+	_pool_page* empty;  // Those without any block.
+	uintptr_t   left;   // How many there are.
+	void*       block;  // What the firmware gave.
+} _pool_arena;
+
+static _pool_arena _pool_list[_POOL_ARENAS];
+static uintptr_t   _pool_count = 0;
+static _pool_page* _pool_ready[_POOL_KINDS];
+static uintptr_t   _pool_asked = 0; // Small blocks asked for, until _POOL_AFTER.
+
+// Takes more memory from the firmware. Each arena makes the whole larger by half.
+static bool _pool_grow(void) {
+	uintptr_t i, tempPages = 0;
+	for(i = 0; i < _pool_count; i++)
+		tempPages += (_pool_list[i].size / _POOL_PAGE);
+	tempPages >>= 1;
+	if(tempPages < 8)
+		tempPages = 8;
+	if(tempPages > 1024)
+		tempPages = 1024;
+
+	void* tempBlock = NULL;
+	if(_pool_count < _POOL_ARENAS)
+		tempBlock = __malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
+	if((tempBlock == NULL) && (tempPages > 8) && (_pool_count < _POOL_ARENAS)) {
+		tempPages = 8;
+		tempBlock = __malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
+	}
+	if(tempBlock == NULL)
+		return false;
+
+	_pool_arena tempArena;
+	tempArena.block  = tempBlock;
+	tempArena.memory = (uint8_t*)(((uintptr_t)tempBlock + 31) & ~(uintptr_t)31);
+	tempArena.size   = (tempPages * _POOL_PAGE);
+	tempArena.page   = (_pool_page*)(tempArena.memory + tempArena.size);
+	tempArena.left   = tempPages;
+	tempArena.empty  = NULL;
+	for(i = tempPages; i-- != 0;) {
+		_pool_page* tempPage = &tempArena.page[i];
+		tempPage->memory = (tempArena.memory + (i * _POOL_PAGE));
+		tempPage->kind   = 0;
+		tempPage->count  = 0; // It has no block: free() finds nothing there.
+		tempPage->left   = 0;
+		tempPage->next   = tempArena.empty;
+		tempArena.empty  = tempPage;
+	}
+
+	uint32_t tempStatus = OSCPUSaveSR();
+	bool     tempRoom   = (_pool_count < _POOL_ARENAS); // Another task may have taken the last place.
+	if(tempRoom)
+		_pool_list[_pool_count++] = tempArena;
+	OSCPURestoreSR(tempStatus);
+	if(!tempRoom)
+		__free(tempBlock);
+	return tempRoom;
+}
+
+// Gives an empty page to a kind of blocks: one of the oldest arena that has some, so that the others may become empty.
+static _pool_page* _pool_page_take(uint32_t inKind) {
+	uintptr_t i;
+	for(i = 0; (i < _pool_count) && (_pool_list[i].empty == NULL); i++);
+	if(i == _pool_count)
+		return NULL;
+	_pool_page* tempPage = _pool_list[i].empty;
+	_pool_list[i].empty = tempPage->next;
+	_pool_list[i].left--;
+
+	uint32_t tempCount = ((_POOL_PAGE / 8) / _pool_units[inKind]);
+	tempPage->kind     = inKind;
+	tempPage->count    = tempCount;
+	tempPage->left     = tempCount;
+	tempPage->next     = NULL;
+	tempPage->previous = NULL;
+	for(i = 0; i < 4; i++, tempCount -= (tempCount < 32 ? tempCount : 32))
+		tempPage->free[i] = (tempCount >= 32 ? 0xFFFFFFFF : ~(0xFFFFFFFF >> tempCount));
+	_pool_ready[inKind] = tempPage;
+	return tempPage;
+}
+
+static void* _pool_malloc(size_t inSize) {
+	uint32_t tempUnits = ((inSize + _POOL_SPARE + 7) >> 3);
+	uint32_t tempKind  = (tempUnits <= 16 ? (tempUnits - 1) : _pool_kind[tempUnits - 17]);
+	uint32_t tempStatus;
+	_pool_page* tempPage;
+	for(;;) {
+		tempStatus = OSCPUSaveSR();
+		tempPage   = _pool_ready[tempKind];
+		if((tempPage != NULL) || ((tempPage = _pool_page_take(tempKind)) != NULL))
+			break;
+		OSCPURestoreSR(tempStatus);
+		if((_pool_asked < _POOL_AFTER) || !_pool_grow()) {
+			_pool_asked++;
+			return NULL;
+		}
+	}
+
+	uint32_t* tempWord = tempPage->free;
+	uint32_t  tempFree = *tempWord;
+	uint32_t  tempAt   = 0;
+	for(; tempFree == 0; tempAt += 32)
+		tempFree = *(++tempWord);
+	uint32_t tempBit = __builtin_clz(tempFree);
+	*tempWord = (tempFree & ~(0x80000000 >> tempBit));
+	void* tempOut = (tempPage->memory + ((tempAt + tempBit) * (_pool_units[tempKind] << 3)));
+	if(--tempPage->left == 0) {
+		_pool_ready[tempKind] = tempPage->next;
+		if(tempPage->next != NULL)
+			tempPage->next->previous = NULL;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempOut;
+}
+
+// The page which holds an address, or NULL if it is not one of a small block. Also gives the arena.
+static inline _pool_page* _pool_find(const void* inPtr, _pool_arena** outArena) {
+	_pool_arena* tempArena = &_pool_list[_pool_count];
+	while(tempArena != _pool_list) {
+		tempArena--;
+		uintptr_t tempOffset = ((uintptr_t)inPtr - (uintptr_t)tempArena->memory);
+		if(tempOffset < tempArena->size) {
+			*outArena = tempArena;
+			return &tempArena->page[tempOffset / _POOL_PAGE];
+		}
+	}
+	return NULL;
+}
+
+// Returns false if the block is not one of these.
+static bool _pool_free(void* inPtr) {
+	void*        tempBlock  = NULL;
+	uint32_t     tempStatus = OSCPUSaveSR();
+	_pool_arena* tempArena;
+	_pool_page*  tempPage = _pool_find(inPtr, &tempArena);
+	if(tempPage == NULL) {
+		OSCPURestoreSR(tempStatus);
+		return false;
+	}
+
+	uint32_t tempKind   = tempPage->kind;
+	uint32_t tempUnits  = _pool_units[tempKind];
+	uint32_t tempOffset = ((uintptr_t)inPtr - (uintptr_t)tempPage->memory);
+	uint32_t tempAt     = (((tempOffset >> 3) * _pool_inverse[tempKind]) >> 15);
+	uint32_t tempBit    = (0x80000000 >> (tempAt & 31));
+	// Like the firmware, ignores the address of something else than a block, and a block which is free already.
+	if((tempAt < tempPage->count) && ((tempAt * (tempUnits << 3)) == tempOffset) && !(tempPage->free[tempAt >> 5] & tempBit)) {
+		tempPage->free[tempAt >> 5] |= tempBit;
+		if(tempPage->left++ == 0) {
+			tempPage->next     = _pool_ready[tempKind];
+			tempPage->previous = NULL;
+			if(tempPage->next != NULL)
+				tempPage->next->previous = tempPage;
+			_pool_ready[tempKind] = tempPage;
+		}
+		if(tempPage->left == tempPage->count) {
+			if(tempPage->previous != NULL)
+				tempPage->previous->next = tempPage->next;
+			else
+				_pool_ready[tempKind] = tempPage->next;
+			if(tempPage->next != NULL)
+				tempPage->next->previous = tempPage->previous;
+			tempPage->next   = tempArena->empty;
+			tempArena->empty = tempPage;
+			tempArena->left++;
+			// An arena without any block goes back to the firmware, except the first one. A small one stays as long as the
+			// others have little room, or a program that always takes and frees the same blocks might need it at once.
+			if(((tempArena->left * _POOL_PAGE) == tempArena->size) && (tempArena != _pool_list)) {
+				_pool_arena* tempLast  = &_pool_list[_pool_count - 1];
+				uintptr_t    tempOther = 0, i;
+				for(i = 0; i < _pool_count; i++)
+					tempOther += _pool_list[i].left;
+				if((tempArena->left > 32) || ((tempOther - tempArena->left) >= 4)) {
+					tempBlock = tempArena->block;
+					for(; tempArena != tempLast; tempArena++)
+						tempArena[0] = tempArena[1];
+					_pool_count--;
+				}
+			}
+		}
+	}
+	OSCPURestoreSR(tempStatus);
+	if(tempBlock != NULL)
+		__free(tempBlock);
+	return true;
+}
+
+// Size of a small block, or 0 if it is not one.
+static size_t _pool_size(const void* inPtr) {
+	uint32_t     tempStatus = OSCPUSaveSR();
+	_pool_arena* tempArena;
+	_pool_page*  tempPage = _pool_find(inPtr, &tempArena);
+	size_t       tempSize = (tempPage != NULL ? (size_t)((_pool_units[tempPage->kind] << 3) - _POOL_SPARE) : 0);
+	OSCPURestoreSR(tempStatus);
+	return tempSize;
+}
+
+
+// Bytes in the small blocks which are taken: for the tests of the bench, which look for what is never freed.
+size_t _pool_used(void) {
+	uint32_t  tempStatus = OSCPUSaveSR();
+	size_t    tempUsed   = 0;
+	uintptr_t i, j;
+	for(i = 0; i < _pool_count; i++) {
+		for(j = 0; j < (_pool_list[i].size / _POOL_PAGE); j++) {
+			_pool_page* tempPage = &_pool_list[i].page[j];
+			tempUsed += ((uint32_t)(tempPage->count - tempPage->left) * (_pool_units[tempPage->kind] << 3));
+		}
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempUsed;
+}
+
+
+
 void *_malloc(size_t size) {
+	if(size <= _POOL_MAX) {
+		void* tempSmall = _pool_malloc(size);
+		if(tempSmall != NULL)
+			return tempSmall;
+	}
+
 	void* tempAlloc = __malloc(size);
 	if(tempAlloc == NULL)
 		return NULL;
@@ -142,6 +408,18 @@ void* _realloc(void* ptr, size_t size) {
 	}
 
 	void* tempAlloc;
+
+	size_t tempSmall = _pool_size(ptr);
+	if(tempSmall != 0) {
+		if((size <= tempSmall) && ((size > (tempSmall >> 1)) || (tempSmall <= 28)))
+			return ptr;
+		tempAlloc = _malloc(size);
+		if(tempAlloc == NULL)
+			return NULL;
+		memcpy(tempAlloc, ptr, (size < tempSmall ? size : tempSmall));
+		_free(ptr);
+		return tempAlloc;
+	}
 
 	_align_block* tempAlign = *(_align_block_find(ptr));
 	if(tempAlign != NULL) {
@@ -165,16 +443,18 @@ void* _realloc(void* ptr, size_t size) {
 }
 
 void _free(void* ptr) {
-	if(ptr == NULL)
+	if((ptr == NULL) || _pool_free(ptr))
 		return;
 
 	if(!_alloc_block_delete(_alloc_list, ptr)) {
-		_align_block** tempLink  = _align_block_find(ptr);
-		_align_block*  tempAlign = *tempLink;
+		uint32_t       tempStatus = OSCPUSaveSR();
+		_align_block** tempLink   = _align_block_find(ptr);
+		_align_block*  tempAlign  = *tempLink;
 		if(tempAlign != NULL) {
 			*tempLink = tempAlign->next;
 			ptr = tempAlign->real;
 		}
+		OSCPURestoreSR(tempStatus);
 	}
 	__free(ptr);
 }
@@ -182,6 +462,8 @@ void _free(void* ptr) {
 
 
 void* calloc(size_t num, size_t size) {
+	if(((uint64_t)num * size) > SIZE_MAX)
+		return NULL;
 	unsigned char* tempOut = (unsigned char*)_malloc(num * size);
 	if(tempOut == NULL)
 		return NULL;
@@ -209,11 +491,13 @@ void* memalign(size_t align, size_t size) {
 
 	_align_block** tempLink  = &_align_list[_alloc_block_hash(tempOut) & (_ALIGN_LIST_COUNT - 1)];
 	_align_block*  tempBlock = ((_align_block*)tempOut - 1);
-	tempBlock->next  = *tempLink;
 	tempBlock->real  = tempAlloc;
 	tempBlock->bound = align;
 	tempBlock->size  = size;
+	uint32_t tempStatus = OSCPUSaveSR();
+	tempBlock->next = *tempLink;
 	*tempLink = tempBlock;
+	OSCPURestoreSR(tempStatus);
 	return tempOut;
 }
 
@@ -270,6 +554,8 @@ bool _memsys_init() {
 }
 
 void _memsys_cleanup() {
+	while(_pool_count != 0)
+		__free(_pool_list[--_pool_count].block);
 	_alloc_block_cleanup(_alloc_list);
 	_align_block_cleanup();
 }

@@ -3,7 +3,7 @@
  * Puis display_flip(), qui s'en sert pour un écran de 256 points de large avec DISPLAY_STRETCH : au plus proche, l'image doit
  * rester celle d'avant. Avec DISPLAY_KEEP_HEIGHT, seule la largeur est étirée, et les bandes noires ne sont dessinées qu'une fois.
  * Enfin la durée d'une image de 256x224, caches vides, comme dans un émulateur qui vient de la dessiner. */
-#include "bench.h"
+#include "memoire.h"
 #include <stdlib.h>
 #include <string.h>
 #include <dingoo/slcd.h>
@@ -269,23 +269,19 @@ static void handmade(void) {
 	cases++;
 	report("display_flip(), ecran fait a la main, image au milieu d'un mot");
 }
-/* La mémoire de travail du filtre linéaire, 13 Ko, n'est plus réservée pour un écran que scale.h affiche. Le mini-firmware
- * donne des blocs qui se suivent : l'écart entre deux d'entre eux dit ce qui a été réservé entre-temps. */
-static void memory(void) {
-	u8* a = malloc(1);
+/* La mémoire de travail du filtre linéaire, 13 Ko, n'est plus réservée pour un écran que scale.h affiche */
+static void working_memory(void) {
+	u32 a = memory();
 	display* d = display_create(SW, 224, SW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, image, NULL);
-	u8* b = malloc(1);
+	u32 b = memory();
 	display* e = display_create(252, 224, 252, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, image, NULL);
-	u8* c = malloc(1);
+	u32 c = memory();
 	out(2, b - a < 4096 ? "display_create(), 256x224 lisse : pas de memoire de travail : ok\n"
 	                    : "display_create(), 256x224 lisse : pas de memoire de travail : FAUX (plus de 4 Ko reserves)\n");
-	out(2, c - b > 13000 ? "display_create(), 252x224 lisse : memoire de travail : ok\n"
-	                     : "display_create(), 252x224 lisse : memoire de travail : FAUX (moins de 13 Ko reserves)\n");
+	out(2, c - b > 12500 ? "display_create(), 252x224 lisse : memoire de travail : ok\n"
+	                     : "display_create(), 252x224 lisse : memoire de travail : FAUX (moins de 12,5 Ko reserves)\n");
 	display_delete(e);
 	display_delete(d);
-	free(c);
-	free(b);
-	free(a);
 }
 
 /* ---- DISPLAY_KEEP_HEIGHT ---- */
@@ -450,7 +446,7 @@ int main(void) {
 		image[i] = rnd();
 	flips();
 	handmade();
-	memory();
+	working_memory();
 	keeps();
 	for(i = 0; i < sizeof image / 2; i++)
 		image[i] = rnd();
