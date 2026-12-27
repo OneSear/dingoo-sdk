@@ -46,12 +46,16 @@ void _lcd_set_frame(void) {}
 #endif
 void __dcache_writeback_all(void) { sc(9005, 0, 0, 0); }
 #ifndef NO_OS
-u32 os_calls, os_time;
+u32 os_calls, os_time, os_delayed; /* os_delayed : millisecondes d'attente de delay_ms() */
 void OSTimeDly(u16 t) {
 	os_time += t;
 	os_calls++;
 }
+void delay_ms(u32 ms) { os_delayed += ms; }
 u32 OSTimeGet(void) { return os_time; }
+/* fsys.h les définit aussi */
+__attribute__((weak)) u32 OSCPUSaveSR(void) { return 0; }
+__attribute__((weak)) void OSCPURestoreSR(u32 status) { (void)status; }
 void OSSemPend(void* e, u16 t, u8* err) {
 	(void)e;
 	(void)t;

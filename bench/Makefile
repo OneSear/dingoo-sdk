@@ -200,6 +200,9 @@ $(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit disp
 # Options propres à libm dans son Makefile
 LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
 
+# time.c sans le compteur du JZ4740, que QEMU n'a pas : l'horloge avance par pas de 10 ms, comme sur la Gemei A330
+$(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,time_10ms,$(SDK_$v)/src/libc/time.c,-UMPU_JZ4740)))
+
 # Son, virgule fixe, TGA, SDL, allocation, nombres flottants
 $(call test,sound,start t_snd fixmath stubs $(LIBC))
 $(call test,play,start t_play sound mtaudio stubs_noos $(LIBC))
@@ -211,15 +214,15 @@ $(call test,trig,start t_trig fixmath $(MEM) stubs_strict,-n 100000000)
 $(call test,tga,start stdio_names t_tga graphics sprite fixmath display stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
 $(call test,resource,start stdio_names t_resource stdio ctype $(LIBC),,,apres)
-$(call test,sdl,start t_sdl stubs $(LIBC))
-$(call test,sdlblit,start t_sdlblit stubs $(LIBC))
-$(call test,sdlrle,start t_sdlrle stubs $(LIBC))
-$(call test,sdlmix,start t_sdlmix stubs $(LIBC))
-$(call test,sdlgame,start t_sdlgame stubs $(LIBC))
+$(call test,sdl,start t_sdl time stubs $(LIBC))
+$(call test,sdlblit,start t_sdlblit time_10ms stubs $(LIBC))
+$(call test,sdlrle,start t_sdlrle time_10ms stubs $(LIBC))
+$(call test,sdlmix,start t_sdlmix time_10ms stubs $(LIBC))
+$(call test,sdlgame,start t_sdlgame time_10ms stubs $(LIBC))
 # La même image avec l'option SDL_RLEACCEL et un fond décalé d'un pixel
 $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,t_sdlgame_rle,src/t_sdlgame.c,-DRLE -DSHIFT=1 $$(OPTIONS))))
-$(call test,sdlgame_rle,start t_sdlgame_rle stubs $(LIBC))
-$(call test,slcd,start t_slcd control timer time malloc snprintf stubs_strict $(LIBC))
+$(call test,sdlgame_rle,start t_sdlgame_rle time_10ms stubs $(LIBC))
+$(call test,slcd,start t_slcd control timer time_10ms malloc snprintf stubs_strict $(LIBC))
 $(call test,misc,start t_misc malloc snprintf stubs_libc $(MEM))
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
 $(call test,printf,start t_printf malloc snprintf stubs_libc $(MEM))
@@ -299,14 +302,15 @@ $(call test,bugs,start t_bugs $(BUGS))
 $(call test,bugs_sqrt,start t_bugs_neg $(BUGS),-n 60000000)
 $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG)
 $(call variant,stubs_bugs,src/stubs.c,-DREAL_LIBC -DNO_LCD)
-$(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath mtaudio malloc stdio $(LIBC) sys_time \
+$(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath mtaudio malloc stdio $(LIBC) time sys_time \
 	emc stubs_strict)
-$(call test,bugs3,start t_bugs3 display graphics sprite fixmath malloc time $(LIBC) stubs_strict)
+$(call test,bugs3,start t_bugs3 display graphics sprite fixmath malloc $(LIBC) stubs_strict)
 $(call test,bugs_mixer,start t_mixbug stubs $(LIBC),-n 300000000)
 $(call test,clip,start t_clip graphics sprite display fixmath stubs $(LIBC))
 $(call test,exit,start t_exit malloc $(MEM) stubs_strict)
 $(call test,malloc,start t_malloc malloc $(MEM) stubs_strict)
 $(call test,time,start t_time time sys_time stubs_strict)
+$(call test,clock,start t_clock sys_time stubs_noos $(LIBC))
 $(call test,hw,start t_hw cpm cpu emc dma stubs_nodelay $(LIBC),-c)
 $(call variant,stubs_nodelay,src/stubs.c,-DNO_OS)
 
@@ -504,6 +508,14 @@ $B/out/deux_decale.txt: $B/apps/deux_vitesse/deux_vitesse.app $B/o/apres/start.o
 	$(call run_app,deux_decale,$<,$(call shown,apps/deux_vitesse),)
 	@echo "  deux_decale"
 
+# sdl_attente avec un firmware où le SDK ne trouve pas le compteur qui fait les ticks
+TESTS += sdl_attente_repli
+$(eval $(call variant_rules,apres,firmware_repli,src/firmware.c,-DNO_TIMER))
+$B/out/sdl_attente_repli.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_repli.o
+$B/out/sdl_attente_repli.txt: $B/apps/sdl_attente/sdl_attente.app $B/o/apres/start.o $B/o/apres/firmware_repli.o $B/mipsim
+	$(call run_app,sdl_attente_repli,$<,,)
+	@echo "  sdl_attente_repli"
+
 # ---------------------------------------------------------------- Commandes
 
 test: $(TESTS:%=$B/out/%.txt)
@@ -517,7 +529,7 @@ $(TESTS): %: $B/out/%.txt
 # QEMU exécute les mêmes programmes : les résultats des calculs doivent être identiques.
 # Tests exclus : ceux qui n'écrivent rien sur stdout, qui touchent au matériel, qui ne se terminent pas ou qui se
 # passent du simulateur.
-QEMU_EXCLUDED := %misc %bugs2 %time %hw avant/bugs_sqrt avant/bugs_mixer avant/trig avant/ogg_stream
+QEMU_EXCLUDED := %misc %bugs2 %time %clock %hw %/sdl avant/bugs_sqrt avant/bugs_mixer avant/trig avant/ogg_stream
 QEMU_TESTS    := $(filter-out $(QEMU_EXCLUDED),$(BINARIES))
 qemu: $(QEMU_TESTS:%=$B/qemu/%.ok)
 	@echo "$(words $^) programmes donnent les mêmes résultats dans QEMU."
@@ -528,10 +540,10 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 
 # Tout ce qui se sert du SDK compilé en entier : l'application de test de ses auteurs (dingoo_sdk/test), avec les bibliothèques
 # entières, puis les exemples et les petites applications de test.
-sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS) deux_decale)
+sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS) deux_decale sdl_attente_repli)
 	@echo "SDK compilé. Son application de test :"
 	@$B/mipsim $B/app
-	@./compare.sh apps $(APPS) deux_decale
+	@./compare.sh apps $(APPS) deux_decale sdl_attente_repli
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
 $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S stdio_names.S media.S) Makefile

@@ -37,6 +37,13 @@ int main(void) {
 	}
 	line("gettimeofday()        : ", bad, 1000);
 	line("clock(), une seconde  : ", bad_mk, 1000);
+	for(ticks = 429496; ticks < 429498; ticks++) {
+		out(1, "clock() au tick ");
+		outu(1, ticks, 0);
+		out(1, " : ");
+		outu(1, clock(), 0);
+		out(1, "\n");
+	}
 	for(ticks = 1, i = clock(); clock() >= i; ticks += 360000)
 		i = clock();
 	out(1, "clock() ne repart pas de 0 pendant ");

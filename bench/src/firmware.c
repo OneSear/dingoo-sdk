@@ -8,6 +8,7 @@
 #include "bench.h"
 #include <dingoo/audio.h>
 #include <dingoo/fsys.h>
+#include <dingoo/jz4740.h>
 #include <dingoo/keyboard.h>
 typedef struct {
 	const char* name;
@@ -170,12 +171,19 @@ static void schedule(void) {
 	if(next != old)
 		switch_to(task[old].sp ? &task[old].sp : &deleted, task[next].sp);
 }
-/* Le temps passe. Une tâche plus prioritaire peut se réveiller pendant ce temps. */
+/* Le temps passe. Les tâches plus prioritaires se réveillent pendant ce temps : chacune prend le processeur au bon moment. */
 static void spend(u32 us) {
 	alone = 0;
 	sc(9010, (long)interrupt, 100000000, 0);
-	now += us;
-	schedule();
+	do {
+		u32 i, next = us;
+		for(i = 0; i < current; i++)
+			if(task[i].sp && task[i].wake > now && task[i].wake - now < next)
+				next = task[i].wake - now;
+		now += next;
+		us -= next;
+		schedule();
+	} while(us);
 }
 static void wait(u32 us) {
 	task[current].wake = us == NEVER ? NEVER : now + us;
@@ -222,15 +230,36 @@ static int fw_task_del(u8 prio) {
 	schedule(); /* ne revient pas si la tâche se supprime elle-même */
 	return 0;
 }
+/* Compteur du TCU qui fait les ticks. L'horloge de 32 768 Hz donne 328 pas par tick, donc un tick de 10,01 ms : la durée mesurée
+ * sur la console par les auteurs du portage de SDL. Le compteur ne reste jamais sur sa dernière valeur : ici, le temps n'avance
+ * pas pendant qu'une application attend la suivante (voir t_clock.c). Avec NO_TIMER, il n'y a pas de compteur. */
+#define STEPS 328
+static void start_timer(void) {
+	REG_TCU_TDFR(0) = STEPS - 1;
+	REG_TCU_TCSR(0) = TCU_TCSR_RTC_EN;
+	REG_TCU_TER = 1;
+}
+static u32 late; /* temps à compter quand les interruptions seront remises en marche */
 static u32 fw_save_sr(void) {
-	u32 old = masked;
+	u32 old = masked, count = now % TICK * STEPS / TICK;
+	REG_TCU_TCNT(0) = count < STEPS - 1 ? count : STEPS - 2;
 	masked = true;
 	return old;
 }
-static void fw_restore_sr(u32 old) { masked = old; }
+static void fw_restore_sr(u32 old) {
+	u32 us = late;
+	masked = old;
+	if(!masked && us) {
+		late = 0;
+		spend(us);
+	}
+}
 static void fw_time_dly(u16 ticks) { wait(ticks * TICK); }
 static u32 fw_time_get(void) {
-	spend(TICK / 20);
+	if(masked)
+		late += TICK / 20;
+	else
+		spend(TICK / 20);
 	return now / TICK;
 }
 static u32 fw_tick_count(void) {
@@ -759,6 +788,9 @@ int main(void) {
 	static char path[64] = "A:\\GAME\\", text[4] = "???";
 	static u32 dummy;
 
+#ifndef NO_TIMER
+	start_timer();
+#endif
 	fill_heap();
 	_memset(base, FILL, total + 64);
 	_memcpy(base, app + head[0x68 / 4], size);

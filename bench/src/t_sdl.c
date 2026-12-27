@@ -1,11 +1,12 @@
 /* SDL : copies et remplissages (parties 3.1 et A.6), horloge (partie 4). */
 #include "bench.h"
 #include "SDL.h"
-extern u32 os_time;
+#include <dingoo/jz4740.h>
+extern u32 os_time, os_delayed;
 extern void SDL_StartTicks(void);
 static u16 dst[320 * 240] __attribute__((aligned(32))), src[320 * 240] __attribute__((aligned(32)));
 int main(void) {
-	u32 i, c1, c2, c3, c4, c5, wrong = 0, late = 0;
+	u32 i, c1, c2, c3, c4, c5, wrong = 0, worst = 0;
 	SDL_Surface *d, *s, *t;
 	SDL_Rect r = {100, 100, 0, 0}, r2 = {40, 40, 200, 100};
 	for(i = 0; i < 76800; i++)
@@ -26,20 +27,29 @@ int main(void) {
 	out(1, "crc=");
 	outx(1, crc(dst, sizeof dst));
 	out(1, "\n");
+	/* Le compteur qui fait les ticks, arrêté au début de l'un d'eux. Seul le SDK corrigé le lit. */
+	REG_TCU_TCSR(0) = TCU_TCSR_RTC_EN;
+	REG_TCU_TDFR(0) = 327;
+	REG_TCU_TER = 1;
 	/* Un tick dure 10,01 ms. Vérifié sur 30 jours pour l'horloge, sur 10 minutes pour les attentes. */
 	SDL_StartTicks();
 	for(os_time = 0; os_time < 258900000; os_time += 12347)
 		wrong += SDL_GetTicks() != os_time * 1001ull / 100;
-	for(i = 5001; i < 600000; i += 37) {
-		os_time = 0;
+	for(i = 1; i < 600000; i += i < 5000 ? 1 : 37) {
+		u32 us, off;
+		os_time = os_delayed = 0;
 		SDL_Delay(i);
-		late += os_time != i * 100ull / 1001;
+		us = os_time * 10010 + os_delayed * 1000;
+		off = us > i * 1000 ? us - i * 1000 : i * 1000 - us;
+		if(off > worst)
+			worst = off;
 	}
 	out(1, "SDL_GetTicks() : ");
 	outu(1, wrong, 0);
-	out(1, " fausses ; SDL_Delay() : ");
-	outu(1, late, 0);
-	out(1, " fausses\n");
+	out(1, " fausses ; SDL_Delay(), erreur la plus grande en us : ");
+	outu(1, worst, 0);
+	out(1, "\n");
+	REG_TCU_TCNT(0) = 100;
 	WARMRUN(c5, (os_time = 123456, SDL_GetTicks()));
 	row("SDL, copie opaque 320x240", c1);
 	row("SDL, copie opaque 32x32", c2);

@@ -36,8 +36,9 @@ static uint32_t start;
 /* A tick lasts 10.01 ms. There is no floating point unit, so stay with integers. */
 static uint32_t current_ms(void)
 {
-	uint32_t ticks = OSTimeGet();
-	return ticks * 10 + ticks / 100;
+	uint32_t fraction;
+	uint32_t ticks = _ticks_get(&fraction);
+	return ticks * 10 + ticks / 100 + (uint32_t)(((uint64_t)fraction * 10) >> 32);
 }
 
 void SDL_StartTicks(void)
@@ -53,30 +54,35 @@ Uint32 SDL_GetTicks(void)
 
 void SDL_Delay(Uint32 ms)
 {
+	Uint32 begin = SDL_GetTicks(), left = ms;
+
 	/* There is no thread for the timers: they run here and in SDL_PumpEvents() */
 	if (SDL_timer_running)
 	{
-		Uint32 end = SDL_GetTicks() + ms;
 		SDL_ThreadedTimerCheck();
-		while ((int)(end - SDL_GetTicks()) >= 10)
+	}
+	while (left >= 10)
+	{
+		Uint32 ticks = left / 1001 * 100 + left % 1001 * 100 / 1001, passed;
+		if (SDL_timer_running || ticks < 1)
 		{
-			OSTimeDly(1);
+			ticks = 1;
+		}
+		/* This may last up to one tick less, as it began in the middle of a tick: look at the clock again */
+		OSTimeDly(ticks < 65535 ? ticks : 65535);
+		if (SDL_timer_running)
+		{
 			SDL_ThreadedTimerCheck();
 		}
-		ms %= 10;
+		passed = SDL_GetTicks() - begin;
+		left = passed < ms ? ms - passed : 0;
 	}
-
-	if (ms <= 5000)
-	{
-		OSTimeDly(ms / 10); // Not worth it using 10.01 for small values because of rounding
 #ifdef MPU_JZ4740
-		delay_ms(ms % 10);
-#endif
-	}
-	else
+	if (left > 0)
 	{
-		OSTimeDly(ms / 1001 * 100 + ms % 1001 * 100 / 1001);
+		delay_ms(left);
 	}
+#endif
 }
 
 /* This is only called if the event thread is not running */

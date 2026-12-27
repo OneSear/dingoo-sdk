@@ -1,4 +1,4 @@
-/* Encore des bugs : bords exacts de l'écran, triangles, rectangles, display_flip, strstr et clock (partie 6). */
+/* Encore des bugs : bords exacts de l'écran, triangles, rectangles, display_flip et strstr (partie 6). */
 #include "bench.h"
 #include <sml/display.h>
 #include <sml/graphics.h>
@@ -11,8 +11,6 @@
 #define N(v) outu(1, v, 0)
 extern bool _memsys_init(void);
 extern char* strstr(const char*, const char*);
-extern unsigned long clock();
-extern u32 ticks;
 extern gfx_texture gfx_frame_buffer;
 static u16 mem[G + SCREEN + G] __attribute__((aligned(4)));
 static u16 lcd[SCREEN], src[SCREEN];
@@ -195,13 +193,5 @@ int main(void) {
 		N(strstr(s, "") - s);
 	}
 	P(" (attendu 0)\n");
-	for(i = 429496; i < 429498; i++) {
-		ticks = i;
-		P("clock() au tick ");
-		N(i);
-		P(" : ");
-		N(clock());
-		P("\n");
-	}
 	return 0;
 }

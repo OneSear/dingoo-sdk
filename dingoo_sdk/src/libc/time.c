@@ -1,13 +1,106 @@
 #include <time.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <dingoo/time.h>
 #ifdef MPU_JZ4740
 #include <dingoo/jz4740.h>
+
+
+
+// Timer of the processor which makes the ticks: it interrupts the processor 100 times per second.
+static struct {
+	bool               searched;
+	volatile uint16_t* count;    // Its counter, NULL without this timer
+	uint32_t           last;     // Last value of the counter, before it starts again from 0
+	uint32_t           scale;    // 2^32 divided by the length of a tick
+	uint32_t           flag;     // Set at the end of a tick, until the system has counted this tick
+	uint32_t           ticks;    // Last results of _ticks_get(), which never goes back
+	uint32_t           fraction;
+} _timer = { .searched = false, .count = NULL };
+
+static __attribute__((noinline)) void _timer_find() {
+	uintptr_t i;
+	for(i = 0; (i < 8) && !(REG_CPM_CLKGR & CPM_CLKGR_TCU); i++) {
+		uint32_t tempFlag = (1 << i);
+		uint32_t tempIRQ  = (i == 0 ? IRQ_TCU0 : (i == 1 ? IRQ_TCU1 : IRQ_TCU2));
+		if(!(REG_TCU_TER & tempFlag) || (REG_TCU_TMR & tempFlag) || (REG_INTC_IMR & (1 << tempIRQ)))
+			continue;
+
+		uint32_t tempControl = REG_TCU_TCSR(i);
+		uint32_t tempFreq    = JZ_EXTAL;
+		if(tempControl & TCU_TCSR_PCK_EN)
+			tempFreq = __cpm_get_pclk();
+		else if(tempControl & TCU_TCSR_RTC_EN)
+			tempFreq = JZ_EXTAL2;
+		tempFreq >>= (2 * ((tempControl & TCU_TCSR_PRESCALE_MASK) >> TCU_TCSR_PRESCALE_BIT));
+
+		uint32_t tempLength = (REG_TCU_TDFR(i) + 1);
+		int32_t  tempError  = ((tempLength * OS_TICKS_PER_SEC) - tempFreq);
+		if((tempError < 0 ? -tempError : tempError) > (int32_t)(tempFreq >> 6))
+			continue;
+
+		_timer.count = &REG_TCU_TCNT(i);
+		_timer.last  = (tempLength - 1);
+		_timer.scale = (0xFFFFFFFF / tempLength);
+		_timer.flag  = tempFlag;
+		break;
+	}
+	_timer.searched = true;
+}
+
+uint32_t _ticks_get(uint32_t* outFraction) {
+	if(!_timer.searched)
+		_timer_find();
+
+	uint32_t tempStatus = OSCPUSaveSR();
+	uint32_t tempCount  = 0;
+	if(_timer.count != NULL) {
+		// The manual doesn't say if the interrupt comes when the counter gets to its last value or when it leaves this value.
+		// Waiting for the latter, 30 us at most, makes them the same.
+		uintptr_t tempTries = 10000;
+		while(((tempCount = *_timer.count) >= _timer.last) && (--tempTries != 0));
+		if(tempTries == 0)
+			_timer.count = NULL; // It has stopped.
+	}
+	uint32_t tempTicks = OSTimeGet();
+	if((_timer.count != NULL) && (REG_TCU_TFR & _timer.flag)) {
+		// The tick is over, but the system can't count it as long as the interrupts are off.
+		tempTicks++;
+		tempCount = *_timer.count;
+	}
+
+	uint32_t tempFraction = (tempCount < _timer.last ? (tempCount * _timer.scale) : 0);
+	if((tempTicks == _timer.ticks) && (tempFraction < _timer.fraction))
+		tempFraction = _timer.fraction;
+	_timer.ticks    = tempTicks;
+	_timer.fraction = tempFraction;
+	OSCPURestoreSR(tempStatus);
+
+	*outFraction = tempFraction;
+	return tempTicks;
+}
+#else
+uint32_t _ticks_get(uint32_t* outFraction) {
+	*outFraction = 0;
+	return OSTimeGet();
+}
 #endif
 
+// There are inUnits in a tick.
+static uint32_t _ticks_convert(uint32_t inUnits) {
+	uint32_t tempFraction;
+	uint32_t tempTicks = _ticks_get(&tempFraction);
+	return ((tempTicks * inUnits) + (uint32_t)(((uint64_t)tempFraction * inUnits) >> 32));
+}
+
 clock_t clock() {
-	return (clock_t)(OSTimeGet() * (CLOCKS_PER_SEC / OS_TICKS_PER_SEC));
+	return (clock_t)_ticks_convert(CLOCKS_PER_SEC / OS_TICKS_PER_SEC);
+}
+
+unsigned int _tick_count_get() {
+	return _ticks_convert(GetTickCount_Resolution / OS_TICKS_PER_SEC);
 }
 
 // Number of seconds since 1970 according to the real-time clock, if the firmware has set it.

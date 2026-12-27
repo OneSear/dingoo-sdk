@@ -25,7 +25,8 @@ struct tm
   int tm_isdst;
 };
 
-// The clock only advances 100 times per second. This unit lets it run for almost 12 hours before it starts again from 0.
+// This unit lets the clock run for almost 12 hours before it starts again from 0. See _ticks_get() in dingoo/time.h for its
+// precision: about 30 us on the A320, or else 10 ms.
 #define CLOCKS_PER_SEC (OS_TICKS_PER_SEC * 1000)
 
 extern clock_t clock();
