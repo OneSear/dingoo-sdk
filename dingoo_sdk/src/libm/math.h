@@ -81,6 +81,7 @@ extern double logb(double);
 extern double nextafter(double, double);
 extern double remainder(double, double);
 extern double rint(double);
+extern double round(double);
 extern double scalb(double, double);
 extern double scalbn(double, int);
 
@@ -100,6 +101,7 @@ extern float ceilf(float);
 extern float cosf(float);
 extern float fabsf(float);
 extern float floorf(float);
+extern float roundf(float);
 extern float sinf(float);
 extern float sqrtf(float);
 extern float tanf(float);
