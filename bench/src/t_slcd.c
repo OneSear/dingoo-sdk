@@ -54,10 +54,11 @@ void lcd_set_frame() {
 	if(tv)
 		shown();
 }
-int sys_judge_event(void* e) {
+int _sys_judge_event(void* e) {
 	(void)e;
 	return quit ? -1 : 0;
 }
+int sys_judge_event(void* e) { return _sys_judge_event(e); } /* SDK d'origine */
 void _kbd_get_status(u32* keys) { keys[0] = keys[1] = keys[2] = 0; }
 #ifdef ORIGINAL /* dans ctype.h ensuite */
 int isdigit(int c) { return c >= '0' && c <= '9'; }

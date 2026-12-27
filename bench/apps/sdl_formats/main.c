@@ -304,6 +304,96 @@ static void on_palette(void) {
 	out(2, clear ? "vers 8 bits, points transparents : FAUX\n" : "vers 8 bits, points transparents : ok\n");
 	out(2, solid ? "vers 8 bits, points opaques : FAUX\n" : "vers 8 bits, points opaques : ok\n");
 }
+/* Transparence de l'image entière, avec ou sans couleur transparente, vers un écran de 8 bits et sa palette 3-3-2 */
+static void to_palette(void) {
+	int f, key, x, i, alpha, total = 0;
+	u32 bad = 0;
+	for(f = 0; f < INDEX; f++) if(!formats[f].mask[3])
+		for(key = 0; key < 2; key++)
+			for(alpha = 1; alpha < 255; alpha += 23) {
+				SDL_Surface *s = create(f, W, H), *d = create(INDEX, W, H), *before = create(INDEX, W, H);
+				int from = s->format->BytesPerPixel;
+				u32 color;
+				for(x = 0; x < s->pitch * H; x++) ((u8*)s->pixels)[x] = rnd() >> 8;
+				for(x = 0; x < d->pitch * H; x++) ((u8*)before->pixels)[x] = ((u8*)d->pixels)[x] = rnd() >> 8;
+				color = get(s->pixels, from);
+				for(x = 0; x < W; x += 3) memcpy((u8*)s->pixels + s->pitch + x * from, s->pixels, from);
+				palette(d, 0);
+				SDL_SetAlpha(s, SDL_SRCALPHA, alpha);
+				if(key) SDL_SetColorKey(s, SDL_SRCCOLORKEY, color);
+				SDL_BlitSurface(s, NULL, d, NULL);
+				for(x = 0; x < W * H; x++) {
+					int at = x / W * d->pitch + x % W, got = ((u8*)d->pixels)[at], old = ((u8*)before->pixels)[at];
+					u32 p = get((u8*)s->pixels + x / W * s->pitch + x % W * from, from);
+					const SDL_Color *c = d->format->palette->colors, *o = &c[old], *g = &c[got];
+					total++;
+					if(key && p == color) {
+						bad += got != old;
+						continue;
+					}
+					for(i = 0; i < 3; i++) {
+						int before = i == 0 ? o->r : i == 1 ? o->g : o->b, after = i == 0 ? g->r : i == 1 ? g->g : g->b;
+						int error = before + (part(p, formats[f].mask[i]) - before) * alpha / 255 - after;
+						if(abs(error) > (i == 2 ? 64 : 32) + 9) break;
+					}
+					bad += i < 3;
+				}
+				SDL_FreeSurface(s);
+				SDL_FreeSurface(d);
+				SDL_FreeSurface(before);
+				SDL_Delay(1);
+			}
+	outu(2, total, 0);
+	out(2, " points avec transparence vers une palette : ");
+	if(bad) {
+		out(2, "FAUX, ");
+		outu(2, bad, 0);
+		out(2, " points\n");
+	} else out(2, "ok\n");
+}
+/* Une image copiée sur elle-même, comme un décor qui défile : les deux morceaux se recouvrent. */
+static void overlap(void) {
+	static const int by[][2] = {{0, 8}, {0, -8}, {8, 0}, {-8, 0}, {-1, 0}, {1, 1}};
+	int n, x, y;
+	u32 bad = 0;
+	char name[100];
+	SDL_Surface* s;
+	for(n = 0; n < 1200; n++) {
+		static const int kinds[4] = {INDEX, RGB565, BGR24, XRGB};
+		int bytes = 1 + (n & 3), w = 1 + rnd() % (n % 5 ? 90 : 400), h = 1 + rnd() % 12, dx = (int)(rnd() % 25) - 12, dy = n % 3 ? 0 : (int)(rnd() % 7) - 3;
+		SDL_Rect r = {13, 3, w, h}, r2 = {13 + dx, 3 + dy, 0, 0};
+		u8 *old, *p;
+		s = create(kinds[n & 3], w + 26, h + 6);
+		for(x = 0; x < s->pitch * s->h; x++) ((u8*)s->pixels)[x] = rnd() >> 8;
+		old = malloc(s->pitch * s->h);
+		memcpy(old, s->pixels, s->pitch * s->h);
+		SDL_BlitSurface(s, &r, s, &r2);
+		for(y = 0, p = s->pixels; y < s->h; y++)
+			for(x = 0; x < s->pitch; x++, p++) {
+				int in = y >= 3 + dy && y < 3 + dy + h && x >= (13 + dx) * bytes && x < (13 + dx + w) * bytes;
+				bad += *p != old[(y - (in ? dy : 0)) * s->pitch + x - (in ? dx * bytes : 0)];
+			}
+		free(old);
+		SDL_FreeSurface(s);
+		if(n % 100 == 0) SDL_Delay(1);
+	}
+	out(2, bad ? "1200 images copiees sur elles-memes : FAUX\n" : "1200 images copiees sur elles-memes : ok\n");
+	s = create(RGB565, 320, 240);
+	for(n = 0; n < 6; n++) {
+		SDL_Rect r = {0, 0, 1, 1}, r1 = {by[n][0] < 0 ? -by[n][0] : 0, by[n][1] < 0 ? -by[n][1] : 0, 0, 0}, r2 = {by[n][0] > 0 ? by[n][0] : 0, by[n][1] > 0 ? by[n][1] : 0, 0, 0};
+		u32 c;
+		r1.w = 320 - abs(by[n][0]);
+		r1.h = 240 - abs(by[n][1]);
+		SDL_BlitSurface(s, &r, s, &r);
+		c = CYC();
+		SDL_BlitSurface(s, &r1, s, &r2);
+		c = CYC() - c;
+		sprintf(name, "image de 320x240 decalee de %d, %d", by[n][0], by[n][1]);
+		row(name, c);
+		SDL_Delay(1);
+	}
+	SDL_FreeSurface(s);
+}
 /* Durée d'une copie d'une image de w x h points. alpha : 0 (sans transparence), sinon celui de l'image entière ; une image qui a un
  * alpha par point a un tiers de points transparents et un tiers de points opaques. */
 static void measure(int from, int to, int w, int h, int key, int alpha) {
@@ -364,6 +454,8 @@ int main(int argc, char** argv) {
 	test();
 	blend();
 	on_palette();
+	to_palette();
+	overlap();
 	indexed();
 	measure(BGR24, RGB565, 320, 240, 0, 0);
 	measure(RGB24, RGB565, 320, 240, 0, 0);

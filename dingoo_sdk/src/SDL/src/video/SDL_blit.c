@@ -226,7 +226,7 @@ static void SDL_BlitCopyOverlap(SDL_BlitInfo *info)
 	dstskip = w+info->d_skip;
 	if ( dst < src ) {
 		while ( h-- ) {
-			SDL_memcpy(dst, src, w);
+			SDL_memmove(dst, src, w);
 			src += srcskip;
 			dst += dstskip;
 		}
@@ -234,7 +234,8 @@ static void SDL_BlitCopyOverlap(SDL_BlitInfo *info)
 		src += ((h-1) * srcskip);
 		dst += ((h-1) * dstskip);
 		while ( h-- ) {
-			SDL_revcpy(dst, src, w);
+			/* A row may overlap itself, or only the next ones */
+			SDL_memmove(dst, src, w);
 			src -= srcskip;
 			dst -= dstskip;
 		}
