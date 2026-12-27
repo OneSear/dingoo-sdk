@@ -123,7 +123,7 @@ sscanf
 vsprintf
 GUI_Exec
 GUI_Lock
-GUI_Unloc
+GUI_Unlock
 GUI_TIMER_Create
 GUI_TIMER_Delete
 GUI_TIMER_SetPeriod
