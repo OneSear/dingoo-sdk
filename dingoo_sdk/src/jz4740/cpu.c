@@ -31,6 +31,9 @@ static uintptr_t         _cpu_sdram_freq = 0;
 static uintptr_t         _cpu_msc_freq   = 0;
 static uintptr_t         _cpu_pixel_freq = 0;
 
+// Registers of the clocks found at the same time: cpu_clock_reset() writes them back.
+static uint32_t          _cpu_saved_cpccr, _cpu_saved_cppcr, _cpu_saved_lpcdr, _cpu_saved_msccdr;
+
 // Number of cycles which last as long at inFreq as inCycles do with the settings of the firmware, rounded up but no higher
 // than inMax, the most that the memory controller can wait.
 static uintptr_t _cpu_sdram_cycles(uintptr_t inCycles, uintptr_t inFreq, uintptr_t inMax) {
@@ -38,14 +41,45 @@ static uintptr_t _cpu_sdram_cycles(uintptr_t inCycles, uintptr_t inFreq, uintptr
 	return min((uintptr_t)(tempCycles / _cpu_sdram_freq), inMax);
 }
 
+void cpu_clock_reset() {
+	if(_cpu_sdram_freq == 0)
+		return;
+	cpm_clk_ctrl_reg tempClkCtrl;
+	cpm_pll_ctrl_reg tempPLL;
+	tempClkCtrl.mask = _cpu_saved_cpccr;
+	tempPLL.mask     = _cpu_saved_cppcr;
+
+	// The memory must have its slowest settings while its clock is the fastest one.
+	cpm_freq tempFreq   = cpm_freq_get();
+	bool tempMemClockUp = (_cpu_sdram_freq > tempFreq.mclk);
+	if(tempMemClockUp)
+		emc_sdram_timings_set(_cpu_sdram_timings);
+	cpm_clocks_set(tempClkCtrl, ((_cpu_saved_lpcdr & CPM_LPCDR_PIXDIV_MASK) + 1), ((_cpu_saved_msccdr & 0x1F) + 1), tempPLL.m, tempPLL.n, tempPLL.output_div);
+	if(!tempMemClockUp)
+		emc_sdram_timings_set(_cpu_sdram_timings);
+}
+
+// The firmware gives the memory a third of the clock of the core, 112 MHz, and does the same at higher clocks: the memory never
+// gets more than either.
 bool cpu_clock_set(uintptr_t inCore) {
+	uintptr_t tempUsual = _cpu_sdram_freq;
+	if(tempUsual == 0)
+		tempUsual = cpm_freq_get().mclk;
+	return cpu_clock_set_bus(inCore, max((inCore / 3), tempUsual));
+}
+
+bool cpu_clock_set_bus(uintptr_t inCore, uintptr_t inBusMax) {
 	uintptr_t tempM, tempN, tempD;
 	if(!cpm_pll_freq_calc(inCore, &tempM, &tempN, &tempD))
 		return false;
 
+	// The memory and the buses get the largest clock which divides the one of the core without exceeding the limit.
+	inBusMax = min(inBusMax, SDRAM_FREQ);
+	if((inCore / 32) > inBusMax)
+		return false;
 	uintptr_t i, j, k, l;
-	for(i = 1, k = 0; (i <= 32) && ((inCore / i) > SDRAM_FREQ); i <<= 1, k = (k == 0 ? 1 : k + 2));
-	for(j = 3, l = 2; (j <= 24) && ((inCore / j) > SDRAM_FREQ); j <<= 1, l += 2);
+	for(i = 1, k = 0; (i <= 32) && ((inCore / i) > inBusMax); i <<= 1, k = (k == 0 ? 1 : k + 2));
+	for(j = 3, l = 2; (j <= 24) && ((inCore / j) > inBusMax); j <<= 1, l += 2);
 
 	uintptr_t tempMemDiv  = (i < j ? k : l);
 	uintptr_t tempMemFreq = (inCore / min(i, j));
@@ -62,6 +96,12 @@ bool cpu_clock_set(uintptr_t inCore) {
 		_cpu_sdram_freq    = tempFreq.mclk;
 		_cpu_msc_freq      = min(tempFreq.mscclk, MSC_FREQ_MAX);
 		_cpu_pixel_freq    = tempFreq.lpclk;
+		_cpu_saved_cpccr   = cpm_cpccr->mask;
+		_cpu_saved_cppcr   = cpm_cppcr->mask;
+		_cpu_saved_lpcdr   = *cpm_lpcdr;
+		_cpu_saved_msccdr  = *cpm_msccdr;
+		// The firmware expects its own clocks when the application ends.
+		atexit(cpu_clock_reset);
 	}
 
 	emc_sdram_timings tempTimings;

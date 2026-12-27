@@ -51,6 +51,11 @@ u32 OSCPUSaveSR(void) {
 	return old;
 }
 void OSCPURestoreSR(u32 old) { masked = old; }
+static void (*at_exit)(void); /* fonction à appeler à la fin de l'application */
+int atexit(void (*function)(void)) {
+	at_exit = function;
+	return 0;
+}
 static u32 detected; /* le firmware connaît la nouvelle fréquence */
 void detect_clock(void) { detected = REG_CPM_CPPCR; }
 /* État au moment où la PLL change */
@@ -249,6 +254,60 @@ static void t_cpu(void) {
 		P(REG_CPM_CLKGR == 0x4a10 ? " MHz" : " MHz, horloges arretees au depart remises en marche");
 		P((CLOCK_GATE & STOPPED) == STOPPED && CLOCK_MASK && !masked ? "\n" : ", une autre tache peut s'en servir pendant ce temps\n");
 	}
+#ifndef ORIGINAL
+	{
+		/* Mémoire et bus limités : le processeur accélère seul. Le firmware les met à 112 MHz. */
+		static const u16 bus[][2] = {{432, 112}, {420, 112}, {396, 112}, {400, 140}, {360, 60}, {336, 5}};
+		static bool again;
+		for(i = 0; i < sizeof bus / sizeof *bus; i++) {
+			u32 mclk, cp;
+			bool done;
+			firmware();
+			P("cpu_clock_set_bus(");
+			N(bus[i][0]);
+			P(", ");
+			N(bus[i][1]);
+			done = cpu_clock_set_bus(bus[i][0] * MHZ, bus[i][1] * MHZ);
+			cp = REG_CPM_CPCCR;
+			mclk = pll() / divider[FIELD(cp, 12, 4)];
+			P(done ? " MHz) : processeur " : " MHz) : refuse, processeur ");
+			N(pll() / divider[FIELD(cp, 0, 4)] / MHZ);
+			P(" MHz, memoire ");
+			N(mclk / MHZ);
+			P(" MHz, bus ");
+			N(pll() / divider[FIELD(cp, 4, 4)] / MHZ);
+			P(" et ");
+			N(pll() / divider[FIELD(cp, 8, 4)] / MHZ);
+			P(enough(REG_EMC_DMCR, mclk) && (mclk <= 112 * MHZ || enough(CLOCK_DMCR, mclk)) ? " MHz, delais suffisants\n"
+			                                                                              : " MHz, delais trop courts\n");
+		}
+		/* cpu_clock_reset() rend les réglages trouvés au premier changement : ceux du firmware */
+		if(!again) {
+			u32 before[6], k, same = 0;
+			volatile u32* const reg[4] = {&REG_CPM_CPPCR, &REG_CPM_CPCCR, &REG_CPM_LPCDR, &REG_CPM_MSCCDR};
+			again = true;
+			firmware();
+			for(k = 0; k < 4; k++)
+				before[k] = *reg[k];
+			before[4] = REG_EMC_DMCR;
+			before[5] = REG_EMC_RTCOR;
+			cpu_clock_set(432 * MHZ);
+			P("Fin de l'application apres cpu_clock_set(432 MHz) : memoire ");
+			N(pll() / divider[FIELD(REG_CPM_CPCCR, 12, 4)] / MHZ);
+			if(at_exit)
+				at_exit();
+			P(at_exit == cpu_clock_reset ? " MHz, puis " : " MHz, cpu_clock_reset() pas appelee, ");
+			N(pll() / divider[FIELD(REG_CPM_CPCCR, 12, 4)] / MHZ);
+			for(k = 0; k < 4; k++) /* sans les bits d'état de la PLL ni celui qui applique les diviseurs */
+				same += ((*reg[k] ^ before[k]) & (k == 0 ? 0xFFFF0300 : k == 1 ? ~(1u << 22) : ~0u)) == 0;
+			same += REG_EMC_DMCR == before[4];
+			same += REG_EMC_RTCOR == before[5];
+			P(" MHz, registres revenus a leur valeur : ");
+			N(same);
+			P(" sur 6\n");
+		}
+	}
+#endif
 }
 
 /* ---------------------------------------------------------------- DMA */
