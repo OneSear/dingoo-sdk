@@ -408,8 +408,10 @@ int ZEXPORT gzread(file, buf, len)
         }
 
         /* output buffer empty -- return if we're at the end of the input */
-        else if (state->eof && strm->avail_in == 0)
+        else if (state->eof && strm->avail_in == 0) {
+            state->past = 1;        /* tried to read past end */
             break;
+        }
 
         /* need output data -- for small len or new stream load up our output
            buffer */
@@ -511,6 +513,7 @@ int ZEXPORT gzungetc(c, file)
         state->next = state->out + (state->size << 1) - 1;
         state->next[0] = c;
         state->pos--;
+        state->past = 0;
         return c;
     }
 
@@ -532,6 +535,7 @@ int ZEXPORT gzungetc(c, file)
     state->next--;
     state->next[0] = c;
     state->pos--;
+    state->past = 0;
     return c;
 }
 
@@ -573,6 +577,7 @@ char * ZEXPORT gzgets(file, buf, len)
             if (gz_make(state) == -1)
                 return NULL;            /* error */
             if (state->have == 0) {     /* end of file */
+                state->past = 1;        /* read past end */
                 if (buf == str)         /* got bupkus */
                     return NULL;
                 break;                  /* got something -- return it */

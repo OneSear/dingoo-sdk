@@ -104,6 +104,7 @@ typedef struct {
         /* just for reading */
     unsigned have;          /* amount of output data unused at next */
     int eof;                /* true if end of input file reached */
+    int past;               /* true if read requested past end */
     z_off64_t start;        /* where the gzip data started, for rewinding */
     z_off64_t raw;          /* where the raw data started, for seeking */
     int how;                /* 0: get header, 1: copy, 2: decompress */
