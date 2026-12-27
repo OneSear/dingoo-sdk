@@ -3,7 +3,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
-		bzip2 ca-certificates curl gcc gcc-mipsel-linux-gnu libc6-dev make patch qemu-user \
+		bzip2 ca-certificates curl g++-mipsel-linux-gnu gcc gcc-mipsel-linux-gnu libc6-dev make patch qemu-user \
 	&& rm -rf /var/lib/apt/lists/*
 
 # Toolchain officielle du SDK (GCC 4.1.2) : des programmes 32 bits pour Linux x86, sans dépendances
