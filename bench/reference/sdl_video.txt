@@ -2,32 +2,32 @@ YV12 : ok
    160x120, taille double : ok
    100x60, taille double, en 13, 7 : ok
    coupee par le bord : ok
-ROW|YV12|1298151
-ROW|   160x120, taille double|551405
+ROW|YV12|1297913
+ROW|   160x120, taille double|546679
 IYUV : ok
    160x120, taille double : ok
    100x60, taille double, en 13, 7 : ok
    coupee par le bord : ok
-ROW|IYUV|1298236
-ROW|   160x120, taille double|551412
+ROW|IYUV|1297993
+ROW|   160x120, taille double|546716
 YUY2 : ok
    160x120, taille double : ok
    100x60, taille double, en 13, 7 : ok
    coupee par le bord : ok
-ROW|YUY2|1460411
-ROW|   160x120, taille double|567295
+ROW|YUY2|1460792
+ROW|   160x120, taille double|566144
 UYVY : ok
    160x120, taille double : ok
    100x60, taille double, en 13, 7 : ok
    coupee par le bord : ok
-ROW|UYVY|1460417
-ROW|   160x120, taille double|567293
+ROW|UYVY|1460810
+ROW|   160x120, taille double|566154
 YVYU : ok
    160x120, taille double : ok
    100x60, taille double, en 13, 7 : ok
    coupee par le bord : ok
-ROW|YVYU|1460390
-ROW|   160x120, taille double|567270
+ROW|YVYU|1460775
+ROW|   160x120, taille double|566119
   161 images f5dcc27c, 0 fichiers lus, 0 taches
-  memoire : 440048 octets de code et de variables, 321607 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 446056 octets de code et de variables, 330002 reserves au plus, 0 a la fin en 0 blocs
   fin normale

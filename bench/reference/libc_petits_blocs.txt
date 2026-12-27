@@ -1,0 +1,28 @@
+ROW|malloc() + free() de 40 octets, 0 autres blocs|398
+ROW|malloc() + free() de 40 octets, 100 autres blocs|262
+ROW|malloc() + free() de 40 octets, 1000 autres blocs|262
+ROW|malloc() + free() de 40 octets, 4000 autres blocs|262
+ROW|1000 objets remplaces parmi 200|334553
+ROW|memoire de 2000 blocs de 8 octets, par bloc|14
+   tout est rendu au firmware, a 32 Ko pres : ok
+ROW|memoire de 2000 blocs de 16 octets, par bloc|25
+   tout est rendu au firmware, a 32 Ko pres : ok
+ROW|memoire de 2000 blocs de 40 octets, par bloc|59
+   tout est rendu au firmware, a 32 Ko pres : ok
+ROW|memoire de 2000 blocs de 120 octets, par bloc|139
+   tout est rendu au firmware, a 32 Ko pres : ok
+ROW|memoire de 2000 blocs de 250 octets, par bloc|317
+   tout est rendu au firmware, a 32 Ko pres : ok
+40 000 appels au hasard : contenu des blocs : ok
+   adresses alignees : ok
+   calloc() donne des zeros : ok
+   blocs rendus deux fois : des centaines, sans effet : ok
+   contenu de ceux qui restaient : ok
+malloc(0) : deux adresses differentes : ok
+realloc(NULL, 20) : ok
+realloc(p, 0) rend le bloc : ok
+calloc() trop grand : NULL : ok
+malloc() trop grand : NULL : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 53336 octets de code et de variables, 15727410 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

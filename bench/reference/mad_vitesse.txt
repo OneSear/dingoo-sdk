@@ -1,23 +1,23 @@
 mad : couche I, stereo : 12 trames, 0 erreurs  ok, 16 bits ok
-ROW|mad : couche I, stereo|93314
+ROW|mad : couche I, stereo|93954
 mad : couche II, stereo jointe : 12 trames, 0 erreurs  ok, 16 bits ok
-ROW|mad : couche II, stereo jointe|204673
+ROW|mad : couche II, stereo jointe|204305
 mad : couche III, blocs longs, M/S : 9 trames, 3 erreurs  ok, 16 bits ok
-ROW|mad : couche III, blocs longs, M/S|279759
+ROW|mad : couche III, blocs longs, M/S|280546
 mad : couche III, blocs courts, stereo : 8 trames, 4 erreurs  ok, 16 bits ok
-ROW|mad : couche III, blocs courts, stereo|253693
+ROW|mad : couche III, blocs courts, stereo|253155
 mad : couche III, tous les blocs, intensite et M/S : 10 trames, 2 erreurs  ok, 16 bits ok
-ROW|mad : couche III, tous les blocs, intensite et M/S|304811
+ROW|mad : couche III, tous les blocs, intensite et M/S|304775
 mad : couche III, tous les blocs, 22 kHz, un canal : 12 trames, 0 erreurs  ok, 16 bits ok
-ROW|mad : couche III, tous les blocs, 22 kHz, un canal|93969
+ROW|mad : couche III, tous les blocs, 22 kHz, un canal|93232
 mad : couche III, tous les blocs, 11 kHz, intensite : 12 trames, 0 erreurs  ok, 16 bits ok
-ROW|mad : couche III, tous les blocs, 11 kHz, intensite|165738
+ROW|mad : couche III, tous les blocs, 11 kHz, intensite|165197
 mad : couche III, blocs longs, moitie du taux : 11 trames, 1 erreurs  ok, 16 bits ok
-ROW|mad : couche III, blocs longs, moitie du taux|187315
+ROW|mad : couche III, blocs longs, moitie du taux|186191
 mad : couche III, tous les blocs, donnees abimees : 8 trames, 2 erreurs  ok, 16 bits ok
-ROW|mad : couche III, tous les blocs, donnees abimees|245476
-ROW|mad : synthese d'une trame, en moyenne|178594
-ROW|mad : synthese en 16 bits d'une trame, en moyenne|195765
+ROW|mad : couche III, tous les blocs, donnees abimees|245712
+ROW|mad : synthese d'une trame, en moyenne|178564
+ROW|mad : synthese en 16 bits d'une trame, en moyenne|193924
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 165240 octets de code et de variables, 8765 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 168276 octets de code et de variables, 8765 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -5,5 +5,5 @@ S3M, Qxy sur une voie vide : ok
 XM, fin de note sur une voie vide : ok
 XM, glissement vers une note sur une voie vide : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 184384 octets de code et de variables, 64144 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 186532 octets de code et de variables, 17400 reserves au plus, 0 a la fin en 0 blocs
   fin normale

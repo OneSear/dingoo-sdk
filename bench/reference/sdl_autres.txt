@@ -1,0 +1,90 @@
+SDL_Linked_Version() : ok
+SDL_WM_SetCaption(), titre : ok
+SDL_WM_SetCaption(), icone : ok
+  avec le texte rendu par SDL_WM_GetCaption() : ok
+SDL_WM_IconifyWindow() : ok
+SDL_WM_ToggleFullScreen() : ok
+SDL_WM_GrabInput() : ok
+SDL_GetWMInfo() : ok
+SDL_VideoDriverName() : ok
+SDL_VideoDriverName(), 3 caracteres : ok
+SDL_WasInit() : ok
+SDL_GetClipRect() : ok
+SDL_SetCursor(), SDL_GetCursor() : ok
+SDL_ShowCursor() : ok
+SDL_WarpMouse() : ok
+SDL_SetGamma(1.5, 1, 0.5) : ok
+SDL_GetGammaRamp() : ok
+  tables d'origine : ok
+SDL_GetGamma() : ok
+  valeurs, a 5 % pres : ok
+SDL_SetGammaRamp() : ok
+SDL_strlcpy() : ok
+SDL_strlcat() : ok
+  sans place : ok
+SDL_strupr() : ok
+SDL_strlwr() : ok
+SDL_strrev() : ok
+SDL_ltoa(-2147483648) : ok
+SDL_ltoa(0) : ok
+SDL_ultoa(4294967295, 16) : ok
+SDL_ultoa(10, 2) : ok
+SDL_lltoa() : ok
+SDL_ulltoa() : ok
+SDL_strtoll() : ok
+SDL_strtoull(16) : ok
+SDL_strtod() : ok
+SDL_sscanf(), 47 lectures, nombre de fausses : ok
+SDL_putenv() : ok
+SDL_getenv() : ok
+SDL_getenv(), absent : ok
+SDL_iconv_string(), UTF-8 vers UTF-16LE : ok
+SDL_iconv_string(), nom inconnu : ok
+SDL_iconv_string(), ISO-8859-1 vers UTF-8 : ok
+SDL_iconv_string(), UTF-8 vers ASCII : ok
+SDL_iconv_string(), UTF-8 vers UCS-4 : emoji, russe, thai : ok
+  codes plus longs qu'il ne faut : ok
+SDL_iconv_string(), UCS-2 vers UTF-8 : ok
+SDL_ReadLE64(), SDL_WriteBE32()..., 8 adresses : ok
+SDL_GetAppState() : ok
+SDL_WaitEvent() : ok
+  evenement : ok
+  recu entre 90 et 150 ms apres : ok
+SDL_WaitEvent(NULL) : ok
+  l'evenement attend toujours : ok
+SDL_EventState(SDL_USEREVENT, SDL_IGNORE) : ok
+SDL_EventState(SDL_USEREVENT, SDL_QUERY) : ok
+file pleine : evenements gardes : ok
+  relus dans l'ordre : ok
+SDL_GetKeyState() : ok
+SDL_GetEventFilter() : ok
+touches appuyees recues, relachees filtrees : ok
+  SDL_GetKeyState(), SDL_GetModState() : ok
+SDL_SetModState() : ok
+SDL_GetKeyName() : ok
+  touche inconnue : ok
+SDL_EnableKeyRepeat(300, 50) : ok
+SDL_GetKeyRepeat() : ok
+SDL_EnableKeyRepeat(-1, 50) refuse : ok
+SDL_NumJoysticks() : ok
+SDL_JoystickOpen(0) : ok
+SDL_JoystickName(0) : ok
+SDL_JoystickOpened(0) : ok
+fonctions sur une manette NULL : ok
+SDL_JoystickEventState(SDL_ENABLE) : ok
+SDL_CDNumDrives() : ok
+SDL_CDOpen(0) : ok
+SDL_CDPlay(NULL), SDL_CDStatus(NULL) : ok
+SDL_LoadObject() : ok
+SDL_GL_LoadLibrary() : ok
+SDL_GL_GetProcAddress() : ok
+SDL_GL_SetAttribute(), SDL_GL_GetAttribute() : ok
+SDL_SetVideoMode(SDL_OPENGL) : ok
+SDL_CreateThread() : ok
+SDL_ThreadID() : ok
+SDL_Error(SDL_ENOMEM) : ok
+SDL_ClearError() : ok
+SDL_WasInit() apres SDL_Quit() : ok
+  7 images 77869715, 0 fichiers lus, 0 taches
+  memoire : 212496 octets de code et de variables, 169969 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

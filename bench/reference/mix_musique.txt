@@ -1,6 +1,152 @@
+musique OGG chargee avant Mix_OpenAudio() : Mix_PlayMusic() : ok
+  Mix_PlayingMusic() : ok
 fondu de debut de 50 ms : niveau apres 0,8 s : ok
 fondu de fin d'une musique repetee : tampons plus forts que le precedent : ok
   puis Mix_PlayingMusic() : ok
+musique repetee, Mix_PlayingMusic() demande 200 fois : reponses 0 : ok
+musique jouee 3 fois, Mix_PlayingMusic() demande 70 fois : reponses 0 : ok
+  puis, une fois finie : ok
+pause : Mix_PausedMusic() : ok
+  niveau : ok
+  Mix_PlayingMusic() : ok
+  puis Mix_ResumeMusic(), toujours la premiere seconde : niveau : ok
+  2,5 s plus tard, quatrieme seconde : niveau : ok
+Mix_RewindMusic(), premiere seconde : niveau : ok
+Mix_FadingMusic(), sans fondu : ok
+Mix_GetMusicType(NULL), OGG : ok
+Mix_FadingMusic(), fondu de debut : ok
+Mix_GetMusicType(NULL), WAV : ok
+  une fois fini : ok
+Mix_FadingMusic(), fondu de fin : ok
+  une fois fini : ok
+Mix_GetMusicType(NULL), rien : ok
+Mix_GetMusicType(musique) : ok
+musique finie : appels de la fonction de Mix_HookMusicFinished() : ok
+fondu de fin fini : appels : ok
+Mix_HaltMusic() : appels, comme SDL_mixer 1.2.12 : ok
+musique lancee par la fonction de fin d'une autre : echantillons nuls de suite : ok
+  puis Mix_PlayingMusic() : ok
+WAV, carte retiree, 0 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+WAV, carte retiree, 1 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+WAV, carte retiree, -1 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+WAV, carte retiree, relancee par la fonction de fin : appels en une seconde : ok
+OGG, carte retiree, 0 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+OGG, carte retiree, 1 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+OGG, carte retiree, -1 repetitions : Mix_PlayingMusic() : ok
+  appels de la fonction de fin : ok
+  puis lectures : ok
+OGG, carte retiree, relancee par la fonction de fin : appels en une seconde : ok
+WAV, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+WAV, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+WAV, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+WAV, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD dont le titre est FORMULE 1, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD dont le titre est FORMULE 1, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD dont le titre est FORMULE 1, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+MOD dont le titre est FORMULE 1, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier inconnu, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier inconnu, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier inconnu, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier inconnu, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG coupe apres 1000 octets, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG coupe apres 1000 octets, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG coupe apres 1000 octets, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+OGG coupe apres 1000 octets, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier de 11 octets, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier de 11 octets, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier de 11 octets, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+fichier de 11 octets, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+en-tete WAV seul, Mix_LoadMUS_RW() : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+en-tete WAV seul, Mix_LoadMUSType_RW(MUS_NONE, 0) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+en-tete WAV seul, Mix_LoadMUSType_RW(MUS_NONE, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+en-tete WAV seul, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
+  fermetures du fichier : ok
+  octets perdus : ok
+  fichier cree : marches.wav 8937 octets 1b82e46f
+fichier OGG nomme marches.wav : type : ok
+Mix_LoadMUS(absent.ogg) : ok
+ROW|Mix_LoadMUS() et Mix_FreeMusic(), fichier OGG|1071897
+60 chargements : octets perdus : ok
 pause, fondu de fin, puis Mix_PlayMusic() : duree en ms : ok
 pause, fondu de fin, puis Mix_FreeMusic() : duree en ms : ok
 marches.ogg, premiere seconde : niveau : ok
@@ -11,6 +157,7 @@ musique relancee pendant la troisieme seconde : niveau du premier tampon : ok
 Mix_FadeInMusicPos(2.2) : niveau : ok
 fondu de debut de 50 ms, puis Mix_FadeOutMusic(500) : ok
   puis Mix_PlayingMusic() : ok
-  1 images 784ffd1f, son : 1920000 octets 8caff2c9, 4 fichiers lus, 2 taches
-  memoire : 435712 octets de code et de variables, 218205 reserves au plus, 0 a la fin en 0 blocs
+OGG de 30 tampons joue deux fois : echantillons nuls de suite : ok
+  1 images 784ffd1f, son : 7207200 octets 6efbf0e0, 66 fichiers lus, 4 taches
+  memoire : 607960 octets de code et de variables, 387071 reserves au plus, 0 a la fin en 0 blocs
   fin normale

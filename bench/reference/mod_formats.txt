@@ -1,0 +1,28 @@
+XM dont le dernier son est vide : ok
+XM a l'en-tete court, motifs du morceau : ok
+lignes de son troisieme motif : ok
+XM, la ligne du E60 sert aussi au motif suivant : ok
+XM, sauf apres un D : ok
+XM, sans E60 : ok
+XM, E60 sans retour : ok
+XM, le E60 d'un motif sert aussi au suivant : ok
+XM de ModPlug Tracker : ok
+MOD, le motif suivant commence au debut : ok
+S3M d'Impulse Tracker, son de 70000 octets : ok
+S3M fini par un motif : ok
+FAR, texte : ok
+ULT, texte : ok
+AMF 1.0, boucle du son : ok
+ROW|XM de 60 instruments, lectures|5427
+ROW|XM de 60 instruments, deplacements dans le fichier|118
+  fichier cree : essai.xm 20329 octets 63572596
+ROW|XM de 60 instruments, chargement depuis la carte|1728780
+IT a motif sans ligne : ok
+STX a 300 positions : ok
+ULT a 100 voies : ok
+OKT coupe, refuse 20 fois, octets perdus : ok
+OKT coupe : ok
+DSM aux effets inconnus : ok
+  0 images 00000000, son : 3948544 octets 24cdcc95, 1 fichiers lus, 2 taches
+  memoire : 529368 octets de code et de variables, 276265 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

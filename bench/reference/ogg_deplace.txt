@@ -1,0 +1,36 @@
+Ouverture : 17 lectures, 17408 octets, 50 deplacements du fichier pour dix
+Echantillons lus  ok
+Debit d'un quart de seconde : 126114 bits par seconde, moyenne 125932
+Debit : il n'est pas arrondi  ok
+Retour au debut  ok
+ROW|retour au debut|107784
+Retour au debut : 5 lectures, 5120 octets, 10 deplacements du fichier pour dix
+Retour au debut : son  ok
+ov_pcm_seek()  ok
+ov_pcm_seek_page()  ok
+ov_time_seek()  ok
+ov_time_seek_page()  ok
+ov_raw_seek()  ok
+Un deplacement au hasard : 19 lectures, 20252 octets, 21 deplacements du fichier pour dix
+ROW|un deplacement au hasard|1045611
+ov_open_buffer()  ok
+  son  ok
+  ov_pcm_seek(), puis son  ok
+  ov_seekable()  ok
+  ov_raw_total() : pas plus que le fichier  ok
+  ov_raw_seek(), puis ov_raw_tell()  ok
+  ov_serialnumber()  ok
+ov_open_buffer() d'un deuxieme fichier  ok
+  les deux sons, tour a tour  ok
+  le premier, apres la fermeture du deuxieme  ok
+ov_test()  ok
+ov_test_open()  ok
+  son  ok
+  vendor  ok
+  nombre de textes  ok
+  vorbis_comment_query() d'un texte absent  ok
+ov_test_callbacks() d'un autre fichier  ok
+ov_open_buffer() d'un autre fichier  ok
+  0 images 00000000, 2 fichiers lus, 0 taches
+  memoire : 564532 octets de code et de variables, 264256 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

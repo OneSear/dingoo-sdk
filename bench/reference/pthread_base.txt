@@ -14,9 +14,11 @@ pthread_mutex_trylock() d'un mutex pris : ok
 pthread_mutex_trylock() d'un mutex libre : ok
 pthread_mutex_unlock() : ok
 pthread_mutex_unlock() d'un mutex libre : ok
+200 mutex crees, pris, rendus et detruits : ok
+pthread_mutex_destroy() d'un mutex jamais utilise : ok
   fichier cree : efface.txt 1 octets fd0c5087
 remove() dans un thread : ok
   le fichier n'existe plus : ok
   0 images 00000000, 0 fichiers lus, 309 taches
-  memoire : 33412 octets de code et de variables, 68250 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 37980 octets de code et de variables, 68250 reserves au plus, 0 a la fin en 0 blocs
   fin normale

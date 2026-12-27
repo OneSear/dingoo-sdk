@@ -1,0 +1,41 @@
+U8 vers U8 : 128 conversions, somme 6dee9bba, ok
+U8 vers S8 : 128 conversions, somme 81038b8d, ok
+U8 vers U16LSB : 128 conversions, somme 28be3338, ok
+U8 vers S16LSB : 128 conversions, somme 5a62f338, ok
+U8 vers U16MSB : 128 conversions, somme bea7c48c, ok
+U8 vers S16MSB : 128 conversions, somme 7469688c, ok
+S8 vers U8 : 128 conversions, somme 130145ba, ok
+S8 vers S8 : 128 conversions, somme cb935e38, ok
+S8 vers U16LSB : 128 conversions, somme d0efbd38, ok
+S8 vers S16LSB : 128 conversions, somme 81c37638, ok
+S8 vers U16MSB : 128 conversions, somme 3a55480c, ok
+S8 vers S16MSB : 128 conversions, somme de76c30c, ok
+U16LSB vers U8 : 128 conversions, somme 307a0192, ok
+U16LSB vers S8 : 128 conversions, somme 842e2152, ok
+U16LSB vers U16LSB : 128 conversions, somme 5acc41d1, ok
+U16LSB vers S16LSB : 128 conversions, somme 825d3427, ok
+U16LSB vers U16MSB : 128 conversions, somme 741410f7, ok
+U16LSB vers S16MSB : 128 conversions, somme 796b0eb1, ok
+S16LSB vers U8 : 128 conversions, somme 842e2152, ok
+S16LSB vers S8 : 128 conversions, somme 307a0192, ok
+S16LSB vers U16LSB : 128 conversions, somme de757891, ok
+S16LSB vers S16LSB : 128 conversions, somme 64725d52, ok
+S16LSB vers U16MSB : 128 conversions, somme 7eb1fa37, ok
+S16LSB vers S16MSB : 128 conversions, somme a28dee6a, ok
+U16MSB vers U8 : 128 conversions, somme 0dd3967a, ok
+U16MSB vers S8 : 128 conversions, somme e2bf8a3a, ok
+U16MSB vers U16LSB : 128 conversions, somme d7c78ca1, ok
+U16MSB vers S16LSB : 128 conversions, somme 8e063fa4, ok
+U16MSB vers U16MSB : 128 conversions, somme 3e35e94f, ok
+U16MSB vers S16MSB : 128 conversions, somme 2ce6ba2c, ok
+S16MSB vers U8 : 128 conversions, somme e2bf8a3a, ok
+S16MSB vers S8 : 128 conversions, somme 0dd3967a, ok
+S16MSB vers U16LSB : 128 conversions, somme 31cdb5e1, ok
+S16MSB vers S16LSB : 128 conversions, somme 3d17d882, ok
+S16MSB vers U16MSB : 128 conversions, somme 14603e8f, ok
+S16MSB vers S16MSB : 128 conversions, somme f1f308c2, ok
+ROW|toutes ces conversions|9893296
+conversions qui demandent plus de place que le son avant et apres : 428
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 119064 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

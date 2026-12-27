@@ -16,6 +16,24 @@ fgl_enable(FGL_DEPTH_TEST) sans profondeur : refuse : ok
 fgl_clear() sans profondeur : ok
 fgl_viewport(10, 20, 200, 100) : le centre : ok
 2000 matrices et sommets au hasard : differences : ok
+fgl_matrix_transpose() : ok
+fgl_matrix_set() : ok
+fgl_matrix_mode_get() : ok
+fgl_ortho(), coin du plan proche : ok
+fgl_ortho(), coin du plan eloigne : ok
+fgl_ortho(), milieu : ok
+fgl_ortho_2d(0, 320, 0, 240), 320 points sur une diagonale : pixels faux : ok
+fgl_color_set/get_3ub(), _3uh() : ok
+fgl_color_halfblend() : ok
+fgl_depth_buffer_get() : ok
+fgl_clear_depth() : ok
+Decoupe : 1115 lignes, 897 images et 2921 triangles gardes sur 4000
+fgl_clip_line() : garder ou non : ok
+fgl_clip_line() : ou : ok
+fgl_clip_line_x(), _y(), _z() : ok
+fgl_clip_point() : ok
+fgl_clip_sprite() : ok
+fgl_clip_triangle() : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 411888 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 439400 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -3,7 +3,16 @@ MOD, EAx et EBx sur la ligne de la note : ok
 MOD, E1x et E2x sur la ligne de la note : ok
 MOD, 1xx jusqu'a la note la plus haute : ok
 MOD, 5xy continue le glissement de note : ok
+MOD, 1xx puis 2xx : ok
+MOD, 6xy continue le vibrato : ok
+  et baisse le volume : ok
+MOD, E41, vibrato en dents de scie : ok
+MOD, E42, vibrato carre : ok
 MOD, tremolo 7xy : ok
+MOD, tremolo 7xy d'une note faible : ok
+MOD, E72, tremolo carre : ok
+MOD, E60 et E62, boucle : ok
+MOD, EF1 ne fait rien : ok
 MOD, E9x garde le volume : ok
 MOD, EC0 : ok
 MOD, ED0 : ok
@@ -20,6 +29,13 @@ S3M, FFx et EEx sur la ligne de la note : ok
 S3M, Lxy continue le glissement de note : ok
 S3M, tremor Ixy : ok
 S3M, J00 repete le dernier arpege : ok
+S3M, Kxy continue le vibrato : ok
+  et baisse le volume : ok
+S3M, vibrato fin Uxy, quatre fois plus petit : ok
+S3M, tremolo Rxy d'une note faible : ok
+S3M, volume global Vxx : ok
+S3M, tempo T50 : duree d'un tick, et T10 refuse : ok
+S3M, SD2 : le volume attend avec la note : ok
 S3M, attente SEx : ok
 S3M, C10 va a la ligne 10 : ok
 S3M, la position 255 termine le morceau : ok
@@ -35,9 +51,26 @@ XM, fin de note avec un instrument : ok
 XM, tremor Txy : ok
 XM, Rxy : le volume : ok
 XM, tremolo 7xy : ok
+XM, 1xx et 2xx se souviennent chacun de leur valeur : ok
+XM, volume global Gxx et Hxy : ok
+XM, glissement du cote Pxy : ok
+XM, E50 et E5F, accord de la note : ok
+XM, ED2 : le volume attend avec la note : ok
 XM, E1x sur la ligne de la note, puis E10 : ok
 XM, reprise du morceau au deuxieme motif : ok
+sortie 16 bits sans signe, 1 voie(s) : valeurs fausses : ok
+sortie 8 bits avec signe, 1 voie(s) : valeurs fausses : ok
+sortie 8 bits sans signe, 1 voie(s) : valeurs fausses : ok
+sortie 16 bits sans signe, 2 voie(s) : valeurs fausses : ok
+sortie 8 bits avec signe, 2 voie(s) : valeurs fausses : ok
+sortie 8 bits sans signe, 2 voie(s) : valeurs fausses : ok
+XM, enveloppe du cote, son de 16 bits : ticks differents du son de 8 bits : ok
+  ticks ou les deux cotes different : ok
+Fin d'un son sans boucle, valeurs entendues apres lui, a toutes les frequences : ok
+XM, accord d'un son apres un arret pendant E50 : ok
+S3M, nom d'un instrument : ok
+MODFILE_GetEffect() et MODFILE_GetInstr() d'une case vide : ok
 MOD, E90 ne fait rien : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 190240 octets de code et de variables, 96014 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 240964 octets de code et de variables, 88501 reserves au plus, 0 a la fin en 0 blocs
   fin normale

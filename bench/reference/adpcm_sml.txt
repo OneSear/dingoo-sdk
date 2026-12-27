@@ -31,5 +31,5 @@ sox.wav,   meme duree : ok
 sox.wav,   paires de valeurs differentes : ok
 sox.wav,   du son est sorti : ok
   0 images 00000000, son : 891400 octets 842f849d, 2 fichiers lus, 2 taches
-  memoire : 456360 octets de code et de variables, 86538 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 459968 octets de code et de variables, 86538 reserves au plus, 0 a la fin en 0 blocs
   fin normale

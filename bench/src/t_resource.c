@@ -10,6 +10,7 @@ static const struct stored {
 	u32 size;
 } stored[] = {{"texte.txt", "Bonjour\nle monde", 16}, {"vide.txt", "", 0}, {"notes.v2.txt", "ok", 2}};
 static u32 opened, reads;
+int errno;
 static bool wrong;
 void* get_dl_handle(void) { return (void*)stored; }
 void* dl_res_open(void* dl, int a, const char* name, int b) {

@@ -81,5 +81,5 @@ fonctions marquees constructor : appelees avant main() : ok
   celles qui ont une priorite d'abord, la plus petite en premier : ok
 fonction marquee destructor : appelee a la fin
   0 images 00000000, 4 fichiers lus, 0 taches
-  memoire : 59620 octets de code et de variables, 2198 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 62876 octets de code et de variables, 2198 reserves au plus, 0 a la fin en 0 blocs
   fin normale

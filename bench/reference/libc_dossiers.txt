@@ -7,8 +7,52 @@ stat() d'un fichier : ok
 readdir() voit tout le dossier : ok
 readdir() trouve le fichier renomme : ok
 closedir() : ok
+stat() de ce qui n'existe pas : ok
+opendir() de ce qui n'existe pas : NULL : ok
+opendir() d'un fichier : NULL : ok
+chdir() vers ce qui n'existe pas : ok
+chdir() vers un fichier : ok
+mkdir() : ok
+   stat() y voit un dossier : ok
+mkdir() d'un dossier qui existe : ok
+opendir() d'un dossier vide : ok
+   readdir() n'y trouve rien : ok
+   un autre dossier ouvert en meme temps : ok
+stat() d'un chemin de 600 caracteres : refuse : ok
+chdir() vers un chemin de 600 caracteres : refuse : ok
+mkdir() d'un chemin de 600 caracteres : refuse : ok
+remove() d'un chemin de 300 caracteres : refuse : ok
+remove() de ce qui n'existe pas : ok
+rename() de ce qui n'existe pas : ok
+  fichier cree : partie.dat 8 octets 0c103118
+  fichier cree : partie.tmp 8 octets 1e0e9ea3
+rename() vers un fichier qui existe : ok
+   il est remplace : ok
+   l'ancien nom n'existe plus : ok
+   aucun autre fichier ne reste : ok
+rename() vers le meme nom : ok
+rename() vers le meme nom en majuscules : ok
+   le fichier est toujours la : ok
+  fichier cree : partie.tmp 8 octets 38c53c0e
+  fichier cree : partie.dat~0 5 octets 3926dba8
+rename() quand le nom provisoire est pris : ok
+   le fichier est remplace : ok
+   celui qui avait ce nom garde son contenu : ok
+  fichier cree : partie.tmp 8 octets 6ee2265f
+rename() quand le firmware refuse au dernier moment : ok
+   l'ancien fichier est toujours la : ok
+   le nouveau aussi : ok
+realpath("/x", NULL) donne un bloc de malloc() : ok
+getcwd() : ok
+getcwd() sans la place du dernier octet : ok
+getcwd() avec la place juste : ok
+chdir("..") : ok
+   getcwd() : ok
+chdir("..") depuis la racine de A: : l'autre lecteur : ok
+   getcwd() : ok
 chdir("a:") : ok
 getcwd() : ok
-  0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 31304 octets de code et de variables, 2736 reserves au plus, 0 a la fin en 0 blocs
+getcwd(NULL, 0) donne un bloc de malloc() : ok
+  0 images 00000000, 6 fichiers lus, 0 taches
+  memoire : 40776 octets de code et de variables, 11205 reserves au plus, 0 a la fin en 0 blocs
   fin normale

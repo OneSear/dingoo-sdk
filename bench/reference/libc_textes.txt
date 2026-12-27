@@ -1,0 +1,51 @@
+isalnum() : ok
+isalpha() : ok
+iscntrl() : ok
+isdigit() : ok
+isgraph() : ok
+islower() : ok
+isprint() : ok
+ispunct() : ok
+isspace() : ok
+isupper() : ok
+isxdigit() : ok
+toupper() : ok
+tolower() : ok
+isbdigit(), isodigit(), isascii(), toascii() : ok
+47 lectures de sscanf() : ok
+sscanf("%Lf") : ok
+strtok() : ok
+strtoul() : ok
+strtoul(), trop grand : ok
+strtol(), trop petit : ok
+strtol(), rien a lire : ok
+atoll() : ok
+strtoll() : ok
+strtoll(), trop grand, trop petit : ok
+strtoll(), le plus petit : ok
+strtoull() : ok
+strtoull(), trop grand, base refusee : ok
+div(), ldiv(), labs() : ok
+asprintf() : ok
+vasprintf(), 301 caracteres : ok
+valloc() : ok
+memoire rendue : ok
+  fichier cree : texte.txt 19 octets 0a58f8b4
+getc() : ok
+ferror(), rien : ok
+gets() : ok
+fcntl(F_GETFL) : ok
+fcntl(F_SETFL) : ok
+   sans O_APPEND, choisi a l'ouverture : refuse : ok
+fcntl(F_DUPFD) : refuse : ok
+isatty() : non : ok
+fcntl() d'un fichier ferme : ok
+setlocale() : ok
+localeconv() : ok
+ROW|sscanf(), quatre entiers|1183
+ROW|sscanf(), un nom et un nombre|803
+ROW|sscanf(), une couleur en hexadecimal|475
+ROW|sscanf(), deux nombres a virgule|1221
+  0 images 00000000, 3 fichiers lus, 0 taches
+  memoire : 57956 octets de code et de variables, 5801 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

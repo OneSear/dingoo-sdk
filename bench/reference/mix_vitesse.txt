@@ -1,23 +1,23 @@
-ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056213
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1045654
 modplay, 4 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2635298
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2666759
 modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4123882
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4066308
 modplay, 16 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9094901
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9198303
 modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371948
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4365998
 modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9559813
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9703924
 modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
-ROW|1500 echantillons de 16 bits, mono vers stereo|15798
+ROW|1500 echantillons de 16 bits, mono vers stereo|7367
 1500 echantillons de 16 bits, mono vers stereo : ok
-ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|32348
+ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|27638
 1500 echantillons de 16 bits, mono vers stereo et 2 fois plus : ok
-ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16149
+ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16164
 1500 echantillons de 16 bits, stereo vers 2 fois plus : ok
-ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|104309
+ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|91595
 1500 echantillons de 8 bits, mono vers stereo et 4 fois plus : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 253948 octets de code et de variables, 52656 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 256224 octets de code et de variables, 26217 reserves au plus, 0 a la fin en 0 blocs
   fin normale

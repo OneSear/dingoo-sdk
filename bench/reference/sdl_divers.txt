@@ -12,10 +12,10 @@ points de la fleche cachee, 16 bits : ok
 points de la fleche demandee, 32 bits : ok
 SDL_FillRect() avec une zone de decoupe vide, octets modifies : ok
 SDL_SoftStretch(), points faux : ok
-ROW|SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits|281577
-ROW|SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits|387551
-ROW|SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits|376233
-ROW|SDL_SoftStretch(), 240 x 160 -> 320 x 240, 16 bits|314148
+ROW|SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits|282596
+ROW|SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits|387899
+ROW|SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits|377553
+ROW|SDL_SoftStretch(), 240 x 160 -> 320 x 240, 16 bits|315184
 SDL_ReadBE64(), mot bas : ok
 SDL_ReadBE64(), mot haut : ok
 SDL_strlcpy() et SDL_strlcat() en C++ : ok
@@ -24,6 +24,7 @@ touches dont le code unicode est faux : ok
 SDL_SetTimer(), resultat : ok
 SDL_SetTimer(20, ...), appels en 400 ms avec SDL_Delay() : ok
 SDL_SetTimer(20, ...), appels en 400 ms avec SDL_PollEvent() : ok
+ROW|SDL_PollEvent(), rien ne se passe, moyenne de 100|6691
 SDL_SetTimer(0, NULL), appels ensuite : ok
 SDL_AddTimer(50, ...), appels en 500 ms : ok
 SDL_AddTimer(100, ...), appels en 500 ms : ok
@@ -32,5 +33,5 @@ SDL_PushEvent() dans une minuterie, evenements recus : ok
 SDL_RemoveTimer(), appels ensuite : ok
   et de l'autre minuterie : ok
   14 images abdcf7c2, 0 fichiers lus, 0 taches
-  memoire : 166264 octets de code et de variables, 1031023 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 172944 octets de code et de variables, 1038002 reserves au plus, 0 a la fin en 0 blocs
   fin normale

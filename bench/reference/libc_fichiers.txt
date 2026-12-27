@@ -35,8 +35,8 @@ opendir() d'un chemin de 300 caracteres : refuse : ok
 open() d'un chemin de 300 caracteres : refuse : ok
 printf() sans fichier : nombre de caracteres rendu : ok
 freopen(stdout) : ok
-printf(), puts() et putchar() : dans le fichier apres fflush() : ok
   fflush() ne fait pas ecrire tous les disques : ok
+printf(), puts() et putchar() : au firmware apres fflush() : ok
   fichier cree : sortie.txt 17 octets 50e68d3f
 fclose(stdout) : ok
   printf() ensuite : nulle part, sans plantage : ok
@@ -53,7 +53,22 @@ freopen() d'un fichier ouvert : ok
   fichier cree : b.txt 4 octets a210a877
   ce qui etait ecrit avant reste dans le premier : ok
   la suite va dans le second : ok
+  fichier cree : a.txt 7 octets 53142120
+freopen() du meme fichier : ce qui y etait ecrit se lit : ok
+  fichier cree : a.txt 3 octets be1a5448
+  puis en ecriture : le fichier repart de zero : ok
 freopen() d'un fichier qui n'existe pas, en lecture : ok
+fopen() d'un fichier qui n'existe pas, en lecture : ok
+  fichier cree : d.txt 0 octets 811c9dc5
+fseek(-1, SEEK_SET) : ok
+fseek(-5, SEEK_CUR) depuis 4 : ok
+fseek(-11, SEEK_END) d'un fichier de 10 octets : ok
+  la lecture reprend au meme endroit : ok
+fseek(-5, SEEK_CUR) depuis 5, octets lus en avance : ok
+fseek(-6, SEEK_CUR) depuis 1, octets lus en avance : ok
+fseek(-10, SEEK_END) : ok
+  fichier cree : d.txt 10 octets f9808ff2
+lseek(), read(), write() et close() d'un numero faux : EBADF : ok
 fileno() d'un fichier de fopen() : un numero : ok
   le meme a chaque appel : ok
 fstat(fileno(f)) : ok
@@ -64,11 +79,11 @@ fsync(fileno(f)) : ok
   apres fclose(), le numero n'est plus celui d'un fichier : ok
   et il ressert pour le fichier suivant : ok
 fileno(stdout), qui n'est pas un fichier : ok
-ROW|4096 x fputc()|449218
+ROW|4096 x fputc()|424689
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|360197
+ROW|500 x fprintf()|355032
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok
@@ -98,6 +113,6 @@ fmemopen("a") : contenu : ok
 open() reprend la place rendue par fdopen() et fclose() : ok
 10 fichiers ouverts a la fois avec open() : ok
   fichier cree : erreurs2.txt 6 octets a100a12f
-  0 images 00000000, 66 fichiers lus, 0 taches
-  memoire : 42832 octets de code et de variables, 7670 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, 69 fichiers lus, 0 taches
+  memoire : 48240 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
   fin normale

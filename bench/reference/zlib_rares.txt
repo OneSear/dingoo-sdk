@@ -1,0 +1,40 @@
+fichier .gz avec tous ses champs : ok
+inflateGetHeader(), 41 decoupages : octets ecrits apres la place : ok
+  champs, et donnees : ok
+inflateGetHeader() d'un flux zlib : done : ok
+deflateSetDictionary() : plus court : ok
+inflate() sans le dictionnaire : ok
+  sa somme : ok
+inflateSetDictionary(), mauvais dictionnaire : ok
+inflateSetDictionary() : ok
+  donnees : ok
+inflateSetDictionary() sans en-tete : ok
+  donnees : ok
+deflateCopy(), 11 endroits : flux differents : ok
+inflateCopy(), 11 endroits : donnees fausses : ok
+inflateSync() apres des donnees abimees, 12 decoupages : erreurs : ok
+inflateSync(), debut de la marque deja lu avec 0 a 7 bits de reste : erreurs : ok
+inflateSyncPoint(NULL) : ok
+deflatePrime() : ok
+  premiers bits : ok
+inflatePrime() : donnees : ok
+deflateTune() : ok
+  donnees : ok
+crc32_combine(), adler32_combine() : sommes fausses : ok
+zlibVersion() : ok
+zError(Z_DATA_ERROR) : ok
+zlibCompileFlags() : tailles de uInt, uLong, voidpf et z_off_t : ok
+deflateBound(), 252 reglages : trop petit : ok
+memoire refusee a chaque demande : erreurs de inflate() : ok
+  blocs perdus : ok
+codes qui remplissent la table des longueurs : inflate() : ok
+  donnees : ok
+codes qui remplissent la table des distances : inflate() : ok
+  donnees : ok
+fenetre prise dans l'en-tete, 8 cas : erreurs : ok
+en-tetes de 64 Ko a 8 Mo : acceptes : ok
+vidange dans une sortie de 7 a 12 octets, 648 cas : sans fin : ok
+  donnees fausses : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 207228 octets de code et de variables, 537526 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

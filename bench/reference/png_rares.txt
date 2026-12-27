@@ -1,0 +1,40 @@
+palette transparente en gris, octets par ligne : 16  ok
+palette transparente en gris, octets ecrits apres : 0  ok
+palette transparente en gris, valeurs fausses : 0  ok
+palette transparente en couleurs, octets par ligne : 32  ok
+palette transparente en couleurs, octets ecrits apres : 0  ok
+palette transparente en couleurs, valeurs fausses : 0  ok
+palette en gris, octets par ligne : 8  ok
+palette en gris, octets ecrits apres : 0  ok
+palette en gris, valeurs fausses : 0  ok
+palette en couleurs, octets par ligne : 24  ok
+palette en couleurs, octets ecrits apres : 0  ok
+palette en couleurs, valeurs fausses : 0  ok
+palette en couleurs de 5, 6 et 5 bits, octets par ligne : 24  ok
+palette en couleurs de 5, 6 et 5 bits, octets ecrits apres : 0  ok
+palette en couleurs de 5, 6 et 5 bits, valeurs fausses : 0  ok
+la meme avec transparence, octets par ligne : 32  ok
+la meme avec transparence, octets ecrits apres : 0  ok
+la meme avec transparence, valeurs fausses : 0  ok
+couleurs de 5, 6 et 5 bits dans la palette : 1  ok
+couleurs d'une image de 1 bit qui en donne 256 : 2  ok
+date juste : 1  ok
+date avec un mois 0 : 0  ok
+mois 0 ecrit avec un nom de mois : 1  ok
+image avec 17 octets pour 8 nombres, octets par ligne : 8  ok
+image avec 17 octets pour 8 nombres, octets ecrits apres : 0  ok
+image avec 17 octets pour 8 nombres, valeurs fausses : 0  ok
+blocs de memoire restants : 0  ok
+ecriture de 16 couleurs en 4 bits : 1  ok
+ecriture de 17 couleurs en 4 bits : 0  ok
+ecriture d'un texte dont le titre n'est que des espaces : 1  ok
+octets changes avant un bloc de memoire : 0  ok
+blocs de memoire restants : 0  ok
+un texte apres les avoir tous liberes : 1  ok
+la memoire a manque : 1  ok
+textes lus ensuite : 11  ok
+textes justes : 11  ok
+blocs de memoire restants : 0  ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 200248 octets de code et de variables, 280035 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

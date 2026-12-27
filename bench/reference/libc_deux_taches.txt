@@ -6,6 +6,7 @@ interruption a chaque instruction : lignes justes : 9576 sur 9576 et 5216 sur 52
   fichier cree : b.txt 1 octets e70c2de5
 deux fopen() a la fois : fichiers connus : 2500 fois sur 2500 : ok
 deux open() a la fois : fichiers ecrits et fermes : 5000 fois sur 5000 : ok
-  0 images 00000000, 25002 fichiers lus, 4 taches
-  memoire : 77568 octets de code et de variables, 3222 reserves au plus, 0 a la fin en 0 blocs
+malloc() et free() dans les deux : octets abimes : 0, plus de 10 000 interruptions : ok
+  0 images 00000000, 25002 fichiers lus, 5 taches
+  memoire : 84512 octets de code et de variables, 53401 reserves au plus, 0 a la fin en 0 blocs
   fin normale

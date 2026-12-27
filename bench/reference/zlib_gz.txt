@@ -1,0 +1,163 @@
+  fichier cree : essai.gz 0 octets 811c9dc5
+  fichier cree : essai.gz 6345 octets 8f66a595
+ROW|ecriture de 100 000 octets par 3000|14837626
+relu par 1 : ok
+relu par 700 : ok
+relu d'un coup : ok
+ROW|lecture de 100 000 octets d'un coup|1919197
+positions dans le fichier compresse :
+   40 positions au hasard : ok
+   retour au debut, puis octet par octet : ok
+   10 octets demandes juste avant la fin : ok
+   gzeof() : pas encore, rien ne manque : ok
+   lecture suivante : ok
+   gzeof() : ok
+   gzeof() apres un retour en arriere : ok
+   gzgetc() : ok
+   gzseek() avant le debut : refuse : ok
+   gzclose() : ok
+  fichier cree : brut.bin 100000 octets 2bc68a98
+fichier non compresse, relu par 700 : ok
+positions dans un fichier non compresse :
+   40 positions au hasard : ok
+   retour au debut, puis octet par octet : ok
+   10 octets demandes juste avant la fin : ok
+   gzeof() : pas encore, rien ne manque : ok
+   lecture suivante : ok
+   gzeof() : ok
+   gzeof() apres un retour en arriere : ok
+   gzgetc() : ok
+   gzseek() avant le debut : refuse : ok
+   gzclose() : ok
+  fichier cree : suite.gz 2390 octets 8a89ee6c
+  fichier cree : suite.gz 7885 octets 726d1f1b
+fichier en deux parties : ok
+gzputs() : ok
+gzprintf() : ok
+gzputc() : ok
+gzflush() : ok
+  fichier cree : texte.gz 69 octets 26545b6a
+gzgets(), premiere ligne : ok
+gzgets(), seconde ligne : ok
+gzgets(), 5 caracteres au plus : ok
+gzgets(), fin : ok
+gzgets(), apres la fin : ok
+  fichier cree : milieu.bin 6 octets 029b04da
+  fichier cree : milieu.bin 296 octets f64f0776
+gzdopen(), ecriture : ok
+gzdopen(), lecture apres 6 octets : ok
+gzrewind() : revient apres ces 6 octets : ok
+gzungetc() juste apres gzopen() : ok
+   lu ensuite : ok
+gzdirect() juste apres gzopen() : ok
+gzgetc(), tout le fichier : ok
+   gzungetc() a la fin : ok
+  fichier cree : petit.gz 333 octets 6235a7be
+  fichier cree : petit.gz 448 octets d60915ed
+  fichier cree : petit.gz 1511 octets 478a109b
+  fichier cree : petit.gz 1642 octets 93c37745
+  fichier cree : petit.gz 302 octets b9e85c75
+  fichier cree : petit.gz 447 octets 44b0d43f
+  fichier cree : petit.gz 1393 octets 8fe01785
+  fichier cree : petit.gz 1776 octets e9530c35
+  fichier cree : petit.gz 311 octets 10972bbe
+  fichier cree : petit.gz 449 octets 0891ef7f
+  fichier cree : petit.gz 1415 octets 8e1f0d96
+  fichier cree : petit.gz 1713 octets e1ab1624
+  fichier cree : petit.gz 315 octets 2ad27bf5
+  fichier cree : petit.gz 432 octets 5b897e9c
+  fichier cree : petit.gz 1408 octets d21bfb8a
+  fichier cree : petit.gz 1788 octets c455a295
+  fichier cree : petit.gz 300 octets 0e702e04
+  fichier cree : petit.gz 447 octets ac9ed4c8
+  fichier cree : petit.gz 1536 octets 2bf17409
+  fichier cree : petit.gz 1820 octets 97b7f672
+  fichier cree : petit.gz 337 octets ed4a08ad
+  fichier cree : petit.gz 429 octets 3515236b
+  fichier cree : petit.gz 1716 octets c2180c63
+  fichier cree : petit.gz 1634 octets a6b7b207
+  fichier cree : petit.gz 336 octets a62f3c81
+  fichier cree : petit.gz 425 octets 3f52a69a
+  fichier cree : petit.gz 1457 octets 6fc7d069
+  fichier cree : petit.gz 1691 octets 59dbdc5b
+  fichier cree : petit.gz 315 octets 3362f904
+  fichier cree : petit.gz 396 octets 5d8a023d
+  fichier cree : petit.gz 1243 octets d82eedf0
+  fichier cree : petit.gz 1708 octets b796dce8
+  fichier cree : petit.gz 312 octets bb77b615
+  fichier cree : petit.gz 392 octets dd8f47c8
+  fichier cree : petit.gz 1279 octets 6291349f
+  fichier cree : petit.gz 1567 octets bc3d9724
+  fichier cree : petit.gz 330 octets 5f69e85a
+  fichier cree : petit.gz 377 octets 8d098584
+  fichier cree : petit.gz 1368 octets e805b04c
+  fichier cree : petit.gz 1771 octets 47694994
+tampon de 1 a 8192 octets, 4 sortes de vidange : ok
+  fichier cree : fini.gz 135 octets 417675cb
+gzflush(Z_FINISH) puis gzclose() : octets de trop : ok
+gzoffset() d'un fichier ouvert pour y ajouter : ok
+  fichier cree : fini.gz 156 octets c14ada29
+   octet ajoute : ok
+  fichier cree : zeros.gz 45 octets 0717e5e1
+gzseek() avant la premiere ecriture : ok
+  fichier cree : vide.gz 26 octets 2afcd5e6
+  fichier cree : vide.gz 46 octets 76e73fa2
+  fichier cree : vide.gz 66 octets 1ebbcb56
+  fichier cree : vide.gz 86 octets 137f6df2
+  fichier cree : vide.gz 111 octets 50062fad
+gzgets() a travers trois parties vides : ok
+  fichier cree : coupe.gz 60 octets d2b945f5
+fichier coupe : octets rendus : ok
+   gzclose() : ok
+  fichier cree : memoire.gz 0 octets 811c9dc5
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
+memoire presque pleine : ecritures reussies : ok
+   gzclose() d'accord avec gzwrite() : ok
+fichier absent : ok
+  fichier cree : coupe.gz 3172 octets d0915720
+fichier coupe : le debut est bon : ok
+   puis une erreur : ok
+  fichier cree : abime.gz 6345 octets b6361fcd
+fichier abime : erreur : ok
+memoire rendue : ok
+ROW|gzgetc(), 100 000 octets|3601629
+ROW|compress2(), niveau 1|4703422
+8386 octets
+ROW|   uncompress()|1411406
+   contenu : ok
+   place trop petite : ok
+   donnees coupees : ok
+ROW|compress2(), niveau 6|14087466
+6333 octets
+ROW|   uncompress()|1347873
+   contenu : ok
+   place trop petite : ok
+   donnees coupees : ok
+ROW|compress2(), niveau 9|18068329
+6181 octets
+ROW|   uncompress()|1345247
+   contenu : ok
+   place trop petite : ok
+   donnees coupees : ok
+ROW|compress2(), niveau 0|1981433
+100021 octets
+ROW|   uncompress()|925763
+   contenu : ok
+   place trop petite : ok
+   donnees coupees : ok
+memoire rendue : ok
+  0 images 00000000, 121 fichiers lus, 0 taches
+  memoire : 413204 octets de code et de variables, 15697993 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
