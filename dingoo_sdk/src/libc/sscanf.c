@@ -4,6 +4,10 @@
 #include <stdarg.h>
 #include <stdbool.h>
 
+// <stdbool.h> no longer gives these names, which many sources define themselves.
+#define TRUE  true
+#define FALSE false
+
 #define isupperhex(X)   (((X) >= 'A') && ((X) <= 'F'))
 #define islowerhex(X)   (((X) >= 'a') && ((X) <= 'f'))
 

@@ -16,11 +16,6 @@ extern "C"
 
 #define __bool_true_false_are_defined (defined(true) && defined(false))
 
-// Non-Standard
-typedef bool bool_t;
-#define TRUE true
-#define FALSE false
-
 #ifdef __cplusplus
 }
 #endif
