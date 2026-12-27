@@ -94,16 +94,24 @@ extern volatile uint32_t*         const cpm_i2scdr;
 
 
 extern cpm_freq  cpm_freq_get();
-// Sets the core, system, memory, peripheral and LCD device clocks. The core runs at the frequency of the PLL. The settings of
-// the memory (emc.h) don't follow, unlike with cpu_clock_set().
+// Sets the core, system, memory and peripheral clocks to the ones asked for, and the clocks of the LCD device, of its pixels and
+// of the memory card to these ones or a bit less. The pixels and the memory card keep their speed if theirs is 0. The core runs
+// at the frequency of the PLL. The settings of the memory (emc.h) don't follow, unlike with cpu_clock_set().
 extern bool      cpm_freq_set(cpm_freq inFreq);
 extern bool      cpm_freq_dump(const char* inPath);
 
+// Smallest divider which brings inSource down to inFreq or less.
+extern uintptr_t cpm_div_calc(uintptr_t inSource, uintptr_t inFreq);
+
 // The settings of the PLL are the values of its register, ie. a frequency of EXCLK_FREQ * (M + 2) / (N + 2), divided by
-// 1, 2, 2 or 4 when D is 0, 1, 2 or 3.
+// 1, 2, 2 or 4 when D is 0, 1, 2 or 3. cpm_pll_freq_set() only changes the PLL: the clocks which come from it follow, the one of
+// the memory card included.
 extern uintptr_t cpm_pll_freq_get();
 extern bool      cpm_pll_freq_calc(uintptr_t inFreq, uintptr_t* outM, uintptr_t* outN, uintptr_t* outDiv);
 extern bool      cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD);
+
+// Changes the PLL at the same time as the dividers of the main clocks, of the pixels (1 to 2048) and of the memory card (1 to 32).
+extern void      cpm_clocks_set(cpm_clk_ctrl_reg inClkCtrl, uintptr_t inPixelDiv, uintptr_t inMSCDiv, uintptr_t inM, uintptr_t inN, uintptr_t inD);
 
 extern bool      cpm_pll_ctrl_dump(const char* inPath);
 

@@ -20,9 +20,16 @@
 
 
 
+// The memory card can't take more than 25 MHz.
+#define MSC_FREQ_MAX 25000000
+
 // Settings of the memory found at the first change of clock, ie. those of the firmware, and the memory clock they are for.
 static emc_sdram_timings _cpu_sdram_timings;
 static uintptr_t         _cpu_sdram_freq = 0;
+
+// Clocks of the memory card and of the pixels found at the same time. None of the other core clocks may exceed them.
+static uintptr_t         _cpu_msc_freq   = 0;
+static uintptr_t         _cpu_pixel_freq = 0;
 
 // Number of cycles which last as long at inFreq as inCycles do with the settings of the firmware, rounded up but no higher
 // than inMax, the most that the memory controller can wait.
@@ -53,6 +60,8 @@ bool cpu_clock_set(uintptr_t inCore) {
 	if(_cpu_sdram_freq == 0) {
 		_cpu_sdram_timings = emc_sdram_timings_get();
 		_cpu_sdram_freq    = tempFreq.mclk;
+		_cpu_msc_freq      = min(tempFreq.mscclk, MSC_FREQ_MAX);
+		_cpu_pixel_freq    = tempFreq.lpclk;
 	}
 
 	emc_sdram_timings tempTimings;
@@ -91,7 +100,6 @@ bool cpu_clock_set(uintptr_t inCore) {
 
 	cpm_clk_ctrl_reg tempClkCtrl;
 	tempClkCtrl.mask = cpm_cpccr->mask;
-	uint32_t tempCE = tempClkCtrl.ce;
 
 	tempClkCtrl.cdiv = 0;
 	tempClkCtrl.mdiv = tempMemDiv;
@@ -99,33 +107,20 @@ bool cpu_clock_set(uintptr_t inCore) {
 	tempClkCtrl.pdiv = tempPDiv;
 
 	// Set LCD device clock to bus clock, or to less if it is above the limit of 150 MHz.
-	uintptr_t tempSource  = (inCore >> (1 - tempClkCtrl.pcs));
-	uintptr_t tempLCDFreq = min(tempMemFreq, 150000000);
-	uintptr_t tempLCDDiv;
-	for(tempLCDDiv = 1; (tempLCDDiv < 32) && ((tempSource / tempLCDDiv) > tempLCDFreq); tempLCDDiv++);
+	uintptr_t tempSource = (inCore >> (1 - tempClkCtrl.pcs));
+	uintptr_t tempLCDDiv = min(cpm_div_calc(tempSource, min(tempMemFreq, 150000000)), 32);
 	tempClkCtrl.ldiv = (tempLCDDiv - 1);
 
-	// Set MSC device clock as close to 28 MHz as possible.
-	uintptr_t tempMSCDiv = max(((tempSource + 14000000) / 28000000), 1);
+	// The pixels and the memory card keep their speed, or run a bit slower. The LCD device clock has to be 3 times as fast as the
+	// one of the pixels.
+	uintptr_t tempPixelDiv = min(cpm_div_calc(tempSource, _cpu_pixel_freq), 2048);
+	tempPixelDiv = max(tempPixelDiv, (tempLCDDiv * 3));
+	uintptr_t tempMSCDiv   = min(cpm_div_calc(tempSource, _cpu_msc_freq), 32);
 
 	if(tempMemClockUp)
 		emc_sdram_timings_set(tempTimings);
 
-	// The LCD and the MSC must be stopped while their dividers change.
-	uint32_t tempClkGate = cpm_clkgr->mask;
-	cpm_clkgr->mask = (tempClkGate | CPM_CLKGR_MSC | CPM_CLKGR_LCD);
-
-	// All the dividers change along with the PLL, or at once if it keeps its frequency.
-	tempClkCtrl.ce = (tempFreq.pll == inCore);
-	cpm_cpccr->mask = tempClkCtrl.mask;
-	*cpm_msccdr = (tempMSCDiv - 1);
-
-	cpm_pll_freq_set(tempM, tempN, tempD);
-
-	tempClkCtrl.ce = tempCE;
-	cpm_cpccr->mask = tempClkCtrl.mask;
-
-	cpm_clkgr->mask = tempClkGate;
+	cpm_clocks_set(tempClkCtrl, tempPixelDiv, tempMSCDiv, tempM, tempN, tempD);
 
 	if(!tempMemClockUp)
 		emc_sdram_timings_set(tempTimings);

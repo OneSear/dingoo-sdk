@@ -27,14 +27,16 @@ static u32 pll(void) {
 	static const u8 shift[4] = {0, 1, 1, 2};
 	return REG_CPM_CPPCR & 1 << 8 ? pll_raw() >> shift[FIELD(REG_CPM_CPPCR, 16, 2)] : EXCLK_FREQ;
 }
-/* Réglages vraisemblables du firmware : 336 MHz, mémoire au tiers, LCD à 112 MHz, carte SD à 28 MHz, et délais arrondis au
- * cycle supérieur pour une mémoire de 133 MHz (tRAS 45 ns, tRCD et tRP 20, tWR 7, tRC 65) */
+/* Réglages vraisemblables du firmware : 336 MHz, mémoire au tiers, carte SD à 24 MHz, pixels à 16,8 MHz, et délais arrondis au
+ * cycle supérieur pour une mémoire de 133 MHz (tRAS 45 ns, tRCD et tRP 20, tWR 7, tRC 65). On ne sait pas si les horloges du
+ * LCD et de la carte partent de toute la fréquence de la PLL ou de la moitié (bit PCS) : les deux cas sont essayés. */
+static u32 pcs = 1;
 static void firmware(void) {
 	REG_CPM_CPPCR = 54u << 23 | 0 << 18 | 0 << 16 | 1 << 10 | 1 << 8 | 0x20;
-	REG_CPM_CPCCR = 1 << 30 | 1 << 21 | 2 << 16 | 2 << 12 | 2 << 8 | 2 << 4;
+	REG_CPM_CPCCR = 1 << 30 | pcs << 21 | (pcs ? 2 : 1) << 16 | 2 << 12 | 2 << 8 | 2 << 4;
 	REG_CPM_CLKGR = 0x4a10;
-	REG_CPM_LPCDR = 19;
-	REG_CPM_MSCCDR = 11;
+	REG_CPM_LPCDR = pcs ? 19 : 9;
+	REG_CPM_MSCCDR = pcs ? 13 : 6;
 	REG_CPM_I2SCDR = 0;
 	REG_EMC_DMCR = 1 << 26 | 1 << 24 | 2 << 20 | 1 << 19 | 1 << 17 | 2 << 13 | 2 << 11 | 2 << 8 | 0 << 5 | 4 << 2 | 1;
 	REG_EMC_RTCSR = 3;
@@ -42,11 +44,21 @@ static void firmware(void) {
 	REG_EMC_RTCNT = 0;
 }
 
-static u32 clock_gate, clock_dmcr; /* registres au moment où la PLL vient de changer */
-void detect_clock(void) {
-	clock_gate = REG_CPM_CLKGR;
-	clock_dmcr = REG_EMC_DMCR;
+static u32 masked; /* interruptions coupées */
+u32 OSCPUSaveSR(void) {
+	u32 old = masked;
+	masked = 1;
+	return old;
 }
+void OSCPURestoreSR(u32 old) { masked = old; }
+static u32 detected; /* le firmware connaît la nouvelle fréquence */
+void detect_clock(void) { detected = REG_CPM_CPPCR; }
+/* État au moment où la PLL change */
+static u32 change[3][2] = {{CPM_CLKGR}, {EMC_DMCR}, {(u32)&masked}};
+#define CLOCK_GATE (change[0][1])
+#define CLOCK_DMCR (change[1][1])
+#define CLOCK_MASK (change[2][1])
+#define STOPPED    (CPM_CLKGR_LCD | CPM_CLKGR_MSC)
 
 static void t_pll(void) {
 	u32 f, accepted = 0, wrong = 0, range = 0;
@@ -96,16 +108,18 @@ static void t_freq(void) {
 }
 
 static void t_freq_set(void) {
-	u32 h, m, p, mhz, good = 0, accepted = 0, right = 0, wrong = 0;
+	u32 h, m, p, mhz, good = 0, accepted = 0, right = 0, wrong = 0, card = 0;
 	for(mhz = 100; mhz <= 500; mhz += 100)
 		for(h = 0; h < 10; h++)
 			for(m = 0; m < 10; m++)
 				for(p = 0; p < 10; p++) {
 					u32 dh = divider[h], dm = divider[m], dp = divider[p], core = mhz * MHZ;
 					bool valid = dh < 24 && (dm == dh || dm == 2 * dh) && dp % dh == 0 && dp % dm == 0, r;
-					cpm_freq f, g;
+					cpm_freq f, g, old;
 					firmware();
-					f = cpm_freq_get();
+					f = old = cpm_freq_get();
+					if(p & 1)
+						f.lpclk = f.mscclk = 0; /* garder leur vitesse */
 					f.cclk = f.pll = core;
 					f.hclk = core / dh;
 					f.mclk = core / dm;
@@ -120,11 +134,15 @@ static void t_freq_set(void) {
 					accepted += r;
 					g = cpm_freq_get();
 					right += pll() == core && g.cclk == core && g.hclk == f.hclk && g.mclk == f.mclk && g.pclk == f.pclk &&
-					         g.ldclk <= 60 * MHZ && REG_CPM_CLKGR == 0x4a10 && clock_gate & CPM_CLKGR_LCD;
+					         g.ldclk <= 60 * MHZ && REG_CPM_CLKGR == 0x4a10 && CLOCK_GATE & CPM_CLKGR_LCD;
+					card += g.mscclk <= old.mscclk && g.mscclk >= old.mscclk * 5 / 6 && g.lpclk <= old.lpclk &&
+					        g.lpclk >= old.lpclk * 5 / 6 && (CLOCK_GATE & STOPPED) == STOPPED && CLOCK_MASK && !masked &&
+					        detected == REG_CPM_CPPCR;
 				}
 	line("cpm_freq_set(), reglages permis par le manuel", good);
 	line("   acceptes", accepted);
 	line("   justes", right);
+	line("   qui gardent la vitesse de la carte SD et des pixels", card);
 	line("   reglages interdits acceptes", wrong);
 }
 
@@ -190,9 +208,17 @@ static bool enough(u32 dmcr, u32 hz) {
 	       ns(FIELD(dmcr, 2, 3) * 2 + 1, hz) >= 65;
 }
 
+/* Une fréquence en MHz, avec un chiffre après la virgule */
+static void mhz1(u32 hz) {
+	N(hz / MHZ);
+	P(",");
+	N(hz / (MHZ / 10) % 10);
+}
+
 static void t_cpu(void) {
-	static const u16 core[] = {200, 300, 333, 336, 360, 400, 430, 500};
+	static const u16 core[] = {80, 200, 240, 300, 333, 336, 360, 400, 430, 500};
 	u32 i;
+	P(pcs ? "LCD et carte SD branches sur la PLL\n" : "LCD et carte SD branches sur la moitie de la PLL\n");
 	for(i = 0; i < sizeof core / sizeof *core; i++) {
 		u32 mclk, cp, src;
 		firmware();
@@ -204,7 +230,7 @@ static void t_cpu(void) {
 		N(mclk / MHZ);
 		P(" MHz");
 		/* Si la fréquence monte, les délais doivent convenir dès que la PLL change */
-		P(enough(REG_EMC_DMCR, mclk) && (mclk <= 112 * MHZ || enough(clock_dmcr, mclk)) ? ", delais suffisants"
+		P(enough(REG_EMC_DMCR, mclk) && (mclk <= 112 * MHZ || enough(CLOCK_DMCR, mclk)) ? ", delais suffisants"
 		                                                                              : ", delais trop courts");
 		P((REG_EMC_DMCR & 3) == 1 ? "" : ", latence CAS modifiee");
 		if(refresh()) {
@@ -216,9 +242,12 @@ static void t_cpu(void) {
 		src = cp & 1 << 21 ? pll() : pll() / 2;
 		P(", LCD ");
 		N(src / (FIELD(cp, 16, 5) + 1) / MHZ);
+		P(" MHz, pixels ");
+		mhz1(src / ((REG_CPM_LPCDR & 0x7ff) + 1));
 		P(" MHz, carte SD ");
-		N(src / (REG_CPM_MSCCDR + 1) / MHZ);
-		P(REG_CPM_CLKGR == 0x4a10 ? " MHz\n" : " MHz, horloges arretees au depart remises en marche\n");
+		mhz1(src / (REG_CPM_MSCCDR + 1));
+		P(REG_CPM_CLKGR == 0x4a10 ? " MHz" : " MHz, horloges arretees au depart remises en marche");
+		P((CLOCK_GATE & STOPPED) == STOPPED && CLOCK_MASK && !masked ? "\n" : ", une autre tache peut s'en servir pendant ce temps\n");
 	}
 }
 
@@ -391,11 +420,14 @@ static void t_dma_time(void) {
 int main(void) {
 	u32 width;
 	sc(9008, 0, 0, 0);
+	sc(9011, CPM_CPPCR, (long)change, 3);
 	t_pll();
 	t_freq();
 	t_freq_set();
 	t_refresh();
 	t_timings();
+	t_cpu();
+	pcs = 0;
 	t_cpu();
 	line("Acces aux registres d'une largeur interdite", sc(9008, 0, 0, 0));
 	t_dma_wait();

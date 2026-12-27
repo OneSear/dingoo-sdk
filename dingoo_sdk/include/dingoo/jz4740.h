@@ -863,7 +863,7 @@ static inline void jz_sync(void)
 #define GPIO_PXTRGS(n)	(GPIO_BASE + (0x74 + (n)*0x100)) /* Trigger Set Register */
 #define GPIO_PXTRGC(n)	(GPIO_BASE + (0x78 + (n)*0x100)) /* Trigger Clear Register */
 #define GPIO_PXFLG(n)	(GPIO_BASE + (0x80 + (n)*0x100)) /* Port Flag Register */
-#define GPIO_PXFLGC(n)	(GPIO_BASE + (0x84 + (n)*0x100)) /* Port Flag clear Register */
+#define GPIO_PXFLGC(n)	(GPIO_BASE + (0x14 + (n)*0x100)) /* Port Flag clear Register */
 
 #define REG_GPIO_PXPIN(n)	REG32(GPIO_PXPIN((n)))  /* PIN level */
 #define REG_GPIO_PXDAT(n)	REG32(GPIO_PXDAT((n)))  /* 1: interrupt pending */
@@ -3254,7 +3254,7 @@ do {						\
 #ifdef CFG_EXTAL
 #define JZ_EXTAL		CFG_EXTAL
 #else
-#define JZ_EXTAL		3686400
+#define JZ_EXTAL		12000000 /* Crystal of the A320 */
 #endif
 #define JZ_EXTAL2		32768 /* RTC clock */
 

@@ -27,6 +27,8 @@
  *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail
  *   9010  appelle une fonction après un certain nombre d'instructions, comme une interruption. $27 contient l'adresse où
  *         reprendre
+ *   9011  à chaque écriture à une adresse, recopie ce que d'autres contiennent à ce moment-là. Reçoit cette adresse, et une
+ *         liste de paires : adresse à lire, copie
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +54,7 @@ static struct {
 } later; /* appel 9009 */
 static u32 handler;       /* appel 9010 */
 static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
+static u32 watched, watch_list, watch_count; /* appel 9011 */
 static int profile;
 static u64 budget = 3000000000ull;
 
@@ -581,6 +584,11 @@ int main(int ac, char** av) {
 					handler = R[4];
 					alarm = icount + R[5];
 					R[2] = 0;
+				} else if(n == 9011) {
+					watched = R[4];
+					watch_list = R[5];
+					watch_count = R[6];
+					R[2] = 0;
 				} else {
 					R[2] = 89;
 					R[7] = 1;
@@ -1006,6 +1014,11 @@ int main(int ac, char** av) {
 			}
 			if(a >> 29 == 5)
 				dma_channels();
+			if((a & ~3u) == watched)
+				for(u32 i = 0; i < watch_count; i++) {
+					u32* pair = (u32*)(mem + (watch_list & MASK)) + 2 * i;
+					pair[1] = *(u32*)(mem + (pair[0] & MASK));
+				}
 			break;
 		}
 		case 47:

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <dingoo/time.h>
+#include <dingoo/ucos2.h>
 
 #include <dingoo/jz4740.h>
 
@@ -67,6 +68,11 @@ cpm_freq cpm_freq_get() {
 	return tempFreq;
 }
 
+// Compares the frequencies rounded down, as cpm_freq_get() gives them.
+uintptr_t cpm_div_calc(uintptr_t inSource, uintptr_t inFreq) {
+	return (inFreq >= inSource ? 1 : ((inSource / (inFreq + 1)) + 1));
+}
+
 bool cpm_freq_set(cpm_freq inFreq) {
 	uintptr_t tempM, tempN, tempD;
 	if(!cpm_pll_freq_calc(inFreq.cclk, &tempM, &tempN, &tempD))
@@ -89,12 +95,18 @@ bool cpm_freq_set(cpm_freq inFreq) {
 
 	cpm_clk_ctrl_reg tempClkCtrl;
 	tempClkCtrl.mask = cpm_cpccr->mask;
-	uint32_t tempCE = tempClkCtrl.ce;
 
-	uintptr_t tempSource = (inFreq.cclk >> (1 - tempClkCtrl.pcs));
-	uintptr_t tempLDiv;
-	for(tempLDiv = 1; (tempLDiv <= 32) && ((tempSource / tempLDiv) > inFreq.ldclk); tempLDiv++);
-	if((tempLDiv > 32) || ((tempSource / tempLDiv) > 150000000))
+	cpm_freq tempFreq = cpm_freq_get();
+	if(inFreq.lpclk == 0)
+		inFreq.lpclk = tempFreq.lpclk;
+	if(inFreq.mscclk == 0)
+		inFreq.mscclk = tempFreq.mscclk;
+
+	uintptr_t tempSource   = (inFreq.cclk >> (1 - tempClkCtrl.pcs));
+	uintptr_t tempLDiv     = cpm_div_calc(tempSource, inFreq.ldclk);
+	uintptr_t tempPixelDiv = cpm_div_calc(tempSource, inFreq.lpclk);
+	uintptr_t tempMSCDiv   = cpm_div_calc(tempSource, inFreq.mscclk);
+	if((tempLDiv > 32) || ((tempSource / tempLDiv) > 150000000) || (tempPixelDiv > 2048) || (tempMSCDiv > 32))
 		return false;
 
 	tempClkCtrl.cdiv = 0;
@@ -105,22 +117,8 @@ bool cpm_freq_set(cpm_freq inFreq) {
 
 	// TODO - Set other clocks correctly.
 
-	// The dividers change along with the PLL, or at once if it keeps its frequency.
-	tempClkCtrl.ce = (cpm_pll_freq_get() == inFreq.cclk);
-
-	// The LCD must be stopped while its divider changes.
-	uint32_t tempClkGate = cpm_clkgr->mask;
-	cpm_clkgr->mask = (tempClkGate | CPM_CLKGR_LCD);
-
-	cpm_cpccr->mask = tempClkCtrl.mask;
-	bool tempSet = cpm_pll_freq_set(tempM, tempN, tempD);
-
-	tempClkCtrl.ce = tempCE;
-	cpm_cpccr->mask = tempClkCtrl.mask;
-
-	cpm_clkgr->mask = tempClkGate;
-
-	return tempSet;
+	cpm_clocks_set(tempClkCtrl, tempPixelDiv, tempMSCDiv, tempM, tempN, tempD);
+	return true;
 }
 
 bool cpm_freq_dump(const char* inPath) {
@@ -227,10 +225,7 @@ bool cpm_pll_freq_calc(uintptr_t inFreq, uintptr_t* outM, uintptr_t* outN, uintp
 	return true;
 }
 
-bool cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
-	if((inM >= 512) || (inN >= 32) || (inD > 3))
-		return false;
-
+static void _cpm_pll_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
 	bool tempNoDiv = ((inM + 2) == ((inN + 2) << _cpm_pll_shift(inD)));
 
 	cpm_pll_ctrl_reg tempCtrl;
@@ -247,11 +242,43 @@ bool cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
 	}
 
 	cpm_cppcr->mask = tempCtrl.mask;
+}
+
+bool cpm_pll_freq_set(uintptr_t inM, uintptr_t inN, uintptr_t inD) {
+	if((inM >= 512) || (inN >= 32) || (inD > 3))
+		return false;
+
+	_cpm_pll_set(inM, inN, inD);
 
 	// Update OS state.
 	detect_clock();
 
 	return true;
+}
+
+void cpm_clocks_set(cpm_clk_ctrl_reg inClkCtrl, uintptr_t inPixelDiv, uintptr_t inMSCDiv, uintptr_t inM, uintptr_t inN, uintptr_t inD) {
+	// The LCD and the memory card must be stopped while their dividers change, and no other task may use them meanwhile.
+	uint32_t tempStatus  = OSCPUSaveSR();
+	uint32_t tempClkGate = cpm_clkgr->mask;
+	cpm_clkgr->mask = (tempClkGate | CPM_CLKGR_MSC | CPM_CLKGR_LCD);
+
+	// All the dividers change along with the PLL, or at once if it keeps its frequency.
+	uint32_t tempCE = inClkCtrl.ce;
+	inClkCtrl.ce = (cpm_pll_freq_get() == _cpm_pll_freq(inM, inN, inD));
+	cpm_cpccr->mask = inClkCtrl.mask;
+	*cpm_lpcdr  = ((*cpm_lpcdr & ~CPM_LPCDR_PIXDIV_MASK) | (inPixelDiv - 1));
+	*cpm_msccdr = (inMSCDiv - 1);
+
+	_cpm_pll_set(inM, inN, inD);
+
+	inClkCtrl.ce = tempCE;
+	cpm_cpccr->mask = inClkCtrl.mask;
+
+	cpm_clkgr->mask = tempClkGate;
+	OSCPURestoreSR(tempStatus);
+
+	// Update OS state.
+	detect_clock();
 }
 
 
