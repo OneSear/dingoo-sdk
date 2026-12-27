@@ -1127,6 +1127,7 @@ png_init_read_transformations(png_structp png_ptr)
 
 #ifdef PNG_READ_SHIFT_SUPPORTED
    if ((png_ptr->transformations & PNG_SHIFT) &&
+      !(png_ptr->transformations & PNG_EXPAND) &&
       (color_type == PNG_COLOR_TYPE_PALETTE))
    {
       png_uint_16 i;
@@ -1171,8 +1172,8 @@ png_read_transform_info(png_structp png_ptr, png_infop info_ptr)
    {
       if (info_ptr->color_type == PNG_COLOR_TYPE_PALETTE)
       {
-         if (png_ptr->num_trans &&
-              (png_ptr->transformations & PNG_EXPAND_tRNS))
+         /* As png_do_expand_palette() does, whatever PNG_EXPAND_tRNS says */
+         if (png_ptr->num_trans)
             info_ptr->color_type = PNG_COLOR_TYPE_RGB_ALPHA;
          else
             info_ptr->color_type = PNG_COLOR_TYPE_RGB;
@@ -1671,7 +1672,8 @@ png_do_unshift(png_row_infop row_info, png_bytep row, png_color_8p sig_bits)
 
       for (c = 0; c < channels; c++)
       {
-         if (shift[c] <= 0)
+         /* Nothing would be left, like the alpha of a palette (no sBIT for it) */
+         if (shift[c] <= 0 || shift[c] >= row_info->bit_depth)
             shift[c] = 0;
          else
             value = 1;
