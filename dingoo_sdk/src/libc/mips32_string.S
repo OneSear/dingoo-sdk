@@ -373,7 +373,15 @@
 #endif
 	end	_memcpy
 
-/* void* _memset(void* dest, int value, size_t length) */
+/*
+ * void* _memset(void* dest, int value, size_t length)
+ *
+ * From 160 bytes, the lines of the cache are reserved instead of being read from memory. Measured for a block which isn't
+ * in the cache: 262 cycles instead of 332 for 160 bytes, 295 instead of 482 for 256 bytes and 383 instead of 882 for 512
+ * bytes. A block which is in the cache takes 10 to 20 cycles more. Below 160 bytes, there is too little to win. This path
+ * needs at least 64 bytes.
+ */
+#define SET_PREPARE_MIN 152		/* once the first and the last word are written */
 	function _memset
 	beqz	a0, .Lset_end
 	move	v0, a0
@@ -395,7 +403,7 @@
 	sll	t9, t9, 2
 	subu	a2, t9, a0
 #if DCACHE_PREPARE_MIN < 0x8000
-	sltiu	t8, a2, DCACHE_PREPARE_MIN
+	sltiu	t8, a2, SET_PREPARE_MIN
 	beqz	t8, .Lset_large
 #endif
 	lui	t7, %hi(.Lset_words)

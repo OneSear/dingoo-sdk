@@ -1,7 +1,7 @@
 /* Fonctions mémoire : essais au hasard, puis durées (parties 3.1 et A.1). */
 #include "bench.h"
 #include <string.h>
-static u8 A[160000] __attribute__((aligned(32))), B[160000] __attribute__((aligned(32))), R[700];
+static u8 A[160000] __attribute__((aligned(32))), B[160000] __attribute__((aligned(32))), R[1200];
 typedef void* (*cp)(void*, const void*, size_t);
 
 static u32 fuzz_copy(cp f, int overlap) {
@@ -32,14 +32,15 @@ static u32 fuzz_copy(cp f, int overlap) {
 static u32 fuzz_set(void) {
 	u32 bad = 0, k, i;
 	for(k = 0; k < 1500; k++) {
-		u32 n = rnd() % 300, da = 40 + rnd() % 64;
+		/* une fois sur trois, assez long pour réserver les lignes du cache au lieu de les lire (160 octets) */
+		u32 n = rnd() % (k % 3 ? 300 : 900), da = 40 + rnd() % 64;
 		int v = rnd() & 255;
-		for(i = 0; i < 500; i++)
+		for(i = 0; i < 1100; i++)
 			R[i] = A[i] = rnd();
 		for(i = 0; i < n; i++)
 			R[da + i] = v;
 		memset(A + da, v, n);
-		for(i = 0; i < 500; i++)
+		for(i = 0; i < 1100; i++)
 			if(A[i] != R[i]) {
 				bad++;
 				break;
@@ -98,6 +99,20 @@ int main(void) {
 	row("memset 153600 octets (hors cache)", a);
 	WARMRUN(a, memset(A, 0, 4096));
 	row("memset 4096 octets (en cache)", a);
+	/* Les tailles que remet à zéro un émulateur, à chaque ligne d'image : le code est en cache, pas le bloc */
+	COLD();
+	memset(A + 65536, 0, 512);
+	memset(A + 98304, 0, 256);
+	a = CYC();
+	memset(A, 0, 256);
+	a = CYC() - a;
+	row("memset 256 octets (hors cache)", a);
+	a = CYC();
+	memset(A + 32768, 0, 512);
+	a = CYC() - a;
+	row("memset 512 octets (hors cache)", a);
+	WARMRUN(a, memset(A, 0, 256));
+	row("memset 256 octets (en cache)", a);
 	WARMRUN(a, memmove(A + 640, A, 4096));
 	row("memmove arriere 4096 octets (en cache)", a);
 	memset(A, 7, 4096);
