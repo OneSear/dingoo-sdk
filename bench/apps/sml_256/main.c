@@ -1,12 +1,16 @@
 /* Images de 256 points de large, comme celles de beaucoup d'émulateurs, sur les 320 points de l'écran : scale_256_nearest() et
  * scale_256_linear() comparées, point par point, à un modèle écrit simplement, pour des images au hasard à toutes les adresses.
- * Puis la durée d'une image de 256x224, caches vides, comme dans un émulateur qui vient de la dessiner. */
+ * Puis display_flip(), qui s'en sert pour un écran de 256 points de large avec DISPLAY_STRETCH : au plus proche, l'image doit
+ * rester celle d'avant. Enfin la durée d'une image de 256x224, caches vides, comme dans un émulateur qui vient de la dessiner. */
 #include "bench.h"
 #include <string.h>
+#include <dingoo/slcd.h>
+#include <sml/display.h>
 #include <sml/scale.h>
 #define SW 256
 #define DW 320
-#define LINES 450 /* hauteur de la plus grande image essayée */
+#define DH 240
+#define LINES 480 /* hauteur de la plus grande image essayée */
 static u16 image[(SW + 16) * LINES + 64] __attribute__((aligned(32)));
 static u16 screen[(DW + 20) * LINES + 256] __attribute__((aligned(32)));
 static u16 want[DW * LINES];
@@ -177,7 +181,90 @@ static void plain(void) {
 	out(2, bad ? "lisse, noir et blanc : FAUX (points colores)\n" : "lisse, noir et blanc : ok\n");
 }
 
+/* ---- display_flip() ---- */
+/* Filtre linéaire de display_flip(), pour les images qui ne passent pas par scale.h, vérifié comme dans le test « display »
+ * (src/t_display.c). Position dans l'image du point i de l'écran : partie entière, et reste sur 2 * screen. */
+static int first(int i, int size, int screen, int* rest) {
+	int p = 2 * i * (size >= screen ? size : size - 1) + (size > screen ? size - screen : 0);
+	*rest = p % (2 * screen);
+	return p / (2 * screen);
+}
+/* Moyenne de 4 points : erreur permise d'un niveau, plus 1/32 de l'écart entre ces points */
+static int bilinear(u32 got, u32 stride, int w, int h, int x, int y) {
+	int fu, fv, iu = first(x, w, DW, &fu), iv = first(y, h, DH, &fv), i, k;
+	u32 c[4];
+	for(k = 0; k < 4; k++)
+		c[k] = image[(iv + (k > 1 && fv)) * stride + iu + ((k & 1) && fu)];
+	for(i = 0; i < 3; i++) {
+		static const int shift[3] = {11, 5, 0}, mask[3] = {31, 63, 31};
+		int unit = 4 * DW * DH, sum = 0, lo = 63, hi = 0, err;
+		for(k = 0; k < 4; k++) {
+			int n = c[k] >> shift[i] & mask[i];
+			sum += n * (k & 1 ? fu : 2 * DW - fu) * (k > 1 ? fv : 2 * DH - fv);
+			lo = n < lo ? n : lo;
+			hi = n > hi ? n : hi;
+		}
+		err = (int)(got >> shift[i] & mask[i]) * unit - sum;
+		if((err < 0 ? -err : err) > unit / 32 * (32 + hi - lo))
+			return 0;
+	}
+	return 1;
+}
+/* Une image de w x h points, lignes espacées de stride points, affichée avec ces options. L'écran entier est comparé au modèle
+ * de scale.h, retourné s'il le faut, ou bien (old) au filtre linéaire que display_flip() garde pour les autres images. */
+static void flip(u32 w, u32 h, u32 stride, u32 flags, int old) {
+	display* d = display_create(w, h, stride, DISPLAY_FORMAT_RGB565 | flags, image, NULL);
+	const u16* lcd = _lcd_get_frame();
+	u32 x, y;
+	cases++;
+	if(!d || display_flip(d) != (void*)image) {
+		wrong += DW * DH;
+		return;
+	}
+	if(!old)
+		model(image, stride * 2, h, DH, (flags & DISPLAY_FILTER_LINEAR) != 0);
+	for(y = 0; y < DH; y++)
+		for(x = 0; x < DW; x++) {
+			u32 u = flags & DISPLAY_HFLIP ? DW - 1 - x : x, v = flags & DISPLAY_VFLIP ? DH - 1 - y : y;
+			wrong += old ? !bilinear(lcd[y * DW + x], stride, w, h, u, v) : lcd[y * DW + x] != want[v * DW + u];
+		}
+	display_delete(d);
+}
+static void flips(void) {
+	static const u32 heights[] = {240, 239, 224, 192, 200, 216, 232, 160, 144, 121, 120, 100, 17, 1, 241, 256, 448, 478};
+	u32 i;
+	for(i = 0; i < sizeof heights / sizeof *heights; i++)
+		flip(SW, heights[i], SW + (i % 3 == 1 ? 1 : i % 3 == 2 ? 8 : 0), DISPLAY_STRETCH, 0);
+	report("display_flip(), DISPLAY_STRETCH, de 1 a 478 lignes : memes points qu'avant");
+	for(i = 0; i < 11; i++)
+		flip(SW, heights[i], SW + (i % 3 == 1 ? 1 : i % 3 == 2 ? 8 : 0), DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 0);
+	report("display_flip(), DISPLAY_FILTER_LINEAR, de 120 a 240 lignes : filtre de scale.h");
+	flip(SW, 119, SW, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	flip(SW, 100, SW + 1, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	flip(SW, 241, SW, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	flip(SW, 448, SW + 8, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	report("display_flip(), DISPLAY_FILTER_LINEAR, autres hauteurs : filtre lineaire d'avant");
+	flip(SW, 224, SW, DISPLAY_STRETCH | DISPLAY_HFLIP, 0);
+	flip(SW, 224, SW, DISPLAY_STRETCH | DISPLAY_VFLIP, 0);
+	flip(SW, 192, SW + 1, DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP, 0);
+	flip(SW, 224, SW, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_HFLIP, 1);
+	flip(SW, 224, SW, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP, 1);
+	report("display_flip(), image retournee : memes points qu'avant, filtre lineaire d'avant");
+	flip(252, 224, 252, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	flip(260, 224, 260, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, 1);
+	report("display_flip(), 252 et 260 points de large : filtre lineaire d'avant");
+}
+
 /* ---- Durées, caches vides ---- */
+static u32 firmware; /* ce que coûte _lcd_set_frame() dans le mini-firmware, qui recopie l'image et en fait la somme */
+static void flip_cost(const char* name, u32 w, u32 h, u32 flags) {
+	display* d = display_create(w, h, w, DISPLAY_FORMAT_RGB565 | flags, image, NULL);
+	u32 c;
+	display_flip(d);
+	COLDRUN(c, display_flip(d));
+	row(name, c - firmware);
+	display_delete(d);
+}
 static void copy(void) {
 	u32 j;
 	for(j = 0; j < 224; j++)
@@ -191,6 +278,9 @@ int main(void) {
 	checks(0);
 	checks(1);
 	plain();
+	for(i = 0; i < sizeof image / 2; i++)
+		image[i] = rnd();
+	flips();
 	for(i = 0; i < sizeof image / 2; i++)
 		image[i] = rnd();
 	COLDRUN(c, copy());
@@ -223,5 +313,21 @@ int main(void) {
 	row("256x224 -> 320x224, plus proche, ecran au milieu d'un mot", c);
 	COLDRUN(c, SCALE(1, 0, 1, 224, 224));
 	row("256x224 -> 320x224, lisse, ecran au milieu d'un mot", c);
+	COLDRUN(firmware, _lcd_set_frame());
+	row("_lcd_set_frame() du mini-firmware, retire des durees de display_flip()", firmware);
+	flip_cost("display_flip(), 256x224 sans etirement", SW, 224, 0);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH", SW, 224, DISPLAY_STRETCH);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR", SW, 224, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	flip_cost("display_flip(), 256x240 sans etirement", SW, 240, 0);
+	flip_cost("display_flip(), 256x240 DISPLAY_STRETCH", SW, 240, DISPLAY_STRETCH);
+	flip_cost("display_flip(), 256x240 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR", SW, 240, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	flip_cost("display_flip(), 256x192 sans etirement", SW, 192, 0);
+	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH", SW, 192, DISPLAY_STRETCH);
+	flip_cost("display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR", SW, 192, DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_VFLIP", SW, 224, DISPLAY_STRETCH | DISPLAY_VFLIP);
+	flip_cost("display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP (filtre d'avant)", SW, 224,
+	          DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP);
+	flip_cost("display_flip(), 256x448 DISPLAY_STRETCH", SW, 448, DISPLAY_STRETCH);
+	flip_cost("display_flip(), 320x240", DW, DH, 0);
 	return 0;
 }

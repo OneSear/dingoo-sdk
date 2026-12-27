@@ -30,9 +30,9 @@ extern "C"
 #define DISPLAY_HFLIP          (1 << 4) /*!< Flip the display horizontally */
 #define DISPLAY_VFLIP          (1 << 5) /*!< Flip the display vertically */
 #define DISPLAY_ROTATE         (1 << 6) /*!< Rotate the display by 90 degrees clockwise, before it is flipped. The image is then up to 240 pixels wide and 320 pixels high */
-#define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen. Without this flag, a smaller display is centered on a black screen */
+#define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen. Without this flag, a smaller display is centered on a black screen. A RGB565 display that is 256 pixels wide, as many emulators need, is stretched nearly as fast as it would be copied, if it is neither flipped nor rotated: see scale.h */
 #define DISPLAY_FILTER_NEAREST (0 << 8) /*!< Resize the display using nearest-neighbor algorithm (usually ugly but fast) */
-#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower) */
+#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower). A RGB565 display that is 256 pixels wide and 120 to 240 pixels high, neither flipped nor rotated, is smoothed by scale_256_linear() instead, whose fixed weights make it several times as fast (see scale.h) */
 #define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< The buffer was given by the application, so it won't be freed from memory when the display is freed. display_create() sets this flag itself */
 #define DISPLAY_PALETTE_STATIC (1 << 10) /*!< Use a preallocated palette, so it won't be freed from memory when the display is freed */
 #define DISPLAY_DIRECT         (1 << 11) /*!< Draw straight into the memory of the screen, which spares display_flip() a copy. Each call to display_flip() changes the address of the buffer (gfx_render_target_swap() takes care of it) and leaves an older image there: draw the whole screen again for each frame. Only for a 320x240 RGB565 display that is not flipped nor rotated, without a buffer of your own */
@@ -50,6 +50,7 @@ typedef struct {
 
 /*! Creates a display with the specified attributes.
 	Displays that are rotated, or stretched with DISPLAY_FILTER_LINEAR, share 13 KB of memory, freed with the last of them.
+	Those that scale_256_linear() smoothes do not need it (see DISPLAY_FILTER_LINEAR).
 	\param inWidth the width of the display
 	\param inHeight the height of the dislpay
 	\param inStride the number of pixels between one scan line and the next scan line in that block of memory, 0 for the width

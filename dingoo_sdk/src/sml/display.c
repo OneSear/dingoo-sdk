@@ -58,6 +58,23 @@ static void* _display_work_create() {
 static void*    _display_work       = NULL;
 static uint32_t _display_work_count = 0;
 
+#if SCALE_256_DEST != SCREEN_WIDTH
+	#error "scale.h widens images to the width of the screen"
+#endif
+
+// Is this a display that _scale_256() shows, much faster than what follows and without the memory above? Its lines have 256
+// RGB565 pixels, and it is stretched, but neither flipped nor rotated. When it is smoothed, a line of the image makes two
+// lines of the screen at most: more lines, or fewer lines than the image has, are left to the linear filter.
+static bool _display_wide(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags) {
+	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inWidth != SCALE_256_SRC))
+		return false;
+	if((inFlags & (DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) != DISPLAY_STRETCH)
+		return false;
+	if(inFlags & DISPLAY_FILTER_LINEAR)
+		return ((inHeight >= (SCREEN_HEIGHT / 2)) && (inHeight <= SCREEN_HEIGHT));
+	return true;
+}
+
 
 
 // Widens a component of inBits bits to 8 bits, by repeating its bits.
@@ -169,7 +186,7 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 		display_delete(tempDisplay);
 		return NULL;
 	}
-	if((_display_work == NULL) && _display_work_needed(inFlags)) {
+	if((_display_work == NULL) && _display_work_needed(inFlags) && !_display_wide(inWidth, inHeight, inFlags)) {
 		_display_work = _display_work_create();
 		if(_display_work == NULL) {
 			display_delete(tempDisplay);
@@ -1082,6 +1099,8 @@ void* display_flip(display* inDisplay) {
 		memcpy(tempScreen, inDisplay->buffer, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
 	} else if(tempSimple && tempLinear && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
 		_display_half_rgb565(tempScreen, inDisplay);
+	} else if(_display_wide(inDisplay->width, inDisplay->height, tempFlags)) {
+		_scale_256(tempScreen, (SCREEN_WIDTH * 2), SCREEN_HEIGHT, (const uint16_t*)inDisplay->buffer, (inDisplay->stride * 2), inDisplay->height, tempLinear);
 	} else {
 		bool     tempRotate = ((tempFlags & DISPLAY_ROTATE) != 0);
 		bool     tempHFlip  = ((tempFlags & DISPLAY_HFLIP) != 0);
