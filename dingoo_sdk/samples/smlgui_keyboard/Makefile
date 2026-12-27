@@ -23,7 +23,7 @@ LIB_PATH  = $(DINGOO_SDK)/lib
 LIBS      = -lsmlgui -lsml -lc -lgcc
 
 LD_SCRIPT = $(DINGOO_SDK)/lib/dingoo.xn
-LD_OPTS   = -nodefaultlibs --gc-sections --script $(LD_SCRIPT) -L$(LIB_PATH) $(LIBS) -o $(APP_NAME).elf
+LD_OPTS   = --gc-sections --script $(LD_SCRIPT) -L$(LIB_PATH) $(LIBS) -o $(APP_NAME).elf
 
 
 
