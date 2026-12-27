@@ -91,27 +91,28 @@
 
 /* internal gzip file state data structure */
 typedef struct {
+        /* the three that the gzgetc() macro of zlib.h knows: struct gzFile_s */
+    unsigned have;          /* amount of output data unused at next */
+    unsigned char *next;    /* next output data to deliver or write */
+    z_off64_t pos;          /* current position in uncompressed data */
         /* used for both reading and writing */
     int mode;               /* see gzip modes above */
     int fd;                 /* file descriptor */
     char *path;             /* path or fd for error messages */
-    z_off64_t pos;          /* current position in uncompressed data */
     unsigned size;          /* buffer size, zero if not allocated yet */
     unsigned want;          /* requested buffer size, default is GZBUFSIZE */
     unsigned char *in;      /* input buffer */
     unsigned char *out;     /* output buffer (double-sized when reading) */
-    unsigned char *next;    /* next output data to deliver or write */
         /* just for reading */
-    unsigned have;          /* amount of output data unused at next */
     int eof;                /* true if end of input file reached */
     int past;               /* true if read requested past end */
     z_off64_t start;        /* where the gzip data started, for rewinding */
-    z_off64_t raw;          /* where the raw data started, for seeking */
     int how;                /* 0: get header, 1: copy, 2: decompress */
-    int direct;             /* true if last read direct, false if gzip */
+    int direct;             /* 0 if processing gzip, 1 if transparent */
         /* just for writing */
     int level;              /* compression level */
     int strategy;           /* compression strategy */
+    int reset;              /* true if a reset is pending after a Z_FINISH */
         /* seek request */
     z_off64_t skip;         /* amount to skip (already rewound if backwards) */
     int seek;               /* true if seek request pending */

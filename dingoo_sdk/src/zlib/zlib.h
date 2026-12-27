@@ -1302,8 +1302,22 @@ ZEXTERN int ZEXPORT gzputc OF((gzFile file, int c));
 ZEXTERN int ZEXPORT gzgetc OF((gzFile file));
 /*
      Reads one byte from the compressed file.  gzgetc returns this byte or -1
-   in case of end of file or error.
+   in case of end of file or error.  This is implemented as a macro for speed,
+   as in zlib 1.2.6 and later: file must not be NULL, and is evaluated more than
+   once.  (gzgetc)(file) calls the function.
 */
+
+/* The start of the internal state, just enough for the macro. Do not use these
+ * fields yourself: they can change. */
+struct gzFile_s {
+    unsigned have;
+    unsigned char *next;
+    z_off64_t pos;
+};
+#define gzgetc(g) \
+    (((struct gzFile_s *)(g))->have ? \
+        (((struct gzFile_s *)(g))->have--, ((struct gzFile_s *)(g))->pos++, \
+         *((struct gzFile_s *)(g))->next++) : (gzgetc)(g))
 
 ZEXTERN int ZEXPORT gzungetc OF((int c, gzFile file));
 /*

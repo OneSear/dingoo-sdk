@@ -1,5 +1,6 @@
 /* Fichiers .gz de zlib (gzopen(), gzread(), gzseek()...), comme les lisent les émulateurs pour les jeux compressés, et compression en
- * mémoire (compress(), uncompress()), comme pour les sauvegardes : contenu, positions, fin de fichier, fichiers coupés ou abîmés. */
+ * mémoire (compress(), uncompress()), comme pour les sauvegardes : contenu, positions, fin de fichier, fichiers coupés ou abîmés,
+ * octets rendus avant toute lecture, tampons de toutes les tailles, parties vides, et mémoire refusée. */
 #include "bench.h"
 #include "memoire.h"
 #include <errno.h>
@@ -103,6 +104,139 @@ static void positions(const char* name, const char* what) {
 	result("   gzclose()", gzclose(f), Z_OK);
 }
 
+/* Ce que l'on fait juste après gzopen(), ou avec un tampon choisi */
+static void just_opened(void) {
+	static const int sizes[] = {1, 2, 5, 8, 9, 10, 11, 13, 100, 8192};
+	gzFile f;
+	int i, k, bad, n;
+	const char* problem;
+	char line[20];
+
+	for(n = 20; n < 252; n += 8) { /* la mémoire que gzopen() va recevoir contient n'importe quoi */
+		void* old = malloc(n);
+		memset(old, 0x5A, n);
+		free(old);
+	}
+	f = gzopen("essai.gz", "rb");
+	result("gzungetc() juste apres gzopen()", gzungetc('A', f), 'A');
+	result("   lu ensuite", gzgetc(f) == 'A' && gzgetc(f) == data[0] && gzgetc(f) == data[1], 1);
+	gzclose(f);
+	f = gzopen("essai.gz", "rb");
+	result("gzdirect() juste apres gzopen()", gzdirect(f), 0);
+	for(n = bad = 0; (i = gzgetc(f)) >= 0; n++)
+		bad += n >= SIZE || i != data[n];
+	result("gzgetc(), tout le fichier", n == SIZE && !bad && gztell(f) == SIZE && gzeof(f), 1);
+	result("   gzungetc() a la fin", gzungetc('Z', f) == 'Z' && !gzeof(f) && gzgetc(f) == 'Z' && gzgetc(f) == -1, 1);
+	gzclose(f);
+
+	/* gzflush() avec un très petit tampon : ne finissait pas, et remplissait la carte */
+	problem = 0;
+	for(k = 0; k < sizeof sizes / sizeof *sizes && !problem; k++)
+		for(i = 0; i < 4 && !problem; i++) {
+			static const int flushes[] = {Z_PARTIAL_FLUSH, Z_SYNC_FLUSH, Z_FULL_FLUSH, Z_FINISH};
+			int total = 0;
+			f = gzopen("petit.gz", "wb");
+			gzbuffer(f, sizes[k]);
+			while(total < 3000 && !problem) {
+				n = 1 + rnd() % 300;
+				if(gzwrite(f, data + total, n) != n || gzflush(f, flushes[i]) != Z_OK)
+					problem = "ecriture";
+				total += n;
+			}
+			if(gzclose(f) != Z_OK)
+				problem = "gzclose()";
+			f = gzopen("petit.gz", "rb");
+			gzbuffer(f, sizes[k]);
+			if(!problem && (gzread(f, back, SIZE) != total || memcmp(back, data, total)))
+				problem = "contenu";
+			gzclose(f);
+		}
+	check("tampon de 1 a 8192 octets, 4 sortes de vidange", problem);
+
+	/* Un fichier vidé avec Z_FINISH est fini : rien à ajouter en le fermant */
+	f = gzopen("fini.gz", "wb");
+	gzwrite(f, data, 1000);
+	gzflush(f, Z_FINISH);
+	n = gzoffset(f);
+	gzclose(f);
+	{
+		FILE* raw = fopen("fini.gz", "rb");
+		fseek(raw, 0, SEEK_END);
+		result("gzflush(Z_FINISH) puis gzclose() : octets de trop", (int)ftell(raw) - n, 0);
+		fclose(raw);
+	}
+	f = gzopen("fini.gz", "ab");
+	result("gzoffset() d'un fichier ouvert pour y ajouter", (int)gzoffset(f), n);
+	gzputc(f, 0xFF00 | '+');
+	gzclose(f);
+	f = gzopen("fini.gz", "rb");
+	result("   octet ajoute", gzread(f, back, SIZE) == 1001 && back[1000] == '+', 1);
+	gzclose(f);
+
+	/* Un saut avant la première écriture met des zéros */
+	f = gzopen("zeros.gz", "wb");
+	gzseek(f, 5000, SEEK_SET);
+	gzputs(f, "suite");
+	gzclose(f);
+	memset(back, 1, 5000);
+	f = gzopen("zeros.gz", "rb");
+	n = gzread(f, back, SIZE);
+	gzclose(f);
+	for(i = bad = 0; i < 5000; i++)
+		bad += back[i] != 0;
+	result("gzseek() avant la premiere ecriture", n == 5005 && !bad && !memcmp(back + 5000, "suite", 5), 1);
+
+	/* Une partie vide entre deux autres n'est pas la fin du fichier */
+	f = gzopen("vide.gz", "wb"), gzputs(f, "avant "), gzclose(f);
+	for(i = 0; i < 3; i++) {
+		static const u8 nothing[] = {31, 139, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+		FILE* raw = fopen("vide.gz", "ab");
+		fwrite(nothing, 1, sizeof nothing, raw);
+		fclose(raw);
+	}
+	f = gzopen("vide.gz", "ab"), gzputs(f, "apres"), gzclose(f);
+	f = gzopen("vide.gz", "rb");
+	result("gzgets() a travers trois parties vides", gzgets(f, line, sizeof line) && !strcmp(line, "avant apres"), 1);
+	gzclose(f);
+
+	/* Un fichier coupé rend ce qu'il a, et gzclose() le dit */
+	{
+		FILE* raw = fopen("texte.gz", "rb");
+		n = fread(packed, 1, 1000, raw);
+		fclose(raw);
+		raw = fopen("coupe.gz", "wb");
+		fwrite(packed, 1, n - 9, raw);
+		fclose(raw);
+	}
+	f = gzopen("coupe.gz", "rb");
+	n = gzread(f, back, 1000);
+	result("fichier coupe : octets rendus", n, 43);
+	result("   gzclose()", gzclose(f), Z_BUF_ERROR);
+}
+
+/* gzopen() à gzclose() avec de moins en moins de mémoire : une erreur, jamais un bloc rendu deux fois */
+static void no_memory(void) {
+	static void* blocks[3000];
+	int left, n = 0, i, failed = 0, wrote = 0;
+	for(left = 0; left < 16; left++) {
+		gzFile f;
+		for(n = 0; n < 3000 && (blocks[n] = malloc(n < 1000 ? 30000 : 4000)); n++) {
+		}
+		for(i = 0; i < left * 5 && n; i++)
+			free(blocks[--n]);
+		f = gzopen("memoire.gz", left & 1 ? "wb" : "ab");
+		if(f) {
+			i = gzwrite(f, data, 100);
+			wrote += i == 100;
+			failed += (gzclose(f) != Z_OK) == (i == 100);
+		}
+		while(n)
+			free(blocks[--n]);
+	}
+	result("memoire presque pleine : ecritures reussies", wrote > 0 && wrote < 16, 1);
+	result("   gzclose() d'accord avec gzwrite()", failed, 0);
+}
+
 int main(int argc, char** argv) {
 	static const int levels[4] = {1, 6, 9, 0};
 	gzFile f;
@@ -171,6 +305,9 @@ int main(int argc, char** argv) {
 	result("gzrewind() : revient apres ces 6 octets", gzread(f, back, 100) == 100 && !memcmp(back, data, 100), 1);
 	gzclose(f);
 
+	just_opened();
+	no_memory();
+
 	errno = 0;
 	result("fichier absent", gzopen("absent.gz", "rb") == NULL && errno == ENOENT, 1);
 
@@ -199,6 +336,13 @@ int main(int argc, char** argv) {
 	result("fichier abime : erreur", i < 0 && bad == Z_DATA_ERROR, 1);
 	gzclose(f);
 	result("memoire rendue", memory() - before, 0);
+
+	f = gzopen("essai.gz", "rb");
+	start = CYC();
+	for(n = 0; (i = gzgetc(f)) >= 0; n += i) {
+	}
+	row("gzgetc(), 100 000 octets", CYC() - start);
+	gzclose(f);
 
 	/* En mémoire */
 	for(i = 0; i < 4; i++) {
