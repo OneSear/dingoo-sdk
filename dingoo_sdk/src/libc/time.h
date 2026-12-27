@@ -39,6 +39,7 @@ extern double difftime(time_t time1, time_t time0);
 
 extern char*  asctime(const struct tm* tm);
 extern char*  ctime(const time_t* timer);
+extern char*  ctime_r(const time_t* timer, char* buf);
 extern size_t strftime(char* s, size_t max, const char* format, const struct tm* tm);
 
 #ifdef __cplusplus

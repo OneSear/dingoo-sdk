@@ -58,6 +58,14 @@ int open(const char* path, int oflag, ... ) {
 		return -1;
 	}
 
+	int fd = _fd_add(tempFile, oflag);
+	if(fd < 0)
+		fclose(tempFile);
+	return fd;
+}
+
+// Gives a descriptor to a stream, or returns -1 if the list of the descriptors can't grow.
+int _fd_add(FILE* inStream, int inFlags) {
 	// Two tasks may open files at the same time: the list only changes while the interrupts are off.
 	while(true) {
 		uint32_t tempStatus = OSCPUSaveSR();
@@ -65,8 +73,8 @@ int open(const char* path, int oflag, ... ) {
 		int      i;
 		for(i = 0; (i < tempCount) && (_fd_list[i].stream != NULL); i++);
 		if(i < tempCount) {
-			_fd_list[i].stream = tempFile;
-			_fd_list[i].flags  = oflag;
+			_fd_list[i].stream = inStream;
+			_fd_list[i].flags  = inFlags;
 		}
 		OSCPURestoreSR(tempStatus);
 		if(i < tempCount)
@@ -75,7 +83,6 @@ int open(const char* path, int oflag, ... ) {
 		int    tempLonger = (tempCount == 0 ? 8 : (tempCount << 1));
 		_fd_t* tempList   = (_fd_t*)calloc(tempLonger, sizeof(_fd_t));
 		if(tempList == NULL) {
-			fclose(tempFile);
 			errno = ENOMEM;
 			return -1;
 		}

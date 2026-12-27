@@ -14,6 +14,7 @@ typedef struct {
 
 extern _fd_t* _fd_list;
 extern int    _fd_count;
+extern int    _file_sync(FILE* stream); // from stdio.c
 
 
 
@@ -201,7 +202,7 @@ int fsync(int fildes)
         errno = EBADF;
         return -1;
     }
-    if(fflush(_fd_list[fildes].stream) != 0) {
+    if(_file_sync(_fd_list[fildes].stream) != 0) {
         errno = EIO;
         return -1;
     }

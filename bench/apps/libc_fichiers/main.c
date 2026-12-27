@@ -269,6 +269,28 @@ static void outputs(void) {
 	same("  la suite va dans le second", get("b.txt"), "deux");
 	errno = 0;
 	ok("freopen() d'un fichier qui n'existe pas, en lecture", freopen("absent.txt", "r", stdout) == NULL, 1);
+	/* Un fichier de fopen() reçoit un numéro quand on le demande : fstat() donne sa taille, fsync() l'écrit sur le disque */
+	{
+		struct stat st;
+		int fd, again;
+		f = fopen("a.txt", "w");
+		fputs("sept...", f);
+		fd = fileno(f);
+		ok("fileno() d'un fichier de fopen() : un numero", fd >= 0, 1);
+		ok("  le meme a chaque appel", fileno(f), fd);
+		ok("fstat(fileno(f))", fstat(fd, &st), 0);
+		ok("  taille du fichier, octets en attente compris", st.st_size, 7);
+		syncs = 0;
+		ok("fsync(fileno(f))", fsync(fd), 0);
+		ok("  le firmware ecrit les disques", syncs, 1);
+		fclose(f);
+		ok("  apres fclose(), le numero n'est plus celui d'un fichier", fsync(fd), -1);
+		f = fopen("a.txt", "r");
+		again = fileno(f);
+		fclose(f);
+		ok("  et il ressert pour le fichier suivant", again, fd);
+		ok("fileno(stdout), qui n'est pas un fichier", fileno(stdout), -1);
+	}
 	/* stderr reste ouvert : la bibliothèque le ferme à la fin de l'application */
 	*jump = real;
 	__dcache_writeback_all();

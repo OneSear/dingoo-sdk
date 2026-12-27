@@ -51,6 +51,8 @@ typedef struct {
 	int   flags;
 } _fd_t;
 
+extern int _fd_add(FILE* inStream, int inFlags);
+
 #ifdef __cplusplus
 }
 #endif

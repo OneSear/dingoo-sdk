@@ -342,6 +342,8 @@ FILE* fopen(const char* filename, const char* mode) {
 _fd_t* _fd_list  = NULL;
 int    _fd_count = 0;
 
+static int _fd_find(FILE* f);
+
 static bool _file_is_standard(const _file_t* inFile) {
 	return ((inFile >= &_file_none[0]) && (inFile <= &_file_none[3]));
 }
@@ -352,7 +354,7 @@ int fclose(FILE* stream) {
 		return 0;
 
 	uint32_t tempStatus = OSCPUSaveSR();
-	int      fd         = fileno(stream); // The file may come from open() and fdopen().
+	int      fd         = _fd_find(stream); // The file may come from open() and fdopen().
 	if(fd >= 0)
 		_fd_list[fd].stream = NULL;
 	OSCPURestoreSR(tempStatus);
@@ -386,7 +388,7 @@ FILE* freopen(const char* filename, const char* mode, FILE* stream) {
 
 	// The stream leaves its file and keeps its structure.
 	uint32_t tempStatus = OSCPUSaveSR();
-	int      fd         = fileno(stream);
+	int      fd         = _fd_find(stream);
 	if(fd >= 0)
 		_fd_list[fd].stream = NULL;
 	OSCPURestoreSR(tempStatus);
@@ -439,7 +441,7 @@ FILE *fdopen(int fd, const char *mode) {
     return _fd_list[fd].stream;
 }
 
-int fileno(FILE *f) {
+static int _fd_find(FILE* f) {
     int fd;
     for (fd=0; fd < _fd_count; ++fd)
     {
@@ -449,6 +451,24 @@ int fileno(FILE *f) {
         }
     }
     return -1;
+}
+
+// A file of fopen() gets its descriptor when it is first asked for, so that fstat(fileno(f)) and fsync(fileno(f)) work.
+int fileno(FILE *f) {
+	int fd = _fd_find(f);
+	if((fd < 0) && (f != NULL) && (((_file_t*)f)->type == _file_type_file))
+		fd = _fd_add(f, O_RDWR);
+	return fd;
+}
+
+// Writes on the drive the bytes of a stream which wait in memory, in this library then in the firmware.
+int _file_sync(FILE* stream) {
+	_file_t* tempFile = (_file_t*)stream;
+	if(fflush(stream) != 0)
+		return EOF;
+	if((tempFile->type == _file_type_file) && (fsys_flush_cache((FILE*)tempFile->data) < 0))
+		return EOF;
+	return 0;
 }
 
 // NULL means that there must be no buffer.
@@ -1069,7 +1089,8 @@ int stat(const char *path, struct stat *buf)
         buf->st_mtime = info.time;
     }
     
-    fsys_findclose(&info); /* not sure about this... */
+    if(res == 0)
+        fsys_findclose(&info); /* nothing was opened otherwise, and info holds whatever the stack did */
 
     return res;
 }
