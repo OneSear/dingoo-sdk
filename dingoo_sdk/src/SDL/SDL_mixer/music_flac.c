@@ -52,19 +52,6 @@ void FLAC_setvolume(FLAC_music *music, int volume)
 	music->volume = volume;
 }
 
-/* Load an FLAC stream from the given file */
-FLAC_music *FLAC_new(const char *file)
-{
-	SDL_RWops *rw;
-
-	rw = SDL_RWFromFile (file, "rb");
-	if (rw == NULL) {
-		SDL_SetError ("Couldn't open %s", file);
-		return NULL;
-	}
-	return FLAC_new_RW (rw);
-}
-
 static FLAC__StreamDecoderReadStatus flac_read_music_cb(
 									const FLAC__StreamDecoder *decoder,
 									FLAC__byte buffer[],
@@ -377,7 +364,6 @@ FLAC_music *FLAC_new_RW(SDL_RWops *rw)
 				case 1:
 				case 0:
 					free(music);
-					SDL_RWclose(rw);
 					break;
 			}
 			return NULL;

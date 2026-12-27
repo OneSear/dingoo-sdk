@@ -305,14 +305,15 @@ static void mix_channels(void *udata, Uint8 *stream, int len)
 			} else if ( mix_channel[i].fading != MIX_NO_FADING ) {
 				Uint32 ticks = sdl_ticks - mix_channel[i].ticks_fade;
 				if( ticks >= mix_channel[i].fade_length ) {
+					Mix_Fading ended = mix_channel[i].fading;
 				    Mix_Volume(i, mix_channel[i].fade_volume_reset); /* Restore the volume */
-					if( mix_channel[i].fading == MIX_FADING_OUT ) {
+					mix_channel[i].fading = MIX_NO_FADING;
+					if( ended == MIX_FADING_OUT ) {
 						mix_channel[i].playing = 0;
 						mix_channel[i].looping = 0;
 						mix_channel[i].expire = 0;
-						_Mix_channel_done_playing(i);
+						_Mix_channel_done_playing(i); /* it may start another sound */
 					}
-					mix_channel[i].fading = MIX_NO_FADING;
 				} else {
 					if( mix_channel[i].fading == MIX_FADING_OUT ) {
 						Mix_Volume(i, (mix_channel[i].fade_volume * (mix_channel[i].fade_length-ticks))
@@ -811,6 +812,8 @@ void Mix_ChannelFinished(void (*channel_finished)(int channel))
  */
 int Mix_ReserveChannels(int num)
 {
+	if (num < 0)
+		num = 0;
 	if (num > num_channels)
 		num = num_channels;
 	reserved_channels = num;
@@ -827,13 +830,16 @@ static int checkchunkintegral(Mix_Chunk *chunk)
 	return chunk->alen;
 }
 
-/* Play an audio chunk on a specific channel.
-   If the specified channel is -1, play on the first free channel.
-   'ticks' is the number of milliseconds at most to play the sample, or -1
-   if there is no limit.
-   Returns which channel was used to play the sound.
-*/
-int Mix_PlayChannelTimed(int which, Mix_Chunk *chunk, int loops, int ticks)
+/* The functions below take any number for a channel: ignore those that do
+   not exist */
+static int is_channel(int which)
+{
+	return((unsigned)which < (unsigned)num_channels);
+}
+
+/* Play an audio chunk on a specific channel, with a fade in unless 'ms' is
+   negative */
+static int play_channel(int which, Mix_Chunk *chunk, int loops, int ms, int ticks)
 {
 	int i;
 
@@ -862,29 +868,52 @@ int Mix_PlayChannelTimed(int which, Mix_Chunk *chunk, int loops, int ticks)
 			} else {
 				which = i;
 			}
+		} else if ( ! is_channel(which) ) {
+			Mix_SetError("There is no such channel");
+			which = -1;
 		}
 
 		/* Queue up the audio data for this channel */
 		if ( which >= 0 ) {
+			struct _Mix_Channel *channel = &mix_channel[which];
 			Uint32 sdl_ticks = SDL_GetTicks();
 			if (Mix_Playing(which))
 				_Mix_channel_done_playing(which);
-			if (mix_channel[which].fading != MIX_NO_FADING) /* Restore volume */
-				mix_channel[which].volume = mix_channel[which].fade_volume_reset;
-			mix_channel[which].samples = chunk->abuf;
-			mix_channel[which].playing = chunk->alen;
-			mix_channel[which].looping = loops;
-			mix_channel[which].chunk = chunk;
-			mix_channel[which].paused = 0;
-			mix_channel[which].fading = MIX_NO_FADING;
-			mix_channel[which].start_time = sdl_ticks;
-			mix_channel[which].expire = (ticks>0) ? (sdl_ticks + ticks) : 0;
+			if (channel->fading != MIX_NO_FADING) /* Restore volume */
+				channel->volume = channel->fade_volume_reset;
+			channel->samples = chunk->abuf;
+			channel->playing = chunk->alen;
+			channel->looping = loops;
+			channel->chunk = chunk;
+			channel->paused = 0;
+			channel->fading = MIX_NO_FADING;
+			channel->start_time = sdl_ticks;
+			channel->expire = (ticks>0) ? (sdl_ticks + ticks) : 0;
+			if ( ms >= 0 ) {
+				channel->fading = MIX_FADING_IN;
+				channel->fade_volume = channel->volume;
+				channel->fade_volume_reset = channel->volume;
+				channel->volume = 0;
+				channel->fade_length = (Uint32)ms;
+				channel->ticks_fade = sdl_ticks;
+			}
 		}
 	}
 	SDL_UnlockAudio();
 
 	/* Return the channel on which the sound is being played */
 	return(which);
+}
+
+/* Play an audio chunk on a specific channel.
+   If the specified channel is -1, play on the first free channel.
+   'ticks' is the number of milliseconds at most to play the sample, or -1
+   if there is no limit.
+   Returns which channel was used to play the sound.
+*/
+int Mix_PlayChannelTimed(int which, Mix_Chunk *chunk, int loops, int ticks)
+{
+	return(play_channel(which, chunk, loops, -1, ticks));
 }
 
 /* The clock of a channel stops while it is paused */
@@ -903,7 +932,7 @@ int Mix_ExpireChannel(int which, int ticks)
 		for ( i=0; i < num_channels; ++ i ) {
 			status += Mix_ExpireChannel(i, ticks);
 		}
-	} else if ( which < num_channels ) {
+	} else if ( is_channel(which) ) {
 		SDL_LockAudio();
 		mix_channel[which].expire = (ticks>0) ? (channel_ticks(which) + ticks) : 0;
 		SDL_UnlockAudio();
@@ -915,74 +944,22 @@ int Mix_ExpireChannel(int which, int ticks)
 /* Fade in a sound on a channel, over ms milliseconds */
 int Mix_FadeInChannelTimed(int which, Mix_Chunk *chunk, int loops, int ms, int ticks)
 {
-	int i;
-
-	/* Don't play null pointers :-) */
-	if ( chunk == NULL ) {
-		return(-1);
-	}
-	if ( !checkchunkintegral(chunk)) {
-		Mix_SetError("Tried to play a chunk with a bad frame");
-		return(-1);
-	}
-
-	/* Lock the mixer while modifying the playing channels */
-	SDL_LockAudio();
-	{
-		/* If which is -1, play on the first free channel */
-		if ( which == -1 ) {
-			for ( i=reserved_channels; i<num_channels; ++i ) {
-				if ( mix_channel[i].playing <= 0 )
-					break;
-			}
-			if ( i == num_channels ) {
-				which = -1;
-			} else {
-				which = i;
-			}
-		}
-
-		/* Queue up the audio data for this channel */
-		if ( which >= 0 ) {
-			Uint32 sdl_ticks = SDL_GetTicks();
-			if (Mix_Playing(which))
-				_Mix_channel_done_playing(which);
-			if (mix_channel[which].fading != MIX_NO_FADING) /* Restore volume */
-				mix_channel[which].volume = mix_channel[which].fade_volume_reset;
-			mix_channel[which].samples = chunk->abuf;
-			mix_channel[which].playing = chunk->alen;
-			mix_channel[which].looping = loops;
-			mix_channel[which].chunk = chunk;
-			mix_channel[which].paused = 0;
-			mix_channel[which].fading = MIX_FADING_IN;
-			mix_channel[which].fade_volume = mix_channel[which].volume;
-			mix_channel[which].fade_volume_reset = mix_channel[which].volume;
-			mix_channel[which].volume = 0;
-			mix_channel[which].fade_length = (Uint32)ms;
-			mix_channel[which].start_time = mix_channel[which].ticks_fade = sdl_ticks;
-			mix_channel[which].expire = (ticks > 0) ? (sdl_ticks+ticks) : 0;
-		}
-	}
-	SDL_UnlockAudio();
-
-	/* Return the channel on which the sound is being played */
-	return(which);
+	return(play_channel(which, chunk, loops, (ms > 0) ? ms : 0, ticks));
 }
 
 /* Set volume of a particular channel */
 int Mix_Volume(int which, int volume)
 {
 	int i;
-	int prev_volume;
+	int prev_volume = 0;
 
 	if ( which == -1 ) {
-		prev_volume = 0;
 		for ( i=0; i<num_channels; ++i ) {
 			prev_volume += Mix_Volume(i, volume);
 		}
 		if ( num_channels > 0 )
 			prev_volume /= num_channels;
-	} else {
+	} else if ( is_channel(which) ) {
 		prev_volume = mix_channel[which].volume;
 		if ( volume >= 0 ) {
 			if ( volume > SDL_MIX_MAXVOLUME ) {
@@ -1017,7 +994,7 @@ int Mix_HaltChannel(int which)
 		for ( i=0; i<num_channels; ++i ) {
 			Mix_HaltChannel(i);
 		}
-	} else {
+	} else if ( is_channel(which) ) {
 		SDL_LockAudio();
 		if (mix_channel[which].playing) {
 			_Mix_channel_done_playing(which);
@@ -1059,7 +1036,7 @@ int Mix_FadeOutChannel(int which, int ms)
 			for ( i=0; i<num_channels; ++i ) {
 				status += Mix_FadeOutChannel(i, ms);
 			}
-		} else {
+		} else if ( is_channel(which) ) {
 			SDL_LockAudio();
 			if ( mix_channel[which].playing && 
 			    (mix_channel[which].volume > 0) &&
@@ -1095,7 +1072,7 @@ int Mix_FadeOutGroup(int tag, int ms)
 
 Mix_Fading Mix_FadingChannel(int which)
 {
-	return mix_channel[which].fading;
+	return is_channel(which) ? mix_channel[which].fading : MIX_NO_FADING;
 }
 
 /* Check the status of a specific channel.
@@ -1116,7 +1093,7 @@ int Mix_Playing(int which)
 				++status;
 			}
 		}
-	} else {
+	} else if ( is_channel(which) ) {
 		if ((mix_channel[which].playing > 0) ||
 			(mix_channel[which].looping > 0))
 		{
@@ -1178,7 +1155,7 @@ void Mix_Pause(int which)
 		for ( i=0; i<num_channels; ++i ) {
 			Mix_Pause(i);
 		}
-	} else {
+	} else if ( is_channel(which) ) {
 		/* A channel that is paused already keeps the time of its first pause */
 		if ( mix_channel[which].playing > 0 && ! mix_channel[which].paused ) {
 			mix_channel[which].paused = sdl_ticks ? sdl_ticks : 1;
@@ -1210,7 +1187,7 @@ void Mix_Resume(int which)
 		for ( i=0; i<num_channels; ++i ) {
 			resume_channel(&mix_channel[i], sdl_ticks);
 		}
-	} else {
+	} else if ( is_channel(which) ) {
 		resume_channel(&mix_channel[which], sdl_ticks);
 	}
 	SDL_UnlockAudio();
@@ -1323,7 +1300,7 @@ int Mix_GroupNewer(int tag)
 static int _Mix_register_effect(effect_info **e, Mix_EffectFunc_t f,
 				Mix_EffectDone_t d, void *arg)
 {
-	effect_info *new_e = malloc(sizeof (effect_info));
+	effect_info *new_e;
 
 	if (!e) {
 		Mix_SetError("Internal error");
@@ -1335,6 +1312,7 @@ static int _Mix_register_effect(effect_info **e, Mix_EffectFunc_t f,
 		return(0);
 	}
 
+	new_e = malloc(sizeof (effect_info));
 	if (new_e == NULL) {
 		Mix_SetError("Out of memory");
 		return(0);

@@ -27,32 +27,12 @@
 #include "music_mad.h"
 
 mad_data *
-mad_openFile(const char *filename, SDL_AudioSpec *mixer) {
-  SDL_RWops *rw;
-  mad_data *mp3_mad;
-
-  rw = SDL_RWFromFile(filename, "rb");
-  if (rw == NULL) {
-	return NULL;
-  }
-
-  mp3_mad = mad_openFileRW(rw, mixer);
-  if (mp3_mad == NULL) {
-	SDL_FreeRW(rw);
-	return NULL;
-  }
-  mp3_mad->freerw = SDL_TRUE;
-  return mp3_mad;
-}
-
-mad_data *
 mad_openFileRW(SDL_RWops *rw, SDL_AudioSpec *mixer) {
   mad_data *mp3_mad;
 
   mp3_mad = (mad_data *)malloc(sizeof(mad_data));
   if (mp3_mad) {
 	mp3_mad->rw = rw;
-	mp3_mad->freerw = SDL_FALSE;
 	mad_stream_init(&mp3_mad->stream);
 	mad_frame_init(&mp3_mad->frame);
 	mad_synth_init(&mp3_mad->synth);
@@ -73,9 +53,6 @@ mad_closeFile(mad_data *mp3_mad) {
   mad_frame_finish(&mp3_mad->frame);
   mad_synth_finish(&mp3_mad->synth);
 
-  if (mp3_mad->freerw) {
-	SDL_FreeRW(mp3_mad->rw);
-  }
   free(mp3_mad);
 }
 
@@ -242,7 +219,7 @@ mad_getSamples(mad_data *mp3_mad, Uint8 *stream, int len) {
   if ((mp3_mad->status & MS_playing) == 0) {
 	/* We're not supposed to be playing, so send silence instead. */
 	memset(stream, 0, len);
-	return;
+	return 0;
   }
 
   out = stream;

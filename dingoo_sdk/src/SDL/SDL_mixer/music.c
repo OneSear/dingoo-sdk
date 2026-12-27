@@ -112,10 +112,10 @@ struct _Mix_Music {
 		FLAC_music *flac;
 #endif
 	} data;
+	SDL_RWops *src;		/* closed with the music, or NULL if it isn't ours */
 	Mix_Fading fading;
 	int fade_step;
 	int fade_steps;
-	int error;
 };
 #ifdef MID_MUSIC
 #ifdef USE_TIMIDITY_MIDI
@@ -177,45 +177,88 @@ void Mix_HookMusicFinished(void (*music_finished)(void))
 }
 
 
-/* If music isn't playing, halt it if no looping is required, restart it */
-/* otherwhise. NOP if the music is playing */
-static int music_halt_or_loop (void)
+/* The music is over: start it again if it has to loop, halt it otherwise. */
+/* Returns 0 if there is nothing left to play: the finished hook may have */
+/* started another music. */
+static int music_loop_or_halt(void)
 {
-	/* Restart music if it has to loop */
-	
-	if (!music_internal_playing()) 
+	/* Restart music if it has to loop at a high level */
+	if (music_loops && --music_loops)
 	{
-		/* Restart music if it has to loop at a high level */
-		if (music_loops && --music_loops)
-		{
-			Mix_Fading current_fade = music_playing->fading;
-			music_internal_play(music_playing, 0.0);
-			music_playing->fading = current_fade;
-		} 
-		else 
-		{
-			music_internal_halt();
-			if (music_finished_hook)
-				music_finished_hook();
-			
-			return 0;
-		}
+		Mix_Fading current_fade = music_playing->fading;
+		music_internal_play(music_playing, 0.0);
+		music_playing->fading = current_fade;
+		return 1;
 	}
-	
-	return 1;
+	music_internal_halt();
+	if (music_finished_hook)
+		music_finished_hook();
+	return (music_playing != NULL);
 }
 
-
+/* Mix some of the music, and give how many bytes it did not fill */
+static int music_internal_mix(Uint8 *stream, int len)
+{
+	switch (music_playing->type) {
+#ifdef WAV_MUSIC
+	    case MUS_WAV:
+		return WAVStream_PlaySome(stream, len);
+#endif
+#ifdef MOD_MUSIC
+	    case MUS_MOD:
+		return MOD_playAudio(music_playing->data.module, stream, len);
+#endif
+#ifdef MID_MUSIC
+#ifdef USE_TIMIDITY_MIDI
+	    case MUS_MID:
+		if ( timidity_ok ) {
+			Timidity_PlaySome(stream, len / samplesize);
+		}
+		return 0;
+#endif
+#endif
+#ifdef OGG_MUSIC
+	    case MUS_OGG:
+		return OGG_playAudio(music_playing->data.ogg, stream, len);
+#endif
+#ifdef FLAC_MUSIC
+	    case MUS_FLAC:
+		return FLAC_playAudio(music_playing->data.flac, stream, len);
+#endif
+#ifdef MP3_MUSIC
+	    case MUS_MP3:
+		return len - smpeg.SMPEG_playAudio(music_playing->data.mp3, stream, len);
+#endif
+#ifdef MP3_MAD_MUSIC
+	    case MUS_MP3_MAD:
+		return mad_getSamples(music_playing->data.mp3_mad, stream, len);
+#endif
+	    default:
+		/* The playing is done externally, or unknown music type */
+		return 0;
+	}
+}
 
 /* Mixing function */
 void music_mixer(void *udata, Uint8 *stream, int len)
 {
-	int left = 0;
+	int just_started = 0;	/* and nothing came out of it yet */
+	int nothing = 0;	/* came out of it: it is over, or can't be read */
 
-	if ( music_playing && music_active ) {
+	/* What follows a music that ends here, its next loop or the one that
+	   the finished hook starts, begins at once in the rest of the buffer */
+	while ( len > 0 && music_playing && music_active ) {
+		int left;
+
 		/* Before the fading: a new start gives the music its full volume */
-		if (music_halt_or_loop() == 0)
-			return;
+		if ( nothing || !music_internal_playing() ) {
+			int failed = just_started;
+			if ( failed )
+				music_loops = 0; /* it would fail again */
+			if ( !music_loop_or_halt() || failed )
+				return;
+			just_started = 1;
+		}
 
 		/* Handle fading */
 		if ( music_playing->fading != MIX_NO_FADING ) {
@@ -242,62 +285,13 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 			}
 		}
 
-		switch (music_playing->type) {
-#ifdef CMD_MUSIC
-			case MUS_CMD:
-				/* The playing is done externally */
-				break;
-#endif
-#ifdef WAV_MUSIC
-			case MUS_WAV:
-				left = WAVStream_PlaySome(stream, len);
-				break;
-#endif
-#ifdef MOD_MUSIC
-			case MUS_MOD:
-				left = MOD_playAudio(music_playing->data.module, stream, len);
-				break;
-#endif
-#ifdef MID_MUSIC
-#ifdef USE_TIMIDITY_MIDI
-			case MUS_MID:
-				if ( timidity_ok ) {
-					int samples = len / samplesize;
-  					Timidity_PlaySome(stream, samples);
-				}
-				break;
-#endif
-#endif
-#ifdef OGG_MUSIC
-			case MUS_OGG:
-				
-				left = OGG_playAudio(music_playing->data.ogg, stream, len);
-				break;
-#endif
-#ifdef FLAC_MUSIC
-			case MUS_FLAC:
-				left = FLAC_playAudio(music_playing->data.flac, stream, len);
-				break;
-#endif
-#ifdef MP3_MUSIC
-			case MUS_MP3:
-				left = (len - smpeg.SMPEG_playAudio(music_playing->data.mp3, stream, len));
-				break;
-#endif
-#ifdef MP3_MAD_MUSIC
-			case MUS_MP3_MAD:
-				left = mad_getSamples(music_playing->data.mp3_mad, stream, len);
-				break;
-#endif
-			default:
-				/* Unknown music type?? */
-				break;
+		left = music_internal_mix(stream, len);
+		nothing = (left == len);
+		if ( !nothing ) {
+			just_started = 0;
 		}
-	}
-
-	/* Handle seamless music looping */
-	if (left > 0 && left < len && music_halt_or_loop()) {
-		music_mixer(udata, stream+(len-left), left);
+		stream += len - left;
+		len = left;
 	}
 }
 
@@ -377,171 +371,214 @@ int MIX_string_equals(const char *str1, const char *str2)
 	return (!*str1 && !*str2);
 }
 
+/* What the first 12 bytes of a file say it is.  There is no way to check
+   that a file is really a MOD: the ones that are left are given to MikMod,
+   which does it by itself.
+ */
+static Mix_MusicType detect_music_type(const Uint8 *magic)
+{
+	/* The first bytes of a MOD are its name: check both parts */
+	if ( (memcmp(magic, "RIFF", 4) == 0 && memcmp(magic+8, "WAVE", 4) == 0) ||
+	     (memcmp(magic, "FORM", 4) == 0 && memcmp(magic+8, "AIFF", 4) == 0) ) {
+		return(MUS_WAV);
+	}
+	if ( memcmp(magic, "OggS", 4) == 0 ) {
+		return(MUS_OGG);
+	}
+	if ( memcmp(magic, "fLaC", 4) == 0 ) {
+		return(MUS_FLAC);
+	}
+	if ( memcmp(magic, "MThd", 4) == 0 ||
+	     (memcmp(magic, "RIFF", 4) == 0 && memcmp(magic+8, "RMID", 4) == 0) ) {
+		return(MUS_MID);
+	}
+	if ( (magic[0] == 0xFF && (magic[1] & 0xF0) == 0xF0) ||
+	     memcmp(magic, "ID3", 3) == 0 ) {
+		return(MUS_MP3);
+	}
+	return(MUS_MOD);
+}
+
 /* Load a music file */
 Mix_Music *Mix_LoadMUS(const char *file)
 {
-	FILE *fp;
-	char *ext;
-	Uint8 magic[5], moremagic[9];
-	Mix_Music *music;
-
-	/* Figure out what kind of file this is */
-	fp = fopen(file, "rb");
-	if ( (fp == NULL) || !fread(magic, 4, 1, fp) ) {
-		if ( fp != NULL ) {
-			fclose(fp);
-		}
-		Mix_SetError("Couldn't read from '%s'", file);
-		return(NULL);
-	}
-	if (!fread(moremagic, 8, 1, fp)) {
-		fclose(fp);
-		Mix_SetError("Couldn't read from '%s'", file);
-		return(NULL);
-	}
-	magic[4] = '\0';
-	moremagic[8] = '\0';
-	fclose(fp);
-
-	/* Figure out the file extension, so we can determine the type */
-	ext = strrchr(file, '.');
-	if ( ext ) ++ext; /* skip the dot in the extension */
-
-	/* Allocate memory for the music structure */
-	music = (Mix_Music *)malloc(sizeof(Mix_Music));
-	if ( music == NULL ) {
-		Mix_SetError("Out of memory");
-		return(NULL);
-	}
-	music->error = 0;
+	SDL_RWops *rw;
+	Mix_MusicType type = MUS_NONE;
+#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
+	const char *ext;
+#endif
 
 #ifdef CMD_MUSIC
 	if ( music_cmd ) {
+		Mix_Music *music = (Mix_Music *)calloc(1, sizeof(Mix_Music));
+		if ( music == NULL ) {
+			Mix_SetError("Out of memory");
+			return(NULL);
+		}
 		music->type = MUS_CMD;
 		music->data.cmd = MusicCMD_LoadSong(music_cmd, file);
 		if ( music->data.cmd == NULL ) {
-			music->error = 1;
+			free(music);
+			music = NULL;
 		}
-	} else
+		return(music);
+	}
 #endif
+
+	rw = SDL_RWFromFile(file, "rb");
+	if ( rw == NULL ) {
+		Mix_SetError("Couldn't open '%s'", file);
+		return(NULL);
+	}
+
+#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
+	/* The first bytes of an MP3 file may not tell what it is */
+	ext = strrchr(file, '.');
+	if ( ext && (MIX_string_equals(ext, ".MPG") ||
+	             MIX_string_equals(ext, ".MP3") ||
+	             MIX_string_equals(ext, ".MPEG") ||
+	             MIX_string_equals(ext, ".MAD")) ) {
+		type = MUS_MP3;
+	}
+#endif
+	return(Mix_LoadMUSType_RW(rw, type, 1));
+}
+
+Mix_Music *Mix_LoadMUS_RW(SDL_RWops *rw)
+{
+	return(Mix_LoadMUSType_RW(rw, MUS_NONE, 0));
+}
+
+/* Load a music from an SDL_RWops, which is closed with the music, or right
+   now if it can't be loaded, when 'freesrc' is not zero.
+ */
+Mix_Music *Mix_LoadMUSType_RW(SDL_RWops *rw, Mix_MusicType type, int freesrc)
+{
+	Mix_Music *music;
+	int loaded = 0;
+
+	if ( rw == NULL ) {
+		Mix_SetError("RWops pointer is NULL");
+		return(NULL);
+	}
+
+	/* Figure out what kind of file this is */
+	if ( type == MUS_NONE ) {
+		Uint8 magic[12];
+		int start = SDL_RWtell(rw);
+
+		if ( SDL_RWread(rw, magic, 1, sizeof(magic)) != sizeof(magic) ) {
+			Mix_SetError("Couldn't read from RWops");
+			if ( freesrc ) {
+				SDL_RWclose(rw);
+			}
+			return(NULL);
+		}
+		SDL_RWseek(rw, start, RW_SEEK_SET);
+		type = detect_music_type(magic);
+	}
+
+	/* Allocate memory for the music structure */
+	music = (Mix_Music *)calloc(1, sizeof(Mix_Music));
+	if ( music == NULL ) {
+		Mix_SetError("Out of memory");
+		if ( freesrc ) {
+			SDL_RWclose(rw);
+		}
+		return(NULL);
+	}
+	music->type = type;
+	if ( freesrc ) {
+		music->src = rw;
+	}
+
+	switch (type) {
 #ifdef WAV_MUSIC
-	/* WAVE files have the magic four bytes "RIFF"
-	   AIFF files have the magic 12 bytes "FORM" XXXX "AIFF"
-	 */
-	if ( (ext && MIX_string_equals(ext, "WAV")) ||
-	     ((strcmp((char *)magic, "RIFF") == 0) && (strcmp((char *)(moremagic+4), "WAVE") == 0)) ||
-	     (strcmp((char *)magic, "FORM") == 0) ) {
-		music->type = MUS_WAV;
-		music->data.wave = WAVStream_LoadSong(file, (char *)magic);
-		if ( music->data.wave == NULL ) {
-		  	Mix_SetError("Unable to load WAV file");
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MID_MUSIC
-	/* MIDI files have the magic four bytes "MThd" */
-	if ( (ext && MIX_string_equals(ext, "MID")) ||
-	     (ext && MIX_string_equals(ext, "MIDI")) ||
-	     strcmp((char *)magic, "MThd") == 0  ||
-	     ( strcmp((char *)magic, "RIFF") == 0  &&
-	  	strcmp((char *)(moremagic+4), "RMID") == 0 ) ) {
-		music->type = MUS_MID;
-#ifdef USE_NATIVE_MIDI
-  		if ( native_midi_ok ) {
-  			music->data.nativemidi = native_midi_loadsong(file);
-	  		if ( music->data.nativemidi == NULL ) {
-		  		Mix_SetError("%s", native_midi_error());
-			  	music->error = 1;
-			}
-	  	} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			music->data.midi = Timidity_LoadSong(file);
-			if ( music->data.midi == NULL ) {
-				Mix_SetError("%s", Timidity_Error());
-				music->error = 1;
-			}
-		} else {
-			Mix_SetError("%s", Timidity_Error());
-			music->error = 1;
-		}
-#endif
-	} else
-#endif
-#ifdef OGG_MUSIC
-	/* Ogg Vorbis files have the magic four bytes "OggS" */
-	if ( (ext && MIX_string_equals(ext, "OGG")) ||
-	     strcmp((char *)magic, "OggS") == 0 ) {
-		music->type = MUS_OGG;
-		music->data.ogg = OGG_new(file);
-		if ( music->data.ogg == NULL ) {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef FLAC_MUSIC
-	/* FLAC files have the magic four bytes "fLaC" */
-	if ( (ext && MIX_string_equals(ext, "FLAC")) ||
-		 strcmp((char *)magic, "fLaC") == 0 ) {
-		music->type = MUS_FLAC;
-		music->data.flac = FLAC_new(file);
-		if ( music->data.flac == NULL ) {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MP3_MUSIC
-	if ( (ext && MIX_string_equals(ext, "MPG")) ||
-	     (ext && MIX_string_equals(ext, "MP3")) ||
-	     (ext && MIX_string_equals(ext, "MPEG")) ||
-	     (magic[0] == 0xFF && (magic[1] & 0xF0) == 0xF0) ||
-	     (strncmp((char *)magic, "ID3", 3) == 0) ) {
-		if ( Mix_Init(MIX_INIT_MP3) ) {
-			SMPEG_Info info;
-			music->type = MUS_MP3;
-			music->data.mp3 = smpeg.SMPEG_new(file, &info, 0);
-			if ( !info.has_audio ) {
-				Mix_SetError("MPEG file does not have any audio stream.");
-				music->error = 1;
-			} else {
-				smpeg.SMPEG_actualSpec(music->data.mp3, &used_mixer);
-			}
-		} else {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MP3_MAD_MUSIC
-	if ( (ext && MIX_string_equals(ext, "MPG")) ||
-	     (ext && MIX_string_equals(ext, "MP3")) ||
-	     (ext && MIX_string_equals(ext, "MPEG")) ||
-	     (ext && MIX_string_equals(ext, "MAD")) ||
-	     (magic[0] == 0xFF && (magic[1] & 0xF0) == 0xF0) ||
-	     (strncmp((char *)magic, "ID3", 3) == 0) ) {
-		music->type = MUS_MP3_MAD;
-		music->data.mp3_mad = mad_openFile(file, &used_mixer);
-		if (music->data.mp3_mad == 0) {
-		    Mix_SetError("Could not initialize MPEG stream.");
-			music->error = 1;
-		}
-	} else
+	    case MUS_WAV:
+		music->data.wave = WAVStream_LoadSong_RW(rw);
+		loaded = (music->data.wave != NULL);
+		break;
 #endif
 #ifdef MOD_MUSIC
-	if ( 1 ) {
-		music->type = MUS_MOD;
-		music->data.module = MOD_new(file);
-		if ( music->data.module == NULL ) {
-			music->error = 1;
+	    case MUS_MOD:
+		music->data.module = MOD_new_RW(rw);
+		loaded = (music->data.module != NULL);
+		/* The file is wholly in memory */
+		if ( loaded && music->src ) {
+			SDL_RWclose(music->src);
+			music->src = NULL;
 		}
-	} else
+		break;
 #endif
-	{
+#ifdef MID_MUSIC
+	    case MUS_MID:
+#ifdef USE_NATIVE_MIDI
+		if ( native_midi_ok ) {
+			music->data.nativemidi = native_midi_loadsong_RW(rw);
+			loaded = (music->data.nativemidi != NULL);
+			if ( ! loaded ) {
+				Mix_SetError("%s", native_midi_error());
+			}
+		} MIDI_ELSE
+#endif
+#ifdef USE_TIMIDITY_MIDI
+		{
+			if ( timidity_ok ) {
+				music->data.midi = Timidity_LoadSong_RW(rw);
+				loaded = (music->data.midi != NULL);
+			}
+			if ( ! loaded ) {
+				Mix_SetError("%s", Timidity_Error());
+			}
+		}
+#endif
+		break;
+#endif
+#ifdef OGG_MUSIC
+	    case MUS_OGG:
+		music->data.ogg = OGG_new_RW(rw);
+		loaded = (music->data.ogg != NULL);
+		break;
+#endif
+#ifdef FLAC_MUSIC
+	    case MUS_FLAC:
+		music->data.flac = FLAC_new_RW(rw);
+		loaded = (music->data.flac != NULL);
+		break;
+#endif
+#ifdef MP3_MUSIC
+	    case MUS_MP3:
+		if ( Mix_Init(MIX_INIT_MP3) ) {
+			SMPEG_Info info;
+			music->data.mp3 = smpeg.SMPEG_new_rwops(rw, &info, 0);
+			loaded = info.has_audio;
+			if ( loaded ) {
+				smpeg.SMPEG_actualSpec(music->data.mp3, &used_mixer);
+			} else {
+				Mix_SetError("MPEG file does not have any audio stream.");
+			}
+		}
+		break;
+#elif defined(MP3_MAD_MUSIC)
+	    case MUS_MP3:
+	    case MUS_MP3_MAD:
+		music->type = MUS_MP3_MAD;
+		music->data.mp3_mad = mad_openFileRW(rw, &used_mixer);
+		loaded = (music->data.mp3_mad != NULL);
+		if ( ! loaded ) {
+			Mix_SetError("Could not initialize MPEG stream.");
+		}
+		break;
+#endif
+	    default:
 		Mix_SetError("Unrecognized music format");
-		music->error = 1;
+		break;
 	}
-	if ( music->error ) {
+
+	if ( ! loaded ) {
+		if ( music->src ) {
+			SDL_RWclose(music->src);
+		}
 		free(music);
 		music = NULL;
 	}
@@ -619,6 +656,9 @@ void Mix_FreeMusic(Mix_Music *music)
 			default:
 				/* Unknown music type?? */
 				break;
+		}
+		if ( music->src ) {
+			SDL_RWclose(music->src);
 		}
 		free(music);
 	}
@@ -742,6 +782,11 @@ static int music_internal_play(Mix_Music *music, double position)
 int Mix_FadeInMusicPos(Mix_Music *music, int loops, int ms, double position)
 {
 	int retval;
+
+	if ( ms_per_step == 0 ) {
+		Mix_SetError("Audio device hasn't been opened");
+		return(-1);
+	}
 
 	/* Don't play null pointers :-) */
 	if ( music == NULL ) {
@@ -1154,7 +1199,9 @@ int Mix_PlayingMusic(void)
 
 	SDL_LockAudio();
 	if ( music_playing ) {
-		playing = music_internal_playing();
+		/* A music that is about to start again is not over */
+		playing = music_internal_playing() ||
+			  (music_loops != 0 && music_loops != 1);
 	}
 	SDL_UnlockAudio();
 
@@ -1212,146 +1259,6 @@ void close_music(void)
 	free(music_decoders);
 	music_decoders = NULL;
 	num_decoders = 0;
-}
 
-Mix_Music *Mix_LoadMUS_RW(SDL_RWops *rw)
-{
-	Uint8 magic[5];	  /*Apparently there is no way to check if the file is really a MOD,*/
-	/*		    or there are too many formats supported by MikMod or MikMod does */
-	/*		    this check by itself. If someone implements other formats (e.g. MP3) */
-	/*		    the check can be uncommented */
-	Uint8 moremagic[9];
-	Mix_Music *music;
-	int start;
-
-	if (!rw) {
-		Mix_SetError("RWops pointer is NULL");
-		return NULL;
-	}
-
-	/* Figure out what kind of file this is */
-	start = SDL_RWtell(rw);
-	if ( SDL_RWread(rw,magic,1,4) != 4 ||
-	     SDL_RWread(rw,moremagic,1,8) != 8 ) {
-		Mix_SetError("Couldn't read from RWops");
-		return NULL;
-	}
-	SDL_RWseek(rw, start, RW_SEEK_SET);
-	magic[4]='\0';
-	moremagic[8] = '\0';
-
-	/* Allocate memory for the music structure */
-	music=(Mix_Music *)malloc(sizeof(Mix_Music));
-	if (music==NULL ) {
-		Mix_SetError("Out of memory");
-		return(NULL);
-	}
-	music->error = 0;
-
-#ifdef WAV_MUSIC
-	/* WAVE files have the magic four bytes "RIFF"
-	   AIFF files have the magic 12 bytes "FORM" XXXX "AIFF"
-	 */
-	if ( ((strcmp((char *)magic, "RIFF") == 0) && (strcmp((char *)(moremagic+4), "WAVE") == 0)) ||
-	     (strcmp((char *)magic, "FORM") == 0) ) {
-		music->type = MUS_WAV;
-		music->data.wave = WAVStream_LoadSong_RW(rw, (char *)magic);
-		if ( music->data.wave == NULL ) {
-			music->error = 1;
-		}
-
-	} else
-#endif
-#ifdef OGG_MUSIC
-	/* Ogg Vorbis files have the magic four bytes "OggS" */
-	if ( strcmp((char *)magic, "OggS") == 0 ) {
-		music->type = MUS_OGG;
-		music->data.ogg = OGG_new_RW(rw);
-		if ( music->data.ogg == NULL ) {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef FLAC_MUSIC
-	/* FLAC files have the magic four bytes "fLaC" */
-	if ( strcmp((char *)magic, "fLaC") == 0 ) {
-		music->type = MUS_FLAC;
-		music->data.flac = FLAC_new_RW(rw);
-		if ( music->data.flac == NULL ) {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MP3_MUSIC
-	if ( ( magic[0] == 0xFF && (magic[1] & 0xF0) == 0xF0) || ( strncmp((char *)magic, "ID3", 3) == 0 ) ) {
-		if ( Mix_Init(MIX_INIT_MP3) ) {
-			SMPEG_Info info;
-			music->type = MUS_MP3;
-			music->data.mp3 = smpeg.SMPEG_new_rwops(rw, &info, 0);
-			if ( !info.has_audio ) {
-				Mix_SetError("MPEG file does not have any audio stream.");
-				music->error = 1;
-			} else {
-				smpeg.SMPEG_actualSpec(music->data.mp3, &used_mixer);
-			}
-		} else {
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MP3_MAD_MUSIC
-	if ( ( magic[0] == 0xFF && (magic[1] & 0xF0) == 0xF0) || ( strncmp((char *)magic, "ID3", 3) == 0 ) ) {
-		music->type = MUS_MP3_MAD;
-		music->data.mp3_mad = mad_openFileRW(rw, &used_mixer);
-		if (music->data.mp3_mad == 0) {
-			Mix_SetError("Could not initialize MPEG stream.");
-			music->error = 1;
-		}
-	} else
-#endif
-#ifdef MID_MUSIC
-	/* MIDI files have the magic four bytes "MThd" */
-	if ( strcmp((char *)magic, "MThd") == 0 ) {
-		music->type = MUS_MID;
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			music->data.nativemidi = native_midi_loadsong_RW(rw);
-	  		if ( music->data.nativemidi == NULL ) {
-		  		Mix_SetError("%s", native_midi_error());
-			  	music->error = 1;
-			}
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			music->data.midi = Timidity_LoadSong_RW(rw);
-			if ( music->data.midi == NULL ) {
-				Mix_SetError("%s", Timidity_Error());
-				music->error = 1;
-			}
-		} else {
-			Mix_SetError("%s", Timidity_Error());
-			music->error = 1;
-		}
-#endif
-	} else
-#endif
-#ifdef MOD_MUSIC
-	if (1) {
-		music->type=MUS_MOD;
-		music->data.module = MOD_new_RW(rw);
-		if ( music->data.module == NULL ) {
-			music->error = 1;
-		}
-	} else
-#endif
-	{
-		Mix_SetError("Unrecognized music format");
-		music->error=1;
-	}
-	if (music->error) {
-		free(music);
-		music=NULL;
-	}
-	return(music);
+	ms_per_step = 0;
 }

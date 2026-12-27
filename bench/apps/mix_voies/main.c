@@ -2,6 +2,7 @@
  * les effets de position donnent le bon volume du bon côté sans écrire après le son. Une pause ne change ni la durée qui reste à
  * jouer, ni un fondu ; les groupes, les voies réservées et les sons pris dans un fichier en mémoire. À la fin : aucune voie. */
 #include "bench.h"
+#include "memoire.h"
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <stdio.h>
@@ -26,7 +27,14 @@ static void check(const char* what, int got, int min, int max) {
 	out(2, t);
 }
 
-static void done(int channel) { finished[channel]++; }
+static Mix_Chunk* following; /* son que la fonction de fin d'une voie lance sur cette voie, avec un fondu */
+static void done(int channel) {
+	Mix_Chunk* c = following;
+	finished[channel]++;
+	following = NULL;
+	if(c)
+		Mix_FadeInChannel(channel, c, -1, 100);
+}
 
 /* Appelées avant et après le mélange des voies */
 static void before_mix(void* data, Uint8* stream, int len) { start = CYC(); }
@@ -175,6 +183,33 @@ static void quick(void) {
 	Mix_FreeChunk(c);
 }
 
+/* Voies 0 à 7 : la voie 8 n'existe pas, et rien ne doit être écrit après le tableau des voies */
+static void beyond(Mix_Chunk* c) {
+	int i, used;
+	check("Mix_Paused(8) avec 8 voies", Mix_Paused(8), 0, 0);
+	check("Mix_GroupChannel(8, 1) avec 8 voies", Mix_GroupChannel(8, 1), 0, 0);
+	check("Mix_GroupChannels(0, 8, 1) avec 8 voies", Mix_GroupChannels(0, 8, 1), 8, 8);
+	Mix_Volume(8, 20);
+	check("Mix_Volume(8, 20), puis Mix_Volume(8, -1)", Mix_Volume(8, -1), 0, 0);
+	check("Mix_PlayChannel(8)", Mix_PlayChannel(8, c, 0), -1, -1);
+	check("  puis Mix_Playing(8)", Mix_Playing(8), 0, 0);
+	check("Mix_FadeOutChannel(8)", Mix_FadeOutChannel(8, 100), 0, 0);
+	check("  puis Mix_FadingChannel(8)", Mix_FadingChannel(8), MIX_NO_FADING, MIX_NO_FADING);
+	check("Mix_FadeInChannel(8)", Mix_FadeInChannel(8, c, 0, 100), -1, -1);
+	check("  puis Mix_FadingChannel(8)", Mix_FadingChannel(8), MIX_NO_FADING, MIX_NO_FADING);
+	Mix_Pause(8);
+	Mix_Resume(8);
+	Mix_HaltChannel(8);
+	check("Mix_ReserveChannels(-1), puis Mix_PlayChannel(-1)", (Mix_ReserveChannels(-1), Mix_PlayChannel(-1, c, 0)), 0, 0);
+	Mix_HaltChannel(-1);
+
+	/* Une fonction d'effet absente est refusée, sans rien garder en mémoire */
+	used = memory();
+	for(i = 0; i < 100; i++)
+		Mix_RegisterEffect(0, NULL, NULL, NULL);
+	check("Mix_RegisterEffect(NULL), 100 fois : octets perdus", memory() - used, 0, 0);
+}
+
 int main(int argc, char** argv) {
 	Mix_Chunk *c, *d;
 	short kept;
@@ -243,12 +278,17 @@ int main(int argc, char** argv) {
 	SDL_Delay(600);
 	check("volume 60, son arrete pendant son fondu de debut", Mix_Volume(4, -1), 60, 60);
 	Mix_HaltChannel(-1);
+	Mix_Volume(5, 60);
+	Mix_PlayChannel(5, c, -1);
+	following = c;
+	Mix_FadeOutChannel(5, 100);
+	SDL_Delay(600);
+	check("volume 60, son lance avec un fondu par la fonction de fin, apres un fondu de fin", Mix_Volume(5, -1), 60, 60);
+	check("  Mix_Playing()", Mix_Playing(5), 1, 1);
+	Mix_HaltChannel(-1);
 	Mix_Volume(-1, MIX_MAX_VOLUME);
 
-	/* Voies 0 à 7 : la voie 8 n'existe pas */
-	check("Mix_Paused(8) avec 8 voies", Mix_Paused(8), 0, 0);
-	check("Mix_GroupChannel(8, 1) avec 8 voies", Mix_GroupChannel(8, 1), 0, 0);
-	check("Mix_GroupChannels(0, 8, 1) avec 8 voies", Mix_GroupChannels(0, 8, 1), 8, 8);
+	beyond(c);
 
 	pauses(c);
 	groups(c);

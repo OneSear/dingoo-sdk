@@ -52,20 +52,6 @@ void OGG_setvolume(OGG_music *music, int volume)
 	music->volume = volume;
 }
 
-/* Load an OGG stream from the given file */
-OGG_music *OGG_new(const char *file)
-{
-	SDL_RWops *rw;
-
-	rw = SDL_RWFromFile(file, "rb");
-	if ( rw == NULL ) {
-		SDL_SetError("Couldn't open %s", file);
-		return NULL;
-	}
-	return OGG_new_RW(rw);
-}
-
-
 static size_t sdl_read_func(void *ptr, size_t size, size_t nmemb, void *datasource)
 {
     return SDL_RWread((SDL_RWops*)datasource, ptr, size, nmemb);
@@ -74,11 +60,6 @@ static size_t sdl_read_func(void *ptr, size_t size, size_t nmemb, void *datasour
 static int sdl_seek_func(void *datasource, ogg_int64_t offset, int whence)
 {
     return SDL_RWseek((SDL_RWops*)datasource, (int)offset, whence);
-}
-
-static int sdl_close_func(void *datasource)
-{
-    return SDL_RWclose((SDL_RWops*)datasource);
 }
 
 static long sdl_tell_func(void *datasource)
@@ -94,7 +75,7 @@ OGG_music *OGG_new_RW(SDL_RWops *rw)
 
 	callbacks.read_func = sdl_read_func;
 	callbacks.seek_func = sdl_seek_func;
-	callbacks.close_func = sdl_close_func;
+	callbacks.close_func = NULL;
 	callbacks.tell_func = sdl_tell_func;
 
 	music = (OGG_music *)malloc(sizeof *music);
@@ -106,11 +87,11 @@ OGG_music *OGG_new_RW(SDL_RWops *rw)
 		music->section = -1;
 
 		if ( !Mix_Init(MIX_INIT_OGG) ) {
+			free(music);
 			return(NULL);
 		}
 		if ( vorbis.ov_open_callbacks(rw, &music->vf, NULL, 0, callbacks) < 0 ) {
 			free(music);
-			SDL_RWclose(rw);
 			SDL_SetError("Not an Ogg Vorbis audio stream");
 			return(NULL);
 		}

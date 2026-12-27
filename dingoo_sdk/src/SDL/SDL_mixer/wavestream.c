@@ -108,12 +108,11 @@ static WAVStream *music = NULL;
 static SDL_AudioSpec mixer;
 static int wavestream_volume = MIX_MAX_VOLUME;
 
-/* Function to load the WAV/AIFF stream */
-static SDL_RWops *LoadWAVStream (SDL_RWops *rw, SDL_AudioSpec *spec,
-					long *start, long *stop,
-					struct WAVAdpcm **adpcm);
-static SDL_RWops *LoadAIFFStream (SDL_RWops *rw, SDL_AudioSpec *spec,
-					long *start, long *stop);
+/* Functions to load the WAV/AIFF stream, after its magic header.  They give 0,
+   or -1 if there was an error.
+ */
+static int LoadWAVStream (SDL_RWops *rw, SDL_AudioSpec *spec, WAVStream *wave);
+static int LoadAIFFStream (SDL_RWops *rw, SDL_AudioSpec *spec, WAVStream *wave);
 
 /* Initialize the WAVStream player, with the given mixer settings
    This function returns 0, or -1 if there was an error.
@@ -129,30 +128,13 @@ void WAVStream_SetVolume(int volume)
 	wavestream_volume = volume;
 }
 
-WAVStream *WAVStream_LoadSong(const char *file, const char *magic)
-{
-	SDL_RWops *rw;
-	WAVStream *wave;
-
-	rw = SDL_RWFromFile(file, "rb");
-	if ( rw == NULL ) {
-		SDL_SetError("Couldn't open %s", file);
-		return NULL;
-	}
-	wave = WAVStream_LoadSong_RW(rw, magic);
-	if ( wave == NULL ) {
-		SDL_RWclose(rw);
-		return NULL;
-	}
-	wave->freerw = 1;
-	return wave;
-}
-
 /* Load a WAV stream from the given file */
-WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw, const char *magic)
+WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw)
 {
 	WAVStream *wave;
 	SDL_AudioSpec wavespec;
+	Uint32 header[3];
+	int status = -1;
 
 	if ( ! mixer.format ) {
 		Mix_SetError("WAV music output not started");
@@ -161,17 +143,22 @@ WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw, const char *magic)
 	wave = (WAVStream *)malloc(sizeof *wave);
 	if ( wave ) {
 		memset(wave, 0, (sizeof *wave));
-		if ( strcmp(magic, "RIFF") == 0 ) {
-			wave->rw = LoadWAVStream(rw, &wavespec,
-					&wave->start, &wave->stop, &wave->adpcm);
+		wave->rw = rw;
+		/* Check the magic header */
+		if ( SDL_RWread(rw, header, sizeof(header), 1) != 1 ) {
+			Mix_SetError("Couldn't read the header of the file");
 		} else
-		if ( strcmp(magic, "FORM") == 0 ) {
-			wave->rw = LoadAIFFStream(rw, &wavespec,
-					&wave->start, &wave->stop);
+		if ( header[0] == SDL_SwapLE32(RIFF) &&
+		     header[2] == SDL_SwapLE32(WAVE) ) {
+			status = LoadWAVStream(rw, &wavespec, wave);
+		} else
+		if ( header[0] == SDL_SwapLE32(FORM) &&
+		     header[2] == SDL_SwapLE32(AIFF) ) {
+			status = LoadAIFFStream(rw, &wavespec, wave);
 		} else {
 			Mix_SetError("Unknown WAVE format");
 		}
-		if ( wave->rw == NULL ) {
+		if ( status < 0 ) {
 			free(wave);
 			return(NULL);
 		}
@@ -278,13 +265,17 @@ static int ReadSong(WAVStream *wave, Uint8 *data, int len)
 	return(SDL_RWread(wave->rw, data, 1, len));
 }
 
-/* Play some of a stream previously started with WAVStream_Start() */
+/* Play some of a stream previously started with WAVStream_Start(), and give
+   how many bytes are left: all of them if the file can't be read any more */
 int WAVStream_PlaySome(Uint8 *stream, int len)
 {
 	Uint32 song;
-	int left = 0;
+	int left = len;
 
 	if ( music && (song=SongLeft(music)) != 0 ) {
+		int all = len;
+
+		left = 0;
 		if ( music->cvt.needed ) {
 			int original_len;
 
@@ -297,6 +288,7 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 				worksize = original_len*music->cvt.len_mult;
 				music->cvt.buf=(Uint8 *)malloc(worksize);
 				if ( music->cvt.buf == NULL ) {
+					music->cvt.len = 0;
 					return 0;
 				}
 				music->cvt.len = original_len;
@@ -306,7 +298,12 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 				original_len -= left;
 				left = (int)((double)left*music->cvt.len_ratio);
 			}
-			original_len = ReadSong(music, music->cvt.buf, original_len);
+			if ( original_len > 0 ) {
+				original_len = ReadSong(music, music->cvt.buf, original_len);
+				if ( original_len <= 0 ) {
+					return all;
+				}
+			}
 			/* At least at the time of writing, SDL_ConvertAudio()
 			   does byte-order swapping starting at the end of the
 			   buffer. Thus, if we are reading 16-bit samples, we
@@ -325,13 +322,22 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 				left = len - song;
 				len -= left;
 			}
-			data = SDL_stack_alloc(Uint8, len);
-			if (data)
-			{		
+			/* The music comes first: at full volume, there is
+			   nothing to mix it with */
+			if ( wavestream_volume == MIX_MAX_VOLUME ) {
+				len = ReadSong(music, stream, len);
+			} else {
+				data = SDL_stack_alloc(Uint8, len);
+				if ( data == NULL ) {
+					return left;
+				}
 				len = ReadSong(music, data, len);
 				SDL_MixAudio(stream, data, len, wavestream_volume);
 				SDL_stack_free(data);
-			}	
+			}
+			if ( len <= 0 ) {
+				return all;
+			}
 		}
 	}
 	return left;
@@ -348,9 +354,6 @@ void WAVStream_FreeSong(WAVStream *wave)
 {
 	if ( wave ) {
 		/* Clean up associated data */
-		if ( wave->freerw ) {
-			SDL_RWclose(wave->rw);
-		}
 		if ( wave->cvt.buf ) {
 			free(wave->cvt.buf);
 		}
@@ -441,46 +444,24 @@ static struct WAVAdpcm *NewADPCM(Uint32 length, int blocksize, int channels, Uin
 	return(adpcm);
 }
 
-static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
-					long *start, long *stop,
-					struct WAVAdpcm **adpcm)
+static int LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec, WAVStream *wave)
 {
-	int was_error;
 	int is_adpcm = 0;
 	int bits;
 	Uint32 length;
 	Uint32 samples = 0;
 
-	/* WAV magic header */
-	Uint32 RIFFchunk;
-	Uint32 wavelen;
-	Uint32 WAVEmagic;
-
 	/* FMT chunk */
 	WaveFMT format;
 
-	was_error = 0;
-
-	/* Check the magic header */
-	RIFFchunk	= SDL_ReadLE32(src);
-	wavelen		= SDL_ReadLE32(src);
-	WAVEmagic	= SDL_ReadLE32(src);
-	if ( (RIFFchunk != RIFF) || (WAVEmagic != WAVE) ) {
-		Mix_SetError("Unrecognized file type (not WAVE)");
-		was_error = 1;
-		goto done;
-	}
-
 	/* Read the audio data format chunk */
 	if ( FindChunk(src, FMT, &length, &samples) < 0 ) {
-		was_error = 1;
-		goto done;
+		return(-1);
 	}
 	if ( length < sizeof(format) || length > MAX_CHUNK ||
 	     SDL_RWread(src, &format, sizeof(format), 1) != 1 ) {
 		Mix_SetError("Couldn't read the format of the WAVE file");
-		was_error = 1;
-		goto done;
+		return(-1);
 	}
 	SDL_RWseek(src, length - sizeof(format) + (length & 1), RW_SEEK_CUR);
 
@@ -494,8 +475,7 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 			break;
 		default:
 			Mix_SetError("Unknown WAVE data format");
-			was_error = 1;
-			goto done;
+			return(-1);
 	}
 	memset(spec, 0, (sizeof *spec));
 	spec->freq = SDL_SwapLE32(format.frequency);
@@ -512,38 +492,30 @@ static SDL_RWops *LoadWAVStream (SDL_RWops *src, SDL_AudioSpec *spec,
 			break;
 		default:
 			Mix_SetError("Unknown PCM data format");
-			was_error = 1;
-			goto done;
+			return(-1);
 	}
 	spec->channels = (Uint8) SDL_SwapLE16(format.channels);
 	if ( spec->channels == 0 ) {
 		Mix_SetError("Unknown PCM data format");
-		was_error = 1;
-		goto done;
+		return(-1);
 	}
 	spec->samples = 4096;		/* Good default buffer size */
 
 	/* Set the file offset to the DATA chunk data */
 	if ( FindChunk(src, DATA, &length, &samples) < 0 ) {
-		was_error = 1;
-		goto done;
+		return(-1);
 	}
-	*start = SDL_RWtell(src);
-	*stop = FindEnd(src, *start, length,
+	wave->start = SDL_RWtell(src);
+	wave->stop = FindEnd(src, wave->start, length,
 			is_adpcm ? 1 : spec->channels * ((spec->format & 0xFF) / 8));
 	if ( is_adpcm ) {
-		*adpcm = NewADPCM(*stop - *start, SDL_SwapLE16(format.blockalign),
-						spec->channels, samples);
-		if ( *adpcm == NULL ) {
-			was_error = 1;
+		wave->adpcm = NewADPCM(wave->stop - wave->start,
+				SDL_SwapLE16(format.blockalign), spec->channels, samples);
+		if ( wave->adpcm == NULL ) {
+			return(-1);
 		}
 	}
-
-done:
-	if ( was_error ) {
-		return NULL;
-	}
-	return(src);
+	return(0);
 }
 
 /* I couldn't get SANE_to_double() to work, so I stole this from libsndfile.
@@ -572,10 +544,8 @@ static Uint32 SANE_to_Uint32 (Uint8 *sanebuf)
 		| (sanebuf[5] >> 1)) >> (29 - sanebuf[1]);
 }
 
-static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
-					long *start, long *stop)
+static int LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec, WAVStream *wave)
 {
-	int was_error;
 	int found_SSND;
 	int found_COMM;
 
@@ -584,9 +554,6 @@ static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
 	Uint32 chunk_length;
 	long next_chunk;
 
-	/* AIFF magic header */
-	Uint32 FORMchunk;
-	Uint32 AIFFmagic;
 	/* SSND chunk        */
 	Uint32 offset;
 	Uint32 blocksize;
@@ -596,18 +563,6 @@ static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
 	Uint16 samplesize = 0;
 	Uint8 sane_freq[10];
 	Uint32 frequency = 0;
-
-	was_error = 0;
-
-	/* Check the magic header */
-	FORMchunk	= SDL_ReadLE32(src);
-	chunk_length	= SDL_ReadBE32(src);
-	AIFFmagic	= SDL_ReadLE32(src);
-	if ( (FORMchunk != FORM) || (AIFFmagic != AIFF) ) {
-		Mix_SetError("Unrecognized file type (not AIFF)");
-		was_error = 1;
-		goto done;
-	}
 
 	/* From what I understand of the specification, chunks may appear in
          * any order, and we should just ignore unknown ones.
@@ -636,7 +591,7 @@ static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
 		    found_SSND		= 1;
 		    offset		= SDL_ReadBE32(src);
 		    blocksize		= SDL_ReadBE32(src);
-		    *start		= SDL_RWtell(src) + offset;
+		    wave->start		= SDL_RWtell(src) + offset;
 		    break;
 
 		case COMM:
@@ -658,14 +613,12 @@ static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
 
 	if (!found_SSND) {
 	    Mix_SetError("Bad AIFF file (no SSND chunk)");
-	    was_error = 1;
-	    goto done;
+	    return(-1);
 	}
 		    
 	if (!found_COMM) {
 	    Mix_SetError("Bad AIFF file (no COMM chunk)");
-	    was_error = 1;
-	    goto done;
+	    return(-1);
 	}
 
 	/* Decode the audio data format */
@@ -680,24 +633,17 @@ static SDL_RWops *LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec,
 			break;
 		default:
 			Mix_SetError("Unknown samplesize in data format");
-			was_error = 1;
-			goto done;
+			return(-1);
 	}
 	spec->channels = (Uint8) channels;
 	if (spec->channels == 0) {
 		Mix_SetError("Bad AIFF file (no channel)");
-		was_error = 1;
-		goto done;
+		return(-1);
 	}
 	spec->samples = 4096;		/* Good default buffer size */
 
 	samplesize = samplesize / 8 * spec->channels;
-	*stop = FindEnd(src, *start, numsamples * samplesize, samplesize);
-
-done:
-	if ( was_error ) {
-		return NULL;
-	}
-	return(src);
+	wave->stop = FindEnd(src, wave->start, numsamples * samplesize, samplesize);
+	return(0);
 }
 
