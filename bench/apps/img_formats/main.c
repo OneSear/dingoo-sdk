@@ -1,5 +1,6 @@
 /* Images de SDL_image fabriquées en mémoire et dessinées sur un fond bleu : BMP 32 bits sans transparence et BMP à masques, PNG gris et à
- * palette avec transparence, PNG transparents dessinés par la voie rapide de SDL, TGA, message d'erreur des formats absents. */
+ * palette avec transparence, PNG transparents dessinés par la voie rapide de SDL, TGA, message d'erreur des formats absents. Puis des
+ * icônes et des pointeurs de Windows (.ico, .cur) de toutes les largeurs, dont chaque point est comparé, et leur durée. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_image.h>
