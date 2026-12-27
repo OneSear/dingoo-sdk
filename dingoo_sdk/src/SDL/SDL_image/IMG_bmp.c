@@ -562,286 +562,214 @@ done:
 	return(surface);
 }
 
-static Uint8
-SDL_Read8(SDL_RWops * src)
+/* Turns a row of an icon, that is at the beginning of its place in the surface,
+   into 32-bit pixels: from the last one on, for nothing to be lost */
+static void ExpandIconRow(Uint32 *row, int width, int depth, const Uint32 *palette)
 {
-    Uint8 value;
+	const Uint8 *packed = (const Uint8 *)row;
 
-    SDL_RWread(src, &value, 1, 1);
-    return (value);
+	if ( depth == 24 ) {
+		packed += 3*width;
+		while ( width-- ) {
+			packed -= 3;
+			row[width] = packed[0] | (packed[1] << 8) | (packed[2] << 16) | 0xFF000000;
+		}
+	} else {
+		/* 1, 2 or 8 pixels in a byte, from the highest bits on */
+		int many = (depth == 1) ? 3 : (depth == 4) ? 1 : 0;
+		int last = (1 << many) - 1, mask = (1 << depth) - 1;
+		while ( width-- ) {
+			int shift = (~width & last)*depth;
+			row[width] = palette[(packed[width >> many] >> shift) & mask];
+		}
+	}
 }
 
-static SDL_Surface *
-LoadICOCUR_RW(SDL_RWops * src, int type, int freesrc)
+static SDL_Surface *LoadICOCUR_RW(SDL_RWops *src, int type, int freesrc)
 {
-    SDL_bool was_error;
-    long fp_offset;
-    int bmpPitch;
-    int i, pad;
-    SDL_Surface *surface;
-    Uint32 Rmask;
-    Uint32 Gmask;
-    Uint32 Bmask;
-    Uint8 *bits;
-    int ExpandBMP;
-    int maxCol = 0;
-    int icoOfs = 0;
-    Uint32 palette[256];
+	SDL_bool was_error = SDL_TRUE;
+	long fp_offset = 0;
+	int i, count, rowsize, maxCol = 0;
+	Uint32 icoOfs = 0, seen = 0;
+	SDL_Surface *surface = NULL;
+	Uint8 *bits;
+	/* Then a row of the mask */
+	Uint32 palette[256];
 
-    /* The Win32 ICO file header (14 bytes) */
-    Uint16 bfReserved;
-    Uint16 bfType;
-    Uint16 bfCount;
+	/* The Win32 BITMAPINFOHEADER struct (40 bytes) */
+	Uint32 biSize;
+	Sint32 biWidth;
+	Sint32 biHeight;
+	Uint16 biBitCount;
+	Uint32 biCompression;
+	Uint32 biClrUsed;
 
-    /* The Win32 BITMAPINFOHEADER struct (40 bytes) */
-    Uint32 biSize;
-    Sint32 biWidth;
-    Sint32 biHeight;
-    Uint16 biPlanes;
-    Uint16 biBitCount;
-    Uint32 biCompression;
-    Uint32 biSizeImage;
-    Sint32 biXPelsPerMeter;
-    Sint32 biYPelsPerMeter;
-    Uint32 biClrUsed;
-    Uint32 biClrImportant;
+	/* Make sure we are passed a valid data source */
+	if ( src == NULL ) {
+		goto done;
+	}
 
-    /* Make sure we are passed a valid data source */
-    surface = NULL;
-    was_error = SDL_FALSE;
-    if (src == NULL) {
-        was_error = SDL_TRUE;
-        goto done;
-    }
+	/* Read in the ICO file header */
+	fp_offset = SDL_RWtell(src);
+	SDL_ClearError();
+	if ( !IMG_isICOCUR(src, type) ) {
+		SDL_SetError("File is not a Windows %s file", type == 1 ? "ICO" : "CUR");
+		goto done;
+	}
+	SDL_ReadLE32(src);
+	count = SDL_ReadLE16(src);
 
-    /* Read in the ICO file header */
-    fp_offset = SDL_RWtell(src);
-    SDL_ClearError();
+	/* Choose the first image that has the most colors */
+	while ( count-- ) {
+		/* Width, height, number of colors and a reserved byte */
+		Uint32 size = SDL_ReadLE32(src);
+		int colors = (size >> 16) & 0xFF;	/* 0 = 256 ! */
 
-    bfReserved = SDL_ReadLE16(src);
-    bfType = SDL_ReadLE16(src);
-    bfCount = SDL_ReadLE16(src);
-    if ((bfReserved != 0) || (bfType != type) || (bfCount == 0)) {
-        SDL_SetError("File is not a Windows %s file", type == 1 ? "ICO" : "CUR");
-        was_error = SDL_TRUE;
-        goto done;
-    }
+		/* Planes and bits, or the hot spot, then the size of the image */
+		SDL_ReadLE32(src);
+		SDL_ReadLE32(src);
+		if ( !colors ) {
+			colors = 256;
+		}
+		size = SDL_ReadLE32(src);
+		if ( colors > maxCol ) {
+			maxCol = colors;
+			icoOfs = size;
+		}
+	}
 
-    /* Read the Win32 Icon Directory */
-    for (i = 0; i < bfCount; i++) {
-        /* Icon Directory Entries */
-        int bWidth = SDL_Read8(src);    /* Uint8, but 0 = 256 ! */
-        int bHeight = SDL_Read8(src);   /* Uint8, but 0 = 256 ! */
-        int bColorCount = SDL_Read8(src);       /* Uint8, but 0 = 256 ! */
-        Uint8 bReserved = SDL_Read8(src);
-        Uint16 wPlanes = SDL_ReadLE16(src);
-        Uint16 wBitCount = SDL_ReadLE16(src);
-        Uint32 dwBytesInRes = SDL_ReadLE32(src);
-        Uint32 dwImageOffset = SDL_ReadLE32(src);
+	/* Advance to the DIB Data */
+	if ( SDL_RWseek(src, fp_offset+icoOfs, RW_SEEK_SET) < 0 ) {
+		SDL_Error(SDL_EFSEEK);
+		goto done;
+	}
 
-        if (!bWidth)
-            bWidth = 256;
-        if (!bHeight)
-            bHeight = 256;
-        if (!bColorCount)
-            bColorCount = 256;
+	/* Read the Win32 BITMAPINFOHEADER */
+	biSize = SDL_ReadLE32(src);
+	if ( biSize != 40 ) {
+		SDL_SetError("Unsupported ICO bitmap format");
+		goto done;
+	}
+	biWidth = SDL_ReadLE32(src);
+	biHeight = SDL_ReadLE32(src);
+	SDL_ReadLE16(src);	/* biPlanes */
+	biBitCount = SDL_ReadLE16(src);
+	biCompression = SDL_ReadLE32(src);
+	SDL_ReadLE32(src);	/* biSizeImage */
+	SDL_ReadLE32(src);	/* biXPelsPerMeter */
+	SDL_ReadLE32(src);	/* biYPelsPerMeter */
+	biClrUsed = SDL_ReadLE32(src);
+	SDL_ReadLE32(src);	/* biClrImportant */
 
-        //printf("%dx%d@%d - %08x\n", bWidth, bHeight, bColorCount, dwImageOffset);
-        if (bColorCount > maxCol) {
-            maxCol = bColorCount;
-            icoOfs = dwImageOffset;
-            //printf("marked\n");
-        }
-    }
+	/* Check for read error */
+	if ( SDL_strcmp(SDL_GetError(), "") != 0 ) {
+		goto done;
+	}
+	if ( biCompression != BI_RGB ) {
+		SDL_SetError("Compressed ICO files not supported");
+		goto done;
+	}
 
-    /* Advance to the DIB Data */
-    if (SDL_RWseek(src, icoOfs, RW_SEEK_SET) < 0) {
-        SDL_Error(SDL_EFSEEK);
-        was_error = SDL_TRUE;
-        goto done;
-    }
+	/* Load the palette, if any */
+	switch ( biBitCount ) {
+		case 1:
+		case 4:
+		case 8:
+			if ( biClrUsed == 0 ) {
+				biClrUsed = 1 << biBitCount;
+			}
+			if ( biClrUsed > 256 ) {
+				SDL_SetError("ICO file with too many colors");
+				goto done;
+			}
+			SDL_memset(palette, 0, sizeof(palette));
+			SDL_RWread(src, palette, 4, biClrUsed);
+			for ( i = 0; i < 256; ++i ) {
+				palette[i] = SDL_SwapLE32(palette[i]) | 0xFF000000;
+			}
+			break;
+		case 24:
+		case 32:
+			break;
+		default:
+			SDL_SetError("ICO file with unsupported bit count");
+			goto done;
+	}
 
-    /* Read the Win32 BITMAPINFOHEADER */
-    biSize = SDL_ReadLE32(src);
-    if (biSize == 40) {
-        biWidth = SDL_ReadLE32(src);
-        biHeight = SDL_ReadLE32(src);
-        biPlanes = SDL_ReadLE16(src);
-        biBitCount = SDL_ReadLE16(src);
-        biCompression = SDL_ReadLE32(src);
-        biSizeImage = SDL_ReadLE32(src);
-        biXPelsPerMeter = SDL_ReadLE32(src);
-        biYPelsPerMeter = SDL_ReadLE32(src);
-        biClrUsed = SDL_ReadLE32(src);
-        biClrImportant = SDL_ReadLE32(src);
-    } else {
-        SDL_SetError("Unsupported ICO bitmap format");
-        was_error = SDL_TRUE;
-        goto done;
-    }
+	/* Create a RGBA surface.  The height is the one of the image and its mask. */
+	biHeight >>= 1;
+	if ( biWidth > (int)sizeof(palette)*8 ) {
+		SDL_SetError("ICO file too wide");
+		goto done;
+	}
+	surface = SDL_CreateRGBSurface(SDL_SWSURFACE, biWidth, biHeight, 32,
+			0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+	if ( surface == NULL ) {
+		goto done;
+	}
 
-    /* Check for read error */
-    if (SDL_strcmp(SDL_GetError(), "") != 0) {
-        was_error = SDL_TRUE;
-        goto done;
-    }
+	/* Read the surface pixels.  Note that the bmp image is upside down, and that
+	   its rows are made of whole words: they are never longer than those of the
+	   surface. */
+	rowsize = ((biWidth*biBitCount + 31) >> 5)*4;
+	bits = (Uint8 *)surface->pixels + surface->h*surface->pitch;
+	while ( bits > (Uint8 *)surface->pixels ) {
+		bits -= surface->pitch;
+		if ( SDL_RWread(src, bits, 1, rowsize) != rowsize ) {
+			SDL_Error(SDL_EFREAD);
+			goto done;
+		}
+		if ( biBitCount == 32 ) {
+			for ( i = 0; i < surface->w; ++i ) {
+				Uint32 pixel = SDL_SwapLE32(((Uint32 *)bits)[i]);
+				((Uint32 *)bits)[i] = pixel;
+				seen |= pixel;
+			}
+		} else {
+			ExpandIconRow((Uint32 *)bits, surface->w, biBitCount, palette);
+		}
+	}
+	if ( seen >> 24 ) {
+		/* The pixels have their own alpha: the mask is for older systems */
+		was_error = SDL_FALSE;
+		goto done;
+	}
 
-    /* We don't support any BMP compression right now */
-    switch (biCompression) {
-    case BI_RGB:
-        /* Default values for the BMP format */
-        switch (biBitCount) {
-        case 1:
-        case 4:
-            ExpandBMP = biBitCount;
-            biBitCount = 8;
-            break;
-        case 8:
-            ExpandBMP = 8;
-            break;
-        case 32:
-            Rmask = 0x00FF0000;
-            Gmask = 0x0000FF00;
-            Bmask = 0x000000FF;
-            ExpandBMP = 0;
-            break;
-        default:
-            SDL_SetError("ICO file with unsupported bit count");
-            was_error = SDL_TRUE;
-            goto done;
-        }
-        break;
-    default:
-        SDL_SetError("Compressed ICO files not supported");
-        was_error = SDL_TRUE;
-        goto done;
-    }
+	/* Read the mask pixels.  Note that the bmp image is upside down */
+	rowsize = ((biWidth + 31) >> 5)*4;
+	bits = (Uint8 *)surface->pixels + surface->h*surface->pitch;
+	while ( bits > (Uint8 *)surface->pixels ) {
+		const Uint8 *mask = (const Uint8 *)palette;
 
-    /* Create a RGBA surface */
-    biHeight = biHeight >> 1;
-    //printf("%d x %d\n", biWidth, biHeight);
-    surface =
-        SDL_CreateRGBSurface(0, biWidth, biHeight, 32, 0x00FF0000,
-                             0x0000FF00, 0x000000FF, 0xFF000000);
-    if (surface == NULL) {
-        was_error = SDL_TRUE;
-        goto done;
-    }
+		bits -= surface->pitch;
+		if ( SDL_RWread(src, palette, 1, rowsize) != rowsize ) {
+			SDL_Error(SDL_EFREAD);
+			goto done;
+		}
+		for ( i = 0; i < surface->w; ++i ) {
+			Uint32 *pixel = (Uint32 *)bits + i;
+			*pixel |= 0xFF000000;
+			if ( mask[i >> 3] & (0x80 >> (i & 7)) ) {
+				*pixel ^= 0xFF000000;
+			}
+		}
+	}
+	was_error = SDL_FALSE;
 
-    /* Load the palette, if any */
-    //printf("bc %d bused %d\n", biBitCount, biClrUsed);
-    if (biBitCount <= 8) {
-        if (biClrUsed == 0) {
-            biClrUsed = 1 << biBitCount;
-        }
-        for (i = 0; i < (int) biClrUsed; ++i) {
-            SDL_RWread(src, &palette[i], 4, 1);
-        }
-    }
-
-    /* Read the surface pixels.  Note that the bmp image is upside down */
-    bits = (Uint8 *) surface->pixels + (surface->h * surface->pitch);
-    switch (ExpandBMP) {
-    case 1:
-        bmpPitch = (biWidth + 7) >> 3;
-        pad = (((bmpPitch) % 4) ? (4 - ((bmpPitch) % 4)) : 0);
-        break;
-    case 4:
-        bmpPitch = (biWidth + 1) >> 1;
-        pad = (((bmpPitch) % 4) ? (4 - ((bmpPitch) % 4)) : 0);
-        break;
-    case 8:
-        bmpPitch = biWidth;
-        pad = (((bmpPitch) % 4) ? (4 - ((bmpPitch) % 4)) : 0);
-        break;
-    default:
-        bmpPitch = biWidth * 4;
-        pad = 0;
-        break;
-    }
-    while (bits > (Uint8 *) surface->pixels) {
-        bits -= surface->pitch;
-        switch (ExpandBMP) {
-        case 1:
-        case 4:
-        case 8:
-            {
-                Uint8 pixel = 0;
-                int shift = (8 - ExpandBMP);
-                for (i = 0; i < surface->w; ++i) {
-                    if (i % (8 / ExpandBMP) == 0) {
-                        if (!SDL_RWread(src, &pixel, 1, 1)) {
-                            SDL_SetError("Error reading from ICO");
-                            was_error = SDL_TRUE;
-                            goto done;
-                        }
-                    }
-                    *((Uint32 *) bits + i) = (palette[pixel >> shift]);
-                    pixel <<= ExpandBMP;
-                }
-            }
-            break;
-
-        default:
-            if (SDL_RWread(src, bits, 1, surface->pitch)
-                != surface->pitch) {
-                SDL_Error(SDL_EFREAD);
-                was_error = SDL_TRUE;
-                goto done;
-            }
-            break;
-        }
-        /* Skip padding bytes, ugh */
-        if (pad) {
-            Uint8 padbyte;
-            for (i = 0; i < pad; ++i) {
-                SDL_RWread(src, &padbyte, 1, 1);
-            }
-        }
-    }
-    /* Read the mask pixels.  Note that the bmp image is upside down */
-    bits = (Uint8 *) surface->pixels + (surface->h * surface->pitch);
-    ExpandBMP = 1;
-    bmpPitch = (biWidth + 7) >> 3;
-    pad = (((bmpPitch) % 4) ? (4 - ((bmpPitch) % 4)) : 0);
-    while (bits > (Uint8 *) surface->pixels) {
-        Uint8 pixel = 0;
-        int shift = (8 - ExpandBMP);
-
-        bits -= surface->pitch;
-        for (i = 0; i < surface->w; ++i) {
-            if (i % (8 / ExpandBMP) == 0) {
-                if (!SDL_RWread(src, &pixel, 1, 1)) {
-                    SDL_SetError("Error reading from ICO");
-                    was_error = SDL_TRUE;
-                    goto done;
-                }
-            }
-            *((Uint32 *) bits + i) |= ((pixel >> shift) ? 0 : 0xFF000000);
-            pixel <<= ExpandBMP;
-        }
-        /* Skip padding bytes, ugh */
-        if (pad) {
-            Uint8 padbyte;
-            for (i = 0; i < pad; ++i) {
-                SDL_RWread(src, &padbyte, 1, 1);
-            }
-        }
-    }
-  done:
-    if (was_error) {
-        if (src) {
-            SDL_RWseek(src, fp_offset, RW_SEEK_SET);
-        }
-        if (surface) {
-            SDL_FreeSurface(surface);
-        }
-        surface = NULL;
-    }
-    if (freesrc && src) {
-        SDL_RWclose(src);
-    }
-    return (surface);
+done:
+	if ( was_error ) {
+		if ( src ) {
+			SDL_RWseek(src, fp_offset, RW_SEEK_SET);
+		}
+		if ( surface ) {
+			SDL_FreeSurface(surface);
+		}
+		surface = NULL;
+	}
+	if ( freesrc && src ) {
+		SDL_RWclose(src);
+	}
+	return(surface);
 }
 
 /* Load a BMP type image from an SDL datasource */

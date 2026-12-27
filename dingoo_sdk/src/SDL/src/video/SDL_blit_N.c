@@ -1381,7 +1381,8 @@ static void MoveAny(SDL_BlitInfo *info, const struct pixel_moves *moves,
 	Uint8 *dst = info->d_pixels;
 	const Uint8 *map = info->table;
 
-	if ( WidensAlpha(info->src, info->dst) ) {
+	/* The mask of a damaged file may be out of the pixel: then mask3 is 0 */
+	if ( mask3 && WidensAlpha(info->src, info->dst) ) {
 		/* 1, 2 or 4 bits become 2, 4 or 8 */
 		repeat = (info->dst->Amask >> info->dst->Ashift) / low
 						<< info->dst->Ashift;
@@ -1885,6 +1886,7 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 	        /* alpha or alpha+colorkey */
 	        if ( srcfmt->BytesPerPixel == 2 &&
 		     (srcfmt->Aloss == 4 || srcfmt->Aloss == 7) &&
+		     srcfmt->Amask <= 0xffff &&
 		     dstfmt->BytesPerPixel == 2 && dstfmt->Gmask == 0x7e0 &&
 		     FindMoves(&moves, srcfmt, dstfmt, 16) ) {
 			return Blit2to2PixelAlpha;
