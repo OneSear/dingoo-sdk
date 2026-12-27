@@ -25,6 +25,8 @@
 
 #include "SDL_audio.h"
 
+#include <dingoo/cache.h>
+
 
 /* Effectively mix right and left channels into a single channel */
 void SDLCALL SDL_ConvertMono(SDL_AudioCVT *cvt, Uint16 format)
@@ -377,7 +379,37 @@ void SDLCALL SDL_ConvertStereo(SDL_AudioCVT *cvt, Uint16 format)
 
 		src = (Uint16 *)(cvt->buf+cvt->len_cvt);
 		dst = (Uint16 *)(cvt->buf+cvt->len_cvt*2);
-		for ( i=cvt->len_cvt/2; i; --i ) {
+		i = cvt->len_cvt/2;
+		if ( ((uintptr_t)dst & 3) == 0 ) {
+			/* Both channels at a time, then whole cache lines: there is no need
+			   to read what they hold.  What is left of the source is before them. */
+			Uint32 *both = (Uint32 *)dst;
+			while ( i && (i <= 8 || ((uintptr_t)both & (DCACHE_LINE_SIZE - 1))) ) {
+				Uint32 sample = *--src;
+				*--both = sample | (sample << 16);
+				--i;
+			}
+			for ( ; i > 8; i -= 8 ) {
+				Uint32 a = src[-1], b = src[-2], c = src[-3], d = src[-4];
+				Uint32 e = src[-5], f = src[-6], g = src[-7], h = src[-8];
+				src -= 8;
+				both -= 8;
+				__dcache_line_prepare(both);
+				both[7] = a | (a << 16);
+				both[6] = b | (b << 16);
+				both[5] = c | (c << 16);
+				both[4] = d | (d << 16);
+				both[3] = e | (e << 16);
+				both[2] = f | (f << 16);
+				both[1] = g | (g << 16);
+				both[0] = h | (h << 16);
+			}
+			for ( ; i; --i ) {
+				Uint32 sample = *--src;
+				*--both = sample | (sample << 16);
+			}
+		}
+		for ( ; i; --i ) {
 			Uint16 sample = *--src;
 			dst -= 2;
 			dst[0] = sample;
@@ -743,7 +775,16 @@ void SDLCALL SDL_Convert16LSB(SDL_AudioCVT *cvt, Uint16 format)
 #endif
 	src = cvt->buf+cvt->len_cvt;
 	dst = cvt->buf+cvt->len_cvt*2;
-	for ( i=cvt->len_cvt; i; --i ) {
+	i = cvt->len_cvt;
+#if SDL_BYTEORDER == SDL_LIL_ENDIAN
+	if ( ((uintptr_t)dst & 1) == 0 ) {
+		Uint16 *sample = (Uint16 *)dst;
+		for ( ; i; --i ) {
+			*--sample = *--src << 8;
+		}
+	}
+#endif
+	for ( ; i; --i ) {
 		src -= 1;
 		dst -= 2;
 		dst[1] = *src;
@@ -810,23 +851,28 @@ void SDLCALL SDL_ConvertSign(SDL_AudioCVT *cvt, Uint16 format)
 {
 	int i;
 	Uint8 *data;
+	union {
+		Uint8 bytes[4];
+		Uint32 word;
+	} flip;
 
 #ifdef DEBUG_CONVERT
 	fprintf(stderr, "Converting audio signedness\n");
 #endif
+	/* The highest bit of each sample, four bytes at a time */
+	flip.word = 0;
+	for ( i=(format & 0x1000) ? 0 : (format & 0xFF)/8-1; i<4; i+=(format & 0xFF)/8 ) {
+		flip.bytes[i] = 0x80;
+	}
 	data = cvt->buf;
-	if ( (format & 0xFF) == 16 ) {
-		if ( (format & 0x1000) != 0x1000 ) { /* Little endian */
-			++data;
+	i = 0;
+	if ( ((uintptr_t)data & 3) == 0 ) {
+		for ( ; i<=cvt->len_cvt-4; i+=4 ) {
+			*(Uint32 *)(data+i) ^= flip.word;
 		}
-		for ( i=cvt->len_cvt/2; i; --i ) {
-			*data ^= 0x80;
-			data += 2;
-		}
-	} else {
-		for ( i=cvt->len_cvt; i; --i ) {
-			*data++ ^= 0x80;
-		}
+	}
+	for ( ; i<cvt->len_cvt; ++i ) {
+		data[i] ^= flip.bytes[i&3];
 	}
 	format = (format ^ 0x8000);
 	if ( cvt->filters[++cvt->filter_index] ) {
@@ -856,42 +902,6 @@ void SDLCALL SDL_ConvertEndian(SDL_AudioCVT *cvt, Uint16 format)
 	}
 }
 
-/* Convert rate up by multiple of 2 */
-void SDLCALL SDL_RateMUL2(SDL_AudioCVT *cvt, Uint16 format)
-{
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate * 2\n");
-#endif
-	src = cvt->buf+cvt->len_cvt;
-	dst = cvt->buf+cvt->len_cvt*2;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt; i; --i ) {
-				src -= 1;
-				dst -= 2;
-				dst[0] = src[0];
-				dst[1] = src[0];
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/2; i; --i ) {
-				src -= 2;
-				dst -= 4;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[0];
-				dst[3] = src[1];
-			}
-			break;
-	}
-	cvt->len_cvt *= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
-}
 
 
 /* Convert rate up by multiple of 2, for stereo */
@@ -1072,170 +1082,60 @@ void SDLCALL SDL_RateMUL2_c6(SDL_AudioCVT *cvt, Uint16 format)
 	}
 }
 
-/* Convert rate down by multiple of 2 */
+/* Convert rate down by multiple of 2: one frame out of two stays */
+static void SDL_HalveRate(SDL_AudioCVT *cvt, Uint16 format, int channels)
+{
+	const int size = channels*((format & 0xFF)/8);	/* of a frame */
+	const int frames = cvt->len_cvt/(size*2);
+	Uint8 *src = cvt->buf;
+	Uint8 *dst = cvt->buf;
+	int i, j;
+
+#ifdef DEBUG_CONVERT
+	fprintf(stderr, "Converting audio rate / 2\n");
+#endif
+	if ( size == 4 && ((uintptr_t)src & 3) == 0 ) {
+		for ( i=frames; i; --i, src+=8, dst+=4 ) {
+			*(Uint32 *)dst = *(Uint32 *)src;
+		}
+	} else if ( size == 2 && ((uintptr_t)src & 1) == 0 ) {
+		for ( i=frames; i; --i, src+=4, dst+=2 ) {
+			*(Uint16 *)dst = *(Uint16 *)src;
+		}
+	} else {
+		for ( i=frames; i; --i, src+=size ) {
+			for ( j=size; j; --j ) {
+				*dst++ = *src++;
+			}
+		}
+	}
+	/* Only whole frames */
+	cvt->len_cvt = frames*size;
+	if ( cvt->filters[++cvt->filter_index] ) {
+		cvt->filters[cvt->filter_index](cvt, format);
+	}
+}
 void SDLCALL SDL_RateDIV2(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate / 2\n");
-#endif
-	src = cvt->buf;
-	dst = cvt->buf;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/2; i; --i ) {
-				dst[0] = src[0];
-				src += 2;
-				dst += 1;
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/4; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 4;
-				dst += 2;
-			}
-			break;
-	}
-	cvt->len_cvt /= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_HalveRate(cvt, format, 1);
 }
-
-
-/* Convert rate down by multiple of 2, for stereo */
 void SDLCALL SDL_RateDIV2_c2(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate / 2\n");
-#endif
-	src = cvt->buf;
-	dst = cvt->buf;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/4; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 4;
-				dst += 2;
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/8; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				src += 8;
-				dst += 4;
-			}
-			break;
-	}
-	cvt->len_cvt /= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_HalveRate(cvt, format, 2);
 }
-
-
-/* Convert rate down by multiple of 2, for quad */
 void SDLCALL SDL_RateDIV2_c4(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate / 2\n");
-#endif
-	src = cvt->buf;
-	dst = cvt->buf;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/8; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				src += 8;
-				dst += 4;
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/16; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				dst[6] = src[6];
-				dst[7] = src[7];
-				src += 16;
-				dst += 8;
-			}
-			break;
-	}
-	cvt->len_cvt /= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_HalveRate(cvt, format, 4);
 }
-
-/* Convert rate down by multiple of 2, for 5.1 */
 void SDLCALL SDL_RateDIV2_c6(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate / 2\n");
-#endif
-	src = cvt->buf;
-	dst = cvt->buf;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/12; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				src += 12;
-				dst += 6;
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/24; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				dst[6] = src[6];
-				dst[7] = src[7];
-				dst[8] = src[8];
-				dst[9] = src[9];
-				dst[10] = src[10];
-				dst[11] = src[11];
-				src += 24;
-				dst += 12;
-			}
-			break;
-	}
-	cvt->len_cvt /= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_HalveRate(cvt, format, 6);
 }
+
+
+
+
+
 
 /* Very slow rate conversion routine */
 void SDLCALL SDL_RateSLOW(SDL_AudioCVT *cvt, Uint16 format)
@@ -1331,6 +1231,51 @@ int SDL_ConvertAudio(SDL_AudioCVT *cvt)
 	return(0);
 }
 
+/* The buffer of the caller must hold the sound after each filter: this one
+   makes it this many times longer */
+static void SDL_GrowCVT(SDL_AudioCVT *cvt, int times)
+{
+	cvt->len_ratio *= times;
+	while ( cvt->len_mult < cvt->len_ratio ) {
+		++cvt->len_mult;
+	}
+}
+
+/* Adds the filters that change the rate of a sound with this many channels */
+static int SDL_BuildRateCVT(SDL_AudioCVT *cvt, int channels, Uint32 src_rate, Uint32 dst_rate)
+{
+	void (SDLCALL *rate_cvt)(SDL_AudioCVT *cvt, Uint16 format);
+	int lower = (src_rate > dst_rate);
+	Uint32 hi_rate = lower ? src_rate : dst_rate;
+	Uint32 lo_rate = lower ? dst_rate : src_rate;
+
+	switch (channels) {
+		/* twice each sample, like a mono sound that becomes stereo */
+		case 1: rate_cvt = lower ? SDL_RateDIV2 : SDL_ConvertStereo; break;
+		case 2: rate_cvt = lower ? SDL_RateDIV2_c2 : SDL_RateMUL2_c2; break;
+		case 4: rate_cvt = lower ? SDL_RateDIV2_c4 : SDL_RateMUL2_c4; break;
+		case 6: rate_cvt = lower ? SDL_RateDIV2_c6 : SDL_RateMUL2_c6; break;
+		default: return -1;
+	}
+	/* If hi_rate = lo_rate*2^x then conversion is easy.  Otherwise, punt and
+	   hope the rate distortion isn't great: SDL_RateSLOW() would give buffers
+	   of a size that may not be acceptable for the audio driver. */
+	for ( ; ((lo_rate*2)/100) <= (hi_rate/100); lo_rate *= 2 ) {
+		/* The last filter has to be NULL */
+		if ( cvt->filter_index >= (int)SDL_arraysize(cvt->filters)-1 ) {
+			SDL_SetError("Unsupported sound rate");
+			return -1;
+		}
+		cvt->filters[cvt->filter_index++] = rate_cvt;
+		if ( lower ) {
+			cvt->len_ratio /= 2;
+		} else {
+			SDL_GrowCVT(cvt, 2);
+		}
+	}
+	return 0;
+}
+
 /* Creates a set of audio filters to convert from one format to another. 
    Returns -1 if the format conversion is not supported, or 1 if the
    audio filter is set up.
@@ -1348,14 +1293,22 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 	cvt->filters[0] = NULL;
 	cvt->len_mult = 1;
 	cvt->len_ratio = 1.0;
+	cvt->rate_incr = 0.0;
 
-	/* First filter:  Endian conversion from src to dst */
+	/* First filters:  A lower rate, which leaves less work to the others and
+	   often avoids a larger buffer */
+	if ( (src_rate/100) > (dst_rate/100) &&
+	     SDL_BuildRateCVT(cvt, src_channels, src_rate, dst_rate) < 0 ) {
+		return(-1);
+	}
+
+	/* Next filter:  Endian conversion from src to dst */
 	if ( (src_format & 0x1000) != (dst_format & 0x1000)
 	     && ((src_format & 0xff) == 16) && ((dst_format & 0xff) == 16)) {
 		cvt->filters[cvt->filter_index++] = SDL_ConvertEndian;
 	}
 	
-	/* Second filter: Sign conversion -- signed/unsigned */
+	/* Next filter:  Sign conversion -- signed/unsigned */
 	if ( (src_format & 0x8000) != (dst_format & 0x8000) ) {
 		cvt->filters[cvt->filter_index++] = SDL_ConvertSign;
 	}
@@ -1371,49 +1324,43 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 			case AUDIO_U16LSB:
 				cvt->filters[cvt->filter_index++] =
 							SDL_Convert16LSB;
-				cvt->len_mult *= 2;
-				cvt->len_ratio *= 2;
+				SDL_GrowCVT(cvt, 2);
 				break;
 			case AUDIO_U16MSB:
 				cvt->filters[cvt->filter_index++] =
 							SDL_Convert16MSB;
-				cvt->len_mult *= 2;
-				cvt->len_ratio *= 2;
+				SDL_GrowCVT(cvt, 2);
 				break;
 		}
 	}
 
-	/* Last filter:  Mono/Stereo conversion */
+	/* Next filter:  Mono/Stereo conversion */
 	if ( src_channels != dst_channels ) {
 		if ( (src_channels == 1) && (dst_channels > 1) ) {
 			cvt->filters[cvt->filter_index++] = 
 						SDL_ConvertStereo;
-			cvt->len_mult *= 2;
 			src_channels = 2;
-			cvt->len_ratio *= 2;
+			SDL_GrowCVT(cvt, 2);
 		}
 		if ( (src_channels == 2) &&
 				(dst_channels == 6) ) {
 			cvt->filters[cvt->filter_index++] =
 						 SDL_ConvertSurround;
 			src_channels = 6;
-			cvt->len_mult *= 3;
-			cvt->len_ratio *= 3;
+			SDL_GrowCVT(cvt, 3);
 		}
 		if ( (src_channels == 2) &&
 				(dst_channels == 4) ) {
 			cvt->filters[cvt->filter_index++] =
 						 SDL_ConvertSurround_4;
 			src_channels = 4;
-			cvt->len_mult *= 2;
-			cvt->len_ratio *= 2;
+			SDL_GrowCVT(cvt, 2);
 		}
 		while ( (src_channels*2) <= dst_channels ) {
 			cvt->filters[cvt->filter_index++] = 
 						SDL_ConvertStereo;
-			cvt->len_mult *= 2;
 			src_channels *= 2;
-			cvt->len_ratio *= 2;
+			SDL_GrowCVT(cvt, 2);
 		}
 		if ( (src_channels == 6) &&
 				(dst_channels <= 2) ) {
@@ -1445,73 +1392,10 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 		}
 	}
 
-	/* Do rate conversion */
-	cvt->rate_incr = 0.0;
-	if ( (src_rate/100) != (dst_rate/100) ) {
-		Uint32 hi_rate, lo_rate;
-		int len_mult;
-		double len_ratio;
-		void (SDLCALL *rate_cvt)(SDL_AudioCVT *cvt, Uint16 format);
-
-		if ( src_rate > dst_rate ) {
-			hi_rate = src_rate;
-			lo_rate = dst_rate;
-			switch (src_channels) {
-				case 1: rate_cvt = SDL_RateDIV2; break;
-				case 2: rate_cvt = SDL_RateDIV2_c2; break;
-				case 4: rate_cvt = SDL_RateDIV2_c4; break;
-				case 6: rate_cvt = SDL_RateDIV2_c6; break;
-				default: return -1;
-			}
-			len_mult = 1;
-			len_ratio = 0.5;
-		} else {
-			hi_rate = dst_rate;
-			lo_rate = src_rate;
-			switch (src_channels) {
-				case 1: rate_cvt = SDL_RateMUL2; break;
-				case 2: rate_cvt = SDL_RateMUL2_c2; break;
-				case 4: rate_cvt = SDL_RateMUL2_c4; break;
-				case 6: rate_cvt = SDL_RateMUL2_c6; break;
-				default: return -1;
-			}
-			len_mult = 2;
-			len_ratio = 2.0;
-		}
-		/* If hi_rate = lo_rate*2^x then conversion is easy */
-		while ( ((lo_rate*2)/100) <= (hi_rate/100) ) {
-			/* The last filter has to be NULL */
-			if ( cvt->filter_index >= (int)SDL_arraysize(cvt->filters)-1 ) {
-				SDL_SetError("Unsupported sound rate");
-				return(-1);
-			}
-			cvt->filters[cvt->filter_index++] = rate_cvt;
-			cvt->len_mult *= len_mult;
-			lo_rate *= 2;
-			cvt->len_ratio *= len_ratio;
-		}
-		/* We may need a slow conversion here to finish up */
-		if ( (lo_rate/100) != (hi_rate/100) ) {
-#if 1
-			/* The problem with this is that if the input buffer is
-			   say 1K, and the conversion rate is say 1.1, then the
-			   output buffer is 1.1K, which may not be an acceptable
-			   buffer size for the audio driver (not a power of 2)
-			*/
-			/* For now, punt and hope the rate distortion isn't great.
-			*/
-#else
-			if ( src_rate < dst_rate ) {
-				cvt->rate_incr = (double)lo_rate/hi_rate;
-				cvt->len_mult *= 2;
-				cvt->len_ratio /= cvt->rate_incr;
-			} else {
-				cvt->rate_incr = (double)hi_rate/lo_rate;
-				cvt->len_ratio *= cvt->rate_incr;
-			}
-			cvt->filters[cvt->filter_index++] = SDL_RateSLOW;
-#endif
-		}
+	/* Last filters:  A higher rate */
+	if ( (src_rate/100) < (dst_rate/100) &&
+	     SDL_BuildRateCVT(cvt, src_channels, src_rate, dst_rate) < 0 ) {
+		return(-1);
 	}
 
 	/* Set up the filter information */
