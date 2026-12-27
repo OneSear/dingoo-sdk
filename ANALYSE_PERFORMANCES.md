@@ -49,11 +49,25 @@ Cette image est dessinée avec SML, la bibliothèque maison du SDK (affichage, s
 
 À 60 images par seconde, on dispose de 16,7 ms par image. Avant, le dessin seul dépassait cette durée. Il en occupe maintenant moins d'un quart. Avec SDL, une image comparable passe de 10,5 à 3,3 ms (voir [3.8](#38-accélérer-sdl)).
 
+Un programme entier ne fait pas que dessiner : le gain y est plus petit. Voici les mêmes programmes, sans une ligne de changée, compilés avec chacun des deux SDK :
+
+| Programme | SDK d'origine | SDK corrigé | Gain |
+|---|---:|---:|---:|
+| `SDLPong`, une image | 7,7 ms | 2,5 ms | ×3,1 |
+| Modèle 3D animé, une image | 23,7 ms | 9,7 ms | ×2,4 |
+| `AstroLander`, une image | 5,2 ms | 2,5 ms | ×2,1 |
+| Les 12 exemples qui animent une image | 2,9 à 23,7 ms | 1,1 à 9,7 ms | ×1,8 à ×3,1 |
+| Modèle 3D animé, du lancement à la première image | 279 ms | 15,8 ms | ×17,7 |
+| Cœur d'émulateur SNES, niveau en mode 7 | 33 images/s | 39 images/s | ×1,17 |
+| Le même, avec les réglages conseillés en [3.17](#317-servir-les-émulateurs) | 33 images/s | 45 images/s | ×1,37 |
+
+L'[annexe A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk) donne le détail.
+
 La quatrième passe vise les émulateurs (SNES, Mega Drive, PlayStation). Le firmware officiel a été lu, ce qui a révélé une vingtaine de défauts invisibles au simulateur, et montré ce que la console permet : le SDK y gagne le réglage de la fréquence, le vidage de cache par zone, une horloge fine qui marche vraiment, et de quoi placer la mémoire émulée aux adresses voulues (voir [3.17](#317-servir-les-émulateurs)).
 
 La cinquième passe a essayé ce qui ne l'avait jamais été : les fonctions qu'aucun test n'appelait, des fichiers abîmés au hasard, et les bibliothèques face à leurs dernières versions officielles. Elle a corrigé une centaine de défauts. Côté vitesse, elle n'a gardé que ce qu'une mesure prouvait : `malloc()` ne ralentit plus avec le nombre de blocs, un texte de SDL qui change à chaque image prend un tiers de temps en moins, et une image transparente de 16 bits se dessine au moins quatre fois plus vite (voir [3.18](#318-chasser-les-derniers-gains)). Elle a aussi trouvé le meilleur réglage du compilateur pour un émulateur : `-G256` (voir [3.17](#317-servir-les-émulateurs)).
 
-**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur.
+**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse est prêt pour les vérifier : il suffit de lancer deux programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 ### Ce qui a été amélioré
 
@@ -103,7 +117,7 @@ Les bibliothèques du SDK sont statiques : il faut recompiler une application p
 | Sujet | Ce qui change | À faire |
 |---|---|---|
 | Compilation | Plusieurs en-têtes ont changé, et les Makefiles ne recompilent pas toujours ce qui en dépend. | Repartir de zéro : `make clean` avant `make`, pour le SDK comme pour l'application. |
-| Makefile de l'application | L'éditeur de liens sait retirer les fonctions inutilisées. | Ajouter `--gc-sections` à `LD_OPTS`, comme dans les exemples. Sans cette option, tout fonctionne, mais l'application reste plus grosse. |
+| Makefile de l'application | L'éditeur de liens sait retirer les fonctions inutilisées. | Ajouter `--gc-sections` à `LD_OPTS`, comme dans les exemples. Sans cette option, tout fonctionne, mais l'application reste plus grosse, parfois même de 3 à 15 Ko de plus qu'avec le SDK d'origine (voir [A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk)). |
 | Écriture de fichiers | Les petites écritures attendent dans un buffer de 512 octets, puis dans la mémoire du firmware jusqu'à `fclose()`. Si l'application plante, les dernières sont perdues. Une carte pleine n'est parfois signalée qu'à la fin. | Pour un journal, appeler `fsync(fileno(fichier))` après chaque ligne, ou écrire dans `stderr` après `freopen()` (voir [3.17](#317-servir-les-émulateurs)). Vérifier la valeur renvoyée par `fclose()` ou `close()`. |
 | `fflush()` | Elle donne les octets au firmware, mais ne lui fait plus écrire tous ses disques à chaque appel. | Appeler `fsync()` quand les données doivent être sur la carte tout de suite. |
 | `fopen()` avec `"w+"` | Le fichier est vraiment vidé. Avant, la fin de l'ancien contenu restait. | Rien. |
@@ -217,6 +231,8 @@ Ces nouveautés sont facultatives :
 | `sml_mixer_demo` | courbe un peu plus juste, son stéréo complet |
 | `sml_overclock` | pas de comparaison possible : la version d'origine s'arrête dans le simulateur, qui n'imite pas les horloges |
 
+Les exemples d'origine ont aussi été compilés sans aucun changement avec les deux SDK, ainsi qu'un cœur d'émulateur et un programme de vitesse écrit pour la console. L'[annexe A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk) compare leurs durées et leur mémoire.
+
 Les fonctions réécrites ont été comparées au résultat exact, ou à une version simple et lente écrite pour l'occasion. Il n'y a aucun écart, sauf les arrondis chiffrés en [3.3](#33-accélérer-les-nombres-flottants), [3.5](#35-activer-madd-dans-libmad), [3.7](#37-réécrire-fix16_sqrt-et-fix16_sin), [3.8](#38-accélérer-sdl), [3.12](#312-accélérer-la-musique-et-les-effets-sonores), [3.14](#314-reprendre-tout-le-code-pour-la-vitesse) et [6.5](#65-limites-connues) :
 
 | Domaine | Essais |
@@ -294,7 +310,7 @@ Elle a ensuite comparé les bibliothèques à leurs versions officielles les plu
 
 ### 2.3 Limites
 
-- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain sur l'image type va de ×3,9 à ×8,3, ou de ×5,6 à ×11,2 avec `DISPLAY_DIRECT`.
+- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain sur l'image type va de ×3,9 à ×8,3, ou de ×5,6 à ×11,2 avec `DISPLAY_DIRECT`. L'essai de vitesse de la [partie 10](#10-ce-qui-reste-à-valider-sur-console) mesurera la vraie valeur.
 - **Instructions `pref 30` et `pref 4`.** Elles sont documentées pour ce processeur, mais leur effet n'a pas été mesuré sur console. Sans `pref 4`, l'image type prendrait 4,2 ms au lieu de 3,6, ou 2,9 au lieu de 2,5 avec `DISPLAY_DIRECT`. Sans les deux, elle prendrait 5,2 et 3,4 ms.
 - **Image type.** Elle est artificielle. Le gain porte sur le dessin, pas sur la logique du jeu.
 - **Audio.** Les décodeurs ont été mesurés sur deux secondes de son stéréo à 44,1 kHz.
@@ -1688,7 +1704,17 @@ Les autres pistes demandent plus de travail :
 
 ## 10. Ce qui reste à valider sur console
 
-Dans l'ordre conseillé :
+**Pour commencer, l'essai de vitesse.** `bench/run.sh vitesse` compile le même programme avec les deux SDK et le range dans `bench/build/vitesse/` :
+
+1. Copier `vitesse_master.app` et `vitesse_v2.app` dans le même dossier de la console, sans changer leurs noms.
+2. Lancer `vitesse_master`, attendre « Fini », puis quitter avec START.
+3. Faire de même avec `vitesse_v2`. Il affiche ses durées, celles du premier programme et le gain. Haut et bas font défiler la liste.
+
+Chacun chronomètre trente opérations, pendant une seconde environ chacune, et écrit ses durées à côté de lui, dans `vitesse_master.txt` ou `vitesse_v2.txt`. Il ne change pas la fréquence du processeur. Celui de `v2` lance l'horloge fine du SDK, comme toute application qui lit les touches avec SML (essai 16).
+
+Les deux premières lignes sont des témoins, qui n'emploient rien du SDK : leurs durées doivent être les mêmes dans les deux programmes. Tout le reste est à comparer au dernier tableau de l'[annexe A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk). Si le témoin du processeur s'en écarte, la console ne tourne pas à 336 MHz. Si c'est celui de la mémoire, elle n'a pas la vitesse que suppose le simulateur.
+
+Les autres essais, dans l'ordre conseillé :
 
 | À essayer | Pourquoi | Ce qu'il faut voir |
 |---|---|---|
@@ -1734,7 +1760,7 @@ En cas de problème avec la première application :
 make install_extra_libs CC="mipsel-linux-gcc -DNO_PREF30 -DNO_PREF4" CPP="mipsel-linux-g++ -DNO_PREF30 -DNO_PREF4"
 ```
 
-Une petite application pourrait enchaîner ces essais et afficher les durées. Elle reste à écrire. Si l'horloge avance encore par pas de 10 ms (essai 16), il faudra répéter chaque opération pendant plusieurs secondes, puis calculer une moyenne. Avec `freopen()`, elle peut écrire ses résultats dans un fichier.
+Une petite application pourrait enchaîner ces essais, comme le fait déjà l'essai de vitesse pour les durées. Elle reste à écrire. Avec `freopen()`, elle peut écrire ses résultats dans un fichier.
 
 ## Annexe A. Mesures détaillées
 
@@ -1958,6 +1984,100 @@ La quatrième passe a ajouté 5 à 7 Ko aux quinze exemples qui affichent avec 
 
 La cinquième passe a ajouté 2,8 à 6,7 Ko à chaque exemple : 2,7 Ko pour `malloc()`, le reste pour les fonctions de fichiers et la SDL.
 
+### A.9 Les mêmes programmes avec les deux SDK
+
+Chaque programme est compilé deux fois, sans changer une ligne : avec le SDK d'origine (branche `master`), puis avec le SDK corrigé (branche `v2`). Tout l'écart vient donc du SDK.
+
+#### Exemples du SDK d'origine
+
+Ils gardent leurs propres Makefiles. `bench/run.sh origine` refait ces mesures. Les cycles sont ceux du programme et du SDK, sans le firmware, la carte ni les attentes. « Une image » est la médiane de toute la partie.
+
+| Exemple | Une image, avant | Après | Gain | Du lancement à la première image, avant | Après | Gain |
+|---|---:|---:|---:|---:|---:|---:|
+| `AstroLander` | 1 760 969 | 854 676 | ×2,1 | 1 679 145 | 806 429 | ×2,1 |
+| `ListDirectory` | 4 941 033 | 694 118 | ×7,1 | 1 379 598 | 733 754 | ×1,88 |
+| `MineSweeper` | 1 184 040 | 622 509 | ×1,90 | 1 378 927 | 733 334 | ×1,88 |
+| `SDLPong` | 2 598 473 | 832 708 | ×3,1 | 25 245 729 | 10 017 317 | ×2,5 |
+| `fgl_cube_demo` | 3 654 163 | 1 472 070 | ×2,5 | 5 717 476 | 1 688 283 | ×3,4 |
+| `fgl_model_demo` | 7 952 188 | 3 256 250 | ×2,4 | 93 796 603 | 5 293 613 | ×17,7 |
+| `fgl_sphere_demo` | 5 184 561 | 2 473 287 | ×2,1 | 35 798 440 | 8 201 682 | ×4,4 |
+| `fgl_sprite_demo` | 2 817 127 | 968 561 | ×2,9 | 5 355 483 | 1 476 718 | ×3,6 |
+| `modplay_demo` | – | – | – | 9 995 851 | 2 161 299 | ×4,6 |
+| `sdl_hello_world` | 1 118 376 | 375 287 | ×3,0 | 4 891 443 | 1 332 356 | ×3,7 |
+| `sml_audio_demo` | – | – | – | 1 827 871 | 847 289 | ×2,2 |
+| `sml_mixer_demo` | – | – | – | 1 895 938 | 923 369 | ×2,1 |
+| `sml_sprite_demo` | 1 097 391 | 565 499 | ×1,94 | 1 378 538 | 732 801 | ×1,88 |
+| `smlgui_keyboard` | 960 770 | 537 574 | ×1,79 | 1 378 884 | 732 998 | ×1,88 |
+| `testthread` | 1 050 580 | 556 796 | ×1,89 | 1 454 979 | 814 393 | ×1,79 |
+| `tga_viewer_sim` | 1 388 366 | 602 717 | ×2,3 | 1 379 568 | 733 966 | ×1,88 |
+| `zaxxon_hello_world` | – | – | – | 430 336 | 417 880 | ×1,03 |
+
+Un tiret désigne un exemple qui n'affiche qu'une image. `ListDirectory` n'en affiche que deux. Il manque `posix_readdir` et `printf_replacement`, qui n'affichent rien, et `sml_overclock`, dont la version d'origine s'arrête dans le simulateur.
+
+**Mémoire.** Pour les 20 exemples ensemble, en octets, code, données et variables :
+
+| Compilation | Mémoire vive | Fichiers `.app` |
+|---|---:|---:|
+| SDK d'origine | 4 667 784 | 3 511 824 |
+| SDK corrigé, sans rien changer | 3 159 156 | 3 121 952 |
+| SDK corrigé, avec `--gc-sections` ajouté à `LD_OPTS` | 2 404 136 | 2 372 224 |
+
+Sans cette option, l'éditeur de liens garde des fonctions que l'exemple n'appelle pas : six exemples prennent alors 6 à 12 Ko de mémoire de plus qu'avec le SDK d'origine (`ListDirectory`, `MineSweeper`, `sml_overclock`, `sml_sprite_demo`, `testthread` et `tga_viewer_sim`), et dix fichiers grossissent de 3 à 15 Ko. Avec elle, tous diminuent, et les 20 exemples donnent les mêmes images et les mêmes sons. Elle suffit presque à égaler les exemples de la branche `v2` (voir [A.8](#a8-mémoire-occupée-par-les-exemples)).
+
+À la mémoire du programme s'ajoute celle que demande `malloc()`. Au plus fort de la partie, `fgl_model_demo` en réservait 10 293 882 octets avec le SDK d'origine, et en réserve 744 950 avec le SDK corrigé. `SDLPong` passe de 966 063 à 681 317.
+
+#### Cœur d'émulateur SNES
+
+C'est celui de la partie [3.17](#317-servir-les-émulateurs), compilé avec GCC 4.1.2. Chaque case donne les cycles du cœur, puis ceux de l'affichage, pour une image. La dernière colonne donne les images par seconde à 336 MHz avec les trois réglages, sans le travail du firmware (calculé).
+
+| Scène | SDK d'origine, `-O2` | SDK corrigé, `-O2` | SDK corrigé, `-O2 -mtune=r4000 -G256` et `DISPLAY_DIRECT` | Images par seconde |
+|---|---:|---:|---:|---:|
+| Écran de sélection | 7 101 345 + 1 637 717 | 6 647 001 + 662 203 | 6 401 782 + 1 394 | 38 → 46 → 52 |
+| Niveau en mode 7 | 8 457 093 + 1 642 104 | 7 963 615 + 671 115 | 7 389 923 + 1 519 | 33 → 39 → 45 |
+| Démo de perspective | 5 018 488 + 1 666 916 | 4 316 880 + 672 644 | 4 029 356 + 1 469 | 50 → 67 → 83 |
+| Musique seule | 2 847 570 + 1 616 469 | 2 348 115 + 675 835 | 2 036 399 + 1 165 | 75 → 111 → 165 |
+
+Tel quel, le SDK d'origine ne suffit pas à ce cœur : `bsearch()` et `sqrtf()` y manquent. Une fois ces fonctions ajoutées, les 140 images du niveau en mode 7 sont fausses, car son `memset()` ne fait rien quand la valeur dépasse 255 (voir [6.1](#61-confirmés-par-lexécution)). Les mesures ont donc été faites avec un `memset()` juste, écrit octet par octet comme celui d'origine. Avec lui, les deux SDK donnent les images et le son que ce cœur donne sur un PC.
+
+#### Programme de vitesse
+
+C'est celui à lancer sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)). Voici ce qu'il affiche dans le simulateur, en microsecondes. `bench/run.sh vitesse` refait ces mesures.
+
+| Opération | SDK d'origine | SDK corrigé | Gain |
+|---|---:|---:|---:|
+| Témoin : 100 000 instructions | 298,4 | 298,4 | – |
+| Témoin : 64 Ko lus en mémoire vive | 254,1 | 254,1 | – |
+| `display_flip()` | 2 043 | 1 059 | ×1,93 |
+| Écran d'une seule couleur | 1 082 | 512,0 | ×2,1 |
+| Décor de 320×240 | 9 581 | 1 088 | ×8,8 |
+| 100 sprites de 32×32 | 11 456 | 1 655 | ×6,9 |
+| 10 textes | 1 407 | 349,4 | ×4,0 |
+| 100 rectangles | 7 452 | 1 944 | ×3,8 |
+| 100 lignes | 1 863 | 1 641 | ×1,14 |
+| 50 triangles | 3 080 | 2 247 | ×1,37 |
+| Une image de jeu en 2D | 17 017 | 3 003 | ×5,7 |
+| Une image d'une sphère en 3D | 15 015 | 6 874 | ×2,2 |
+| 1 000 `malloc()` et `free()` | 42 442 | 13 814 | ×3,1 |
+| `memcpy()` de 64 Ko | 1 668 | 464,5 | ×3,6 |
+| `memset()` de 64 Ko | 1 021 | 217,4 | ×4,7 |
+| 100 petits `memcpy()` | 50,6 | 23,6 | ×2,1 |
+| 20 `sprintf()` | 4 573 | 76,6 | ×60 |
+| 768 calculs en `float` | 531,0 | 89,6 | ×5,9 |
+| 256 divisions en `float` | 370,1 | 49,6 | ×7,5 |
+| 16 `sin()` et `sqrt()` | 643,7 | 26,3 | ×24 |
+| 2 s de MP3 | 280 280 | 109 610 | ×2,6 |
+| 2 s d'OGG | 341 341 | 129 129 | ×2,6 |
+| Image PNG de 320×240 | 18 185 | 5 977 | ×3,0 |
+| Image TGA de 320×240 | 94 094 | 4 838 | ×19,4 |
+| SDL : voile transparent de 128×128 | 1 378 | 674,1 | ×2,0 |
+| SDL : halo de 128×128, transparence par point | 2 022 | 1 610 | ×1,26 |
+| SDL : un texte | 464,5 | 111,0 | ×4,2 |
+| SDL : 4 sons mélangés | 889,8 | 417,1 | ×2,1 |
+| Lire un fichier de 256 Ko | 6 807 | 6 652 | ×1,02 |
+| Lire 1 000 fois 16 octets | 976,6 | 647,9 | ×1,51 |
+
+Le simulateur ne compte pas le temps que mettent la carte et le vrai firmware : les deux dernières lignes seront plus longues sur la console.
+
 ## Annexe B. Refaire les mesures
 
 Tout ce qui a servi aux mesures se trouve dans le dossier [`bench/`](bench/README.md) : le simulateur, les programmes de test et les résultats de référence. Avec Docker, une seule commande suffit :
@@ -1966,7 +2086,7 @@ Tout ce qui a servi aux mesures se trouve dans le dossier [`bench/`](bench/READM
 bench/run.sh
 ```
 
-Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter environ cinq minutes avec quatre cœurs, plus quelques minutes la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, lancement des exemples du SDK, compilation avec GCC 12.
+Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter environ cinq minutes avec quatre cœurs, plus quelques minutes la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, lancement des exemples du SDK, comparaison des mêmes programmes avec les deux SDK, compilation avec GCC 12.
 
 Les mesures des parties [3.11](#311-accélérer-la-3d) à [3.14](#314-reprendre-tout-le-code-pour-la-vitesse) viennent des petites applications de `bench/apps/`. Pour retrouver leurs valeurs d'avant, il faut les lancer avec le SDK du commit `7760719`, ou `0f2ece1` pour la partie 3.14. Celles des parties [3.15](#315-affiner-lhorloge-et-les-attentes) et [3.16](#316-garder-les-sons-compressés) viennent des tests `clock`, `sdl` et `sound`, et des applications `sdl_attente` et `adpcm_mixer`.
 
