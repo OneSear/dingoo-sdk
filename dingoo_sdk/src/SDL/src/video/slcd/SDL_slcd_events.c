@@ -74,6 +74,7 @@ void SLCD_InitOSKeymap(_THIS)
 	env = SDL_getenv("DINGOO_IGNORE_OS_EVENTS");
 	if (env)
 		dingooIgnoreOSEvents = 1;
+	control_direct(SDL_getenv("DINGOO_DIRECT_KEYS") != NULL);
 
 	control_init();
 	control_lock(timer_resolution / 4);

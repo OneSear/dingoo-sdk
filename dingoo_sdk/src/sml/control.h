@@ -67,6 +67,12 @@ extern void          control_init(); /*!< initializes the control state tracker 
 extern void          control_term(); /*!< terminates the control state tracker and frees it from memory */
 extern void          control_poll(); /*!< updates the control state tracker */
 
+/*! Chooses where control_poll() reads the buttons. The firmware of the A320 looks at them 20 ms after the first one goes
+	down, then every 20 ms: by default, control_poll() gets what it found, which is up to 20 ms old.
+	\param inDirect true to read the pins of the processor instead: the buttons held at the very moment of the call
+*/
+extern void          control_direct(bool inDirect);
+
 /*! Gets the control state of the specified control button.
 	\param inControl the control button to get the state of
 	\return the control state of the specified control button

@@ -8,6 +8,8 @@ SDL_putenv("DINGOO_IGNORE_OS_EVENTS=1");
 
 Available options:
 DINGOO_IGNORE_OS_EVENTS			If set, don't quit on OS events such as holding X
+DINGOO_DIRECT_KEYS			If set, read the keys on the pins of the processor at each SDL_PumpEvents() or
+					SDL_PollEvent(), instead of the state that the firmware updates every 20 ms
 
 
 (More options are planned and will be available at a later time)

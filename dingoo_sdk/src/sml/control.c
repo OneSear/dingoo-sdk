@@ -13,9 +13,24 @@ uint32_t   _control_duration[32] = {
 uint32_t   _control_repeat = (timer_resolution / 4);
 timer*     _control_timer  = NULL;
 uint32_t   _control_lock   = 0;
+bool       _control_direct = false;
+
+void control_direct(bool inDirect) {
+	_control_direct = inDirect;
+}
+
+static void _control_read(KEY_STATUS* outStatus) {
+	if(_control_direct) {
+		outStatus->pressed  = 0;
+		outStatus->released = 0;
+		outStatus->status   = _kbd_read_now();
+	} else {
+		_kbd_get_status(outStatus);
+	}
+}
 
 void control_init() {
-	_kbd_get_status(_control_status);
+	_control_read(_control_status);
 	_control_status[1] = _control_status[0];
 	_control_lock = 0;
 	_control_timer = timer_create();
@@ -34,7 +49,7 @@ void control_poll() {
 	}
 
 	_control_status[1] = _control_status[0];
-	_kbd_get_status(_control_status);
+	_control_read(_control_status);
 	_control_lock = 0;
 
 	uintptr_t i;
