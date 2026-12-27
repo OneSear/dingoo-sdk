@@ -1,10 +1,13 @@
 /* Déplacements dans un fichier OGG : après chacun, le son doit être celui de la lecture complète à la position annoncée, même après un
- * déplacement brut à la fin du fichier. Compte aussi les lectures sur la carte, et vérifie les débits. */
+ * déplacement brut à la fin du fichier. Compte aussi les lectures sur la carte, et vérifie les débits. Puis les autres façons d'ouvrir
+ * un fichier : en mémoire, ou en deux fois avec ov_test(), et ce que le fichier dit de lui-même. */
 #include "bench.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <tremor/ivorbiscodec.h>
 #include <tremor/ivorbisfile.h>
+#include <tremor/ivorbisbuffer.h>
 #include <SDL/SDL.h>
 
 /* Le fichier lu, en mémoire */
@@ -61,6 +64,84 @@ static void counts(const char* name, u32 n) {
 	out(2, name);
 	out(2, " : "), outu(2, reads / n, 0), out(2, " lectures, "), outu(2, bytes / n, 0), out(2, " octets, ");
 	outu(2, seeks * 10 / n, 0), out(2, " deplacements du fichier pour dix\n");
+}
+
+/* Le son complet d'un fichier qui vient d'être ouvert est-il celui de la première lecture ? */
+static int same(OggVorbis_File* vf) {
+	int n, stream, k = 0;
+	while((n = ov_read(vf, (char*)buffer, sizeof buffer, &stream)) > 0) {
+		if(k + n / 4 > total || memcmp(buffer, ref + k, n)) return 0;
+		if((k += n / 4) % 8 == 0) SDL_Delay(1);
+	}
+	return n == 0 && k == total;
+}
+static void others(ov_callbacks c) {
+	OggVorbis_File vf, second;
+	vorbis_comment* text;
+	FILE* f;
+	char* copy = malloc(size);
+	int i, k;
+	memcpy(copy, song, size);
+	result("ov_open_buffer()", ov_open_buffer(&vf, copy, size), 0);
+	result("  son", same(&vf), 1);
+	result("  ov_pcm_seek(), puis son", ov_pcm_seek(&vf, 30000) == 0 && good(&vf, 4), 1);
+	result("  ov_seekable()", ov_seekable(&vf) != 0, 1);
+	result("  ov_raw_total() : pas plus que le fichier", ov_raw_total(&vf, -1) > size / 2 && ov_raw_total(&vf, -1) <= size, 1);
+	result("  ov_raw_seek(), puis ov_raw_tell()", ov_raw_seek(&vf, 15000) == 0 && ov_raw_tell(&vf) >= 15000 && ov_raw_tell(&vf) <= size, 1);
+	memcpy(&k, song + 14, 4);
+	result("  ov_serialnumber()", ov_serialnumber(&vf, -1), k);
+	/* Un autre fichier en mémoire, pendant que le premier est lu : ici les deux tiers du même */
+	ov_pcm_seek(&vf, 10000);
+	result("ov_open_buffer() d'un deuxieme fichier", ov_open_buffer(&second, copy, size * 2 / 3), 0);
+	for(i = k = 0; i < 60; i++) {
+		k += good(&vf, 1) + good(&second, 1);
+		if(i % 8 == 0) SDL_Delay(1);
+	}
+	result("  les deux sons, tour a tour", k, 120);
+	ov_clear(&second);
+	result("  le premier, apres la fermeture du deuxieme", good(&vf, 4) && ov_pcm_seek(&vf, 60000) == 0 && good(&vf, 4), 1);
+	ov_clear(&vf);
+	SDL_Delay(1);
+
+	f = fopen("t.ogg", "rb");
+	result("ov_test()", ov_test(f, &vf, NULL, 0), 0);
+	result("ov_test_open()", ov_test_open(&vf), 0);
+	result("  son", same(&vf), 1);
+	text = ov_comment(&vf, -1);
+	/* Les textes sont ceux de la deuxième partie du fichier, après « \3vorbis » : la longueur et le nom du programme, leur nombre, puis
+	 * chaque longueur et son texte */
+	for(i = 0; memcmp(song + i, "\3vorbis", 7); i++) {}
+	memcpy(&k, song + i + 7, 4);
+	result("  vendor", text && k == (int)strlen(text->vendor) && memcmp(text->vendor, song + i + 11, k) == 0, 1);
+	i += 11 + k;
+	memcpy(&k, song + i, 4);
+	result("  nombre de textes", text ? text->comments : -1, k);
+	for(k = 0, i += 4; text && k < text->comments; k++) {
+		int length;
+		char name[50];
+		memcpy(&length, song + i, 4);
+		i += 4;
+		result("  texte", text->comment_lengths[k] == length && memcmp(text->user_comments[k], song + i, length) == 0, 1);
+		if(length < 40) {
+			memcpy(name, song + i, length);
+			name[length] = 0;
+			*strchr(name, '=') = 0;
+			name[0] ^= 32; /* majuscule ou minuscule : le même */
+			result("  vorbis_comment_query()", strcmp(vorbis_comment_query(text, name, 0), name + strlen(name) + 1), 0);
+			result("  vorbis_comment_query_count()", vorbis_comment_query_count(text, name), 1);
+		}
+		i += length;
+	}
+	result("  vorbis_comment_query() d'un texte absent", vorbis_comment_query(text, "ABSENT", 0) == NULL, 1);
+	ov_clear(&vf);
+
+	/* Un fichier qui n'est pas un OGG */
+	copy[1] = 'X';
+	at = 0;
+	memcpy(song, copy, 60);
+	result("ov_test_callbacks() d'un autre fichier", ov_test_callbacks(song, &vf, NULL, 0, c), OV_ENOTVORBIS);
+	result("ov_open_buffer() d'un autre fichier", ov_open_buffer(&vf, copy, 60) < 0, 1);
+	free(copy);
 }
 
 int main(void) {
@@ -128,5 +209,6 @@ int main(void) {
 	counts("Un deplacement au hasard", 20);
 	row("un deplacement au hasard", time / 20);
 	ov_clear(&vf);
+	others(c);
 	return 0;
 }

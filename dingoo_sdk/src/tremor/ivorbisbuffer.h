@@ -13,16 +13,7 @@ extern "C"
 #include <string.h>
 #include "ivorbisfile.h"
 
-typedef struct
-{
-	char*		dataPtr;			// Pointer to the data in memoru
-	int			dataSize;			// Sizeo fo the data
-	int			dataRead;			// How much data we have read so far
-} SOggFile;
-
-SOggFile        oggMemoryFile;		// Data on the ogg file in memory
-ov_callbacks    vorbisCallbacks;
-
+// Opens an ogg file which is in memory. The data must stay there until ov_clear().
 int ov_open_buffer(OggVorbis_File *vf, char* buffer, int length);
 
 #ifdef __cplusplus
