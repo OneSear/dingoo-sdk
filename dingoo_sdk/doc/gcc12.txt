@@ -1,0 +1,68 @@
+Compiling an application with a newer GCC
+
+
+
+The SDK is made for GCC 4.1.2, the compiler of the official toolchain, and its libraries are always compiled with it.
+An application can be compiled with a newer GCC and linked with these same libraries.
+
+This was tried with GCC 12.2 and binutils 2.40, the packages gcc-mipsel-linux-gnu and binutils-mipsel-linux-gnu of
+Debian 12, in the simulator of the bench and not on a console:
+	- bench/apps/libc_manques is compiled this way and run by "./run.sh libc_manques_gcc12" in the bench directory;
+	- the 20 samples written in C were compiled this way once: they gave the same pictures, sounds and files as with
+	  GCC 4.1.2.
+Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the two compilers.
+
+
+
+1 - WHAT TO CHANGE IN A MAKEFILE
+
+In the Makefile of a sample, three lines change:
+
+	CC        = mipsel-linux-gnu-gcc
+	LD        = mipsel-linux-gnu-ld
+
+	W_OPTS    = -Wall -Wextra -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions -fno-stack-protector
+
+That is:
+	- "-fno-stack-protector" is added. The compilers of Debian and Ubuntu protect the stack by default, with
+	  __stack_chk_guard and __stack_chk_fail, which the SDK does not have: the linker then stops on them.
+	- The other options stay. "-mips32", which may also be written "-march=mips32", matters more than before: without
+	  it, these compilers use instructions of MIPS32 release 2, which the processor of the console does not have.
+	  "-msoft-float", "-mno-abicalls", "-fno-pic" and "-G0" are needed as with GCC 4.1.2: the console has no floating
+	  point unit, and the applications are loaded at a fixed address, without small data.
+
+LD may stay mipsel-linux-ld: both linkers give the same application, byte for byte. The newer one refuses the option
+"-nodefaultlibs", which the Makefiles of the samples no longer give.
+
+The official toolchain is still needed, and its "bin" directory must stay in the PATH: it compiles the libraries, and
+elf2app runs its mipsel-linux-objdump and mipsel-linux-objcopy.
+
+The compiler warns that the inline functions of <sml/graphics.h> are declared but never defined. They are in the
+library: the warning changes nothing.
+
+
+
+2 - WHAT THE SDK HAS FOR IT
+
+A newer compiler calls functions that GCC 4.1.2 never calls. The libraries of the SDK have them:
+	- in libgcc.a: __bswapsi2 and __bswapdi2 (__builtin_bswap32 and __builtin_bswap64), __clrsbsi2 and __clrsbdi2
+	  (__builtin_clrsb), __floatundidf and __floatundisf (unsigned 64-bit integers to double and to float);
+	- in libstdc++.a: operator delete and operator delete[] with a size, __cxa_atexit and __dso_handle for the
+	  destructors of the static objects, __cxa_guard_acquire, __cxa_guard_release and __cxa_guard_abort for the static
+	  objects of a function.
+
+
+
+3 - LIMITS
+
+Functions called before main() are lost. The newer compilers store their addresses in the sections .init_array and
+.fini_array, which the script of the linker (lib/dingoo.xn) does not keep. A C function with the attribute "constructor"
+or "destructor" is never called, and nothing warns about it. For the same reason the constructors of the static
+objects of C++ would not be called: until the script keeps these sections, C++ needs the g++ of the official toolchain.
+
+A newer g++ was not tried at all: the bench had none. With g++ 4.1.2, the functions of libstdc++.a listed above are
+tried by "./run.sh cpp_manques", by calling them and through the options -fuse-cxa-atexit and -fthreadsafe-statics.
+
+For __sync_fetch_and_add() and the like, a newer compiler puts the instructions LL and SC in the application, instead
+of calling a function of libgcc.a as GCC 4.1.2 does. The simulator of the bench runs them. For integers of 64 bits it
+calls functions such as __sync_fetch_and_add_8 or __atomic_fetch_add_8, which the SDK does not have.

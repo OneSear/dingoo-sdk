@@ -598,3 +598,25 @@ $B/apps/cpp_manques/statiques.cpp.o: apps/cpp_manques/statiques.cpp $(FULL)/.sta
 	@mkdir -p $(@D)
 	@$(CC412) $(APP_OPT) -fno-rtti -fuse-cxa-atexit -c $< -o $@
 $B/apps/cpp_manques/statiques.cpp.o $B/apps/cpp_manques/main.cpp.o: apps/cpp_manques/etapes.h
+
+# libc_manques_gcc12 : la petite application libc_manques, compilée avec GCC 12 et liée par son ld aux bibliothèques du SDK, qui
+# restent celles de GCC 4.1.2. Les réglages sont ceux de dingoo_sdk/doc/gcc12.txt : les options des autres applications, plus
+# -fno-stack-protector. GCC 12 appelle alors de lui-même les fonctions ajoutées à libgcc.
+$B/apps/libc_manques_gcc12/%.o: apps/libc_manques/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
+	@mkdir -p $(@D)
+	@$(CC12) $(APP_OPT) -fno-stack-protector -c $< -o $@
+$B/apps/libc_manques_gcc12/libc_manques_gcc12.app: \
+		$(patsubst apps/libc_manques/%.c,$B/apps/libc_manques_gcc12/%.o,$(wildcard apps/libc_manques/*.c))
+	@mipsel-linux-gnu-ld $^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
+		-o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app libc_manques_gcc12
+$B/out/libc_manques_gcc12.txt: $B/apps/libc_manques_gcc12/libc_manques_gcc12.app $(wildcard apps/libc_manques/*) \
+		$(FIRMWARE) $B/mipsim
+	$(call run_app,libc_manques_gcc12,$<,$(call shown,apps/libc_manques),)
+	@echo "  libc_manques_gcc12"
+.PHONY: libc_manques_gcc12
+libc_manques_gcc12: $B/out/libc_manques_gcc12.txt
+	@cat $<
+# ./run.sh et ./run.sh sdk le lancent, puis le comparent à sa référence avec les petites applications
+test sdk: $B/out/libc_manques_gcc12.txt
+APPS += libc_manques_gcc12

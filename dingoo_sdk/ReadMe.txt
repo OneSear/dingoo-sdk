@@ -130,3 +130,6 @@ Now copy the .app file to your dingoo along with any required data files (.tga f
 
 To compile all the samples at once type:
 	make -C $DINGOO_SDK samples
+
+A sample can also be compiled with a newer GCC than the one of the toolchain: doc/gcc12.txt tells what to change in its
+Makefile, and what does not work this way.
