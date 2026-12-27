@@ -25,9 +25,13 @@ static void check(const char* what, u32 got, u32 min, u32 max) {
 	out(2, ")\n");
 }
 /* Remplace une fonction du firmware et renvoie son adresse. L'application l'appelle à travers un saut, qui est modifié. */
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
 static void* hook(void* function, void* by) {
 	u32 *jump = function, old = *jump;
 	*jump = 0x08000000 | ((u32)by >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all(); /* le processeur ne voit le nouveau saut qu'une fois les caches vidés */
+	__icache_invalidate_all();
 	return (void*)(0x80000000 | (old & 0x03FFFFFF) << 2);
 }
 
@@ -199,6 +203,27 @@ int main(int argc, char** argv) {
 		SDL_Delay(500);
 		SDL_CloseAudio();
 		check(" echantillons, blocs joues deux fois", repeated, 0, 0);
+	}
+	/* Le firmware ne connaît que neuf fréquences, et joue les autres à 8 000 Hz sans le dire : SDL prend la plus proche */
+	{
+		static const int asked[7] = {5000, 20000, 22050, 30000, 44099, 46051, 96000};
+		static const int nearest[7] = {8000, 22050, 22050, 32000, 44100, 48000, 48000};
+		for(i = 0; i < 7; i++) {
+			SDL_AudioSpec spec, got;
+			char name[80];
+			memset(&spec, 0, sizeof spec);
+			memset(&got, 0, sizeof got);
+			spec.freq = asked[i];
+			spec.format = AUDIO_S16;
+			spec.channels = 2;
+			spec.samples = 512;
+			spec.callback = callback;
+			sprintf(name, "SDL_OpenAudio() a %d Hz : frequence obtenue", asked[i]);
+			check(name, SDL_OpenAudio(&spec, &got) < 0 ? 0 : got.freq, nearest[i], nearest[i]);
+			SDL_PauseAudio(0);
+			SDL_Delay(100);
+			SDL_CloseAudio();
+		}
 	}
 	SDL_Quit();
 

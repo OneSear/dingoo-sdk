@@ -141,6 +141,60 @@ static void files(void) {
 	check("WAV de 20 bits refuse", wav(20, 2) == NULL, 1);
 }
 
+/* mtaudio seul, sans le mélangeur. L'application appelle le firmware à travers un saut, qui est remplacé pour compter. */
+#include <dingoo/audio.h>
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
+static void* replace(void* function, void* other) {
+	u32* jump = function;
+	void* old = (void*)(0x80000000 | (*jump & 0x03FFFFFF) << 2);
+	*jump = 0x08000000 | ((u32)other >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all();
+	__icache_invalidate_all();
+	return old;
+}
+static void* (*real_open)(waveout_args*);
+static int (*real_write)(waveout_inst*, char*, int);
+static u32 opened, rate, written;
+static void* my_open(waveout_args* args) {
+	opened++;
+	rate = args->sample_rate;
+	return real_open(args);
+}
+static int my_write(waveout_inst* inst, char* data, int size) {
+	written += size;
+	return real_write(inst, data, size);
+}
+static int16_t block[4096];
+static u32 block_size, block_rate;
+static void fill(void) { mtaudio_buffer_set(block, block_size, 2, 30, block_rate); }
+/* Octets donnés au firmware en une demi-seconde, pour des blocs de size octets */
+static u32 played(u32 size, u32 hz) {
+	block_size = size;
+	block_rate = hz;
+	opened = written = 0;
+	mtaudio_buffer_set(block, size, 2, 30, hz); /* avant mtaudio_init() : la sortie du son n'est pas encore ouverte */
+	mtaudio_init(fill, hz);
+	OSTimeDly(50);
+	mtaudio_term();
+	return written;
+}
+static void alone(void) {
+	u32 n;
+	real_open = replace(waveout_open, my_open);
+	real_write = replace(waveout_write, my_write);
+	n = played(4096, 44100);
+	check("mtaudio_buffer_set() avant mtaudio_init() : une seule ouverture de la sortie du son", opened, 1);
+	/* une demi-seconde à 44 100 Hz : 88 200 octets, plus les deux buffers du firmware */
+	check("blocs de 23 ms a 44 100 Hz : debit tenu", n >= 84000 && n <= 100000, 1);
+	n = played(512, 44100);
+	check("blocs de 3 ms : debit tenu, sans attendre le pas suivant du systeme", n >= 84000 && n <= 100000, 1);
+	n = played(1024, 37800);
+	check("37 800 Hz, que la console ne sait pas jouer : frequence la plus proche", rate, 32000);
+	replace(waveout_open, real_open);
+	replace(waveout_write, real_write);
+}
+
 int main(void) {
 	int i;
 	sound_t music = {tone, 48000, 48000, 16, 1};
@@ -149,6 +203,7 @@ int main(void) {
 	numbers(music);
 	paused(music);
 	files();
+	alone();
 	/* Sans sound_init(), l'attente ne finissait jamais. */
 	sound_stop(0);
 	check("sound_play() sans sound_init()", sound_play(music, true), 0);

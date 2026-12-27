@@ -25,6 +25,7 @@ uint32_t _audio_buffer_rate     = 48000;
 uint8_t  _audio_buffer_bits     = AFMT_S16_LE;
 
 volatile bool _audio_pause      = false;
+bool          _audio_short      = false; // The buffer lasts less than 20 ms.
 
 void (*_audio_callback)() = NULL;
 
@@ -32,10 +33,14 @@ void (*_audio_callback)() = NULL;
 
 void _audio_thread(void* inDummy) {
 	while(!_audio_thread_kill) {
+		// The firmware plays a buffer while another one waits. This task looks at each tick of the system whether one of
+		// them is free, and calls the callback up to 10 ms later: soon enough when a buffer lasts 20 ms. Shorter ones are
+		// written without looking: waveout_write() sleeps until there is room and wakes up at that very moment. The
+		// callback is then called one buffer earlier.
 #ifdef MPU_CC1800
 		if(_audio_pause) {
 #else
-		if(_audio_pause || !waveout_can_write()) {
+		if(_audio_pause || (!_audio_short && !waveout_can_write())) {
 #endif
 			OSTimeDly(1);
 			continue;
@@ -62,6 +67,7 @@ bool mtaudio_init(void* inCallback,uint32_t inRate) {
 	if(_audio_thread_stack == NULL)
 		return false;
 
+	inRate = waveout_nearest_rate(inRate);
 	waveout_args tempArgs = { inRate, _audio_buffer_bits, _audio_buffer_channels, _audio_buffer_volume };
 
 	_audio_inst = waveout_open(&tempArgs);
@@ -75,7 +81,7 @@ bool mtaudio_init(void* inCallback,uint32_t inRate) {
 	_audio_callback = inCallback;
 	uint8_t i, j;
 	for(i = 5;; i++) {
-		j = OSTaskCreate(_audio_thread, NULL, (void*)((uintptr_t)&_audio_thread_stack[_audio_thread_stack_size - 1] & ~7), i); // Aligned on 8 bytes.
+		j = OSTaskCreate(_audio_thread, NULL, OS_STK_TOP(_audio_thread_stack, _audio_thread_stack_size), i);
 		if(j == OS_NO_ERR)
 			break;
 		if(j >= OS_PRIO_INVALID) {
@@ -124,8 +130,13 @@ void mtaudio_buffer_set(void* inBuffer, uintptr_t inSize, uint8_t inChannels, ui
 
 	if(inVolume > 30)
 		inVolume = 30;
+	inRate = waveout_nearest_rate(inRate);
 
-	if ((inChannels != _audio_buffer_channels) || (inRate != _audio_buffer_rate))  {
+	if(!_audio_ready) {
+		// The sound output isn't open: mtaudio_init() opens it with these settings, except for the rate, which it is given.
+		_audio_buffer_channels = inChannels;
+		_audio_buffer_volume   = inVolume;
+	} else if ((inChannels != _audio_buffer_channels) || (inRate != _audio_buffer_rate))  {
 		waveout_close(_audio_inst);
     waveout_args tempArgs = { inRate, _audio_buffer_bits, inChannels, inVolume };
 		_audio_inst = waveout_open(&tempArgs);
@@ -150,6 +161,7 @@ void mtaudio_buffer_set(void* inBuffer, uintptr_t inSize, uint8_t inChannels, ui
 
 	_audio_buffer      = inBuffer;
 	_audio_buffer_size = inSize;
+	_audio_short       = ((inSize * 25) < (_audio_buffer_rate * _audio_buffer_channels));
 }
 
 

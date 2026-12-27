@@ -216,6 +216,9 @@ int DINGOO_OpenAudio(_THIS, SDL_AudioSpec *spec)
 	if (spec->channels > 2)
         spec->channels = 2;  /* no more than stereo on the Dingoo. */
 
+	/* The firmware plays any other rate at 8000 Hz, without an error. SDL converts the sound of the application when the
+	   rate is twice or half the one it asked for, or tells it the rate if it asks to know. */
+	spec->freq = waveout_nearest_rate(spec->freq);
 	waveformat.sample_rate = spec->freq;
 	waveformat.channel = spec->channels;
 	waveformat.volume = 30;
