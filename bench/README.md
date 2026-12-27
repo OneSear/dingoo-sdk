@@ -11,7 +11,7 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 ./run.sh clean        # vide build/
 ```
 
-La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent environ trois minutes avec quatre cœurs.
+La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent environ cinq minutes avec quatre cœurs.
 
 La plupart des tests sont lancés deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Chacun est compilé avec les options de ses propres Makefiles. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
 
@@ -66,7 +66,7 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
 | `outils` | `elf2app`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 6.3 |
 | `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
-| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli` et `libc_manques_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.17, 6.3, 6.4 et 6.6 |
+| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli` et `libc_manques_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.18, 6.3, 6.4, 6.6 et 6.7 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
 
@@ -78,14 +78,14 @@ Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le l
 |---|---|
 | `fgl_` | 3D : dessins au hasard comparés à un calcul exact, textures, modèles, durées |
 | `deux_` | Dessin 2D sur des images de jeu, avec SDL puis SML : `deux_vitesse` les compare à un modèle et les chronomètre. `deux_decale` est la même application, avec un firmware dont les blocs de mémoire commencent au milieu d'une ligne de cache |
-| `sdl_` | SDL : petits modes, conversions de formats, vidéo YUV, son, fichiers WAV et BMP, minuteries. `sdl_attente` compare les attentes et les horloges à l'heure exacte ; `sdl_attente_repli` est la même application, avec un firmware où le compteur que lance le SDK n'avance pas |
+| `sdl_` | SDL : petits modes, conversions de formats, vidéo YUV, son, fichiers WAV et BMP, minuteries. `sdl_conversions` compare 4 608 conversions de sons à un modèle, et `sdl_autres` appelle ce que les autres laissent de côté : textes, encodages, événements filtrés. `sdl_attente` compare les attentes et les horloges à l'heure exacte ; `sdl_attente_repli` est la même application, avec un firmware où le compteur que lance le SDK n'avance pas |
 | `adpcm_` | Sons ADPCM faits par ffmpeg et par SoX, joués par SML et par SDL_mixer, et comparés aux mêmes sons en 16 bits |
-| `mix_`, `ttf_`, `img_` | SDL_mixer, SDL_ttf et SDL_image. `mix_vitesse` chronomètre aussi modplay et les conversions de sons de SDL |
-| `mod_` | Musiques MOD, S3M, XM, IT et MED, avec modplay et MikMod |
-| `mp3_`, `mad_vitesse`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels, et durée de chaque étape du décodage |
-| `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices, avec des durées |
+| `mix_`, `ttf_`, `img_` | SDL_mixer, SDL_ttf et SDL_image. `mix_vitesse` chronomètre aussi modplay et les conversions de sons de SDL. `ttf_texte` fabrique des polices inhabituelles ou abîmées, et `img_formats` des BMP, des PNG et des icônes de Windows |
+| `mod_` | Musiques MOD, S3M, XM, IT et MED, avec modplay et MikMod. `mod_formats` et `mod_it` fabriquent les cas particuliers et les formats rares (AMF, FAR, ULT, STX, OKT, DSM), puis des fichiers abîmés |
+| `mp3_`, `mad_vitesse`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels, et durée de chaque étape du décodage. `ogg_deplace` compare le son après chaque déplacement à celui d'une lecture complète |
+| `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices, avec des durées. `png_rares`, `zlib_rares` et `zlib_gz` appellent les fonctions peu courantes, y compris quand la mémoire manque |
 | `sml_`, `clavier_` | SML, registres du processeur, en-têtes et clavier à l'écran. `sml_256` chronomètre l'agrandissement des images de 256 points de large, `sml_touches` lit les touches sur les broches du processeur, et `sml_tlb` place de la mémoire à des adresses choisies |
-| `libc_`, `cpp_`, `pthread_` | Bibliothèque C, C++ et threads. `libc_code` réécrit du code et vide les caches pour cette zone seulement, `libc_pile` choisit la taille de sa pile, `libc_gp` atteint ses petites variables par le registre `gp`, et `libc_manques` et `cpp_manques` appellent les fonctions qu'attend un programme porté. `libc_manques_gcc12` est `libc_manques`, compilée avec GCC 12 |
+| `libc_`, `libm_`, `cpp_`, `pthread_` | Bibliothèque C, fonctions mathématiques, C++ et threads. `libc_petits_blocs` chronomètre `malloc()` avec 0 à 4 000 autres blocs. `libc_code` réécrit du code et vide les caches pour cette zone seulement, `libc_pile` choisit la taille de sa pile, `libc_gp` atteint ses petites variables par le registre `gp` (`libc_gp_256` aussi, avec `-G256`), et `libc_manques` et `cpp_manques` appellent les fonctions qu'attend un programme porté. `libc_manques_gcc12` est `libc_manques`, compilée avec GCC 12 |
 | `exemple_` | Un exemple du SDK, rejoué avec d'autres touches ou d'autres fichiers |
 
 Pour en ajouter une, il suffit de créer un dossier avec un `main.c` ou un `main.cpp`. Elle est compilée comme une vraie application, avec toutes les bibliothèques du SDK. Les autres fichiers du dossier lui sont accessibles, comme s'ils étaient sur la carte de la console.
@@ -110,12 +110,12 @@ Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20
 |---|---|
 | Temps | Un pas du système dure 328 périodes du quartz de 32 768 Hz, soit 10,01 ms. Aucun compteur du TCU ne tourne tant que l'application n'en lance pas un |
 | Tâches | La pile d'une tâche commence 4 octets au-dessus de l'adresse reçue, et le registre `gp` contient une valeur sans rapport avec l'application |
-| Mémoire | 15 Mo. `malloc()` et `free()` parcourent la liste des blocs depuis le début, et un bloc rendu est réutilisé par le premier appel auquel il suffit |
+| Mémoire | 15 Mo. `malloc()` et `free()` parcourent la liste des blocs depuis le début, et un bloc rendu est réutilisé par le premier appel auquel il suffit. `realloc()` prend toujours un nouveau bloc |
 | Caches | Le cache de données est vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu : du code réécrit n'est vu qu'après un vidage |
 | Écran | Un seul buffer, envoyé par DMA : l'image part telle qu'elle est en mémoire vive |
 | Touches | Lues toutes les 20 ms, la première fois 20 ms après l'appui. Les broches du processeur, elles, changent tout de suite |
 | Son | Neuf fréquences, deux buffers, et une écriture qui attend qu'un buffer se libère |
-| Fichiers | Les modes d'ouverture du firmware, et −1 au lieu de `NULL` quand la mémoire manque. Un chemin de plus de 260 caractères ou un mode de 10 caractères ou plus sont signalés : le vrai firmware y écrase sa mémoire |
+| Fichiers | Les modes d'ouverture du firmware, et −1 au lieu de `NULL` quand la mémoire manque. Un chemin de plus de 260 caractères ou un mode de 10 caractères ou plus sont signalés : le vrai firmware y écrase sa mémoire. `fsys_rename()` refuse un nom déjà pris, et la taille d'un fichier n'arrive dans son dossier qu'à la fermeture |
 
 Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres fonctions, et il n'interrompt une tâche que si elle tourne très longtemps sans l'appeler. Rien de tout cela n'a tourné sur une console : la partie 10 de l'[analyse](../ANALYSE_PERFORMANCES.md) donne les essais à y faire.
 
@@ -127,6 +127,7 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples et des petites applications. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. Pour révéler les oublis d'initialisation, la mémoire libre est remplie de valeurs quelconques, une seule fois, avant le lancement : ce remplissage ne compte donc pas dans les durées. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM. La partie suivante dit en quoi il suit le firmware de la console.
 - `src/bench.h` : de quoi écrire un test. `BENCH_NOW` y donne l'heure exacte du petit firmware, en microsecondes, pour juger les horloges du SDK.
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
+- `src/memoire.h` : la mémoire qu'une petite application a réservée, pour vérifier que rien n'est perdu.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.
 - `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
 - `merge.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.

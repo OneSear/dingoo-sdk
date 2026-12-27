@@ -14,10 +14,10 @@ This file lists all of them, by subject. For each one:
 	- the notes were read in the code of the firmware, versions 1.20 and 1.22, in December 2026. None of them was
 	  tried on a console. A name without a note has not been looked at.
 
-Firmware 1.20 exports 173 names, and firmware 1.22 one more, WashColor. The SDK imports 172 of them: all those of 1.20
-but strncasecmp. The firmware doesn't tell when it doesn't know a name: the stub is then left as it is, a jump to
-itself, and the application hangs when it calls the function. This was the case of GUI_Unlock, misspelt in the list
-of the SDK until December 2026.
+Firmware 1.20 exports 173 names, and firmware 1.22 one more, WashColor. The SDK imports 171 of them: all those of 1.20
+but sscanf and strncasecmp, since it has its own. The firmware doesn't tell when it doesn't know a name: the stub is
+then left as it is, a jump to itself, and the application hangs when it calls the function. This was the case of
+GUI_Unlock, misspelt in the list of the SDK until December 2026.
 
 
 
@@ -273,6 +273,8 @@ fsys_fcloseW(file)
 	Closes the file and writes on the drive what the firmware kept in memory: the data are on the drive when it
 	returns. Returns -1 for a file which is not open. Both names close the same files. fsys_fclose(NULL) reads the
 	address 0.
+	The size of a file which was written only reaches its folder here, or with fsys_flush_cache(): until then, whoever
+	looks for the file or opens it again sees the former size.
 
 int fsys_flush_cache(FSYS_FILE*);  [fsys.h]
 	Takes no argument. Writes on the drives everything that the firmware keeps in memory, for all the open files:
@@ -284,7 +286,10 @@ fsys_RefreshCache()
 int fsys_remove(const char*);  [fsys.h]
 int fsys_mkdir(const char*);  [fsys.h]
 int fsys_rename(const char *oldpath, const char *newpath);  [fsys.h]
-	Return 0, or -1. They work in any task. A path of more than 260 characters is cut.
+	Return 0, or -1. They work in any task. A path of more than 260 characters is cut, without an error: it may then be
+	the one of another file. fsys_rename() refuses a new name which is taken already, or on another drive. In the SDK,
+	remove(), mkdir() and rename() refuse the paths which are too long, and rename() replaces the file which has the
+	new name.
 
 int fsys_removeW(const wchar_t*);  [fsys.h]
 fsys_renameW(oldpath, newpath)
@@ -343,8 +348,9 @@ int fseek(FILE* stream, long int offset, int origin);  [stdio.h of the SDK]
 	memcpy(), memset(), abort(), printf(), fprintf(), sprintf(), fread(), fwrite() and fseek() jump to its own
 	functions, and gives the name vsprintf() to its own too.
 
-int sscanf(const char *text, const char *fmt, ...);  [stdio.h of the SDK]
-	The only one of these which stays the function of the firmware in an application written with the SDK.
+sscanf(text, format, ...)
+	Not imported by the SDK, which has its own. The one of the firmware knows %c %% %s %d %i %o %u %x %X %e %f %g %E
+	%G, with "*", a width and one "h" or "l". It refuses %[, %n, %p, %lld, %hhd and %Lf.
 
 strncasecmp
 	Not imported by the SDK, which has its own. The one of the firmware never stops at the first difference: it
