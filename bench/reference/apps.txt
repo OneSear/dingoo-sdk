@@ -1,91 +1,91 @@
 AstroLander :
   fichier cree : scores.dat 0 octets 811c9dc5
-  75 images 2a89c73c, son : 24576 octets f3756ed9, 4 fichiers lus, 2 taches
-  memoire : 112184 octets de code et de variables, 673646 reserves au plus, 0 a la fin en 0 blocs
+  76 images d01421ad, 4 fichiers lus, 2 taches
+  memoire : 118216 octets de code et de variables, 672394 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 ListDirectory :
   2 images a61b6cfe, 1 fichiers lus, 0 taches
-  memoire : 44032 octets de code et de variables, 190617 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 49776 octets de code et de variables, 190617 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 MineSweeper :
-  fichier cree : screenshot0.tga 230418 octets 4c8f7c52
-  110 images 66e7b184, 1 fichiers lus, 0 taches
-  memoire : 53348 octets de code et de variables, 416957 reserves au plus, 0 a la fin en 0 blocs
+  fichier cree : screenshot0.tga 230418 octets 25e00a62
+  116 images d200e1bc, 1 fichiers lus, 0 taches
+  memoire : 59092 octets de code et de variables, 416957 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 SDLPong :
-  139 images 9fb99a81, son : 581632 octets 4c4a1dc5, 4 fichiers lus, 2 taches
-  memoire : 768472 octets de code et de variables, 810491 reserves au plus, 0 a la fin en 0 blocs
+  152 images 5baed298, son : 581632 octets 4c4a1dc5, 4 fichiers lus, 2 taches
+  memoire : 769984 octets de code et de variables, 810491 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_cube_demo :
-  118 images 49968740, 1 fichiers lus, 0 taches
-  memoire : 83088 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
+  121 images d6920fcf, 1 fichiers lus, 0 taches
+  memoire : 88800 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_model_demo :
-  118 images bdf41570, 2 fichiers lus, 0 taches
-  memoire : 87536 octets de code et de variables, 744950 reserves au plus, 0 a la fin en 0 blocs
+  121 images 7421c7f0, 2 fichiers lus, 0 taches
+  memoire : 93248 octets de code et de variables, 743922 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_sphere_demo :
-  118 images c1baef80, 1 fichiers lus, 0 taches
-  memoire : 83832 octets de code et de variables, 835226 reserves au plus, 0 a la fin en 0 blocs
+  121 images ecc14272, 1 fichiers lus, 0 taches
+  memoire : 89576 octets de code et de variables, 835226 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_sprite_demo :
-  118 images a76d0e70, 1 fichiers lus, 0 taches
-  memoire : 81264 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
+  121 images a9b20b2d, 1 fichiers lus, 0 taches
+  memoire : 86944 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 modplay_demo :
-  1 images 2a2e74a3, son : 113664 octets dba4bd76, 1 fichiers lus, 1 taches
-  memoire : 100052 octets de code et de variables, 600426 reserves au plus, 0 a la fin en 0 blocs
+  1 images 2a2e74a3, son : 224256 octets 1cba2bd2, 1 fichiers lus, 1 taches
+  memoire : 106052 octets de code et de variables, 600426 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 posix_readdir :
   fichier cree : stdout.txt 194 octets 3029f159
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 28100 octets de code et de variables, 3274 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 28840 octets de code et de variables, 3274 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 printf_replacement :
   fichier cree : stdout.txt 30 octets e9f097e3
   fichier cree : stdout.txt 42 octets 3d7ab1c9
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 26788 octets de code et de variables, 2134 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 27528 octets de code et de variables, 2134 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sdl_hello_world :
-  48 images 41961978, 0 fichiers lus, 0 taches
-  memoire : 165720 octets de code et de variables, 173366 reserves au plus, 0 a la fin en 0 blocs
+  52 images 66210500, 0 fichiers lus, 0 taches
+  memoire : 166752 octets de code et de variables, 173366 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sml_audio_demo :
-  1 images 2a2e74a3, son : 499192 octets 9a5957fd, 1 fichiers lus, 1 taches
-  memoire : 49348 octets de code et de variables, 409958 reserves au plus, 0 a la fin en 0 blocs
+  1 images 2a2e74a3, son : 748788 octets 61b68649, 1 fichiers lus, 1 taches
+  memoire : 55380 octets de code et de variables, 408930 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sml_mixer_demo :
   1 images 2a2e74a3, son : 249596 octets 2efe0651, 1 fichiers lus, 2 taches
-  memoire : 82024 octets de code et de variables, 414062 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 88056 octets de code et de variables, 413034 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sml_overclock :
-  76 images 694f6420, 1 fichiers lus, 0 taches
-  memoire : 54444 octets de code et de variables, 190617 reserves au plus, 0 a la fin en 0 blocs
+  77 images 238de975, 1 fichiers lus, 0 taches
+  memoire : 61484 octets de code et de variables, 190617 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sml_resource_demo :
-  49 images 71dfa419, son : 157848 octets 85932443, 3 fichiers lus, 2 taches
-  memoire : 90256 octets de code et de variables, 486664 reserves au plus, 0 a la fin en 0 blocs
+  51 images 3d24069b, son : 157848 octets 85932443, 3 fichiers lus, 2 taches
+  memoire : 96256 octets de code et de variables, 485636 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 sml_sprite_demo :
   fichier cree : sprite.spt 5264 octets 093a3f8a
-  75 images 50b8300d, 5 fichiers lus, 0 taches
-  memoire : 48996 octets de code et de variables, 197397 reserves au plus, 0 a la fin en 0 blocs
+  76 images d2c97dfa, 5 fichiers lus, 0 taches
+  memoire : 54708 octets de code et de variables, 198425 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 smlgui_keyboard :
   fichier cree : screenshot0.tga 230418 octets 18dee284
-  110 images fd358f92, 1 fichiers lus, 0 taches
-  memoire : 51708 octets de code et de variables, 448740 reserves au plus, 0 a la fin en 0 blocs
+  116 images 1dfaba6c, 1 fichiers lus, 0 taches
+  memoire : 57420 octets de code et de variables, 447712 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 testthread :
-  76 images 3dae6b18, 0 fichiers lus, 1 taches
-  memoire : 120820 octets de code et de variables, 190113 reserves au plus, 0 a la fin en 0 blocs
+  77 images c8e4ccdd, 0 fichiers lus, 1 taches
+  memoire : 126276 octets de code et de variables, 190113 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 tga_viewer_sim :
-  76 images 2acd203c, 2 fichiers lus, 0 taches
-  memoire : 94640 octets de code et de variables, 210670 reserves au plus, 0 a la fin en 0 blocs
+  77 images 59b24fab, 2 fichiers lus, 0 taches
+  memoire : 100352 octets de code et de variables, 210670 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 zaxxon_hello_world :
   1 images 54131121, 0 fichiers lus, 0 taches
-  memoire : 93692 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 93884 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

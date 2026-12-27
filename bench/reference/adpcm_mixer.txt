@@ -1,18 +1,18 @@
-ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, une fois : 9216 valeurs, fausses : ok
-ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, trois fois : 26624 valeurs, fausses : ok
-ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, sans fin : 60000 valeurs, fausses : ok
-ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, une fois : 36000 valeurs, fausses : ok
-ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, trois fois : 60000 valeurs, fausses : ok
-ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, sans fin : 60000 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 4096, une fois : 32768 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 4096, trois fois : 60000 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 4096, sans fin : 60000 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 333, une fois : 27306 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 333, trois fois : 60000 valeurs, fausses : ok
-sox.wav, sortie 44100 Hz stereo, tampon de 333, sans fin : 60000 valeurs, fausses : ok
-sox.wav, sortie 11025 Hz mono, tampon de 512, une fois : 3584 valeurs, fausses : ok
-sox.wav, sortie 11025 Hz mono, tampon de 512, trois fois : 10240 valeurs, fausses : ok
-sox.wav, sortie 11025 Hz mono, tampon de 512, sans fin : 60000 valeurs, fausses : ok
+ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, une fois : 8818 valeurs non nulles, fausses : ok
+ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, trois fois : 26454 valeurs non nulles, fausses : ok
+ffmpeg.wav, sortie 22050 Hz mono, tampon de 512, sans fin : 59986 valeurs non nulles, fausses : ok
+ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, une fois : 35272 valeurs non nulles, fausses : ok
+ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, trois fois : 59984 valeurs non nulles, fausses : ok
+ffmpeg.wav, sortie 44100 Hz stereo, tampon de 1000, sans fin : 59984 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 4096, une fois : 26459 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 4096, trois fois : 59998 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 4096, sans fin : 59998 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 333, une fois : 26459 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 333, trois fois : 59998 valeurs non nulles, fausses : ok
+sox.wav, sortie 44100 Hz stereo, tampon de 333, sans fin : 59998 valeurs non nulles, fausses : ok
+sox.wav, sortie 11025 Hz mono, tampon de 512, une fois : 3307 valeurs non nulles, fausses : ok
+sox.wav, sortie 11025 Hz mono, tampon de 512, trois fois : 9921 valeurs non nulles, fausses : ok
+sox.wav, sortie 11025 Hz mono, tampon de 512, sans fin : 59988 valeurs non nulles, fausses : ok
 fichier entier : valeurs fausses : ok
 coupe apres 5 blocs et 100 octets : valeurs fausses : ok
 coupe au debut des donnees : refuse : ok
@@ -28,10 +28,10 @@ ADPCM de Microsoft : refuse : ok
 200 octets faux dans les donnees, 40 fichiers : joues en entier : ok
 carte retiree apres 10 blocs : la musique s'arrete : ok
   et ne repart pas sans fin : ok
-ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|16378
-ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|39079
-ROW|sox.wav, 16 bits, 1 000 echantillons|28804
-ROW|sox.wav, ADPCM, 1 000 echantillons|76713
-  1 images 784ffd1f, son : 5010168 octets 405cdc4e, 63 fichiers lus, 16 taches
-  memoire : 738136 octets de code et de variables, 132291 reserves au plus, 0 a la fin en 0 blocs
+ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|16393
+ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|39109
+ROW|sox.wav, 16 bits, 1 000 echantillons|28761
+ROW|sox.wav, ADPCM, 1 000 echantillons|76667
+  1 images 784ffd1f, son : 5061364 octets 2afbcc9c, 63 fichiers lus, 16 taches
+  memoire : 739648 octets de code et de variables, 132291 reserves au plus, 0 a la fin en 0 blocs
   fin normale

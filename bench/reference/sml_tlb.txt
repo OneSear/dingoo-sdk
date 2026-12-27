@@ -1,0 +1,35 @@
+entrees libres au depart : ok
+2 Mo a l'adresse 0x10000000, pages de 1 Mo : ok
+  une entree prise : ok
+  ecrit par l'adresse choisie, relu par l'adresse reelle : differences : ok
+  ecrit par l'adresse reelle, relu par l'adresse choisie : ok
+la meme memoire a trois autres adresses : refus : ok
+  ecrit a la quatrieme, relu a la premiere : ok
+  quatre entrees prises : ok
+512 Ko en lecture seule a 0x1FC00000, pages de 256 Ko : ok
+  lecture : ok
+trois pages de 4 Ko a 0x30001000 : ok
+  chaque page a sa place : ok
+  deux entrees prises : ok
+adresse deja prise : refus : ok
+page voisine d'une page prise, dans la meme entree : refus : ok
+adresse qui n'est pas un multiple de la page : refus : ok
+memoire qui n'est pas un multiple de la page : refus : ok
+page de 8 Ko, que le processeur n'a pas : refus : ok
+adresse au-dessus de 0x80000000 : refus : ok
+memoire donnee par une adresse traduite : refus : ok
+plus de pages que d'entrees libres (60 pages de 4 Ko) : refus : ok
+  entrees libres inchangees : ok
+50 pages de 4 Ko : les 25 entrees qui restent : ok
+  plus aucune entree : ok
+  une de plus : refus : ok
+  la derniere page se lit : ok
+ROW|lire 64 Ko par l'adresse reelle|180277
+ROW|lire 64 Ko par l'adresse choisie|163933
+meme contenu par les deux adresses : ok
+tlb_reset() : toutes les entrees sont libres : ok
+  la meme adresse se reprend, vers une autre memoire : ok
+  et montre cette memoire : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 30216 octets de code et de variables, 3950183 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

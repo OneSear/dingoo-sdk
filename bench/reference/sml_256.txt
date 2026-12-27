@@ -1,0 +1,77 @@
+plus proche, 9 lignes a toutes les adresses : ok (48 images)
+plus proche, ecran a chaque adresse d'une ligne de cache : ok (16 images)
+plus proche, 224, 239, 240 et 192 lignes gardees : ok (4 images)
+plus proche, 224, 239 et 192 lignes etirees sur 240 : ok (4 images)
+plus proche, autres hauteurs : ok (8 images)
+plus proche, lignes de bas en haut : ok (3 images)
+plus proche, aucune ligne : ok (2 images)
+lisse, 9 lignes a toutes les adresses : ok (48 images)
+lisse, ecran a chaque adresse d'une ligne de cache : ok (16 images)
+lisse, 224, 239, 240 et 192 lignes gardees : ok (4 images)
+lisse, 224, 239 et 192 lignes etirees sur 240 : ok (4 images)
+lisse, autres hauteurs : ok (8 images)
+lisse, lignes de bas en haut : ok (3 images)
+lisse, aucune ligne : ok (2 images)
+lisse, couleur unie : ok
+lisse, noir et blanc : ok
+display_flip(), DISPLAY_STRETCH, de 1 a 478 lignes : memes points qu'avant : ok (18 images)
+display_flip(), DISPLAY_FILTER_LINEAR, de 120 a 240 lignes : filtre de scale.h : ok (11 images)
+display_flip(), DISPLAY_FILTER_LINEAR, autres hauteurs : filtre lineaire d'avant : ok (4 images)
+display_flip(), image retournee : memes points qu'avant, filtre lineaire d'avant : ok (5 images)
+display_flip(), 252 et 260 points de large : filtre lineaire d'avant : ok (2 images)
+display_flip(), ecran fait a la main, image au milieu d'un mot : ok (1 images)
+display_create(), 256x224 lisse : pas de memoire de travail : ok
+display_create(), 252x224 lisse : memoire de travail : ok
+DISPLAY_KEEP_HEIGHT, 224, 239, 240, 192 et 1 lignes : largeur etiree, hauteur gardee, bandes noires : ok
+DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR, memes hauteurs : filtre de scale.h : ok
+DISPLAY_KEEP_HEIGHT, images retournees et autres largeurs : ok
+DISPLAY_KEEP_HEIGHT, images tournees : ok
+DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR, autres largeurs : filtre lineaire sur la largeur seule : ok
+DISPLAY_KEEP_HEIGHT, image plus haute que l'ecran : refusee : ok
+bandes noires : laissees telles quelles a l'image suivante : ok
+bandes noires : redessinees pour un ecran d'une autre hauteur : ok
+bandes noires : redessinees apres un autre ecran : ok
+bandes noires : redessinees apres un ecran DISPLAY_DIRECT : ok
+bandes noires : redessinees apres display_delete() : ok
+bandes noires : redessinees apres display_create() : ok
+bandes noires, 252 points de large : laissees telles quelles a l'image suivante : ok
+bandes noires : laissees telles quelles pour un autre ecran de meme hauteur : ok
+bandes noires, 252 points de large : redessinees apres un ecran d'une autre hauteur : ok
+sans DISPLAY_KEEP_HEIGHT : tour de l'image noirci a chaque fois : ok
+image tournee : bandes noircies a chaque fois : ok
+ROW|256x224 recopie sans changer de taille, memcpy() par ligne|296880
+ROW|256x224 -> 320x224, plus proche|301721
+ROW|256x224 -> 320x224, lisse|361016
+ROW|256x224 -> 320x240, plus proche|321145
+ROW|256x224 -> 320x240, lisse|398892
+ROW|256x240 -> 320x240, plus proche|322388
+ROW|256x240 -> 320x240, lisse|385855
+ROW|256x192 -> 320x240, plus proche|312452
+ROW|256x192 -> 320x240, lisse|415039
+ROW|256x224 -> 320x224, plus proche, image a une adresse impaire|301691
+ROW|256x224 -> 320x224, lisse, image a une adresse impaire|361115
+ROW|256x224 -> 320x224, plus proche, ecran a 8 octets d'une ligne de cache|313462
+ROW|256x224 -> 320x224, lisse, ecran a 8 octets d'une ligne de cache|372168
+ROW|256x224 -> 320x224, plus proche, ecran au milieu d'un mot|313282
+ROW|256x224 -> 320x224, lisse, ecran au milieu d'un mot|761661
+ROW|_lcd_set_frame() du mini-firmware, retire des durees de display_flip()|1299001
+ROW|display_flip(), 256x224 sans etirement|430918
+ROW|display_flip(), 256x224 DISPLAY_STRETCH|331996
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|408816
+ROW|display_flip(), 256x240 sans etirement|450640
+ROW|display_flip(), 256x240 DISPLAY_STRETCH|334024
+ROW|display_flip(), 256x240 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|396289
+ROW|display_flip(), 256x192 sans etirement|395166
+ROW|display_flip(), 256x192 DISPLAY_STRETCH|324682
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|428342
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|312791
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|371703
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|269181
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|320175
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_VFLIP|691118
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP (filtre d'avant)|3043927
+ROW|display_flip(), 256x448 DISPLAY_STRETCH|350547
+ROW|display_flip(), 320x240|367162
+  116 images 630abbc0, 0 fichiers lus, 0 taches
+  memoire : 959896 octets de code et de variables, 14562 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -8,16 +8,67 @@ open(O_CREAT | O_EXCL) refuse un fichier qui existe : ok
 open(O_CREAT | O_EXCL) ne l'efface pas : ok
   fichier cree : a.txt 10 octets 1ffe52e2
 open(O_RDWR) : ok
+  fichier cree : a.txt 0 octets 811c9dc5
   fichier cree : a.txt 1 octets cc0c0364
 open(O_TRUNC) efface le contenu : ok
 open(O_WRONLY) d'un fichier absent : ok
   fichier cree : a.txt 1 octets ce0c068a
 open(O_CREAT) cree le fichier : ok
-ROW|4096 x fputc()|658685
+  fichier cree : a.txt 10 octets f9808ff2
+fopen("r") : le firmware garde la place de chaque morceau du fichier : ok
+fopen("rb") : ok
+fopen("r+") : ok
+fopen("a+b") : ok
+fopen() avec un mode de 30 caracteres : ok
+fopen("x") : mode inconnu, refuse sans appeler le firmware : ok
+  fichier cree : a.txt 0 octets 811c9dc5
+fopen("w+") : relecture de ce qui vient d'etre ecrit : ok
+  fichier cree : a.txt 2 octets 2cd5218a
+fopen("w+") efface l'ancien contenu : ok
+  fichier cree : a.txt 0 octets 811c9dc5
+  modes donnes au firmware : ok
+fopen() quand le firmware manque de memoire : ok
+  et en ecriture : ok
+fopen() d'un chemin de 300 caracteres : refuse : ok
+stat() d'un chemin de 300 caracteres : refuse : ok
+opendir() d'un chemin de 300 caracteres : refuse : ok
+open() d'un chemin de 300 caracteres : refuse : ok
+printf() sans fichier : nombre de caracteres rendu : ok
+freopen(stdout) : ok
+printf(), puts() et putchar() : dans le fichier apres fflush() : ok
+  fflush() ne fait pas ecrire tous les disques : ok
+  fichier cree : sortie.txt 17 octets 50e68d3f
+fclose(stdout) : ok
+  printf() ensuite : nulle part, sans plantage : ok
+  le fichier n'a pas change : ok
+freopen(stderr) : ok
+perror() et fprintf(stderr) : dans le fichier sans fflush() : ok
+  et le firmware ecrit les disques apres chacun des deux : ok
+  fichier cree : erreurs.txt 44 octets 3caf1228
+freopen(stderr) une seconde fois, vers un autre fichier : ok
+  le premier fichier garde son contenu : ok
+  le second recoit la suite : ok
+  fichier cree : a.txt 2 octets 61433a5a
+freopen() d'un fichier ouvert : ok
+  fichier cree : b.txt 4 octets a210a877
+  ce qui etait ecrit avant reste dans le premier : ok
+  la suite va dans le second : ok
+freopen() d'un fichier qui n'existe pas, en lecture : ok
+fileno() d'un fichier de fopen() : un numero : ok
+  le meme a chaque appel : ok
+fstat(fileno(f)) : ok
+  taille du fichier, octets en attente compris : ok
+fsync(fileno(f)) : ok
+  le firmware ecrit les disques : ok
+  fichier cree : a.txt 7 octets b4fb7ee5
+  apres fclose(), le numero n'est plus celui d'un fichier : ok
+  et il ressert pour le fichier suivant : ok
+fileno(stdout), qui n'est pas un fichier : ok
+ROW|4096 x fputc()|449218
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|386172
+ROW|500 x fprintf()|360197
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok
@@ -46,6 +97,7 @@ fmemopen("a") : contenu : ok
   fichier cree : 9 1 octets 3c0cb3b4
 open() reprend la place rendue par fdopen() et fclose() : ok
 10 fichiers ouverts a la fois avec open() : ok
-  0 images 00000000, 50 fichiers lus, 0 taches
-  memoire : 33864 octets de code et de variables, 8186 reserves au plus, 0 a la fin en 0 blocs
+  fichier cree : erreurs2.txt 6 octets a100a12f
+  0 images 00000000, 66 fichiers lus, 0 taches
+  memoire : 42832 octets de code et de variables, 7670 reserves au plus, 0 a la fin en 0 blocs
   fin normale

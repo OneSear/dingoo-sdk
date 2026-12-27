@@ -1,16 +1,19 @@
 memcpy          : 0 erreurs sur 1500
 memmove         : 0 erreurs sur 1500
 memset          : 0 erreurs sur 1500
-avant : memcmp et strlen: 88 erreurs sur 1500
+avant : memcmp et strlen: 90 erreurs sur 1500
 apres : memcmp et strlen: 0 erreurs sur 1500
 ROW|memcpy 153600 octets (une image, hors cache)|1305842|356717|3.66
-ROW|memcpy 4096 octets (en cache)|24688|2868|8.61
-ROW|memcpy 640 octets (une ligne, en cache)|3952|560|7.06
-ROW|memcpy 640 octets, source decalee de 2|3911|776|5.04
-ROW|memcpy 32 octets|304|189|1.61
-ROW|memcpy 8 octets|163|128|1.27
-ROW|memset 153600 octets (hors cache)|806683|160804|5.02
+ROW|memcpy 4096 octets (en cache)|24694|2868|8.61
+ROW|memcpy 640 octets (une ligne, en cache)|3958|560|7.07
+ROW|memcpy 640 octets, source decalee de 2|3917|776|5.05
+ROW|memcpy 32 octets|270|189|1.43
+ROW|memcpy 8 octets|126|128|0.98
+ROW|memset 153600 octets (hors cache)|806643|160801|5.02
 ROW|memset 4096 octets (en cache)|16457|1538|10.70
-ROW|memmove arriere 4096 octets (en cache)|32884|3495|9.41
-ROW|memcmp 1024 octets egaux|11374|1563|7.28
-ROW|strlen 200|1472|517|2.85
+ROW|memset 256 octets (hors cache)|1457|341|4.27
+ROW|memset 512 octets (hors cache)|2761|426|6.48
+ROW|memset 256 octets (en cache)|1097|258|4.25
+ROW|memmove arriere 4096 octets (en cache)|32884|3458|9.51
+ROW|memcmp 1024 octets egaux|11334|1563|7.25
+ROW|strlen 200|1472|477|3.09

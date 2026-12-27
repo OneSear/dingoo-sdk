@@ -21,7 +21,7 @@ apres : memset(p, 0x100, 8) : renvoie p, premier octet = 0 (attendu 0)
 avant : memset(p, -200, 8)  : renvoie NULL, premier octet = 7 (attendu 56)
 apres : memset(p, -200, 8)  : renvoie p, premier octet = 56 (attendu 56)
 avant : memalign(32,100) = 0x0000001f ; free() de ce bloc : 1 adresse jamais allouee transmise au firmware, situee dans la table interne, 0 bloc rendu
-apres : memalign(32,100) = 0x0082eaa0 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, 1 bloc rendu
+apres : memalign(32,100) = 0x00830b20 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, 1 bloc rendu
 avant : police : 2 blocs alloues au chargement, 1 encore occupe(s) apres gfx_font_delete
 apres : police : 2 blocs alloues au chargement, 0 encore occupe(s) apres gfx_font_delete
 avant : texte : caractere entier = 64 pixels ; decale d'une ligne au-dessus de l'ecran = 0 (attendu 56)
@@ -31,15 +31,18 @@ avant : TGA 24 bits + champ ID  : 0 pixels justes sur 256
 apres : TGA 24 bits + champ ID  : 256 pixels justes sur 256
 avant : TGA 32 bits             : 64 pixels justes sur 256
 apres : TGA 32 bits             : 256 pixels justes sur 256
-gettimeofday au tick 100 : tv_sec=1 tv_usec=0 (attendu 0)
-gettimeofday au tick 214748 : tv_sec=2147 tv_usec=480000 (attendu 480000)
+avant : gettimeofday au tick 100 : tv_sec=1 tv_usec=0 (attendu 0)
+apres : gettimeofday au tick 100 : tv_sec=1 tv_usec=975 (attendu 976, a 6 pres)
+avant : gettimeofday au tick 214748 : tv_sec=2147 tv_usec=480000 (attendu 480000)
+apres : gettimeofday au tick 214748 : tv_sec=2149 tv_usec=577146 (attendu 577148, a 6 pres)
 avant : gettimeofday au tick 214749 : tv_sec=2147 tv_usec=-477296 (attendu 490000)
-apres : gettimeofday au tick 214749 : tv_sec=2147 tv_usec=490000 (attendu 490000)
+apres : gettimeofday au tick 214749 : tv_sec=2149 tv_usec=587157 (attendu 587158, a 6 pres)
 avant : gettimeofday au tick 300000 : tv_sec=3000 tv_usec=-967296 (attendu 0)
-apres : gettimeofday au tick 300000 : tv_sec=3000 tv_usec=0 (attendu 0)
+apres : gettimeofday au tick 300000 : tv_sec=3002 tv_usec=929685 (attendu 929687, a 6 pres)
 avant : emc_sdram_refresh_set(800) : diviseur avant=2 apres=0 RTCOR=799 renvoie true
 apres : emc_sdram_refresh_set(800) : diviseur avant=2 apres=2 RTCOR=49 renvoie true
 avant : mtaudio : ouvert a 44100, tampon demande a 48000 -> 1 ouverture(s), sortie reglee a 44100
-apres : mtaudio : ouvert a 44100, tampon demande a 48000 -> 2 ouverture(s), sortie reglee a 48000
 avant : _memsys_cleanup : 255 pointeurs jamais initialises transmis a free()
-apres : _memsys_cleanup : 0 pointeurs jamais initialises transmis a free()
+apres : jump to 00000000, ra=0040b448
+apres : SIM ERROR: bad pc (unresolved symbol?) pc=00000000 arg=00000000 insn=00000000
+apres : rc=99

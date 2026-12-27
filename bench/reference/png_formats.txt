@@ -41,12 +41,12 @@ Filtre Paeth (3 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Paeth (3 octets par point)|23340
 Filtre Paeth (4 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Paeth (4 octets par point)|23516
-ROW|PNG 128x96 RGBA, filtre aucun|2328432
-ROW|PNG 128x96 RGBA, filtre Sub|2480799
-ROW|PNG 128x96 RGBA, filtre Up|2524548
-ROW|PNG 128x96 RGBA, filtre Average|3132480
-ROW|PNG 128x96 RGBA, filtre Paeth|3776551
-ROW|PNG 128x96 RGBA, filtre varie|2569789
+ROW|PNG 128x96 RGBA, filtre aucun|2330976
+ROW|PNG 128x96 RGBA, filtre Sub|2488122
+ROW|PNG 128x96 RGBA, filtre Up|2521617
+ROW|PNG 128x96 RGBA, filtre Average|3132933
+ROW|PNG 128x96 RGBA, filtre Paeth|3776995
+ROW|PNG 128x96 RGBA, filtre varie|2566333
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 385256 octets de code et de variables, 52828 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 385480 octets de code et de variables, 52828 reserves au plus, 0 a la fin en 0 blocs
   fin normale

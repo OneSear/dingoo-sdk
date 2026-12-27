@@ -1,30 +1,49 @@
-avant : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 4348
-apres : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 31
-avant :    ecart le plus grand : 8689
-apres :    ecart le plus grand : 152
-apres : Un pas du compteur apres chaque instruction, essais : 6216
+apres : Premier appel : compteur en marche, sur le quartz de 12 MHz divise par 256, sur 16 bits : oui
+apres :    ses interruptions sont coupees avant sa mise en marche, ses drapeaux baisses : oui
+apres :    les autres compteurs gardent leurs reglages : oui
+apres :    heure rendue, en centiemes de seconde (40 000 pas de 10,01 ms) : 40039
+apres :    ecart avec la suite, en quarts de pas du compteur : 0
+apres :    retours en arriere sur 100 appels sans attente : 0
+apres :    _ticks_fine() : vrai
+apres : Un pas du compteur apres chaque instruction de _ticks_get(), essais : 4776
 apres :    heures fausses : 0
-apres :    retard le plus grand, en pas de 30,5 us : 1
-apres : Compteur en marche, appels : 400000
+apres :    un pas pendant le premier appel, durees fausses ensuite, sur 199 : 0
+apres :    interruptions demandees par le compteur : 0
+apres : Compteur en marche, appels au hasard : 300000
+apres :    tours du compteur pendant ce temps : 10
 apres :    retours en arriere : 0
-apres :    heures en avance, ou en retard d'un tick : 0
-apres :    autres heures en retard : 0
-apres : Compteur en marche, drapeau leve 25 instructions trop tard, appels : 400000
-apres :    retours en arriere : 0
-apres :    heures en avance, ou en retard d'un tick : 0
-apres :    autres heures en retard : 227
-apres : Compteur a 32 768 Hz                  : trouve sur les canaux, sur 8 : 8
-apres : Compteur a 12 MHz / 4                 : trouve sur les canaux, sur 8 : 8
-apres : Compteur a 12 MHz / 1024              : trouve sur les canaux, sur 8 : 8
-apres : Compteur a bus peripherique / 64      : trouve sur les canaux, sur 8 : 8
-apres : Compteur a 32 768 Hz, 1000 Hz         : trouve sur les canaux, sur 8 : 0
-apres : Compteur a 12 MHz / 64, 100,9 Hz      : trouve sur les canaux, sur 8 : 8
-apres : Compteur a 12 MHz / 64, 103 Hz        : trouve sur les canaux, sur 8 : 0
-apres :    arrete, millieme de tick rendu : 0
-apres :    sans interruption : 0
-apres :    interruption refusee par le processeur : 0
-apres :    TCU eteint : 0
-apres :    avec un second compteur de 10 ms, sans interruption : 500
-apres :    bloque sur sa derniere valeur, heures justes sur 3 : 3
-ROW|clock()|103|217|0.47
-ROW|gettimeofday()|140|235|0.60
+apres :    heures fausses : 0
+apres :    interruptions demandees par le compteur : 0
+apres : Aucun appel pendant    1 s, erreur la plus grande en quarts de pas : quartz d'accord 0, 200 millioniemes d'ecart 0 et 0
+apres : Aucun appel pendant    2 s, erreur la plus grande en quarts de pas : quartz d'accord 0, 200 millioniemes d'ecart 0 et 0
+apres : Aucun appel pendant   10 s, erreur la plus grande en quarts de pas : quartz d'accord 0, 200 millioniemes d'ecart 0 et 0
+apres : Aucun appel pendant  100 s, erreur la plus grande en quarts de pas : quartz d'accord 0, 200 millioniemes d'ecart 0 et 0
+apres : Aucun appel pendant  990 s, erreur la plus grande en quarts de pas : quartz d'accord 0, 200 millioniemes d'ecart 0 et 0
+apres : Aucun appel pendant 3600 s, erreur la plus grande en ms : quartz d'accord 12, 200 millioniemes d'ecart 713 (720 ms dus aux quartz)
+apres : TCU sans horloge : heures differentes de celle des pas du systeme, sur 2 000 : 0
+apres :    registres du compteur intacts : oui, _ticks_fine() faux
+apres : Compteur qui ne demarre pas : heures differentes de celle des pas du systeme, sur 2 000 : 0
+apres :    _ticks_fine() faux
+apres : Lu apres un tour exact du compteur, puis 100 pas plus tard : duree rendue en pas, pour 65 636 : 65636
+apres :    _ticks_fine() vrai
+apres : Compteur arrete en route : retours en arriere sur 300 appels : 0
+apres :    avance la plus grande d'un appel a l'autre, en ms : 9
+apres :    100 s plus tard, duree rendue en ms : 99997
+apres :    _ticks_fine() faux
+apres : Une heure apres l'allumage (360 000 pas de 10,01 ms) : time() 3603
+apres :    gettimeofday(), secondes : 3603
+apres :    time() 90 s plus tard : 3693
+apres : usleep() de 0 a 3 s, 280 attentes : trop courtes 0
+apres :    duree en trop, en pas du compteur (21 us) : de 2
+apres :    a 6
+apres :    pas du systeme entiers dans ces durees : 8600
+apres :    pas du systeme passes a dormir : 8672
+apres : sleep(2), duree en ms : 2000
+apres : Sans le compteur, usleep() de 5 a 18 ms, 100 attentes : trop courtes de plus d'une milliseconde 0
+apres :    duree en trop, au plus, en us : 10837
+avant : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 28778
+apres : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 85
+avant :    ecart le plus grand : 57493
+apres :    ecart le plus grand : 128
+ROW|clock()|103|317|0.32
+ROW|gettimeofday()|140|289|0.48

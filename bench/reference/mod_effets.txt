@@ -39,5 +39,5 @@ XM, E1x sur la ligne de la note, puis E10 : ok
 XM, reprise du morceau au deuxieme motif : ok
 MOD, E90 ne fait rien : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 190016 octets de code et de variables, 97042 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 190240 octets de code et de variables, 96014 reserves au plus, 0 a la fin en 0 blocs
   fin normale

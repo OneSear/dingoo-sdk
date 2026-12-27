@@ -1,0 +1,83 @@
+strcasecmp("Dingoo.SMC", "dINGOO.smc") : ok
+strcasecmp("abc", "ABD") est negatif : ok
+strcasecmp("ABCD", "abc") est positif : ok
+strncasecmp("ROM.SMC", "rom.bin", 4) : ok
+strncasecmp("ROM.SMC", "rom.bin", 5) est positif : ok
+strncasecmp() : la premiere difference decide : ok
+strncasecmp() ne compare aucun caractere : ok
+strcasecmp() et strncasecmp() sur 6000 textes au hasard : ok
+  fichier cree : g.bin 0 octets 811c9dc5
+  fichier cree : f.bin 0 octets 811c9dc5
+droits : S_IRWXU, S_IRWXG et S_IRWXO reunissent les neuf autres : ok
+fstat() : taille d'un fichier en cours d'ecriture : ok
+fstat() laisse la position a la fin : ok
+fstat() au milieu du fichier : ok
+fstat() laisse la position au milieu : ok
+fsync() : ok
+dup() echoue : ok
+le fichier sert encore apres dup() : ok
+  fichier cree : f.bin 10 octets f9808ff2
+fstat() d'un fichier ferme : ok
+fsync() d'un fichier ferme : ok
+dup() d'un fichier ferme : ok
+fstat() apres la fin du fichier : ok
+fstat() garde ce que dit feof() : ok
+fstat() au debut : feof() dit toujours non : ok
+fseeko(SEEK_END) : ok
+ftello() : ok
+fseeko() : caractere suivant : ok
+fseeko(SEEK_SET) : ok
+access(F_OK) d'un fichier : ok
+access(R_OK | W_OK | X_OK) d'un fichier : ok
+access() d'un lecteur : ok
+access() d'un fichier absent : ok
+access() avec un mode inconnu : ok
+access() d'un fichier supprime : ok
+ctime_r(0) : ok
+ctime_r(951782399) : ok
+ctime_r(951782400) : ok
+ctime_r(1230768000) : ok
+ctime_r(2147483647) : ok
+ctime_r(-1) : ok
+ctime_r(-2147483648) : ok
+ctime_r() : 3000 dates comme ctime(), 26 octets ecrits, memoire de localtime() intacte : ok
+round(2.5) : ok
+round(-2.5) : ok
+round(0.49999999999999994) : ok
+roundf(-0.5f) : ok
+roundf(8388607.5f) : ok
+round() : 31936 nombres, dont tous les cas de milieu par exposant : ok
+roundf() : 104272 nombres, dont tous les milieux jusqu'a 4096 : ok
+__bswapsi2(0x12345678) : ok
+__bswapdi2(0x0123456789ABCDEF) : ok
+__clrsbsi2(0), (-1), (1), (0x80000000) : ok
+__clrsbdi2(0), (-1), (1 << 32) : ok
+__floatundidf(2^64 - 1) donne 2^64 : ok
+__floatundisf(2^64 - 1) donne 2^64 : ok
+__floatundisf() : au milieu, vers le nombre pair : ok
+__floatundisf() : juste apres le milieu : ok
+__bswapsi2(), __bswapdi2(), __clrsbsi2(), __clrsbdi2(), __floatundidf(), __floatundisf() sur 7680 nombres : ok
+__sync_fetch_and_add_4() rend l'ancienne valeur, __sync_add_and_fetch_4() la nouvelle : ok
+__sync_fetch_and_sub_4() rend l'ancienne valeur, __sync_sub_and_fetch_4() la nouvelle : ok
+__sync_fetch_and_or_4() rend l'ancienne valeur, __sync_or_and_fetch_4() la nouvelle : ok
+__sync_fetch_and_and_4() rend l'ancienne valeur, __sync_and_and_fetch_4() la nouvelle : ok
+__sync_fetch_and_xor_4() rend l'ancienne valeur, __sync_xor_and_fetch_4() la nouvelle : ok
+__sync_bool_compare_and_swap_4() : valeur attendue : ok
+__sync_bool_compare_and_swap_4() : autre valeur : ok
+__sync_val_compare_and_swap_4() : valeur attendue : ok
+__sync_val_compare_and_swap_4() : autre valeur : ok
+__sync_lock_test_and_set_4() : ok
+__sync_fetch_and_add() : ok
+__sync_fetch_and_sub() : ok
+__sync_add_and_fetch() : ok
+__sync_bool_compare_and_swap() : ok
+les interruptions sont retablies : ok
+entiers de 64 bits, 7680 paires : decalages : ok
+entiers de 64 bits : multiplications : ok
+entiers de 64 bits : divisions et restes : ok
+entiers de 64 bits : conversions en float et en double, bits a un, zeros au debut et a la fin : ok
+fonction marquee constructor : appelee avant main() : ok
+fonction marquee destructor : appelee a la fin
+  0 images 00000000, 4 fichiers lus, 0 taches
+  memoire : 58980 octets de code et de variables, 2198 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

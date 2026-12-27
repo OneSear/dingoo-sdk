@@ -14,10 +14,17 @@ SDL_CloseAudio() pendant la fonction, tampons liberes trop tot : ok
 tampons de  32 echantillons, blocs joues deux fois : ok
 tampons de 128 echantillons, blocs joues deux fois : ok
 tampons de 512 echantillons, blocs joues deux fois : ok
+SDL_OpenAudio() a 5000 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 20000 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 22050 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 30000 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 44099 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 46051 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 96000 Hz : frequence obtenue : ok
 SDL_BuildAudioCVT(), 8000 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 100 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 40 Hz, refus : ok
 SDL_BuildAudioCVT(), 0 Hz, refus : ok
-  0 images 00000000, son : 598016 octets 6771d515, 0 fichiers lus, 22 taches
-  memoire : 412296 octets de code et de variables, 81715 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, son : 705536 octets 0ba4e982, 0 fichiers lus, 36 taches
+  memoire : 413648 octets de code et de variables, 82743 reserves au plus, 0 a la fin en 0 blocs
   fin normale

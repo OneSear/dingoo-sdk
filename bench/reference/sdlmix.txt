@@ -1,3 +1,3 @@
 3584 melanges, faux : 0
-ROW|SDL_MixAudio(), 500 valeurs, volume maximal|17120|3918|4.37
+ROW|SDL_MixAudio(), 500 valeurs, volume maximal|17120|3915|4.37
 ROW|SDL_MixAudio(), 500 valeurs, volume de 90 sur 128|17120|5943|2.88

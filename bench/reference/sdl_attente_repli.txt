@@ -1,9 +1,15 @@
-clock(), erreur : de -9991 a -6 us
-GetTickCount(), erreur : de -9997 a -1 us
-gettimeofday(), erreur : de -9991 a -7 us
-SDL_Delay(1 a 60 ms), duree en trop : de -8969 a 1561 us
-SDL_Delay(500 a 1 203 ms), duree en trop : de -2949 a 2001 us
-Jeu a une image toutes les 16 ms, duree moyenne d'une image : de 17299 a 17299 us
+Compteur fin : absent
+clock(), variation de l'ecart avec l'heure exacte : de -751 a 9302 us
+GetTickCount(), variation de l'ecart : de -9013 a 1056 us
+gettimeofday(), variation de l'ecart : de -2737 a 7327 us
+SDL_GetTicks(), variation de l'ecart : de -9578 a 1170 us
+time(), secondes depuis l'allumage : 41, heure exacte : 41
+usleep(0 a 30 ms), duree en trop : de 35 a 10949 us
+SDL_Delay(1 a 60 ms), duree en trop : de 20 a 10034 us
+SDL_Delay(500 a 1 203 ms), duree en trop : de 592 a 10904 us
+Jeu a une image toutes les 16 ms, duree moyenne d'une image : de 15989 a 15989 us
+Emulateur a 60 images par seconde, ecart avec le moment prevu de chaque image : de -5768 a 14847 us
+   images en retard : 56
   1 images 784ffd1f, 0 fichiers lus, 0 taches
-  memoire : 91480 octets de code et de variables, 4527 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 95048 octets de code et de variables, 4527 reserves au plus, 0 a la fin en 0 blocs
   fin normale

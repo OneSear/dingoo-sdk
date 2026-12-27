@@ -1,0 +1,14 @@
+gp dans main() : la valeur de l'application : ok
+une petite variable se lit en une instruction, par gp : lw v0, x(gp) : ok
+  elle est a moins de 32 Ko de gp : ok
+  la grande table n'est pas rangee avec elles : ok
+valeur de depart d'une petite variable : ok
+thread de pthread : gp de l'application : ok
+  petite variable modifiee par le thread : ok
+tache de os_task_create() : gp de l'application : ok
+  petite variable modifiee par la tache : ok
+fonction appelee par la tache du son : gp de l'application : ok
+  petites variables lues par elle : ok
+  0 images 00000000, son : 24576 octets f4101dc5, 0 fichiers lus, 3 taches
+  memoire : 38004 octets de code et de variables, 17998 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

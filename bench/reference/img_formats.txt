@@ -16,7 +16,7 @@ PNG gris de 4 bits, un gris transparent : ok
 PNG gris avec transparence : ok
 PNG RVB avec transparence : ok
 PNG a palette transparente, largeurs de 1 a 70 : pixels faux : ok
-ROW|PNG a palette transparente 64x64, sans compression|294788
+ROW|PNG a palette transparente 64x64, sans compression|305923
 TGA 8 bits : points faux : ok
 TGA 8 bits, compresse : points faux : ok
 TGA 16 bits : points faux : ok
@@ -25,18 +25,18 @@ TGA 24 bits : points faux : ok
 TGA 24 bits, compresse : points faux : ok
 TGA 32 bits : points faux : ok
 TGA 32 bits, compresse : points faux : ok
-ROW|TGA 24 bits 160x100|210255
-ROW|TGA 24 bits 160x100, compresse|562114
+ROW|TGA 24 bits 160x100|214365
+ROW|TGA 24 bits 160x100, compresse|567585
 PNG transparent : masques : ok
   pixels faux, lus avec SDL_GetRGBA() : ok
   pixels faux apres SDL_DisplayFormatAlpha() : ok
-ROW|PNG transparent 32x32 dessine tel quel|36561
-ROW|PNG transparent 32x32 converti puis dessine|36093
+ROW|PNG transparent 32x32 dessine tel quel|36540
+ROW|PNG transparent 32x32 converti puis dessine|36087
   meme dessin avec et sans SDL_DisplayFormatAlpha() : ok
 PNG coupe : ok
 PNG coupe avant un grand bloc : image : ok
   lectures apres la fin du fichier : ok
 IMG_LoadGIF_RW() et 8 autres formats absents : messages d'erreur : ok
   2 images c658e418, 0 fichiers lus, 0 taches
-  memoire : 379468 octets de code et de variables, 227331 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 380500 octets de code et de variables, 226303 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -5,5 +5,5 @@ boucle a l'envers, pas plus grand que la boucle : ok ok
 echantillon coupe par la fin du fichier : ok
 les memes, avec DMODE_HQMIXER : ok ok
   0 images 00000000, 3 fichiers lus, 0 taches
-  memoire : 236388 octets de code et de variables, 373477 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 237092 octets de code et de variables, 372449 reserves au plus, 0 a la fin en 0 blocs
   fin normale

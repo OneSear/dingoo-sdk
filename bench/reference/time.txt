@@ -1,14 +1,14 @@
 avant : gettimeofday()        : 626 erreurs sur 1000
 apres : gettimeofday()        : 0 erreurs sur 1000
-clock(), une seconde  : 0 erreurs sur 1000
+clock() et time(), 1 024 pas du systeme plus tard : 0 erreurs sur 2000
 avant : clock() au tick 429496 : 4294960000
-apres : clock() au tick 429496 : 429496000
+apres : clock() au tick 429496 : 429915429
 avant : clock() au tick 429497 : 2704
-apres : clock() au tick 429497 : 429497000
+apres : clock() au tick 429497 : 429916430
 avant : clock() ne repart pas de 0 pendant 1 h
 apres : clock() ne repart pas de 0 pendant 11 h
-avant : time() : faux
-apres : time() : juste
+avant : time() une heure apres l'allumage (360 000 pas de 10,01 ms) : 4294967295, different par son argument
+apres : time() une heure apres l'allumage (360 000 pas de 10,01 ms) : 3603, pareil par son argument
 avant : localtime() et gmtime() : 99348 erreurs sur 99348
 apres : localtime() et gmtime() : 0 erreurs sur 99348
 avant : mktime()                : 49674 erreurs sur 49674

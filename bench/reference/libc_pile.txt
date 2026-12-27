@@ -1,0 +1,17 @@
+128 Ko de variables locales dans main() : ok
+100 appels emboites de 4 Ko chacun : ok
+longjmp() depuis 20 appels emboites : ok
+un thread, avec un double et un long long passes a sprintf() : ok
+pthread_self() distingue main(), sur sa pile privee, du thread : ok
+malloc_largest() : 14756 Ko, malloc_available() : 14756 Ko
+plus grand bloc libre : entre 14 et 15 Mo : ok
+  malloc() de cette taille : ok
+  il ne reste alors presque rien : ok
+apres 10 Mo pris en deux blocs : 4 a 5 Mo libres : ok
+le premier rendu : deux trous, le plus grand fait 4 a 5 Mo : ok
+  et il y a 8 a 9 Mo en tout : ok
+tout est rendu : un bloc de 10 Mo au moins d'un seul tenant : ok
+fonction de atexit() sur la pile privee : ok
+  0 images 00000000, 0 fichiers lus, 1 taches
+  memoire : 160740 octets de code et de variables, 15727166 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

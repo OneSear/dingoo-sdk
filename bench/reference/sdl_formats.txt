@@ -4,29 +4,29 @@ points autour des images : ok
 points autour des images : ok
 alpha de l'image d'arrivee : ok
 points opaques recopies tels quels : ok
-ROW|320 x 240, BGR 24 bits -> RGB 565|811086
-ROW|320 x 240, RGB 24 bits -> RGB 565|792489
-ROW|320 x 240, XRGB 32 bits -> RGB 565|836805
-ROW|320 x 240, ABGR 32 bits -> RGB 565|837084
-ROW|320 x 240, RGB 555 -> RGB 565|672518
-ROW|320 x 240, RGB 565 -> RGB 555|672114
-ROW|320 x 240, RGB 24 bits -> ARGB 32 bits|1454887
-ROW|320 x 240, ABGR 32 bits -> ARGB 32 bits|1392566
-ROW|320 x 240, XRGB 32 bits -> ARGB 32 bits|742053
-ROW|320 x 240, RGB 565 -> ARGB 32 bits|1622404
-ROW|320 x 240, RGB 565 -> XRGB 32 bits|1367114
-ROW|320 x 240, BGR 24 bits -> 8 bits|2926722
-ROW|320 x 240, BGR 24 bits -> RGB 565, avec une couleur transparente|1438303
-ROW|320 x 240, XRGB 32 bits -> RGB 565, avec une couleur transparente|1353785
-ROW|32 x 32, BGR 24 bits -> RGB 565|13185
-ROW|32 x 32, BGR 24 bits -> RGB 565, avec une couleur transparente|22078
-ROW|320 x 240, BGR 24 bits -> RGB 565, alpha|4130130
-ROW|320 x 240, BGR 24 bits -> RGB 565, alpha, avec une couleur transparente|4130074
-ROW|320 x 240, XRGB 32 bits -> RGB 565, alpha|3799220
-ROW|320 x 240, ABGR 32 bits -> RGB 565, alpha par point|3129356
-ROW|320 x 240, 8 bits -> RGB 565, alpha|3572017
-ROW|320 x 240, BGR 24 bits -> XRGB 32 bits, alpha|9382913
-ROW|32 x 32, BGR 24 bits -> RGB 565, alpha|49157
+ROW|320 x 240, BGR 24 bits -> RGB 565|811053
+ROW|320 x 240, RGB 24 bits -> RGB 565|792187
+ROW|320 x 240, XRGB 32 bits -> RGB 565|836866
+ROW|320 x 240, ABGR 32 bits -> RGB 565|836791
+ROW|320 x 240, RGB 555 -> RGB 565|672241
+ROW|320 x 240, RGB 565 -> RGB 555|671838
+ROW|320 x 240, RGB 24 bits -> ARGB 32 bits|1454391
+ROW|320 x 240, ABGR 32 bits -> ARGB 32 bits|1391345
+ROW|320 x 240, XRGB 32 bits -> ARGB 32 bits|742017
+ROW|320 x 240, RGB 565 -> ARGB 32 bits|1622444
+ROW|320 x 240, RGB 565 -> XRGB 32 bits|1366850
+ROW|320 x 240, BGR 24 bits -> 8 bits|2926323
+ROW|320 x 240, BGR 24 bits -> RGB 565, avec une couleur transparente|1437745
+ROW|320 x 240, XRGB 32 bits -> RGB 565, avec une couleur transparente|1353384
+ROW|32 x 32, BGR 24 bits -> RGB 565|13058
+ROW|32 x 32, BGR 24 bits -> RGB 565, avec une couleur transparente|21629
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha|4129969
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha, avec une couleur transparente|4129926
+ROW|320 x 240, XRGB 32 bits -> RGB 565, alpha|3799099
+ROW|320 x 240, ABGR 32 bits -> RGB 565, alpha par point|3129132
+ROW|320 x 240, 8 bits -> RGB 565, alpha|3571656
+ROW|320 x 240, BGR 24 bits -> XRGB 32 bits, alpha|9383129
+ROW|32 x 32, BGR 24 bits -> RGB 565, alpha|48957
   1 images 784ffd1f, 0 fichiers lus, 0 taches
-  memoire : 161696 octets de code et de variables, 773843 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 162728 octets de code et de variables, 773843 reserves au plus, 0 a la fin en 0 blocs
   fin normale

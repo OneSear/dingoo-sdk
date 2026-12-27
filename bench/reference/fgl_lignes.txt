@@ -24,5 +24,5 @@ diagonale bien plus longue que l'image : ok
 points hors de l'image : ok
 500 lignes au hasard : pixels hors de l'image : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 409144 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 409368 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

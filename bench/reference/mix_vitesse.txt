@@ -1,23 +1,23 @@
-ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056958
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056213
 modplay, 4 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2642064
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2635298
 modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4131775
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4123882
 modplay, 16 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9130706
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9094901
 modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371892
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371948
 modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9579679
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9559813
 modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
-ROW|1500 echantillons de 16 bits, mono vers stereo|15795
+ROW|1500 echantillons de 16 bits, mono vers stereo|15798
 1500 echantillons de 16 bits, mono vers stereo : ok
-ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|32376
+ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|32348
 1500 echantillons de 16 bits, mono vers stereo et 2 fois plus : ok
 ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16149
 1500 echantillons de 16 bits, stereo vers 2 fois plus : ok
-ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|104302
+ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|104309
 1500 echantillons de 8 bits, mono vers stereo et 4 fois plus : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 253724 octets de code et de variables, 53684 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 253948 octets de code et de variables, 52656 reserves au plus, 0 a la fin en 0 blocs
   fin normale

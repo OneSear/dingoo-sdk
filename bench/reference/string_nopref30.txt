@@ -5,11 +5,14 @@ memcmp et strlen: 0 erreurs sur 1500
 ROW|memcpy 153600 octets (une image, hors cache)|593970
 ROW|memcpy 4096 octets (en cache)|2603
 ROW|memcpy 640 octets (une ligne, en cache)|511
-ROW|memcpy 640 octets, source decalee de 2|727
+ROW|memcpy 640 octets, source decalee de 2|721
 ROW|memcpy 32 octets|187
 ROW|memcpy 8 octets|128
-ROW|memset 153600 octets (hors cache)|351989
+ROW|memset 153600 octets (hors cache)|351990
 ROW|memset 4096 octets (en cache)|1403
-ROW|memmove arriere 4096 octets (en cache)|3495
+ROW|memset 256 octets (hors cache)|523
+ROW|memset 512 octets (hors cache)|926
+ROW|memset 256 octets (en cache)|243
+ROW|memmove arriere 4096 octets (en cache)|3458
 ROW|memcmp 1024 octets egaux|1563
-ROW|strlen 200|517
+ROW|strlen 200|477

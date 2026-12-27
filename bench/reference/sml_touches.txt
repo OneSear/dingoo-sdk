@@ -1,0 +1,10 @@
+touches vues par le firmware : b8150c00, sur les broches : b8150c00
+les memes touches des deux facons : ok
+A enfonce pendant 100 ms : vu par le firmware de 1023 a 1101 ms, sur les broches de 1001 a 1099 ms
+retard du firmware a l'appui, entre 20 et 23 ms : ok
+lectures ou les deux different, sur 2 200 : 45
+control_poll() : appuis vus avec l'etat du firmware : ok
+control_poll() apres control_direct(true) : appuis vus sur les broches : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 27616 octets de code et de variables, 1598 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

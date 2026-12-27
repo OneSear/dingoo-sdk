@@ -28,5 +28,5 @@ ROW|fix16_atan2 x1024|189129
 ROW|fract32_create x1024|59167
 fract32_create(0, 1) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 41184 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 41408 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale
