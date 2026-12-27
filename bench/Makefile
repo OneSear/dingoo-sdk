@@ -477,8 +477,11 @@ SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf
 SIM_sdl_double  := -l
 SIM_sdl_relance := -l
 
-# libc_gp : petites variables par le registre gp, avec le fichier de réglages que le compilateur de la chaîne demande pour cela
-APP_OPT_libc_gp := -G8 -specs=$(FULL)/lib/small-data.specs
+# libc_gp et libc_gp_256 : petites variables par le registre gp, avec le fichier de réglages que le compilateur de la chaîne
+# demande pour cela, et la même taille donnée à l'éditeur de liens au-delà de 8 octets
+APP_OPT_libc_gp     := -G8 -specs=$(FULL)/lib/small-data.specs
+APP_OPT_libc_gp_256 := -G256 -specs=$(FULL)/lib/small-data.specs
+APP_LD_libc_gp_256  := -G 256
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(if $(APP_OPT_$(*D)),$(filter-out -G0,$(APP_OPT)) $(APP_OPT_$(*D)),$(APP_OPT)) -c $< -o $@
@@ -488,7 +491,7 @@ $B/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h) Makefile
 # $(call app_rules,nom,fichiers montrés en plus,options de mipsim)
 define app_rules
 $B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp))
-	@$(LD412) $$^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
+	@$(LD412) $$^ $(APP_LD_$1) --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
 		-o $$(@:.app=.elf)
 	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1
 $B/out/$1.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $2 $(FIRMWARE) $B/mipsim

@@ -1,6 +1,7 @@
 /* Petites variables atteintes par le registre gp : cette application est compilée avec -G8 et le fichier lib/small-data.specs,
  * les bibliothèques du SDK restant en -G0. Le petit firmware, comme le vrai, lance l'application et chacune de ses tâches avec
- * une autre valeur dans gp : start.c et os_task_create() doivent y mettre celle de l'application. */
+ * une autre valeur dans gp : start.c et os_task_create() doivent y mettre celle de l'application. libc_gp_256 est la même
+ * application, compilée avec -G256. */
 #include "bench.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -13,6 +14,10 @@ int counter = 5;        /* avec une valeur : dans .sdata */
 static short pair[2];   /* sans valeur : dans .sbss */
 int table[100];         /* trop grande : dans .bss, atteinte par son adresse */
 static volatile int from_thread, from_task, from_sound, task_done;
+#ifdef COMMON_VARIABLES
+static char large[100000]; /* sépare des petites variables celles que l'éditeur de liens laisserait à leur place */
+int common[20];            /* 80 octets, sans valeur ni « static » : une variable « commune » */
+#endif
 
 static void ok(const char* what, long got, long wanted) {
 	char s[200];
@@ -59,6 +64,11 @@ int main(int argc, char** argv) {
 	ok("  la grande table n'est pas rangee avec elles", (u32)((char*)table - (char*)&counter) > 64, 1);
 	ok("valeur de depart d'une petite variable", get(), 5);
 	pair[0] = 30;
+#ifdef COMMON_VARIABLES
+	large[get()] = common[19] = 7;
+	ok("une variable commune de 80 octets est a moins de 32 Ko de gp", (u32)((char*)common - _gp + 0x8000) < 0x10000, 1);
+	ok("  valeurs ecrites et relues", common[0] + common[19] + large[5] + large[6], 14);
+#endif
 
 	pthread_create(&t, NULL, thread, (void*)7);
 	pthread_join(t, NULL);
