@@ -21,6 +21,7 @@ __attribute__((weak)) char* strerror(int inError) {
 		case EINVAL:  return "Invalid argument";
 		case EIO:     return "Input/output error";
 		case ENOENT:  return "No such file or directory";
+		case ENAMETOOLONG: return "File name too long";
 		case ENOMEM:  return "Cannot allocate memory";
 		case ENOSYS:  return "Function not implemented";
 		case ENOTDIR: return "Not a directory";

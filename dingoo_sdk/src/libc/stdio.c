@@ -33,6 +33,7 @@ typedef struct {
 	bool         buffer_alloc; // Allocated by _file_buffer_get(), not given to setbuf().
 	bool         buffer_write; // The small writes may wait in the buffer.
 	bool         buffer_busy;  // The buffer is being written: meanwhile, the writes of the other tasks do without it.
+	bool         sync;         // Each write goes to the drive at once: stderr, once freopen() has given it a file.
 	uint16_t     buffer_out;   // Number of bytes to write. buffer_pos and buffer_len are then 0.
 	uint8_t*     buffer;       // Bytes read ahead or written late by the small accesses, NULL until the first one.
 	size_t       buffer_pos;   // Next byte that the application will read.
@@ -253,6 +254,52 @@ static bool _file_list_replace(_file_t* inOld, _file_t* inNew) {
 	return (i < _FILE_LIST_SIZE);
 }
 
+// Longest path that the firmware can take: it copies it in a block of this size, without any check.
+#define _FILE_PATH_MAX 260
+
+#ifdef MPU_JZ4740
+static void* _file_open_checked(const char* inPath, const char* inMode) {
+	void* tempFile = (void*)fsys_fopen(inPath, inMode);
+	return (tempFile == (void*)-1 ? NULL : tempFile); // -1 when the firmware has no memory left.
+}
+
+// Opens a file of the firmware, whose modes are not those of C:
+// - with '+', it never empties the file, even after 'w': the file is emptied first, then opened again;
+// - it copies the mode in 10 bytes without any check: it only gets the few modes below;
+// - 'f', for a file which is only read, makes it keep the place of each cluster of the file: without it, going back in a
+//   large file follows the whole chain of its clusters again.
+static void* _file_open(const char* inPath, const char* inMode) {
+	if(strlen(inPath) > _FILE_PATH_MAX) {
+		errno = ENAMETOOLONG;
+		return NULL;
+	}
+	bool  tempBoth = (strchr(inMode, '+') != NULL);
+	void* tempFile;
+	switch(inMode[0]) {
+		case 'r':
+			if(tempBoth)
+				return _file_open_checked(inPath, "rb+");
+			tempFile = _file_open_checked(inPath, "rbf");
+			return (tempFile != NULL ? tempFile : _file_open_checked(inPath, "rb"));
+		case 'w':
+			tempFile = _file_open_checked(inPath, "wb");
+			if(!tempBoth || (tempFile == NULL))
+				return tempFile;
+			fsys_fclose((FILE*)tempFile);
+			return _file_open_checked(inPath, "rb+");
+		case 'a':
+			return _file_open_checked(inPath, (tempBoth ? "ab+" : "ab"));
+		default:
+			errno = EINVAL;
+			return NULL;
+	}
+}
+#else
+static void* _file_open(const char* inPath, const char* inMode) {
+	return (void*)fsys_fopen(inPath, inMode);
+}
+#endif
+
 FILE* fopen(const char* filename, const char* mode) {
 	if(strcmp(filename, "COM0") == 0)
 		return _serial;
@@ -271,9 +318,9 @@ FILE* fopen(const char* filename, const char* mode) {
 
 	char* tempPath = _file_path(filename);
 	if(tempPath == NULL) {
-		tempFile->data = (void*)fsys_fopen(filename, mode);
+		tempFile->data = _file_open(filename, mode);
 	} else {
-		tempFile->data = (void*)fsys_fopen(tempPath, mode);
+		tempFile->data = _file_open(tempPath, mode);
 		free(tempPath);
 	}
 
@@ -294,6 +341,10 @@ FILE* fopen(const char* filename, const char* mode) {
 // The files of open()
 _fd_t* _fd_list  = NULL;
 int    _fd_count = 0;
+
+static bool _file_is_standard(const _file_t* inFile) {
+	return ((inFile >= &_file_none[0]) && (inFile <= &_file_none[3]));
+}
 
 int fclose(FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
@@ -317,8 +368,54 @@ int fclose(FILE* stream) {
 
 	if(tempFile->buffer_alloc)
 		free(tempFile->buffer);
-	free(tempFile);
+	if(_file_is_standard(tempFile))
+		memset(tempFile, 0, sizeof(_file_t)); // The stream writes nowhere again.
+	else
+		free(tempFile);
 	return res;
+}
+
+// The console shows nothing of what printf() and the error messages write. freopen("log.txt", "w", stdout) sends them to a
+// file, like any stream. Each write to stderr then goes to the drive at once, which is slow, so that the last message is
+// there even if the application stops for good. The bytes of the other streams wait until fclose() or fsync().
+FILE* freopen(const char* filename, const char* mode, FILE* stream) {
+	_file_t* tempFile = (_file_t*)stream;
+	if(tempFile == NULL)
+		return NULL;
+	_file_t* tempNew = (filename != NULL ? (_file_t*)fopen(filename, mode) : NULL);
+
+	// The stream leaves its file and keeps its structure.
+	uint32_t tempStatus = OSCPUSaveSR();
+	int      fd         = fileno(stream);
+	if(fd >= 0)
+		_fd_list[fd].stream = NULL;
+	OSCPURestoreSR(tempStatus);
+	if(tempFile->type == _file_type_file) {
+		_file_buffer_flush(tempFile);
+		_file_list_replace(tempFile, NULL);
+		fsys_fclose((FILE*)tempFile->data);
+	}
+	if(tempFile->buffer_alloc)
+		free(tempFile->buffer);
+	memset(tempFile, 0, sizeof(_file_t));
+	if((tempNew == NULL) || (tempNew->type != _file_type_file)) {
+		if(tempNew != NULL)
+			fclose((FILE*)tempNew);
+		if(!_file_is_standard(tempFile))
+			free(tempFile);
+		return NULL;
+	}
+
+	tempStatus = OSCPUSaveSR();
+	*tempFile = *tempNew;
+	if(tempFile == &_file_none[2]) {
+		tempFile->sync         = true;
+		tempFile->buffer_write = false;
+	}
+	_file_list_replace(tempNew, tempFile);
+	OSCPURestoreSR(tempStatus);
+	free(tempNew);
+	return stream;
 }
 
 FILE *fdopen(int fd, const char *mode) {
@@ -581,6 +678,8 @@ static size_t _file_write_now(const void* ptr, size_t size, size_t count, _file_
 		int ret = fsys_fwrite(ptr, size, count, (FILE*)tempFile->data);
 		if((ret < 0) || ((size_t)ret < count))
 			tempFile->eof = true;
+		if(tempFile->sync)
+			fsys_flush_cache((FILE*)tempFile->data);
 		return (ret < 0 ? 0 : ret);
 	}
 
@@ -599,7 +698,7 @@ static size_t _file_write_now(const void* ptr, size_t size, size_t count, _file_
 		return count;
 	}
 
-	// TODO - Implement stdout and stderr, and synth the serial port using serial_putc().
+	// The standard streams write nowhere until freopen() gives them a file.
 	return 0;
 }
 
@@ -632,11 +731,12 @@ int fflush(FILE* stream) {
 
 	_file_t* tempFile = (_file_t*)stream;
 
+	// The bytes go to the firmware, which keeps them in its own cache until the file is closed, or until fsync(): its only
+	// function to write its cache, fsys_flush_cache(), writes the one of every drive and of every open file.
 	if(tempFile->type == _file_type_file) {
 		_file_buffer_sync(tempFile);
 		if(tempFile->error)
 			return EOF;
-		return fsys_flush_cache((FILE*)tempFile->data);
 	}
 
 	return 0;
@@ -730,9 +830,17 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 }
 
 void perror(const char* prefix) {
-	(void) prefix; /* avoid not used warnings */
-	// TODO implement using something like:
-	//_fprintf(stderr, "%s: %s", prefix, strerror(errno));
+	// In one piece: each write to stderr may go to the drive at once.
+	char tempLine[160];
+	int  tempLen;
+	if((prefix != NULL) && (prefix[0] != '\0'))
+		tempLen = snprintf(tempLine, sizeof(tempLine), "%s: %s\n", prefix, strerror(errno));
+	else
+		tempLen = snprintf(tempLine, sizeof(tempLine), "%s\n", strerror(errno));
+	if(tempLen >= (int)sizeof(tempLine))
+		tempLen = (sizeof(tempLine) - 1);
+	if(tempLen > 0)
+		fwrite(tempLine, 1, tempLen, stderr);
 }
 
 // Required for linking symbol externally.
@@ -951,6 +1059,8 @@ int stat(const char *path, struct stat *buf)
         return 0;
     }
 
+    if(tmp_len > _FILE_PATH_MAX)
+        return -1;
     res = fsys_findfirst(tempPath, -1 /* All object types */, &info);
     if(res == 0)
     {

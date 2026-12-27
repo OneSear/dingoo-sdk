@@ -42,6 +42,10 @@ DIR* opendir(const char* name) {
 	tempPath = _file_path(name);
 	if(tempPath == NULL)
 		return NULL;
+	if(strlen(tempPath) > 258) { // The firmware copies it in 260 characters without any check, "\\*" included.
+		free(tempPath);
+		return NULL;
+	}
 
 	tempDir = (_dir_t*)malloc(sizeof(_dir_t));
 	if(tempDir == NULL) {

@@ -23,11 +23,14 @@ extern long int   fsys_ftell(FSYS_FILE*);
 extern int        fsys_ferror(FSYS_FILE*);
 extern int        fsys_feof(FSYS_FILE*);
 extern int        fsys_fwrite(const void*, size_t, size_t, FSYS_FILE*);
+// Takes no argument on the A320: writes on the drives everything that the firmware keeps in memory, for all the open files.
 extern int        fsys_flush_cache(FSYS_FILE*);
 extern void       fsys_clearerr(FSYS_FILE*);
 
 extern int        fsys_removeW(const wchar_t*);
-#define fsys_remove(inFile) fsys_removeW(__to_unicode_le(inFile))
+// The firmware converts the name itself. __to_unicode_le() only works in a few tasks of the firmware: called from another
+// one, such as a thread of the application, it keeps the first two characters of the name.
+extern int        fsys_remove(const char*);
 
 /*
 ** fsys_rename() - rename file or directory

@@ -44,6 +44,10 @@ extern int _vsprintf(char *str, const char *format, va_list ap);
 #define vsprintf _vsprintf
 
 extern void perror(const char* prefix);
+// Gives another file to a stream. The console shows nothing of stdout and stderr: freopen("log.txt", "w", stdout) and
+// freopen("errors.txt", "w", stderr) keep what printf() and the error messages write. Each write to stderr then goes to the
+// drive at once, which is slow, so that the last message is there even if the application never ends.
+extern FILE* freopen(const char* filename, const char* mode, FILE* stream);
 
 //#define printf(...) fprintf(stdout, __VA_ARGS__)
 //#define eprintf(...) fprintf(stderr, __VA_ARGS__)

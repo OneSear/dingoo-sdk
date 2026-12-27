@@ -6,6 +6,10 @@
 #include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <dingoo/fsys.h>
 
 static void ok(const char* what, long got, long wanted) {
 	char s[160];
@@ -156,8 +160,125 @@ static void many_files(void) {
 	/* Le mini-firmware vérifie à la fin que rien n'a été écrit hors des blocs de mémoire. */
 }
 
+/* Les modes que reçoit le firmware : l'application l'appelle à travers un saut, qui est remplacé */
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
+static void* (*real_open)(const char*, const char*);
+static char modes[64];
+static void* my_open(const char* path, const char* mode) {
+	if(strlen(modes) + strlen(mode) + 2 < sizeof modes) {
+		strcat(modes, modes[0] ? " " : "");
+		strcat(modes, mode);
+	}
+	return real_open(path, mode);
+}
+static const char* given(const char* name, const char* mode) {
+	FILE* f;
+	modes[0] = 0;
+	f = fopen(name, mode);
+	if(f)
+		fclose(f);
+	return modes;
+}
+static void firmware_modes(void) {
+	u32* jump = (u32*)fsys_fopen;
+	char name[400];
+	struct stat st;
+	FILE* f;
+	real_open = (void*)(0x80000000 | (*jump & 0x03FFFFFF) << 2);
+	*jump = 0x08000000 | ((u32)my_open >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all();
+	__icache_invalidate_all();
+
+	put("a.txt", "0123456789");
+	same("fopen(\"r\") : le firmware garde la place de chaque morceau du fichier", given("a.txt", "r"), "rbf");
+	same("fopen(\"rb\")", given("a.txt", "rb"), "rbf");
+	same("fopen(\"r+\")", given("a.txt", "r+"), "rb+");
+	same("fopen(\"a+b\")", given("a.txt", "a+b"), "ab+");
+	same("fopen() avec un mode de 30 caracteres", given("a.txt", "rb,ccs=UTF-8,ccs=UTF-8,ccs=UTF"), "rbf");
+	same("fopen(\"x\") : mode inconnu, refuse sans appeler le firmware", given("a.txt", "x"), "");
+	/* Le firmware ne vide pas le fichier avec « w+ » : la bibliothèque le vide, puis l'ouvre pour lire et écrire */
+	f = fopen("a.txt", "w+");
+	fwrite("AB", 1, 2, f);
+	rewind(f);
+	ok("fopen(\"w+\") : relecture de ce qui vient d'etre ecrit", fgetc(f), 'A');
+	fclose(f);
+	same("fopen(\"w+\") efface l'ancien contenu", get("a.txt"), "AB");
+	same("  modes donnes au firmware", given("a.txt", "w+"), "wb rb+");
+	/* Il renvoie -1, et non NULL, quand la mémoire lui manque */
+	ok("fopen() quand le firmware manque de memoire", fopen("sans_memoire", "rb") == NULL, 1);
+	ok("  et en ecriture", fopen("sans_memoire", "w+") == NULL, 1);
+	/* Il recopie le chemin dans 260 caractères sans contrôle */
+	memset(name, 'n', 300);
+	strcpy(name + 300, ".txt");
+	errno = 0;
+	ok("fopen() d'un chemin de 300 caracteres : refuse", fopen(name, "wb") == NULL && errno == ENAMETOOLONG, 1);
+	ok("stat() d'un chemin de 300 caracteres : refuse", stat(name, &st), -1);
+	ok("opendir() d'un chemin de 300 caracteres : refuse", opendir(name) == NULL, 1);
+	ok("open() d'un chemin de 300 caracteres : refuse", open(name, O_WRONLY | O_CREAT), -1);
+	remove("a.txt");
+	*jump = 0x08000000 | ((u32)real_open >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all();
+	__icache_invalidate_all();
+}
+
+/* printf() et les messages d'erreur ne vont nulle part sur la console : freopen() les envoie dans un fichier */
+static int syncs;
+static int my_sync(void) {
+	syncs++;
+	return 0;
+}
+static void outputs(void) {
+	u32* jump = (u32*)fsys_flush_cache;
+	u32 real = *jump;
+	FILE* f;
+	*jump = 0x08000000 | ((u32)my_sync >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all();
+	__icache_invalidate_all();
+
+	ok("printf() sans fichier : nombre de caracteres rendu", printf("perdu %d\n", 1), 8);
+	ok("freopen(stdout)", freopen("sortie.txt", "w", stdout) == stdout, 1);
+	printf("valeur %d\n", 42);
+	puts("ligne");
+	putchar('x');
+	fflush(stdout);
+	same("printf(), puts() et putchar() : dans le fichier apres fflush()", get("sortie.txt"), "valeur 42\nligne\nx");
+	ok("  fflush() ne fait pas ecrire tous les disques", syncs, 0);
+	ok("fclose(stdout)", fclose(stdout), 0);
+	ok("  printf() ensuite : nulle part, sans plantage", printf("perdu\n"), 6);
+	same("  le fichier n'a pas change", get("sortie.txt"), "valeur 42\nligne\nx");
+
+	ok("freopen(stderr)", freopen("erreurs.txt", "w", stderr) == stderr, 1);
+	errno = ENOENT;
+	perror("ouverture");
+	fprintf(stderr, "code %d\n", 7);
+	same("perror() et fprintf(stderr) : dans le fichier sans fflush()", get("erreurs.txt"),
+	     "ouverture: No such file or directory\ncode 7\n");
+	ok("  et le firmware ecrit les disques apres chacun des deux", syncs, 2);
+	ok("freopen(stderr) une seconde fois, vers un autre fichier", freopen("erreurs2.txt", "w", stderr) == stderr, 1);
+	fputs("suite\n", stderr);
+	same("  le premier fichier garde son contenu", get("erreurs.txt"), "ouverture: No such file or directory\ncode 7\n");
+	same("  le second recoit la suite", get("erreurs2.txt"), "suite\n");
+	/* un fichier ordinaire change de fichier lui aussi */
+	f = fopen("a.txt", "w");
+	fputs("un", f);
+	ok("freopen() d'un fichier ouvert", freopen("b.txt", "w", f) == f, 1);
+	fputs("deux", f);
+	fclose(f);
+	same("  ce qui etait ecrit avant reste dans le premier", get("a.txt"), "un");
+	same("  la suite va dans le second", get("b.txt"), "deux");
+	errno = 0;
+	ok("freopen() d'un fichier qui n'existe pas, en lecture", freopen("absent.txt", "r", stdout) == NULL, 1);
+	/* stderr reste ouvert : la bibliothèque le ferme à la fin de l'application */
+	*jump = real;
+	__dcache_writeback_all();
+	__icache_invalidate_all();
+}
+
 int main(void) {
 	open_modes();
+	firmware_modes();
+	outputs();
 	writes();
 	memory_files();
 	many_files();

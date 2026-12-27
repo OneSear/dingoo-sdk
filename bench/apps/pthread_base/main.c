@@ -64,6 +64,9 @@ static void* counts(void* p) {
 	return p;
 }
 
+/* remove() depuis un thread : le firmware ne sait convertir un nom en Unicode que dans quelques-unes de ses tâches */
+static void* remover(void* name) { return (void*)(long)remove(name); }
+
 int main(void) {
 	static int numbers[2] = {40, 2};
 	pthread_t t[4];
@@ -113,6 +116,16 @@ int main(void) {
 	ok("pthread_mutex_trylock() d'un mutex libre", pthread_mutex_trylock(&mutex), 0);
 	ok("pthread_mutex_unlock()", pthread_mutex_unlock(&mutex), 0);
 	ok("pthread_mutex_unlock() d'un mutex libre", pthread_mutex_unlock(&mutex), EPERM);
+
+	{
+		FILE* f = fopen("efface.txt", "wb");
+		fputc('x', f);
+		fclose(f);
+		pthread_create(&t[0], NULL, remover, "efface.txt");
+		pthread_join(t[0], &result);
+		ok("remove() dans un thread", (long)result, 0);
+		ok("  le fichier n'existe plus", fopen("efface.txt", "rb") == NULL, 1);
+	}
 
 	/* Un thread qui tourne encore à la fin de l'application est arrêté. */
 	pthread_create(&t[0], NULL, counts, NULL);
