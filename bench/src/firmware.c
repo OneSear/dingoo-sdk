@@ -63,70 +63,100 @@ void* _memset(void* d, int v, size_t n) {
 #define HEAP_SIZE (15u << 20) /* ce qui reste à l'application : le tas de la console fait 16 Mo, firmware compris */
 #define USED      0x600DB10Cu
 #define FREED     0xF4EEB10Cu
-/* Comme le firmware : le premier bloc libre assez grand, en partant du début, et deux blocs libres voisins n'en font qu'un.
+/* Comme le firmware : une table de descripteurs de 8 octets, dans l'ordre des adresses, parcourue depuis le début à chaque
+ * appel. malloc() prend le premier bloc libre assez grand et le coupe en deux s'il est plus grand, ou ajoute un bloc au
+ * sommet ; free() cherche le bloc dans la table, le réunit à ses voisins libres, et rend le dernier bloc au sommet.
  * Chaque bloc commence par un en-tête du banc de 32 octets : taille demandée, marque, puis des zéros. Un bloc occupe sa taille
  * demandée, plus 40 octets et le décalage, arrondie à 32 octets : un bloc libre « demande » ce qu'il faut pour remplir sa
- * place. Les tests qui parcourent les blocs (src/mod_essai.h) comptent de la même façon. */
+ * place. Les tests qui parcourent les blocs (src/mod_essai.h) comptent de la même façon, et s'arrêtent au sommet. */
 #define OVERHEAD (32 + SHIFT + 8)
-static u32 in_use, peak, blocks, lowest; /* lowest : aucun bloc libre avant celui-là */
-static u32 block_size(const u32* head) { return (head[0] + OVERHEAD + 31) & ~31u; }
-static void set_free(u32 at, u32 size) {
+#define BLOCKS   16384
+static struct {
+	u32 at, size; /* bit 0 de size : bloc pris */
+} block[BLOCKS];
+static u32 in_use, peak, blocks, block_count, top;
+static void mark(u32 at, u32 size, u32 kind) {
 	u32* head = (u32*)(HEAP + at);
 	head[0] = size - OVERHEAD;
-	head[1] = FREED;
+	head[1] = kind;
 }
 static void fill_heap(void) { /* au départ, pour que malloc() ne coûte rien de plus dans les mesures */
 	u32 *p = (u32*)HEAP, *end = (u32*)(HEAP + HEAP_SIZE);
 	for(; p < end; p += 8)
 		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = FILL * 0x01010101u;
-	set_free(0, HEAP_SIZE);
 }
 static void* fw_malloc(u32 n) {
-	u32 size = (n + OVERHEAD + 31) & ~31u, at, i;
+	u32 size = (n + OVERHEAD + 31) & ~31u, i, k, *head;
 	if(n > HEAP_SIZE) /* plus que la mémoire de la console : c'est à l'application de le voir */
 		return 0;
-	for(at = lowest; at < HEAP_SIZE; at += block_size((u32*)(HEAP + at))) {
-		u32 *head = (u32*)(HEAP + at), room;
-		if(head[1] != FREED)
-			continue;
-		room = block_size(head);
-		while(at + room < HEAP_SIZE && ((u32*)(HEAP + at + room))[1] == FREED) /* les blocs libres qui suivent s'y ajoutent */
-			room += block_size((u32*)(HEAP + at + room));
-		set_free(at, room);
-		if(room < size)
-			continue;
-		if(room > size)
-			set_free(at + size, room - size);
-		head[0] = n;
-		head[1] = USED;
-		head[2] = head[3] = head[4] = head[5] = head[6] = head[7] = 0;
-		for(i = 0; i < 8; i++)
-			((u8*)(head + 8) + SHIFT)[n + i] = FILL;
-		while(lowest < HEAP_SIZE && ((u32*)(HEAP + lowest))[1] == USED)
-			lowest += block_size((u32*)(HEAP + lowest));
-		blocks++;
-		in_use += n;
-		if(in_use > peak)
-			peak = in_use;
-		return (u8*)(head + 8) + SHIFT;
+	for(i = 0; i < block_count; i++)
+		if(!(block[i].size & 1) && block[i].size >= size)
+			break;
+	if(i == block_count) { /* aucun trou assez grand : un bloc de plus au sommet */
+		if(top + size > HEAP_SIZE || block_count == BLOCKS)
+			return 0;
+		block[i].at = top;
+		top += size;
+		block_count++;
+	} else if(block[i].size > size) { /* le reste du trou devient un bloc libre : la suite de la table recule */
+		if(block_count == BLOCKS)
+			return 0;
+		for(k = block_count++; k > i + 1; k--)
+			block[k] = block[k - 1];
+		block[i + 1].at = block[i].at + size;
+		block[i + 1].size = block[i].size - size;
+		mark(block[i + 1].at, block[i + 1].size, FREED);
 	}
-	return 0; /* plus de bloc assez grand d'un seul tenant */
+	block[i].size = size | 1;
+	head = (u32*)(HEAP + block[i].at);
+	head[0] = n;
+	head[1] = USED;
+	head[2] = head[3] = head[4] = head[5] = head[6] = head[7] = 0;
+	for(k = 0; k < 8; k++)
+		((u8*)(head + 8) + SHIFT)[n + k] = FILL;
+	blocks++;
+	in_use += n;
+	if(in_use > peak)
+		peak = in_use;
+	return (u8*)(head + 8) + SHIFT;
+}
+/* Retire de la table les blocs de first à first + n - 1 */
+static void drop(u32 first, u32 n) {
+	u32 k;
+	for(k = first; k + n < block_count; k++)
+		block[k] = block[k + n];
+	block_count -= n;
 }
 static void fw_free(void* p) {
-	u32 *head = (u32*)((u8*)p - SHIFT) - 8, at = (u8*)head - HEAP, i;
+	u32 *head = (u32*)((u8*)p - SHIFT) - 8, at = (u8*)head - HEAP, i, k;
 	if(!p)
 		return;
-	if((u8*)p < HEAP || (u8*)p >= HEAP + HEAP_SIZE || ((u32)head & 31) || head[1] != USED) {
+	for(i = 0; i < block_count && block[i].at != at; i++) {
+	}
+	if((u8*)p < HEAP || i == block_count || !(block[i].size & 1) || head[1] != USED) {
 		check(false, "free() d'un bloc inconnu");
 		return;
 	}
-	for(i = 0; i < 8; i++)
-		check(((u8*)p)[head[0] + i] == FILL, "ecriture apres la fin d'un bloc");
+	for(k = 0; k < 8; k++)
+		check(((u8*)p)[head[0] + k] == FILL, "ecriture apres la fin d'un bloc");
 	blocks--;
 	in_use -= head[0];
-	set_free(at, block_size(head));
-	if(at < lowest)
-		lowest = at;
+	block[i].size &= ~1u;
+	if(i + 1 < block_count && !(block[i + 1].size & 1)) { /* le bloc suivant est libre */
+		block[i].size += block[i + 1].size;
+		drop(i + 1, 1);
+	}
+	if(i && !(block[i - 1].size & 1)) { /* celui d'avant aussi */
+		block[i - 1].size += block[i].size;
+		drop(i, 1);
+		i--;
+	}
+	if(i + 1 == block_count) { /* le dernier bloc : le sommet redescend */
+		top = block[i].at;
+		block_count--;
+		((u32*)(HEAP + top))[1] = 0;
+	} else
+		mark(block[i].at, block[i].size, FREED);
 }
 static void* fw_realloc(void* p, u32 n) {
 	u8* q = fw_malloc(n);

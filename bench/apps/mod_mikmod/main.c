@@ -77,7 +77,7 @@ static void speed(int count, const char* name) {
 	Mix_PlayMusic(music, 0);
 	SDL_Delay(200);
 	start = CYC();
-	SDL_Delay(1000);
+	OSTimeDly(100); /* et non SDL_Delay(), qui finit son attente en relisant l'horloge sans arrêt */
 	start = CYC() - start;
 	if(playing_voices() == count)
 		row(name, start);
@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
 	Mix_PlayMusic(music, 0);
 	SDL_Delay(100);
 	start = CYC();
-	SDL_Delay(1000);
+	OSTimeDly(100);
 	row("MOD avec SDL_mixer, 1 seconde a 44,1 kHz stereo", CYC() - start);
 	row("MOD avec SDL_mixer, memoire (octets), avec Mix_OpenAudio()", memory() - before);
 	Mix_HaltMusic();
