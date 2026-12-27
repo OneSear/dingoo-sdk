@@ -1,0 +1,80 @@
+/* Petites variables atteintes par le registre gp : cette application est compilée avec -G8 et le fichier lib/small-data.specs,
+ * les bibliothèques du SDK restant en -G0. Le petit firmware, comme le vrai, lance l'application et chacune de ses tâches avec
+ * une autre valeur dans gp : start.c et os_task_create() doivent y mettre celle de l'application. */
+#include "bench.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+#include <dingoo/ucos2.h>
+#include <sml/mtaudio.h>
+
+extern char _gp[];
+int counter = 5;        /* avec une valeur : dans .sdata */
+static short pair[2];   /* sans valeur : dans .sbss */
+int table[100];         /* trop grande : dans .bss, atteinte par son adresse */
+static volatile int from_thread, from_task, from_sound, task_done;
+
+static void ok(const char* what, long got, long wanted) {
+	char s[200];
+	if(got == wanted)
+		sprintf(s, "%s : ok\n", what);
+	else
+		sprintf(s, "%s : FAUX (obtenu %ld, attendu %ld)\n", what, got, wanted);
+	out(2, s);
+}
+static u32 gp(void) {
+	register u32 value asm("$28");
+	return value;
+}
+int get(void) { return counter; }
+/* Chaque tâche lit et écrit les petites variables, et note son registre gp */
+static u32 seen[3];
+static void* thread(void* p) {
+	seen[0] = gp();
+	counter += (long)p;
+	from_thread = counter;
+	return NULL;
+}
+static void task(void* p) {
+	seen[1] = gp();
+	pair[1] = pair[0] + (long)p;
+	from_task = pair[1];
+	task_done = 1;
+	OSTaskDel(0xFF);
+}
+static void sound(void) {
+	static int16_t silence[2048];
+	seen[2] = gp();
+	from_sound = counter + pair[0];
+	mtaudio_buffer_set(silence, sizeof silence, 2, 30, 44100);
+}
+
+int main(int argc, char** argv) {
+	static OS_STK stack[1024];
+	pthread_t t;
+	u32 first = ((u32*)get)[1]; /* derrière « jr ra », qui s'exécute après elle */
+	ok("gp dans main() : la valeur de l'application", gp(), (u32)_gp);
+	ok("une petite variable se lit en une instruction, par gp : lw v0, x(gp)", first >> 16, 0x8F82);
+	ok("  elle est a moins de 32 Ko de gp", (u32)((char*)&counter - _gp + 0x8000) < 0x10000, 1);
+	ok("  la grande table n'est pas rangee avec elles", (u32)((char*)table - (char*)&counter) > 64, 1);
+	ok("valeur de depart d'une petite variable", get(), 5);
+	pair[0] = 30;
+
+	pthread_create(&t, NULL, thread, (void*)7);
+	pthread_join(t, NULL);
+	ok("thread de pthread : gp de l'application", seen[0], (u32)_gp);
+	ok("  petite variable modifiee par le thread", from_thread == 12 && counter == 12, 1);
+
+	os_task_create(task, (void*)3, stack, 1024, 10);
+	while(!task_done)
+		OSTimeDly(1);
+	ok("tache de os_task_create() : gp de l'application", seen[1], (u32)_gp);
+	ok("  petite variable modifiee par la tache", from_task == 33 && pair[1] == 33, 1);
+
+	mtaudio_init(sound, 44100);
+	OSTimeDly(10);
+	mtaudio_term();
+	ok("fonction appelee par la tache du son : gp de l'application", seen[2], (u32)_gp);
+	ok("  petites variables lues par elle", from_sound, 42);
+	return 0;
+}

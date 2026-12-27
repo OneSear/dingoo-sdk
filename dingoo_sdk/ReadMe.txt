@@ -132,4 +132,5 @@ To compile all the samples at once type:
 	make -C $DINGOO_SDK samples
 
 A sample can also be compiled with a newer GCC than the one of the toolchain: doc/gcc12.txt tells what to change in its
-Makefile, and what does not work this way.
+Makefile, and what does not work this way. doc/small-data.txt tells how to make an application reach its small
+variables through the register gp, which is a bit faster.

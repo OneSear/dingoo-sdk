@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
 			}
 			if(control_just_pressed(CONTROL_BUTTON_A)) {
 				threadExit = 0;
-				threadReturnVal = OSTaskCreate(_thread, (void *) 0, OS_STK_TOP(TaskStartStk, TASK_STK_SIZE), TASK_PRIO);
+				threadReturnVal = os_task_create(_thread, (void *) 0, TaskStartStk, TASK_STK_SIZE, TASK_PRIO);
 			}
 
 			if(control_just_pressed(CONTROL_BUTTON_B)) {

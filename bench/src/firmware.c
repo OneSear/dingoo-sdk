@@ -173,7 +173,9 @@ asm(".text\n.set noreorder\n.set noat\n"
     "jr $31\n addiu $29,$29,48\n"
     /* on_stack(fonction, argument, sommet) : appelle une fonction de l'application sur la pile de 64 Ko */
     ".globl on_stack\non_stack:\n"
-    "addiu $6,$6,-16\n sw $29,0($6)\n sw $31,4($6)\n move $29,$6\n move $25,$4\n jalr $25\n move $4,$5\n"
+    /* le registre gp n'est pas celui de l'application */
+    "addiu $6,$6,-16\n sw $29,0($6)\n sw $31,4($6)\n move $29,$6\n move $25,$4\n lui $28,0x900d\n ori $28,$28,0xcafe\n"
+    "jalr $25\n move $4,$5\n"
     "lw $31,4($29)\n lw $29,0($29)\n jr $31\n nop\n"
     /* le firmware range 192 octets sur la pile de la tâche à chaque interruption */
     ".globl interrupt\ninterrupt:\n"

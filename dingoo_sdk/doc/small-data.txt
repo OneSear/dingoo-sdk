@@ -1,0 +1,57 @@
+Reaching the small variables through the register gp
+
+
+
+An application of the SDK is compiled with "-G0": every access to a global variable takes two instructions, one for
+each half of its address. With another value, such as "-G8", the variables of 8 bytes or less are put together in
+the application, and the code reaches each of them in one instruction, from the register gp.
+
+On a core of SNES emulator, which reads its registers all the time, this made the emulation 1 to 4 % faster with
+GCC 4.1.2 in the simulator of the bench. It is an option for the applications which need all the speed they can get:
+the samples and the libraries of the SDK stay in "-G0".
+
+
+
+1 - WHAT TO CHANGE IN A MAKEFILE
+
+With GCC 4.1.2, the compiler of the official toolchain, in the Makefile of a sample:
+
+	CC_OPTS   = -G8 -specs=$(DINGOO_SDK)/lib/small-data.specs -O2 ...
+	CPP_OPTS  = -G8 -specs=$(DINGOO_SDK)/lib/small-data.specs -O2 ...
+
+The file small-data.specs is needed: without it, this compiler gives "-G" to its assembler only, and nothing changes.
+
+With a newer GCC (see gcc12.txt), "-G8 -mno-extern-sdata" is enough, and is safer: the code then only uses gp for the
+variables of the file which is being compiled.
+
+Nothing changes for the linker. A larger value, such as "-G256", puts more variables within the reach of gp.
+
+
+
+2 - WHAT THE SDK DOES FOR IT
+
+	- lib/dingoo.xn defines _gp, and puts the small variables together: ".sdata" at the end of the application, ".sbss"
+	  at the beginning of the variables without a value.
+	- The firmware never uses the register gp, and starts the application, and each task, with a value of its own in it.
+	  The start-up code of the SDK gives gp its value before main(). os_task_create(), in <dingoo/ucos2.h>, does it for
+	  a new task: the threads of pthread, the mixer of SML, mtaudio and the sound of SDL are created with it.
+
+
+
+3 - LIMITS
+
+A task created with OSTaskCreate() itself doesn't have the gp of the application: its first access to a small
+variable reads or writes somewhere else. Use os_task_create().
+
+The same goes for a function that the firmware calls by itself from another task or from an interrupt, such as the one
+given to StartSwTimer(): compile the file which holds it with "-G0".
+
+gp reaches 64 KB. When there are more small variables than that, the linker stops with "relocation truncated to fit:
+R_MIPS_GPREL16": lower the value of "-G".
+
+GCC 4.1.2 also uses gp for the small variables which are defined in another file, those of the libraries included:
+errno, stdout or stderr for instance. The libraries being in "-G0", these are not with the small variables of the
+application. If one of them is out of the reach of gp, the linker stops with the same message, and names it: compile
+the file which uses it with "-G0". The result is never a wrong address without a message.
+
+This was tried in the simulator of the bench (bench/apps/libc_gp), not on a console.

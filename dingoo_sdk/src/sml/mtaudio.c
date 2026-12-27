@@ -81,7 +81,7 @@ bool mtaudio_init(void* inCallback,uint32_t inRate) {
 	_audio_callback = inCallback;
 	uint8_t i, j;
 	for(i = 5;; i++) {
-		j = OSTaskCreate(_audio_thread, NULL, OS_STK_TOP(_audio_thread_stack, _audio_thread_stack_size), i);
+		j = os_task_create(_audio_thread, NULL, _audio_thread_stack, _audio_thread_stack_size, i);
 		if(j == OS_NO_ERR)
 			break;
 		if(j >= OS_PRIO_INVALID) {

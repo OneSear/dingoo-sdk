@@ -169,9 +169,8 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	t->next = uthread_list;
 	uthread_list = t;
 	uint8_t error;
-	OS_STK* top = OS_STK_TOP(t->stack, THREAD_STACK);
 	t->priority = THREAD_PRIORITY;
-	while ((error = OSTaskCreate(uthread_entry, t, top, t->priority)) == OS_PRIO_EXIST)
+	while ((error = os_task_create(uthread_entry, t, t->stack, THREAD_STACK, t->priority)) == OS_PRIO_EXIST)
 		t->priority++;
 	if (error != OS_NO_ERR)
 	{

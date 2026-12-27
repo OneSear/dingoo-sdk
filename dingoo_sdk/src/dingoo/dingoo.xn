@@ -35,16 +35,22 @@ SECTIONS
         KEEP(*(SORT(.dtors.*)))
         __DTOR_END__ = ABSOLUTE(.);
 
+        /* The small variables of an application compiled with another -G option than -G0: its code reaches them from the
+           register gp, with one instruction instead of two. _gp points 0x7FF0 bytes after the first of them, so that the
+           offsets, from -0x8000 to 0x7FFF, cover 64 KB: the ones which have a value here, the others at the beginning of
+           .bss. start.c gives this value to gp, and os_task_create() does so for each task. */
+        . = ALIGN(16);
+        _gp = ABSOLUTE(. + 0x7FF0);
         *(.lit8)
         *(.lit4)
-        *(.sdata)
+        *(.sdata*)
         . = ALIGN(32);
     }
     /* For elf2app, the memory of the application is the file, then .bss: there must be no gap between them. */
     _fbss = .;
     .bss . :
     {
-        *(.sbss)
+        *(.sbss*)
         *(.scommon)
         *(.bss*)
         *(COMMON)

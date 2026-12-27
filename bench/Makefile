@@ -477,9 +477,11 @@ SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf
 SIM_sdl_double  := -l
 SIM_sdl_relance := -l
 
+# libc_gp : petites variables par le registre gp, avec le fichier de réglages que le compilateur de la chaîne demande pour cela
+APP_OPT_libc_gp := -G8 -specs=$(FULL)/lib/small-data.specs
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
-	@$(CC412) $(APP_OPT) -c $< -o $@
+	@$(CC412) $(if $(APP_OPT_$(*D)),$(filter-out -G0,$(APP_OPT)) $(APP_OPT_$(*D)),$(APP_OPT)) -c $< -o $@
 $B/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(APP_OPT) -fno-rtti -fno-threadsafe-statics -c $< -o $@

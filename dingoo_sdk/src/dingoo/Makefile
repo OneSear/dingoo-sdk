@@ -20,13 +20,18 @@ OBJ       = dingoo.o start.o
 
 .PHONY : all
 
-all : $(LIB_PATH)/dingoo.o $(LIB_PATH)/dingoo.xn
+all : $(LIB_PATH)/dingoo.o $(LIB_PATH)/dingoo.xn $(LIB_PATH)/small-data.specs
 
 $(LIB_PATH)/dingoo.o : $(OBJ)
 	$(LD) -r -o $@ $(OBJ)
 
 $(LIB_PATH)/dingoo.xn : dingoo.xn
 	cp -f dingoo.xn $@
+
+# For the applications which use the register gp: the compiler of the toolchain doesn't give the option -G to its first
+# stage without it. See doc/small-data.txt.
+$(LIB_PATH)/small-data.specs : small-data.specs
+	cp -f small-data.specs $@
 
 %.o : %.S
 	$(CC) $(CC_OPTS) -o $@ $<
@@ -41,7 +46,7 @@ $(LIB_PATH)/dingoo.xn : dingoo.xn
 .PHONY : clean
 
 clean :
-	rm -f $(OBJ) $(LIB_PATH)/dingoo.o $(LIB_PATH)/dingoo.xn
+	rm -f $(OBJ) $(LIB_PATH)/dingoo.o $(LIB_PATH)/dingoo.xn $(LIB_PATH)/small-data.specs
 
 
 

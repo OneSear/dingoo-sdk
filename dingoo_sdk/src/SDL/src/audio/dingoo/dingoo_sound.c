@@ -26,13 +26,13 @@ void (*getDataCallback)(void *, uint32_t);
 
 
 // A priority can only be used by one task: skip those of the application
-static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* top)
+static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* stack, uintptr_t words)
 {
 	uint8_t error;
 
 	TaskRunning[task] = 1;
 	TaskPrio[task] = TASK_START_PRIO;
-	while ((error = OSTaskCreate(function, (void *) 0, top, TaskPrio[task])) == OS_PRIO_EXIST)
+	while ((error = os_task_create(function, (void *) 0, stack, words, TaskPrio[task])) == OS_PRIO_EXIST)
 		TaskPrio[task]++;
 
 	if (error != OS_NO_ERR)
@@ -75,8 +75,8 @@ int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(
 	soundThreadPause = 1;
 
 	if (woHandle == NULL
-	 || !_dingooSoundCreateTask(0, _dingooSoundPlay, OS_STK_TOP(TaskStk, TASK_STK_SIZE_PLAY))
-	 || !_dingooSoundCreateTask(1, _dingooSoundUpdate, OS_STK_TOP(TaskStk, TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE)))
+	 || !_dingooSoundCreateTask(0, _dingooSoundPlay, TaskStk, TASK_STK_SIZE_PLAY)
+	 || !_dingooSoundCreateTask(1, _dingooSoundUpdate, &TaskStk[TASK_STK_SIZE_PLAY], TASK_STK_SIZE_UPDATE))
 	{
 		dingooSoundClose();
 		return -1;

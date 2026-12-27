@@ -42,6 +42,11 @@ extern void      OSTimeDly(uint16_t ticks);
 extern uint8_t   OSTaskCreate(void (*task)(void* data), void* data, OS_STK* stack, uint8_t priority);
 extern uint8_t   OSTaskDel(uint8_t priority);
 
+// Creates a task on a stack of inWords words, and returns what OSTaskCreate() returns. This is the way to create a task: the
+// stack is given by its beginning and is aligned as the firmware expects, and the task has the register gp of the
+// application, which the ones of OSTaskCreate() lack. An application compiled with -G0, as the samples are, doesn't use it.
+extern uint8_t   os_task_create(void (*inTask)(void* inData), void* inData, OS_STK* inStack, uintptr_t inWords, uint8_t inPriority);
+
 extern OS_EVENT* OSSemCreate(uint16_t cnt);
 extern OS_EVENT* OSSemDel(OS_EVENT *event, uint8_t option, uint8_t* error);
 extern void      OSSemPend(OS_EVENT* event, uint16_t timeout, uint8_t* error);
