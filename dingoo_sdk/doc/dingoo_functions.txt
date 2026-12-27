@@ -1,174 +1,605 @@
-ap_lcd_set_frame
-lcd_set_frame
-lcd_get_frame
-void delay_ms(uint32_t);
-lcd_get_bpp
+Functions exported by the firmware of the Dingoo A320
+
+
+
+The firmware of the console exports functions to the applications that it runs. An application reaches each of them
+through a stub of the SDK (src/dingoo/dingoo.S), and elf2app writes their names in the .app file, from the list
+tools/elf2app/import. When the firmware loads the application, it puts the address of each function in its stub.
+
+This file lists all of them, by subject. For each one:
+	- a prototype followed by a file name in brackets is declared by the SDK in that header: those of the firmware are
+	  in include/dingoo, the others in the C library of the SDK;
+	- any other prototype, or a name followed by its arguments, is not declared by the SDK: declare the function in
+	  the application before calling it;
+	- the notes were read in the code of the firmware, versions 1.20 and 1.22, in December 2026. None of them was
+	  tried on a console. A name without a note has not been looked at.
+
+Firmware 1.20 exports 173 names, and firmware 1.22 one more, WashColor. The SDK imports 172 of them: all those of 1.20
+but strncasecmp. The firmware doesn't tell when it doesn't know a name: the stub is then left as it is, a jump to
+itself, and the application hangs when it calls the function. This was the case of GUI_Unlock, misspelt in the list
+of the SDK until December 2026.
+
+
+
+1 - HOW THE FIRMWARE RUNS AN APPLICATION
+
+The application exports AppMain, dl_main, getext, GetFileType, GetDefaultPath and GetModuleName, listed in
+tools/elf2app/export. The SDK defines them: an application written with it only has main().
+
+	- The firmware reads the code of the application straight to the address written in the .app file, 0x80A00000
+	  with the SDK. Nothing checks its size, and the variables without a value are not cleared: the SDK clears them.
+	  The code, the data and the variables must end below 0x81000000, where the memory of malloc() begins: 6 MB.
+	- It empties the caches, then calls dl_main(handle, 0, 0), and ignores its result.
+	- It calls AppMain() with one argument and ignores its result. For an application started from the menu of the
+	  games, the argument is the path of the .app file, in characters of 16 bits. The emulators of the maker get the
+	  path of the game instead, in characters of 8 bits.
+	- When AppMain() returns, it closes the sound output, calls dl_main(handle, 1, 0) and frees the application.
+	- It may also load an application only to call its GetFileType(), with the same two calls of dl_main() around it.
+
+AppMain() runs in the main task of the firmware, the one of its menus: priority 23, on a stack of 64 KB. The tables
+of the system are just below this stack: an overflow destroys them (see APP_STACK_SIZE() in dingoo/entry.h). No task
+of the firmware takes the processor from the application at regular times: only the interrupt of the ticks does, 99.9
+times per second.
+
+
+
+2 - DISPLAY
+
+void* lcd_get_frame();  [slcd.h]
+void* _lcd_get_frame();  [slcd.h]
+	The only image of the screen: 320 x 240 pixels of 16 bits (5 of red, 6 of green, 5 of blue), 153600 bytes taken
+	from the memory of malloc() when the console starts. The address never changes: there is no second image to draw
+	in while this one is shown. _lcd_get_frame() only calls lcd_get_frame().
+
+void lcd_set_frame();  [slcd.h]
+void _lcd_set_frame();  [slcd.h]
+	Sends this image to the screen. It writes the whole data cache back to memory, which empties it, starts a transfer
+	by DMA (channel 0) and returns: the pixels go to the screen in the background, in 5 to 10 ms (computed, not
+	measured), and an interrupt tells the firmware when the last one has gone. If the image before is still on its
+	way, it first waits for it, keeping the processor. Nothing waits for the screen to begin a new picture: there is
+	no vertical synchronisation.
+	While the TV output is on, it copies the image to the memory that the TV shows instead.
+	_lcd_set_frame() only calls lcd_set_frame().
+
+ap_lcd_set_frame()
+	The same as lcd_set_frame(). The menus of the firmware and the emulators of the maker use this one.
+
+lcd_get_bpp()
+	Returns 16, the number of bits of a pixel.
+
 void* lcd_get_cframe()
-lcd_flip
-kbd_get_key
-kbd_get_status
-open_gui_key_msg
-tv_get_openflag
-tv_set_openflag
-tv_get_closeflag
-tv_set_closeflag
-tv_disable_switch
-tv_enable_switch
-Read_Acc0
-Memsic_SerialCommInit
-Read_Acc
-Custom_Memsic_test
-Get_X
-Get_Y
-sys_judge_event
-SysDisableBkLight
-SysEnableShutDownPower
-SysDisableCloseBkLight
-void* _lcd_get_frame();
-void  _lcd_set_frame();
-int _sys_judge_event();
-void         _kbd_get_status(KEY_STATUS*)
+	The image that the TV output shows. NULL as long as the TV output has not been opened once.
+
+lcd_flip()
+	Makes the TV output show that image. It does nothing for the screen of the console.
+
+LcdGetDisMode()
+	Empty: it returns at once, and its result is whatever the register held.
+
+
+
+3 - KEYS
+
+void _kbd_get_status(KEY_STATUS* ks);  [keyboard.h]
+kbd_get_status(KEY_STATUS* ks)
+	Fills three words: the keys which went down at the last reading, those which went up, and the keys held. The
+	firmware reads the keys itself, from an interrupt: 20 ms after the first one goes down, then every 20 ms as long
+	as one is held. This function only copies what was found then: the answer may be 20 ms old. The first two words
+	are those of the last reading only: a program which calls this function less often than every 20 ms misses
+	some of them, and should compare the third word with the one of its last call instead.
+	_kbd_get_status() only calls kbd_get_status().
+
 unsigned int _kbd_get_key();
-_waveout_open
-_waveout_set_volume
-jz_pm_pllconvert
+kbd_get_key()
+	Returns the third word alone: the keys held.
+
+	Bits of these words: 31 A, 21 B, 16 X, 6 Y, 20 up, 27 down, 28 left, 18 right, 8 L, 29 R, 10 SELECT, 11 START,
+	7 the POWER slider.
+	Pins of the processor, low while the key is held: PD0 A, PD1 B, PD19 X, PD2 Y, PD6 up, PD27 down, PD5 left,
+	PD18 right, PD14 L, PD15 R, PD17 SELECT, PC17 START, PD29 POWER. _kbd_read_now(), a function of the SDK, reads
+	them and returns the same bits, without the delay.
+
+	While it reads the keys, the firmware also notes that:
+	- X is held for 0.9 s: _sys_judge_event() then returns -2, and again every 0.1 s;
+	- POWER is held for 1.2 s: _sys_judge_event() then switches the console off;
+	- L and START are held alone: _sys_judge_event() then turns the TV output on or off.
+
+open_gui_key_msg()
+	Lets the firmware send the keys to its menus again. The firmware calls it itself when an application ends.
+
+
+
+4 - EVENTS, POWER AND SETTINGS
+
+int _sys_judge_event(void*);  [entry.h]
+sys_judge_event()
+	Takes no argument. Returns -1 when the USB cable has just been plugged, -2 when X has been held for 0.9 s, 0
+	otherwise: an application leaves when it gets a negative value.
+	It is also where the firmware does its own work while an application runs: it switches the console off when
+	the battery is empty, when POWER has been held or after a long time without a key; it shows the warning of a low
+	battery; it measures the battery, once per tick at most, with the interrupts off; it sees a memory card put in
+	or taken out; it turns the TV output on or off. An application which never calls it has none of these. Call it
+	about once per image, as the emulators of the maker do, even to ignore its result.
+	_sys_judge_event() only calls sys_judge_event().
+
+SysDisableCloseBkLight()
+	The backlight of the screen stays on. The console still switches itself off after the time without a key that
+	its menu sets: 10, 30 or 60 minutes, or never. It never does so while the USB cable gives power. The firmware
+	calls this function before AppMain().
+
+SysDisableBkLight()
+	The backlight stays on and the console no longer switches itself off.
+
+SysEnableShutDownPower()
+	Back to the settings of the menu, for the backlight and for switching off. The firmware calls it after AppMain().
+
+jz_pm_pllconvert(hz, 3)
+	Changes the frequency of the processor, as the firmware does for itself: 336 MHz in its menus, 360 MHz in its
+	video player, 252 MHz for music. It refuses less than 25 MHz and more than 420 MHz, with -1, and does nothing
+	while the TV output is on. The frequency is rounded down to a multiple of 6 MHz. The memory and the buses always
+	get a third of it. It also sets how often the memory is refreshed, but neither the other timings of the memory
+	nor the clocks of the screen and of the memory card, which change with the frequency. Call it while the sound
+	output is closed.
+	The firmware doesn't call it when it starts an application, nor when the application ends: an application
+	which changes the frequency puts it back before it leaves. cpu_clock_set(), in the jz4740 library of the SDK,
+	does more: see its header.
+
+detect_clock();  [time.h]
+	Computes the frequency of the processor again from its registers, for udelay(). jz_pm_pllconvert() calls it.
+
+sys_get_ccpmp_config()
+	Returns the address of 248 bytes which describe the console: their size, the name of the model ("A320"), and
+	the screen: 320, 240, 16 and the name of its panel.
+
+get_game_vol()
+	The volume chosen in the menu of the console, 0 to 30, turned into 1 to 7: v * 8 / 30 - 1, and 1 at least.
+
+int get_current_language();  [locale.h]
+	The language chosen in the menu of the console. locale.h gives the values.
+
+cmGetSysModel(text)
+cmGetSysVersion(text)
+	Each copies a text of the firmware, in characters of 16 bits, to the address given: by their names, the model of
+	the console and the version of the firmware. The size of the text is not checked.
+
+vxGoHome(n)
+	Sets a variable that the menus of the firmware read, and nothing else.
+
+TaskMediaFunStop()
+	Stops what the media player of the firmware does in the background. The firmware calls it before AppMain().
+
+
+
+5 - SOUND
+
+void* waveout_open(waveout_args*);  [audio.h]
+_waveout_open(waveout_args*)
+	Opens the sound output with a sampling rate, a format (16), a number of channels (1 or 2) and a volume (0 to
+	30). It never fails and always returns 1: the console has a single output, and the other functions ignore this
+	value.
+	Nine rates exist: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz. With any other value the
+	sound is played at 8000 Hz, without an error: see waveout_nearest_rate() in audio.h. The format 8 is almost
+	mute: use 16 bits only.
+	The first call takes 0.3 s or more, and the speaker may stay off during the first half second.
+	_waveout_open() only calls waveout_open().
+
+int waveout_write(waveout_inst*, char* buffer, int count);  [audio.h]
+	Gives samples to the output. The firmware has two buffers of 8192 samples per channel (32768 bytes in stereo,
+	16384 in mono): each call fills one of them, or several when it gives more, and returns when everything is
+	taken, not when it has been played. While both are full it sleeps, and the interrupt at the end of the buffer
+	which is played wakes it up. A short call takes a whole buffer too: at most two calls can wait, whatever their
+	size.
+	Each buffer filled writes the whole data cache back to memory, which empties it.
+	Returns the number of bytes taken, or -1 when count is 0.
+
+int waveout_can_write();  [audio.h]
+int pcm_can_write();  [audio.h]
+	Returns 1 when one of the two buffers is free, so that waveout_write() will not sleep, 0 otherwise. It is not a
+	number of bytes. waveout_can_write() only calls pcm_can_write().
+
+int waveout_set_volume(unsigned int vol);  [audio.h]
+_waveout_set_volume(vol)
+	0 to 30; a higher value is taken as 30. The firmware multiplies each sample: about 2 dB per step. Levels 21 and
+	22 are as loud as levels 19 and 20. 0 also switches the speaker off.
+	_waveout_set_volume() only calls waveout_set_volume().
+
+int waveout_close(waveout_inst*);  [audio.h]
+	Switches the speaker off and waits for the end of the buffer which is played, keeping the processor. The output
+	itself is closed 6 seconds later, by waveout_close_at_once() called from the interrupt of the ticks, unless
+	waveout_open() is called before: an application which still runs then stops for about 0.2 s.
+
+void waveout_close_at_once(waveout_inst*);  [audio.h]
+	Closes the output at once, which keeps the processor for about 0.2 s. The firmware calls it when an application
+	ends.
+
+int pcm_ioctl(unsigned int cmd, unsigned long arg);  [audio.h]
+	Commands 0 to 9; the others return -1. 0 sets the sampling rate, 1 the number of channels, 2 the format, 3 the
+	volume; 4 returns the volume. 5 sets the bits 20 to 16 of the register CDCCR2 of the codec, a gain, and 0 also
+	mutes the headphones; 6 returns them. 7 and 8 keep a value that nothing reads. 9 chooses the sides: 0 stereo, 1 the
+	left side on both, 2 the right side on both, 3 the sides swapped. These numbers are not those of the sources of
+	Ingenic from 5 on: no command tells the room left.
+
+HP_Mute_sw(on)
+	0 mutes the headphone output of the codec, another value lets it play.
+
+unsigned long StartSwTimer(unsigned long handle, unsigned int count, void* handler, unsigned long option);  [audio.h]
+	Makes the firmware call a function after a number of ticks, from the interrupt of the ticks. It has 13 timers,
+	chosen by their number: 2 and 3 are those of the sound output. No function which stops a timer is exported, and
+	the function called has neither the stack nor the register gp of the application: better not to use it.
+
+
+
+6 - FILES
+
+A path is "a:\folder\file" for the internal memory and "b:\folder\file" for the memory card. Without a drive, the path
+is on the current drive of the firmware. All these functions take the same semaphore: two tasks may use files, one
+at a time.
+
+FSYS_FILE* fsys_fopen(const char*, const char*);  [fsys.h]
+	The mode begins with r, w or a; then come b, t, + or f in any order. There is no text mode: "r" is "rb".
+	With "+", the file is not emptied: "w+" keeps what an existing file holds. The SDK empties it itself in fopen().
+	"f", for a file opened for reading only, makes the firmware keep the place of each part of the file: moving in
+	the file is then immediate. Without it, moving backwards reads the chain of the file again from its beginning.
+	The firmware opens its own media files with "rbf", and fopen() of the SDK does the same.
+	Returns NULL when the file cannot be opened, and -1, not NULL, when the memory is short.
+	A path which begins with "z:" names a file kept inside the firmware.
+	The path is copied in 260 characters and the mode in 10 bytes, without a check: a longer path or a mode of 10
+	characters or more overwrites the memory of the firmware. 100 files can be open at once, those of the firmware
+	and the searches of fsys_findfirst() included, and each one takes 88 bytes and one cluster of the drive (4 to
+	32 KB on a card) from the memory of malloc().
+
+fsys_fopenW(path, mode)
+	The same with a path in characters of 16 bits. The mode keeps its characters of 8 bits.
+
+int fsys_fread(void*, size_t, size_t, FSYS_FILE*);  [fsys.h]
+	Returns the number of items read, never a negative value. Whatever the size asked, the bytes go through a buffer
+	of one cluster, then are copied.
+
+int fsys_fwrite(const void*, size_t, size_t, FSYS_FILE*);  [fsys.h]
+	Returns the number of items written. A size of 0 makes the firmware divide by zero.
+
+int fsys_fseek(FSYS_FILE*, long int, int);  [fsys.h]
+	Returns the new position, not 0, or -1 for a wrong origin. A position after the end of the file, or before its
+	beginning, becomes the end of the file.
+
+long int fsys_ftell(FSYS_FILE*);  [fsys.h]
+int fsys_feof(FSYS_FILE*);  [fsys.h]
+int fsys_ferror(FSYS_FILE*);  [fsys.h]
+void fsys_clearerr(FSYS_FILE*);  [fsys.h]
+	fsys_feof() returns 1 when the position is at the end of the file, whether a read was tried or not.
+
+int fsys_fclose(FSYS_FILE*);  [fsys.h]
+fsys_fcloseW(file)
+	Closes the file and writes on the drive what the firmware kept in memory: the data are on the drive when it
+	returns. Returns -1 for a file which is not open. Both names close the same files. fsys_fclose(NULL) reads the
+	address 0.
+
+int fsys_flush_cache(FSYS_FILE*);  [fsys.h]
+	Takes no argument. Writes on the drives everything that the firmware keeps in memory, for all the open files:
+	it cannot do so for one file. Returns -1 when the internal memory is not available.
+
+fsys_RefreshCache()
+	Takes no argument. Makes the firmware read the drives again. The SDK doesn't use it.
+
+int fsys_remove(const char*);  [fsys.h]
+int fsys_mkdir(const char*);  [fsys.h]
+int fsys_rename(const char *oldpath, const char *newpath);  [fsys.h]
+	Return 0, or -1. They work in any task. A path of more than 260 characters is cut.
+
+int fsys_removeW(const wchar_t*);  [fsys.h]
+fsys_renameW(oldpath, newpath)
+	The same with paths in characters of 16 bits.
+
+int fsys_findfirst(const char*, int, fsys_file_info_t*);  [fsys.h]
+int fsys_findnext(fsys_file_info_t*);  [fsys.h]
+int fsys_findclose(fsys_file_info_t*);  [fsys.h]
+	Search of the files which match a path such as "a:\game\*.app". The second argument is 0 for the files, 0x10
+	for the folders only, -1 for everything. The names which begin with a dot are never given. Return 0, or -1
+	when there is nothing more. fsys_findfirst() takes memory that only fsys_findclose() gives back. When the drive
+	doesn't exist or the memory is short, it leaves the structure as it was. The bytes of the name which follow its
+	end are not cleared.
+
+fsys_fopen_flash(path, mode)
+fsys_fclose_flash(file)
+	fsys_fopenW() and fsys_fcloseW(), with messages for the serial port.
+
+
+
+7 - MEMORY AND C LIBRARY
+
+void* malloc(size_t);  [stdlib.h of the SDK]
+void free(void*);  [stdlib.h of the SDK]
+void* realloc(void*, size_t);  [stdlib.h of the SDK]
+	The memory of malloc() is the last 16 MB of the 32 MB of the console, from 0x81000000 to 0x82000000. The
+	firmware uses it too: the image of the screen is its first block, and 12.5 to 15 MB are thought to be free when
+	an application starts (estimated). No function tells how much is left: see malloc_largest() in the SDK.
+	- The blocks are aligned on 4 bytes only, and each one costs 24 bytes more than what was asked.
+	- The firmware keeps a table of all the blocks, its own included, and reads it from its beginning at each call:
+	  malloc() takes the first free block which is large enough. The more blocks, the slower.
+	- malloc() returns NULL when nothing is large enough. free() ignores NULL and an address which is not a block.
+	- realloc() always takes a new block, copies and frees the old one, even to make a block smaller.
+	- The three take a semaphore: not from a function given to StartSwTimer().
+	In the SDK, malloc(), realloc() and free() are functions of its C library, which call these.
+
+void *memcpy(void *outDest, const void *inSrc, size_t inLength);  [string.h of the SDK]
+void *memset(void *outDest, int inValue, size_t inLength);  [string.h of the SDK]
+	Those of the firmware are quick: memcpy() copies 32 bytes per turn and warns the cache, memset() writes 16 bytes
+	per turn.
+
+void abort();  [stdlib.h of the SDK]
+	Empty in the firmware: it returns.
+
+int printf(const char*, ...);  [stdio.h of the SDK]
+int fprintf(FILE*, const char*, ...);  [stdio.h of the SDK]
+int sprintf(char*, const char*, ...);  [stdio.h of the SDK]
+int vsprintf(char *str, const char *format, va_list ap);  [stdio.h of the SDK]
+size_t fread(void* ptr, size_t size, size_t count, FILE* stream);  [stdio.h of the SDK]
+size_t fwrite(const void* ptr, size_t size, size_t count, FILE* stream);  [stdio.h of the SDK]
+int fseek(FILE* stream, long int offset, int origin);  [stdio.h of the SDK]
+	printf() of the firmware writes to the serial port, and only when a variable that the firmware clears when it
+	starts is set: otherwise it returns at once.
+
+	An application written with the SDK doesn't reach the functions above: when it starts, the SDK makes the stubs of
+	memcpy(), memset(), abort(), printf(), fprintf(), sprintf(), fread(), fwrite() and fseek() jump to its own
+	functions, and gives the name vsprintf() to its own too.
+
+int sscanf(const char *text, const char *fmt, ...);  [stdio.h of the SDK]
+	The only one of these which stays the function of the firmware in an application written with the SDK.
+
 strncasecmp
-sys_get_ccpmp_config
-vxGoHome
-cmGetSysModel
-cmGetSysVersion
-fsys_fopen_flash
-fsys_fclose_flash
-get_dl_handle
-get_game_vol
-get_current_language
-fsys_fopen
-fsys_fclose
-fsys_fread
-fsys_remove
-fsys_fwrite
-fsys_fseek
-fsys_ftell
-fsys_feof
-fsys_ferror
-fsys_clearerr
-int fsys_findfirst(const char*, int, fsys_file_info_t*);
-int fsys_findnext(fsys_file_info_t*);
-int fsys_findclose(fsys_file_info_t*);
-fsys_mkdir
-fsys_rename
-fsys_flush_cache
-fsys_RefreshCache
-fsys_fopenW
-fsys_fcloseW
-fsys_removeW
-fsys_renameW
-USB_Connect
-USB_No_Connect
-tv_open
-tv_close
-isTVON
-pcm_ioctl
-void mdelay(uint32_t);
-HP_Mute_sw
-pcm_can_write
-waveout_open
-waveout_close_at_once
-waveout_write
-waveout_close
-waveout_can_write
-waveout_set_volume
-av_reg_object
-av_unreg_object
-av_queue_get
+	Not imported by the SDK, which has its own. The one of the firmware never stops at the first difference: it
+	returns the difference of the last two characters compared.
+
+
+
+8 - TIME
+
+A tick of the system lasts 328 periods of a crystal of 32768 Hz: 10.01 ms, 99.9 ticks per second. It comes from the
+real-time clock of the processor, not from one of its timers. The firmware uses the timers 1 (keys), 3 (beep) and
+7 (backlight) of the TCU; 0, 2, 4, 5 and 6 are free, and the SDK counts the time with number 5 (see _ticks_get() in
+dingoo/time.h).
+
+uint32_t OSTimeGet();  [ucos2.h]
+	The number of ticks since the console was switched on.
+
+void OSTimeDly(uint16_t ticks);  [ucos2.h]
+	Sleeps until the tick of that number from now: a little less than as many whole ticks. 0 returns at once. When
+	no other task has work, the processor itself sleeps until the next interrupt, unless the USB cable gives power.
+
+unsigned int GetTickCount();  [time.h]
+	The number of ticks multiplied by 10000, plus the timer 0 of the TCU divided by 12: microseconds, in steps of
+	10 ms as long as nothing has started that timer, which the firmware never does. time.h gives this name to a
+	function of the SDK instead.
+
+void delay_ms(uint32_t);  [time.h]
+void mdelay(uint32_t);  [time.h]
+	Loops of a fixed length, 70000 turns per unit, which keep the processor: 1.04 ms per unit at 336 MHz, less when
+	the processor is faster. Nothing adjusts them when the frequency changes.
+
+void udelay(uint32_t);  [time.h]
+	A loop whose length follows the frequency that detect_clock() found.
+
+
+
+9 - TASKS AND SEMAPHORES
+
+The system is uC/OS-II, with 64 priorities, 0 being the most urgent, and one task per priority. The firmware has the
+priorities 2, 20 to 24, 26, 27, 36, 62 and 63; the application runs at 23. There are 22 tasks in all, about 15 of
+which an application can create, and 40 semaphores, queues and the like in all, about 20 of which are free.
+
+uint8_t OSTaskCreate(void (*task)(void* data), void* data, OS_STK* stack, uint8_t priority);  [ucos2.h]
+	Returns 0, 40 when the priority is taken, 42 when it is 64 or more, 70 when no task is left.
+	"stack" is the address of the last word of the stack, and the task starts with its stack pointer 4 bytes above
+	it: that address must be a multiple of 8 plus 4. OS_STK_TOP(), in ucos2.h, computes it. The size of the stack is
+	never given: nothing checks it, and each interrupt needs 192 bytes of the stack of the task which runs.
+	The task doesn't start with the register gp of the application. os_task_create(), a function of the SDK, takes
+	care of both: use it.
+
+uint8_t OSTaskDel(uint8_t priority);  [ucos2.h]
+	0xFF is the task which calls. Returns 0, or 60 when there is no such task. A semaphore that the task holds is
+	not released.
+
+OS_EVENT* OSSemCreate(uint16_t cnt);  [ucos2.h]
+	Returns NULL when none is left.
+
+void OSSemPend(OS_EVENT* event, uint16_t timeout, uint8_t* error);  [ucos2.h]
+	The time is in ticks, and 0 waits for ever. The error is 0, or 10 when the time is over.
+
+uint8_t OSSemPost(OS_EVENT* event);  [ucos2.h]
+	Returns 0, or 50 when the count is at its highest.
+
+OS_EVENT* OSSemDel(OS_EVENT *event, uint8_t option, uint8_t* error);  [ucos2.h]
+	With the option 0 it does nothing while a task waits, and the error is 8. With 1 it wakes up the tasks which
+	wait, as if they had the semaphore. Returns NULL when the semaphore is deleted.
+
+OSQCreate(storage, size)
+OSFlagPost(group, flags, option, error)
+	As in uC/OS-II. The functions which go with them are not exported: neither those which wait on a queue or write
+	in it, nor the creation of a group of flags. For flags, see av_create_flag() below.
+
+uint32_t OSCPUSaveSR();  [ucos2.h]
+void OSCPURestoreSR(uint32_t sr);  [ucos2.h]
+spin_lock_irqsave()
+spin_unlock_irqrestore(sr)
+	The first of each pair turns the interrupts off and returns what the second one needs to put them back as they
+	were. Both pairs do the same.
+
+av_begin_thread(task, data, stack, priority)
+	OSTaskCreate() with the same arguments; returns the priority, even when the task was not created.
+av_end_thread()
+	OSTaskDel(0xFF): ends the task which calls.
+av_create_sem(count)
+av_wait_sem(semaphore)
+av_give_sem(semaphore)
+av_destroy_sem(semaphore)
+	OSSemCreate(), OSSemPend() without a limit of time, OSSemPost() and OSSemDel() with the option 1. The last three
+	return 0.
+av_wait_sem2()
+	Empty: returns 0.
+av_create_flag(flags)
+av_wait_flag(group, flags, type, time)
+av_give_flag(group, flags, option)
+av_destroy_flag(group)
+	The groups of flags of uC/OS-II: OSFlagCreate(), OSFlagPend(), OSFlagPost() and OSFlagDel() with the option 1.
+av_delay(ms)
+	OSTimeDly() of that many milliseconds, rounded up to whole ticks of 10.
+
+
+
+10 - CACHES, INTERRUPTS AND SERIAL PORT
+
+void __dcache_writeback_all();  [cache.h]
+	Writes back to memory the 512 lines of the data cache, and empties it: every access to the data is slow again
+	until the cache is filled. lcd_set_frame() and waveout_write() call it.
+
+void __icache_invalidate_all();  [cache.h]
+	Empties the instruction cache. To run code which has just been written, the firmware calls both functions, then
+	sets the bit 1 of the register Config7, which empties the prediction of the branches.
+	For a part of the memory only, see __dcache_writeback_range() and __icache_invalidate_range() in cache.h:
+	they are functions of the SDK.
+
+void free_irq(unsigned int irq);
+	Masks an interrupt and gives it back the handler of the firmware for the interrupts that nobody asked for, which
+	restarts the console. No function which installs a handler is exported: an application must leave masked every
+	interrupt that the firmware doesn't serve.
+
+void serial_putc(const char c);
+serial_puts
+int serial_getc();
+	The serial port of the processor, which has no connector on the console. serial_putc() and serial_puts() keep the
+	processor until each character has left. serial_getc() waits for a character: it never returns without a cable.
+
+
+
+11 - LOADING OF APPLICATIONS AND OF THEIR FILES
+
+void* get_dl_handle(void);  [dl.h]
+	The application which is running.
+
+dl_load(path, 0)
+dl_free(handle)
+dl_get_proc(handle, name)
+	dl_load() loads a file of the same format as an application (.app, .sim, .dl) and calls its dl_main(handle, 0,
+	0). The path is in characters of 16 bits, unless it begins with "z:". An application of the SDK is always loaded
+	at 0x80A00000: loading another one from it overwrites it. dl_get_proc() returns the address of a function that
+	the file exports, by its name. dl_free() calls dl_main(handle, 1, 0) and frees the file.
+
+void* dl_res_open(void* inHandle, int inUnknown0, const char* inName, int inUnknown1);  [dl.h]
+int dl_res_get_size(void* inResource);  [dl.h]
+int dl_res_get_data(void* inResource, void* outData, size_t inSize, size_t inCount);  [dl.h]
+int dl_res_close(void* inResource);  [dl.h]
+	The files that elf2app stores in the .app file: see doc/CCDL_APP_Format.txt, and fopen("res:name", "rb") in
+	the SDK. dl_res_open() returns NULL when there is no file of that name, and then loses 520 bytes of the memory of
+	malloc(). dl_res_get_data() takes about 90 instructions per byte: read a large file once, and keep it.
+
+
+
+12 - TEXT
+
+wchar_t* __to_unicode_le(char*);  [entry.h]
+	Turns a text into characters of 16 bits, with the code page of the language of the console. The result is in a
+	buffer of the firmware, one per priority of task, used again by the next call. It only works in the tasks of
+	priority 20, 22, 23, 24 and 36, so in main() but not in a thread of the application, and for 511 characters at
+	most: otherwise it gives the first two characters, without an end.
+
+char* __to_locale_ansi(wchar_t*);  [entry.h]
+	The reverse. It works in every task, and its buffer grows as needed.
+
+_tcscpy(dest, source)
+_tcscmp(a, b)
+	strcpy() and strcmp() for texts in characters of 16 bits.
+
+U8TOU16(address)
+U8TOU32(address)
+	Read 2 or 4 bytes at any address, the lowest byte first, and return their value.
+
 av_uft8_2_unicode
-av_resize_packet
-av_upper_4cc
-av_begin_thread
-av_end_thread
-av_create_sem
-av_wait_sem
-av_wait_sem2
-av_give_sem
-av_destroy_sem
-av_create_flag
-av_wait_flag
-av_give_flag
-av_destroy_flag
-av_delay
-av_queue_init
-av_queue_flush
-av_queue_abort
-av_queue_end
-av_queue_put
-dl_load
-dl_free
-dl_res_open
-dl_res_get_size
-dl_res_get_data
-dl_res_close
-dl_get_proc
-memcpy
-memset
-void abort();
-int fprintf(FILE*, const char*, ...);
-size_t fread(void*, size_t, size_t, FILE*);
-void free(void*);
-int fseek(FILE*, long int, int);
-size_t fwrite(const void*, size_t, size_t, FILE*);
-void* malloc(size_t);
-int printf(const char*, ...);
-void* realloc(void*, size_t);
-int sprintf(char*, const char*, ...);
-sscanf
-vsprintf
-int              GUI_TIMER_Exec(void);
-void             GUI_Lock(void); 
-void             GUI_Unlock(void); 
+av_upper_4cc(code)
+	av_upper_4cc() returns its argument with each of its four bytes turned into a capital letter when it is a small
+	one.
+
+
+
+13 - TV OUTPUT
+
+void tv_open();  [tvout.h]
+void tv_close();  [tvout.h]
+int isTVON();  [tvout.h]
+	tv_open() brings the processor back to 336 MHz unless it runs at 360 or 384 MHz. While the TV output is on,
+	lcd_set_frame() copies the image to the memory that the TV shows, at each call.
+
+tv_get_openflag()
+tv_set_openflag(value)
+tv_get_closeflag()
+tv_set_closeflag(value)
+	Read and write two requests: to turn the TV output on, and to turn it off. The firmware sets one of them when L
+	and START are held alone, and _sys_judge_event() serves them. An application which doesn't want the TV output
+	can clear both before each call of _sys_judge_event().
+
+tv_enable_switch()
+tv_disable_switch()
+	Set and clear the variable which lets L and START make these requests. While an application runs, the firmware
+	sets it again each time it reads the keys: tv_disable_switch() has no lasting effect.
+
+
+
+14 - USB
+
+USB_Connect()
+	Returns -1 when the cable gives no power; otherwise makes the console appear on the bus, and returns 0.
+USB_No_Connect()
+	Takes the console off the bus.
+udc_attached
+	Not a function: a variable of the firmware, which USB_No_Connect() clears. Its stub cannot be called.
+
+
+
+15 - MENUS OF THE FIRMWARE
+
+The firmware draws its menus with the uC/GUI library, also sold as emWin. These functions are those of this library,
+with its arguments. An application of the SDK draws in the image of the screen by itself and doesn't need them.
+
+int GUI_Exec(void);
+void GUI_Lock(void);
+void GUI_Unlock(void);
 GUI_TIMER_HANDLE GUI_TIMER_Create(GUI_TIMER_CALLBACK* cb, int Time, U32 Context, int Flags);
-void             GUI_TIMER_Delete(GUI_TIMER_HANDLE hObj);
-void             GUI_TIMER_SetPeriod(GUI_TIMER_HANDLE hObj, GUI_TIMER_TIME Period);
-void             GUI_TIMER_Restart(GUI_TIMER_HANDLE hObj);
-LCD_Color2Index
-LCD_GetXSize
-LCD_GetYSize
+void GUI_TIMER_Delete(GUI_TIMER_HANDLE hObj);
+void GUI_TIMER_SetPeriod(GUI_TIMER_HANDLE hObj, GUI_TIMER_TIME Period);
+void GUI_TIMER_Restart(GUI_TIMER_HANDLE hObj);
+LCD_Color2Index(color)
+	Turns a color of 24 bits into the value of a pixel of the screen.
+LCD_GetXSize()
+LCD_GetYSize()
+	The width and the height of the screen.
 WM_CreateWindow
 WM_DeleteWindow
 WM_SelectWindow
 WM_DefaultProc
 WM__SendMessage
 WM_SetFocus
-U8TOU32
-void __icache_invalidate_all();
-void __dcache_writeback_all();
-LcdGetDisMode
-void free_irq(unsigned int irq);
-spin_lock_irqsave
-spin_unlock_irqrestore
-void detect_clock();
-udelay
-void serial_putc(const char c);
-serial_puts
-int  serial_getc();
-TaskMediaFunStop
-StartSwTimer
-GetTickCount
-OS_CPU_SR OSCPUSaveSR();
-void      OSCPURestoreSR(OS_CPU_SR cpu_sr);
-OSFlagPost
-OSQCreate
-OSSemDel
-OSSemPend
-OSSemPost
-OSSemCreate
-OSTaskCreate
-OSTaskDel
-OSTimeDly
-OSTimeGet
-U8TOU16
-_tcscmp
-_tcscpy
-wchar_t* __to_unicode_le(char*)
-char* __to_locale_ansi(wchar_t*)
-udc_attached
-g_pGameDecodeBuf
+
+
+
+16 - MEDIA PLAYER AND ACCELEROMETER
+
+Functions of the media player of the firmware, for the modules which decode its files:
+
+av_reg_object
+av_unreg_object
+av_queue_init
+av_queue_flush
+av_queue_abort
+av_queue_end
+av_queue_put
+av_queue_get
+av_resize_packet
+
+Functions for an accelerometer. _sys_judge_event() reads it at one call out of four, and only if the firmware has
+found one when it started:
+
+Read_Acc0
+Memsic_SerialCommInit
+Read_Acc
+Custom_Memsic_test
+Get_X
+Get_Y

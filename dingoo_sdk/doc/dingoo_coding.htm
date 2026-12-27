@@ -6,6 +6,9 @@
 
 <link rel="stylesheet" href="../css/wiki.css">
 <script type="text/javascript" src="../js/stuff.js"></script>
+<style type="text/css">
+.sdknote { border-left: 4px solid #888888; background: #f2f2f2; margin: 1em 0; padding: 0.1em 1em; }
+</style>
 
 
 
@@ -17,6 +20,11 @@
 
 <h1>Coding for the Dingoo A-320</h1>
 
+<div class="sdknote">
+<p><strong>About this copy.</strong> This page was written by Dag &Aring;gren (WAHa.06x36) in 2009 and 2010. Its text is kept here as it was written. The boxes marked <strong>SDK note</strong>, like this one, were added in December 2026 by the maintainers of this SDK: they are not by the author of the page. They come from the code of the official firmware, versions 1.20 and 1.22, and from the SDK itself. Nothing in them was tried on a console.</p>
+<p>The links to the other files of the author's site do not work from this copy. <a href="dingoo_functions.txt">dingoo_functions.txt</a>, in this folder, lists every function that the firmware exports, with what is known of each.</p>
+</div>
+
 <h2>Introduction</h2>
 
 <p>The Dingoo A320 is a Chinese handheld game console, using a form
@@ -24,6 +32,10 @@ factor very much like the GBA Micro, but running on a 360 MHz
 MIPS-derivative processor, JZ4732. It has a 320*240 LCD screen
 and stereo speakers, and internal flash memory and a mini-SD slot
 for storing files and games.</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> The JZ4732 is programmed as a JZ4740: this SDK uses the registers and the manuals of the JZ4740, and its header <code>dingoo/jz4732.h</code> only includes <code>dingoo/jz4740.h</code>. The firmware runs the processor at 336&nbsp;MHz in its menus, at 360&nbsp;MHz in its video player and at 252&nbsp;MHz while it plays music. It doesn't change the frequency when it starts an application. The console has 32&nbsp;MB of memory.</p>
+</div>
 
 <p>This page contains what information I have been able to collect
 about building your own applications for it using the built-in
@@ -52,6 +64,10 @@ apparently supply pre-built executables for Windows and Linux.</p>
 target from scratch. This seems to require disabling quite a few
 modules, but it is doable.</p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> This SDK is built with the toolchain mipsel-4.1.2-nopic, which is GCC&nbsp;4.1.2: <a href="../ReadMe.txt">ReadMe.txt</a> tells how to install it. An application can also be compiled with a newer GCC: see <a href="gcc12.txt">gcc12.txt</a>.</p>
+</div>
+
 <h3>Executable format</h3>
 
 <p>I have yet to delve deeper into the executable format used by &mu;C/OS-II, but apparently it uses simple import and export sections for functions. The import section specifies a jump table and strings naming the functions to import into the jump table. The user application then jumps to entries in the jump table, which the loader fills in at load time, from a static list of imported functions contained in the The Dingoo &mu;C/OS-II kernel.</p>
@@ -62,15 +78,29 @@ modules, but it is doable.</p>
 
 <p>Both use special sections in the ELF file to store the jump tables and function name strings, and special libraries to link with when building to supply these to the linker, but they are not compatible with each other, and you have to pick one or the other to use.</p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> The format is described in <a href="CCDL_APP_Format.txt">CCDL_APP_Format.txt</a>. This SDK makes the .app file with its own tool, <code>tools/elf2app</code>, written in C. Its jump table is <code>src/dingoo/dingoo.S</code>, and the names come from the list <code>tools/elf2app/import</code>.</p>
+<p>Read in the firmware: each entry of the table is at first a jump to itself, and the loader writes a jump to its function over it when it knows the name. It says nothing about a name that it doesn't know: the application then hangs when it calls that entry. The loader reads the code straight to the address written in the file, 0x80A00000 with this SDK, without checking its size and without clearing the variables. It then empties the caches, calls <code>dl_main()</code>, and calls <code>AppMain()</code> with the path of the .app file, in characters of 16 bits.</p>
+</div>
+
 <h3>Exported OS functions</h3>
 
 <p>To use a function exported by the kernel, you need a jump table entry for it, and a C prototype. <a href="../dingoo/libdingoo.a">libdingoo.a</a> provides jump tables for all the exported functions. There is no complete list of function prototypes, however. I have created a header file named <a href="../dingoo/Dingoo.h">Dingoo.h</a> by compiling information from various sources, which supplies some prototypes for the more commonly used functions.</p>
 
 <p>This forum thread also has some more information about the various functions that are available for import from the OS: <a href="http://forum.openhandhelds.org/viewtopic.php?f=35&amp;t=981">http://forum.openhandhelds.org/viewtopic.php?f=35&amp;t=981</a></p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> Firmware 1.20 exports 173 names, and firmware 1.22 one more. <a href="dingoo_functions.txt">dingoo_functions.txt</a> lists them all, and the headers of this SDK which declare them are in <code>include/dingoo</code>.</p>
+</div>
+
 <h3>&mu;C/OS-II</h3>
 
 <p>Some of the exported functions originate in the original &mu;C/OS-II and some are custom functions added by the Dingoo developers. For the &mu;C/OS-II functions (the ones prefixed with <code>OS</code>), the <a href="http://www.ece.ualberta.ca/~cmpe401/docs/uC_Functions.html">&mu;C/OS-II documentation</a> may be of use.</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware: the system has 64 priorities and one task per priority. The application runs in the main task of the firmware, at priority 23, on a stack of 64&nbsp;KB; <code>APP_STACK_SIZE()</code>, in <code>dingoo/entry.h</code>, gives it a larger one. There are 22 tasks, and 40 semaphores, queues and the like, for the whole system, those of the firmware included.</p>
+<p><code>OSTaskCreate()</code> expects the address of the last word of the stack, and starts the task 4 bytes above it: that address must be a multiple of 8 plus 4. <code>os_task_create()</code>, in <code>dingoo/ucos2.h</code>, takes care of it.</p>
+</div>
 
 <h3>Hardware register definitions</h3>
 
@@ -78,11 +108,21 @@ modules, but it is doable.</p>
 
 <p>Processor data sheets that would actually explain what the registers do seem to be very hard to come by, for some reason, but there does actually seem to be a set of them here: <a href="http://www.amebasystems.com/downloads/hardware/datasheets/ben-nanonote/Ingenic-SOC-JZ4720/Jz4740-PM/">http://www.amebasystems.com/downloads/hardware/datasheets/ben-nanonote/Ingenic-SOC-JZ4720/Jz4740-PM/</a></p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> In this SDK the registers are in <code>include/dingoo/jz4740.h</code>, and manuals of the JZ4740 are in the folder <a href="jz4740/">jz4740</a>.</p>
+<p>Read in the firmware: it uses the DMA channels 0 (screen), 1 and 2 (sound), 4 and 5 (internal memory and memory card), and the timers 1 (keys), 3 (beep) and 7 (backlight) of the TCU. The DMA channel 3 and the timers 0, 2, 4, 5 and 6 are free. An interrupt for which the firmware has no handler restarts the console: an application keeps masked the interrupt of whatever it starts by itself.</p>
+</div>
+
 <h3>Housekeeping</h3>
 
 <p>The OS wants to do some event processing of its own while your application runs, but this has to be explicitly invoked. The function <code>sys_judge_event()</code> does this processing. It should be called regularly. It returns some kind of return code that can signal that your application should quit, but I have not found out exactly how this works yet.</p>
 
 <p>Doing this enables the user to shut down the console by holding the power button. If you do not call <code>sys_judge_event()</code>, this functionality will not work, which will annoy the user.</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware: <code>sys_judge_event()</code> takes no argument. It returns -1 when the USB cable has just been plugged, -2 when X has been held for 0.9&nbsp;s, then every 0.1&nbsp;s, and 0 otherwise: an application leaves when the value is negative.</p>
+<p>It is the place where the firmware switches the console off (POWER held for 1.2&nbsp;s, battery empty, or no key for the time set in the menu), shows the warning of a low battery, measures the battery, notices a memory card, and turns the TV output on or off when L and START are held alone. Calling it once per image is enough: the emulators of the maker do so.</p>
+</div>
 
 <h2>Driving the display</h2>
 
@@ -105,6 +145,11 @@ modules, but it is doable.</p>
 finally call <code>lcd_set_frame()</code> to copy the temporary framebuffer to the display.</p>
 
 <p>The problem with these functions is that they do not provide a way to do proper double buffering, as there is only one static buffer that can be written to. Most programs solve this by using further temporary framebuffers and copying them to the one returned by <code>lcd_get_frame()</code>. However, this seems needlessly wasteful. It is possible to do the screen update manually, without relying on the OS.</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware: <code>lcd_get_frame()</code> always returns the same address, 153600 bytes taken with <code>malloc()</code> when the console starts. <code>lcd_set_frame()</code> writes the whole data cache back to memory, which empties it, then starts the DMA and returns. If the transfer before is not over, it first waits for it, keeping the processor. A transfer takes 5 to 10&nbsp;ms: this is computed from the clock of the pixels, not measured. Nothing tells when the screen begins a new picture: an image may be shown torn, whatever the method.</p>
+<p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>.</p>
+</div>
 
 <h3>FIFO</h3>
 
@@ -160,6 +205,11 @@ for(int x=0;x&lt;320;x++)
 
 <p>The advantage of this function is that it takes a pointer to the framebuffer to send to the display. The pointer returned from <code>lcd_get_frame()</code> can be passed in, in which case it will behave almost exactly like <code>lcd_set_frame()</code>, or you can <code>malloc()</code> your own framebuffer (of size <code>320*240*2</code>) to do double buffering. Using <code>lcd_get_frame()</code> for one buffer and allocing a second one is recommended, to save a bit of memory, since the OS-supplied buffer will always be allocated.</p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> Two things differ in the firmware. It first writes the data cache back to memory, with <code>__dcache_writeback_all()</code>: the DMA reads the memory, not the cache, and what has just been drawn may be in the cache only. And its command also asks for an interrupt at the end of the transfer (0x00802380, plus the bit TIE).</p>
+<p><code>lcd_set_frame()</code> only waits for the transfers that it started itself: called while a transfer started by this function is on its way, it cuts it short. The firmware never sends the position of the first pixel to the screen again: the images after a transfer cut short would be shifted.</p>
+</div>
+
 
 
 <h2>Audio output</h2>
@@ -169,6 +219,18 @@ for(int x=0;x&lt;320;x++)
 <p>The kernel provides a set of functions prefixed <code>waveout_</code> to handle audio output. I have not yet investigated these, but the <code>Dingoo.h</code> header provides prototypes and some data structures for them.</p>
 
 <p>(Here again there are duplicate functions prefixed with a single underscore, but these also just call the un-prefixed versions internally, and should be ignored.)</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware:</p>
+<ul>
+<li><code>waveout_open()</code> takes the address of four values: the sampling rate (32 bits), the format (16 bits), the number of channels and the volume, from 0 to 30 (8 bits each). It never fails, and always returns 1. The format is 16: 8 is almost mute.</li>
+<li>Nine sampling rates exist: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000&nbsp;Hz. Any other value is played at 8000&nbsp;Hz, without an error.</li>
+<li><code>waveout_write()</code> fills one of two buffers of 8192 samples per channel, and sleeps while both are full: it sets the pace of a program which calls it once per image. Each buffer filled also empties the data cache.</li>
+<li><code>waveout_can_write()</code> returns 1 when a buffer is free: it is not a number of bytes.</li>
+<li>The first <code>waveout_open()</code> takes 0.3&nbsp;s or more, and <code>waveout_close_at_once()</code> 0.2&nbsp;s: open the output once.</li>
+</ul>
+<p>In this SDK, <code>sml/sound.h</code> mixes sounds, and SDL and SDL_mixer play through these functions.</p>
+</div>
 
 
 <h2>Reading buttons</h2>
@@ -189,6 +251,11 @@ for(int x=0;x&lt;320;x++)
 
 <p>On my hardware, at least, it seems it is not possible to press Y and B at the same time, although most other combinations seem to work.</p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware: these functions only copy what the firmware found when it last read the keys, 20&nbsp;ms after the first key goes down, then every 20&nbsp;ms as long as one is held. The first two values are those of that reading only.</p>
+<p>The keys are on pins of the processor, low while a key is held: PD0 A, PD1 B, PD19 X, PD2 Y, PD6 up, PD27 down, PD5 left, PD18 right, PD14 L, PD15 R, PD17 Select, PC17 Start, PD29 Power. In this SDK, <code>_kbd_read_now()</code> (<code>dingoo/keyboard.h</code>) reads them and returns the same bits, and <code>control_direct()</code> (<code>sml/control.h</code>) makes <code>control_poll()</code> do so.</p>
+</div>
+
 <h2>Timing</h2>
 
 <p>The kernel exports a number of (somewhat redundant) functions useful for timing and waiting:</p>
@@ -207,6 +274,18 @@ for(int x=0;x&lt;320;x++)
 
 <p>Also, I have not investigated which of the TCU timers are actually free for use.</p>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware:</p>
+<ul>
+<li>The timeslices come from the real-time clock of the processor, not from a TCU timer. The figure above is right: 328 periods of a crystal of 32768&nbsp;Hz.</li>
+<li><code>mdelay()</code> and <code>delay_ms()</code> are two loops of the same length, 70000 turns per unit: 1.04&nbsp;ms at 336&nbsp;MHz, and less when the processor runs faster, since nothing adjusts them. <code>udelay()</code> follows the frequency that <code>detect_clock()</code> computed.</li>
+<li>The timer that <code>GetTickCount()</code> adds is the timer 0 of the TCU. The firmware itself never starts it: it counts as the program which loads the firmware left it.</li>
+<li>The timers 0, 2, 4, 5 and 6 of the TCU are free; the timer 1 reads the keys, 3 makes the beep and 7 drives the backlight. The interrupt of a free timer must stay masked: an interrupt without a handler restarts the console.</li>
+<li><code>OSTimeDly()</code> really puts the processor to sleep when no other task has work.</li>
+</ul>
+<p>In this SDK, <code>clock()</code>, <code>gettimeofday()</code>, <code>usleep()</code> and <code>SDL_GetTicks()</code> count with the timer 5, started on the crystal of 12&nbsp;MHz: steps of 21 microseconds, whatever the frequency of the processor. This is still to be confirmed on a console: see <code>_ticks_get()</code> in <code>dingoo/time.h</code>.</p>
+</div>
+
 
 
 <h2>Accessing the filesystem</h2>
@@ -214,6 +293,19 @@ for(int x=0;x&lt;320;x++)
 <p>The Dingoo kernel provides functions for accessing the filesystem on the internal memory and any external mini-SD card. These functions are familiar POSIX-like functions, with some extensions. However, all functions are prefixed with <code>fsys_</code>. So <code>fopen()</code> is actually <code>fsys_fopen()</code>.</p>
 
 <p>Confusingly, the kernel also provides non-prefixed versions of some calls, like <code>fread()</code> and <code>printf()</code>, but these only use the built-in serial port (which is as far as I know not externally accessible at all, unless you solder wires onto the circuit board for it). Avoid these functions.</p>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> Read in the firmware:</p>
+<ul>
+<li>A path is <code>a:\folder\file</code> for the internal memory, and <code>b:\folder\file</code> for the memory card.</li>
+<li>There is no text mode. With <code>+</code>, an existing file is not emptied, even with <code>&quot;w+&quot;</code>. The letter <code>f</code>, for a file opened for reading only, makes the firmware keep the place of each part of the file, so that moving in it is immediate: the firmware opens its own files with <code>&quot;rbf&quot;</code>.</li>
+<li><code>fsys_fopen()</code> returns NULL when the file cannot be opened, and -1 when the memory is short. A path of more than 260 characters, or a mode of 10 characters or more, overwrites the memory of the firmware.</li>
+<li><code>fsys_fseek()</code> returns the new position, not 0.</li>
+<li><code>fsys_flush_cache()</code> takes no argument, and writes on the drives what the firmware keeps in memory for all the open files. <code>fsys_fclose()</code> does so for its file.</li>
+<li><code>printf()</code> of the firmware only writes to the serial port when a variable is set, which the firmware clears when it starts: otherwise it returns at once.</li>
+</ul>
+<p>In this SDK, <code>fopen()</code>, <code>fread()</code>, <code>printf()</code> and the others are functions of its own C library, built on the <code>fsys_</code> functions: they are the ones to use. <code>freopen()</code> sends <code>printf()</code> to a file.</p>
+</div>
 
 
 
@@ -226,6 +318,24 @@ for(int x=0;x&lt;320;x++)
 <li><code>LCD_Color2Index()</code> converts a 24-bit BGR value to a 16-bit RGB value for use on the screen.</li>
 </ul>
 
+<div class="sdknote">
+<p><strong>SDK note.</strong> The second function is named <code>spin_unlock_irqrestore()</code>.</p>
+</div>
+
+<h2>Memory, caches and speed</h2>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> The page has no section about these. Read in the firmware:</p>
+<ul>
+<li>An application of this SDK is loaded at 0x80A00000, and must end below 0x81000000: 6&nbsp;MB for its code, its data and its variables.</li>
+<li><code>malloc()</code> takes its memory from 0x81000000 to 0x82000000: 16&nbsp;MB, shared with the firmware, of which 12.5 to 15&nbsp;MB are thought to be free when an application starts (estimated). The blocks are aligned on 4 bytes only, the firmware reads the table of all the blocks at each call, and <code>realloc()</code> always moves the block.</li>
+<li><code>__dcache_writeback_all()</code> empties the data cache: everything has to be read from memory again afterwards. The firmware calls it at each <code>lcd_set_frame()</code> and at each buffer of sound. For a part of the memory only, see <code>__dcache_writeback_range()</code> and <code>__icache_invalidate_range()</code> in <code>dingoo/cache.h</code>.</li>
+<li><code>jz_pm_pllconvert(hz, 3)</code> is the function with which the firmware changes the frequency of the processor: it accepts 25 to 420&nbsp;MHz, and always gives a third of it to the memory. <code>cpu_clock_set()</code>, in <code>jz4740/cpu.h</code>, also sets the timings of the memory and the clocks of the screen and of the memory card.</li>
+<li>The firmware uses neither the register gp nor the TLB, and it saves the registers of the MXU instructions at each interrupt: an application may use them.</li>
+</ul>
+<p><a href="../../ANALYSE_PERFORMANCES.md">ANALYSE_PERFORMANCES.md</a>, at the root of the repository and in French, tells more in its part 3.17, and lists in its part 10 what is still to be tried on a console.</p>
+</div>
+
 
 <hr />
 
@@ -236,6 +346,8 @@ for(int x=0;x&lt;320;x++)
 <a href="javascript:send_mail()">Dag &Aring;gren/WAHa.06x36</a>
 on Sun 27 Sep 2009,
 and last modified on Mon 15 Feb 2010.</p>
+
+<p class="date">The boxes marked &quot;SDK note&quot; were added to this copy in December 2026 by the maintainers of the SDK.</p>
 
 
 

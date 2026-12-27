@@ -78,7 +78,9 @@ static inline uint32_t waveout_nearest_rate(uint32_t inRate) {
 // - waveout_write() gives the samples to one of the two buffers of the firmware, 8192 samples each at most, and sleeps until
 //   one of them is free: it returns when everything is taken, not when it has been played. waveout_can_write() tells
 //   whether one is free.
-// - waveout_close() waits for the end of the sound, then keeps the processor busy for 0.2 s.
+// - waveout_close() waits for the end of the buffer which is played. The firmware closes the output 6 s later, from an
+//   interrupt, unless waveout_open() is called before; waveout_close_at_once() closes it at once. In both cases the closing
+//   keeps the processor busy for 0.2 s.
 extern void* waveout_open(waveout_args*);
 extern int   waveout_write(waveout_inst*, char* buffer, int count);
 extern int   waveout_close(waveout_inst*);

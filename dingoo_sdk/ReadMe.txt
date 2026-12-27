@@ -134,3 +134,7 @@ To compile all the samples at once type:
 A sample can also be compiled with a newer GCC than the one of the toolchain: doc/gcc12.txt tells what to change in its
 Makefile, and what does not work this way. doc/small-data.txt tells how to make an application reach its small
 variables through the register gp, which is a bit faster.
+
+The doc directory also holds what is known of the console itself: dingoo_functions.txt lists the functions of its
+firmware, with what was read in its code about each of them, and dingoo_coding.htm is an earlier guide to which notes
+were added.
