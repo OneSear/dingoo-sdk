@@ -98,7 +98,7 @@ int main() {
 	check("operator delete(NULL, taille) ne fait rien", last_freed == many);
 
 	check("__cxa_guard_acquire() : objet a construire", __cxa_guard_acquire(&guard) == 1 && *(char*)&guard == 0);
-	OSTaskCreate(waiter, NULL, (OS_STK*)((size_t)&stack[1023] & ~7), 10);
+	OSTaskCreate(waiter, NULL, OS_STK_TOP(stack, 1024), 10);
 	check("pendant la construction, une autre tache attend", answer == -1);
 	__cxa_guard_release(&guard);
 	check("__cxa_guard_release() marque le premier octet", *(char*)&guard != 0);

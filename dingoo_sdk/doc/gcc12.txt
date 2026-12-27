@@ -55,13 +55,14 @@ A newer compiler calls functions that GCC 4.1.2 never calls. The libraries of th
 
 3 - LIMITS
 
-Functions called before main() are lost. The newer compilers store their addresses in the sections .init_array and
-.fini_array, which the script of the linker (lib/dingoo.xn) does not keep. A C function with the attribute "constructor"
-or "destructor" is never called, and nothing warns about it. For the same reason the constructors of the static
-objects of C++ would not be called: until the script keeps these sections, C++ needs the g++ of the official toolchain.
+The newer compilers store the addresses of the functions to call before main() and at the end in the sections
+.init_array and .fini_array, where GCC 4.1.2 uses .ctors and .dtors. The script of the linker (lib/dingoo.xn) keeps
+both: a C function with the attribute "constructor" or "destructor" is called, in the order of its priority, which
+bench/apps/libc_manques tries with the two compilers.
 
-A newer g++ was not tried at all: the bench had none. With g++ 4.1.2, the functions of libstdc++.a listed above are
-tried by "./run.sh cpp_manques", by calling them and through the options -fuse-cxa-atexit and -fthreadsafe-statics.
+A newer g++ was not tried at all: the bench had none. The constructors of the static objects of C++ go through the
+same sections, but nothing has run them yet. With g++ 4.1.2, the functions of libstdc++.a listed above are tried by
+"./run.sh cpp_manques", by calling them and through the options -fuse-cxa-atexit and -fthreadsafe-statics.
 
 For __sync_fetch_and_add() and the like, a newer compiler puts the instructions LL and SC in the application, instead
 of calling a function of libgcc.a as GCC 4.1.2 does. The simulator of the bench runs them. For integers of 64 bits it

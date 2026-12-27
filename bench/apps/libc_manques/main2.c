@@ -34,9 +34,14 @@ static u64 model_multiply(u64 a, u64 b) {
 	return r;
 }
 
-/* Fonction à lancer avant main() */
-static int started;
-static void __attribute__((constructor)) before_main(void) { started = 1; }
+/* Fonctions à lancer avant main(), dans l'ordre de leur priorité puis celles qui n'en ont pas, et une à la fin */
+static int started, order[3];
+static void __attribute__((constructor)) before_main(void) { order[2] = ++started; }
+#if __GNUC__ >= 5 /* GCC 4.1.2 ne connaît pas les priorités */
+static void __attribute__((constructor(300))) before_second(void) { order[1] = ++started; }
+static void __attribute__((constructor(200))) before_first(void) { order[0] = ++started; }
+#endif
+static void __attribute__((destructor)) after_main(void) { out(2, "fonction marquee destructor : appelee a la fin\n"); }
 
 void compiler_calls(void) {
 	union {
@@ -98,9 +103,11 @@ void compiler_calls(void) {
 	ok("entiers de 64 bits : conversions en float et en double, bits a un, zeros au debut et a la fin", bad[3], 0);
 #if __GNUC__ >= 5
 	ok("__builtin_bswap16(), 32() et 64(), __builtin_clrsb() et __builtin_clrsbll()", bad[4], 0);
-	/* GCC 12 range l'adresse de la fonction dans .init_array, que le script dingoo.xn du SDK ne connaît pas. */
-	out(2, started ? "fonction marquee constructor : appelee avant main()\n"
-	               : "fonction marquee constructor : pas appelee, .init_array n'est pas dans dingoo.xn\n");
+#endif
+	/* GCC 12 range l'adresse de ces fonctions dans .init_array et .fini_array, GCC 4.1.2 dans .ctors et .dtors */
+#if __GNUC__ >= 5
+	ok("fonctions marquees constructor : appelees avant main()", started, 3);
+	ok("  celles qui ont une priorite d'abord, la plus petite en premier", order[0] * 100 + order[1] * 10 + order[2], 123);
 #else
 	ok("fonction marquee constructor : appelee avant main()", started, 1);
 #endif

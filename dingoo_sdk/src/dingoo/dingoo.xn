@@ -16,15 +16,21 @@ SECTIONS
         *(.eh_frame*)
         *(.gcc_except_table*)
 
-        /* The number in .ctors.NNNNN and .dtors.NNNNN is 65535 minus the init_priority of the object. */
+        /* The number in .ctors.NNNNN and .dtors.NNNNN is 65535 minus the init_priority of the object. The newer compilers
+           use .init_array and .fini_array instead, where the number is the priority itself: the lowest one comes first
+           before main(), and last at the end. */
         . = ALIGN(8);
         __CTOR_PRIORITY__ = ABSOLUTE(.);
         KEEP(*(SORT(.ctors.*)))
         __CTOR_LIST__ = ABSOLUTE(.);
+        KEEP(*(SORT(.init_array.*)))
         KEEP(*(.ctors))
+        KEEP(*(.init_array))
         __CTOR_END__ = ABSOLUTE(.);
         __DTOR_LIST__ = ABSOLUTE(.);
+        KEEP(*(SORT(.fini_array.*)))
         KEEP(*(.dtors))
+        KEEP(*(.fini_array))
         __DTOR_PRIORITY__ = ABSOLUTE(.);
         KEEP(*(SORT(.dtors.*)))
         __DTOR_END__ = ABSOLUTE(.);
