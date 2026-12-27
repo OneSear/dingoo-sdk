@@ -104,7 +104,7 @@ static int xmgetfinefreq(int fine) {
   /*return 8363;*/
 }
 
-static void convertXMVolume(u8 v, u16 *e, u8 *o) {
+static void convertXMVolume(u8 v, u8 *e, u8 *o) {
 
   switch (v >> 4) {
 
@@ -163,7 +163,7 @@ static void convertXMVolume(u8 v, u16 *e, u8 *o) {
   }
 }
 
-static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8 operand, u16 *e, u8 *o) {
+static void convertXMEffects(MODFILE *mod, int pattern, int pline, u8 effect, u8 operand, u8 *e, u8 *o) {
 
   if ((e == NULL) || (o == NULL))
     return;
@@ -554,17 +554,8 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
     memcpy(xm->instruments[i].name, &xmfile[ofs + 4], 22);
     xm->instruments[i].name[22] = '\0';
 
-    /* Instrument note -> Sample note mapping */
-    for (j = 0; j < 256; j++) {
-
-      xm->instruments[i].note[j] = j;
-    }
-
-    /* Sample number for all notes */
-    for (j = 0; j < 256; j++) {
-
-      xm->instruments[i].samples[j] = NULL;
-    }
+    /* No sample for any note */
+    memset(xm->instruments[i].map, 255, sizeof(xm->instruments[i].map));
 
     if (samplesininstr > 0) {
 
@@ -574,12 +565,13 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
       xm->instruments[i].volumeFade = getu16(&xmfile[ofs + 239]);
 
       /* Sample number for all notes */
+      xm->instruments[i].samples[0] = &xm->samples[sampleOfs];
       for (j = 0; j < 96; j++) {
 
 				u8 dnote = ((j / 12) << 4) | (j % 12);
 
 				if (xmfile[ofs + 33 + j] < samplesininstr)
-	  			xm->instruments[i].samples[dnote] = &xm->samples[(int)(unsigned int)xmfile[ofs + 33 + j] + sampleOfs];
+	  			xm->instruments[i].map[dnote] = xmfile[ofs + 33 + j];
       }
 
       /* Volume envelope */
@@ -675,7 +667,8 @@ int MODFILE_SetXM(u8 *xmfile, int xmlength, MODFILE *xm) {
 				xm->samples[sampleOfs + j].default_volume = 64;
 				xm->samples[sampleOfs + j].middle_c =
 	  			xm->samples[sampleOfs + j].default_middle_c = xmgetfinefreq((int)(s8)xmfile[ofs + 13]);
-        xm->samples[sampleOfs + j].finetune = (s8)xmfile[ofs + 13];
+        xm->samples[sampleOfs + j].finetune =
+          xm->samples[sampleOfs + j].default_finetune = (s8)xmfile[ofs + 13];
 
 				xm->samples[sampleOfs + j].panning = xmfile[ofs + 15] >> 2;
 				xm->samples[sampleOfs + j].default_volume =

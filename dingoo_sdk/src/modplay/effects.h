@@ -66,6 +66,7 @@ enum Effect {
 	EFFECT_S3Mi0, /* Tremor */
 	EFFECT_XM14,	/* Key Off */
 	EFFECT_XMva,	/* Vibrato Speed (volume column) */
+	EFFECT_S3Mu0,	/* Fine Vibrato */
 	
 	/* Insert new effects before this one */
 	EFFECT_NUMEFFECTS

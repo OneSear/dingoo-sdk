@@ -317,8 +317,6 @@ int mix_s16m_to_s32m_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8
 /* Mix s8 mono -> s32 stereo, 16.16bit fixed point */
 int mix_s8m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 mainvol) {
 
-  int rest = nSamples & 7;
-  int left;
   s32 volume;
   u8 lvolume, rvolume;
   s32 panning;
@@ -338,16 +336,7 @@ int mix_s8m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 
   lvolume = (((u32)64 - panning) * volume) >> 6;
   rvolume = (((u32)panning) * volume) >> 6;
 
-  left = mix_voice(dest, 2, nSamples, vinfo, lvolume, rvolume);
-
-  /* The value where the sample ends is only heard in this case */
-  if (!vinfo->playing && rest != 0 && left >= rest) {
-
-    s32 value = ((s8*)vinfo->sampleInfo->sampledata)[vinfo->playpos >> MIXER_SHIFT] << 8;
-    dest += 2 * (nSamples - left);
-    dest[0] += value * lvolume;
-    dest[1] += value * rvolume;
-  }
+  mix_voice(dest, 2, nSamples, vinfo, lvolume, rvolume);
 
   return nSamples;
 }
@@ -355,17 +344,7 @@ int mix_s8m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 
 /* Mix s16 mono -> s32 stereo, 16.16bit fixed point */
 int mix_s16m_to_s32s_1616bit(s32 *dest, int nSamples, MOD_VOICEINFO16 *vinfo, u8 mainvol) {
 
-  s32 volume;
-  u8 lvolume, rvolume;
-
-  volume = ((s32)vinfo->volume * (s32)mainvol * (s32)vinfo->envVolume) >> 12;
-
-  lvolume = (((u32)64-(vinfo->panning >> 2))*volume) >> 6;
-  rvolume = (((u32)(vinfo->panning >> 2))*volume) >> 6;
-
-  mix_voice(dest, 2, nSamples, vinfo, lvolume, rvolume);
-
-  return nSamples;
+  return mix_s8m_to_s32s_1616bit(dest, nSamples, vinfo, mainvol);
 }
 
 void clearbuf_s32(s32 *dest, int channels, int nSamples) {
@@ -445,74 +424,13 @@ void copybuf_s32_to_s16(s16 *dest, s32 *src, int channels, int nSamples) {
   clip_s32_to_s16(dest, src, count);
 }
 
-#define CLIP_S32(a) \
-  if (a < -32768) a = 32768; else if (a > 32767) a = 32767;
-
 void copybuf_s32_to_u16(u16 *dest, s32 *src, int channels, int nSamples) {
 
   int k;
-  int mxamount;
-  int mxrest;
 
-  mxamount = (nSamples * channels) >> 3;
-  mxrest   = (nSamples * channels) & ((1 << 3) - 1);
-
-  for (k = 0; k < mxamount; k++) {
-
-    s32 value;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-  }
-
-  for (k = 0; k < mxrest; k++) {
-
-    s32 value;
-
-    value = (*(src++)) >> 7;
-    CLIP_S32(value);
-    (*(dest++)) = ((u16)(s16)value) ^ 0x8000;
-  }
-
-/*    for (k=0; k<nSamples*channels; k++)
-      {
-        s32 value = src[k]>>7;
-        if (value<-32768)
-          value = -32768;
-        else
-        if (value>32767)
-          value = 32767;
-        dest[k] = ((u16)(s16)value)^0x8000;
-      }*/
+  copybuf_s32_to_s16((s16*)dest, src, channels, nSamples);
+  for (k = 0; k < nSamples * channels; k++)
+    dest[k] ^= 0x8000;
 }
 
 void copybuf_s32_to_s8(s8 *dest, s32 *src, int channels, int nSamples) {

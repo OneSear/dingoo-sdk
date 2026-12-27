@@ -252,7 +252,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
       instrPointer += 4;
 
       /* 30 */
-      memcpy(s3m->instruments[i].name, &s3mfile[instrPointer], 28);
+      memcpy(s3m->samples[i].name, &s3mfile[instrPointer], 27); /* The last byte is 0 */
       instrPointer += 28;
 
       /* 4c */
@@ -264,11 +264,7 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
 
       /* Define a new instrument */
       strcpy(s3m->instruments[i].name, s3m->samples[i].name);
-      for (j = 0; j < 256; j++) {
-
-	s3m->instruments[i].samples[j] = &s3m->samples[i];
-	s3m->instruments[i].note[j] = j;
-      }
+      s3m->instruments[i].samples[0] = &s3m->samples[i];
 
       /* Disable instrument envelopes */
       s3m->instruments[i].envVolume.enabled = FALSE;
@@ -510,6 +506,10 @@ int MODFILE_SetS3M(u8 *s3mfile, int s3mlength, MODFILE *s3m) {
 			  				
 			  			case 'T' - 'A' + 1: /* Set Tempo */
 			  				effect = EFFECT_S3Mt0;
+			  				break;
+			  			
+			  			case 'U' - 'A' + 1: /* Fine Vibrato */
+			  				effect = EFFECT_S3Mu0;
 			  				break;
 			  			
 			  			case 'V' - 'A' + 1: /* Set Global Volume */

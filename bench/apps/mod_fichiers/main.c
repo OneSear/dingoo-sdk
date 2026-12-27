@@ -70,10 +70,22 @@ int main(void) {
 	int i, done;
 
 	modplay_init(&m);
+	before = memory();
 	start = CYC();
 	i = modplay_loadmod("test.mod", &m);
 	cycles = CYC() - start;
 	row("modplay, chargement de test.mod", cycles);
+	for(done = memory() - before, file_size = 0; file_size < m.nSamples; file_size++)
+		done -= m.samples[file_size].sampleInfo.length;
+	row("modplay, octets reserves pour test.mod, sans compter ses sons", done);
+	out(2, "  "), outu(2, m.nPatterns, 0), out(2, " motifs de "), outu(2, m.nChannels - 1, 0), out(2, " voies, ");
+	outu(2, m.nInstruments, 0), out(2, " instruments\n");
+	start = CYC();
+	play(200);
+	row("modplay, 200 ticks de test.mod", CYC() - start);
+	modplay_term(&m);
+	modplay_init(&m);
+	i = modplay_loadmod("test.mod", &m);
 	out(2, "test.mod, meme son qu'avant :");
 	result(i ? play(50) : 0, 2774712736u);
 	modplay_term(&m);

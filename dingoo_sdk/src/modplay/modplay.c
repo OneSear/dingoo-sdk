@@ -248,11 +248,12 @@ void MODFILE_Start(MODFILE *mod) {
 
   mod->cur_master_volume = mod->master_volume;
 
-  mod->tempmixbuf = malloc(MODFILE_BPM2SamplesPerTick(mod, 32) * sizeof(s32) * 2);
+  mod->tempmixbuf = malloc(MODPLAY_MIX_SAMPLES * sizeof(s32) * (mod->mixchannels == 1 ? 1 : 2));
 
   for (i = 0; i < mod->nSamples; i++) {
 
     mod->samples[i].middle_c = mod->samples[i].default_middle_c;
+    mod->samples[i].finetune = mod->samples[i].default_finetune;
   }
 
   for (i = 0; i < MODPLAY_MAX_CHANNELS; i++) {
@@ -351,6 +352,8 @@ void MODFILE_Player(MODFILE *mod) {
     /* MODFILE_SetFormat() may have made the tick shorter */
     if (tick_remain < 0)
       tick_remain = 0;
+    if (tick_remain > MODPLAY_MIX_SAMPLES)
+      tick_remain = MODPLAY_MIX_SAMPLES;
 
     res = MODFILE_Mix(mod, mixflags, &buf8[mix_destbufsize(mixflags) * l], tick_remain <= remain ? tick_remain : remain);
 
@@ -526,7 +529,7 @@ void MODFILE_SetFormat(MODFILE *mod, int freq, int channels, int bits, BOOL mixs
 
     if (mod->tempmixbuf != NULL)
       free(mod->tempmixbuf);
-    mod->tempmixbuf = malloc(MODFILE_BPM2SamplesPerTick(mod,32) * sizeof(s32) * 2);
+    mod->tempmixbuf = malloc(MODPLAY_MIX_SAMPLES * sizeof(s32) * (mod->mixchannels == 1 ? 1 : 2));
     MODFILE_SetBPM(mod, mod->bpm);
   }
 }
@@ -557,7 +560,6 @@ MOD_Instrument *MODFILE_MakeInstrument(void *rawData, int nBytes, int nBits) {
   MOD_Instrument *instr;
   MOD_Sample *smpl;
   int shiftVal = nBits == 16 ? 1 : 0;
-  int i;
 
   if (rawData == NULL || nBytes <= 0 || (nBits != 8 && nBits != 16))
     return NULL;
@@ -575,11 +577,7 @@ MOD_Instrument *MODFILE_MakeInstrument(void *rawData, int nBytes, int nBits) {
   }
   memset(smpl, 0, sizeof(MOD_Sample));
 
-  for (i = 0; i < 256; i++) {
-
-    instr->samples[i] = smpl;
-    instr->note[i] = i;
-  }
+  instr->samples[0] = smpl;
 
   instr->name[0] = '\0';
   instr->volumeFade = 4096;
@@ -631,7 +629,7 @@ void MODFILE_TriggerSFX(MODFILE *mod, MOD_Instrument *instr, int channel, u8 not
   if (sem >= 12)
     return;
 
-  if (instr->samples[note] == NULL)
+  if (MODFILE_GetSample(instr, note) == NULL)
     return;
 
   sfxchan = mod->nChannels + channel;
@@ -639,7 +637,7 @@ void MODFILE_TriggerSFX(MODFILE *mod, MOD_Instrument *instr, int channel, u8 not
   mod->channels[sfxchan].voiceInfo.playpos = 0;
   mod->channels[sfxchan].voiceInfo.forward = TRUE;
   mod->channels[sfxchan].instrument = instr;
-  mod->channels[sfxchan].sample = instr->samples[note];
+  mod->channels[sfxchan].sample = MODFILE_GetSample(instr, note);
   mod->channels[sfxchan].voiceInfo.sampleInfo =
     &mod->channels[sfxchan].sample->sampleInfo;
 
@@ -647,7 +645,7 @@ void MODFILE_TriggerSFX(MODFILE *mod, MOD_Instrument *instr, int channel, u8 not
   dnote += mod->channels[sfxchan].sample->relative_note;
   dnote = ((dnote / 12) << 4) | (dnote % 12);
   MODFILE_SetNote(mod, sfxchan,
-                  mod->channels[sfxchan].instrument->note[dnote],
+                  dnote,
                   mod->channels[sfxchan].sample->middle_c,
                   mod->channels[sfxchan].sample->finetune);
   mod->channels[sfxchan].cur_note = dnote;

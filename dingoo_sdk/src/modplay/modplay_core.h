@@ -17,13 +17,15 @@ extern "C"
 
 #define MODPLAY_MAX_CHANNELS 33
 #define MODPLAY_NUM_COMMANDS 2
+#define MODPLAY_MIX_SAMPLES 512 /* At most, at once */
 
+/* A cell of a pattern. There are thousands of them: only bytes. */
 typedef struct MOD_Note {
 
-  u32 instrument;
-  u8  volume;
-  u8  note;
-  u16 effect[MODPLAY_NUM_COMMANDS];
+  u8 instrument;
+  u8 volume;
+  u8 note;
+  u8 effect[MODPLAY_NUM_COMMANDS];
   u8 operand[MODPLAY_NUM_COMMANDS];
 } MOD_Note;
 
@@ -39,6 +41,7 @@ typedef struct MOD_ChannelEffect {
   u8 volslide_bak;
   /* Portamento */
   u8 porta_bak;
+  u8 portadown_bak;  /* XM: apart from the other one */
   /* Fine portamento */
   u8 fineportaup_bak;
   u8 fineportadown_bak;
@@ -94,6 +97,7 @@ typedef struct MOD_Sample {
   u32 middle_c;
   u32 default_middle_c;
   s8 finetune;
+  s8 default_finetune;
   s8 relative_note;
   u8 panning;
   u8 volume;
@@ -102,8 +106,8 @@ typedef struct MOD_Sample {
 typedef struct MOD_Instrument {
 
   char name[28];
-  MOD_Sample *samples[256];  /* Instrument note -> Sample number mapping */
-  u8  note[256];     /* Instrument note -> Sample note mapping */
+  MOD_Sample *samples[1];  /* The first one, which the others follow in memory. NULL if there is none. */
+  u8  map[128];      /* Note -> number of its sample, 255 if it has none. See MODFILE_GetSample(). */
 
   EnvelopeConfig envPanning;
   EnvelopeConfig envVolume;
@@ -204,7 +208,8 @@ typedef struct MODFILE {
 int MODFILE_Mix(MODFILE *mod, int flags, void *buf, int nSamples);
 u32 MODFILE_EffectHandler(MODFILE *mod);
 u32 MODFILE_Process(MODFILE *mod);
-BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 volume, u16 *commands);
+MOD_Sample *MODFILE_GetSample(MOD_Instrument *instrument, u8 note);
+BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 volume);
 void MODFILE_SetBPM(MODFILE *mod, int bpm);
 int MODFILE_BPM2SamplesPerTick(MODFILE *mod, int bpm);
 char * MODFILE_GetNoteString(u8 note);

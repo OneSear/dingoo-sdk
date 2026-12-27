@@ -23,16 +23,16 @@ static u16 wavetab[4][64] = {
     (u16)-180,(u16)-197,(u16)-212,(u16)-224,(u16)-235,(u16)-244,(u16)-250,(u16)-253,
     (u16)-255,(u16)-253,(u16)-250,(u16)-244,(u16)-235,(u16)-224,(u16)-212,(u16)-197,
     (u16)-180,(u16)-161,(u16)-141,(u16)-120,(u16)-97, (u16)-74, (u16)-49, (u16)-24
-  }, { /* Ramp down */
+  }, { /* Ramp down: of the pitch, as the period goes up */
 
-    (u16)255, (u16)247, (u16)239, (u16)231, (u16)223, (u16)215, (u16)207, (u16)199,
-    (u16)191, (u16)183, (u16)175, (u16)167, (u16)159, (u16)151, (u16)143, (u16)135,
-    (u16)127, (u16)119, (u16)111, (u16)103, (u16)95,  (u16)87,  (u16)79,  (u16)71,
-    (u16)63,  (u16)55,  (u16)47,  (u16)39,  (u16)31,  (u16)23,  (u16)15,  (u16)7,
-    (u16)-1,  (u16)-9,  (u16)-17, (u16)-25, (u16)-33, (u16)-41, (u16)-49, (u16)-57,
-    (u16)-65, (u16)-73, (u16)-81, (u16)-89, (u16)-97, (u16)-105,(u16)-113,(u16)-121,
-    (u16)-129,(u16)-137,(u16)-145,(u16)-153,(u16)-161,(u16)-169,(u16)-177,(u16)-185,
-    (u16)-193,(u16)-201,(u16)-209,(u16)-217,(u16)-225,(u16)-233,(u16)-241,(u16)-249
+    (u16)0,    (u16)8,    (u16)16,   (u16)24,   (u16)32,   (u16)40,   (u16)48,   (u16)56,
+    (u16)64,   (u16)72,   (u16)80,   (u16)88,   (u16)96,   (u16)104,  (u16)112,  (u16)120,
+    (u16)128,  (u16)136,  (u16)144,  (u16)152,  (u16)160,  (u16)168,  (u16)176,  (u16)184,
+    (u16)192,  (u16)200,  (u16)208,  (u16)216,  (u16)224,  (u16)232,  (u16)240,  (u16)248,
+    (u16)-255, (u16)-247, (u16)-239, (u16)-231, (u16)-223, (u16)-215, (u16)-207, (u16)-199,
+    (u16)-191, (u16)-183, (u16)-175, (u16)-167, (u16)-159, (u16)-151, (u16)-143, (u16)-135,
+    (u16)-127, (u16)-119, (u16)-111, (u16)-103, (u16)-95,  (u16)-87,  (u16)-79,  (u16)-71,
+    (u16)-63,  (u16)-55,  (u16)-47,  (u16)-39,  (u16)-31,  (u16)-23,  (u16)-15,  (u16)-7
   }, { /* Square wave */
 
     (u16)255, (u16)255, (u16)255, (u16)255, (u16)255, (u16)255, (u16)255, (u16)255,
@@ -138,7 +138,7 @@ static int effect_ST00_Process(MODFILE *mod, int channel, int ecol) {
   if (mod->channels[channel].effects[ecol].arpeggio_count == 0) {
 
     MODFILE_SetNote(mod, channel,
-                    mod->channels[channel].instrument->note[(octave << 4) | semitone],
+                    (octave << 4) | semitone,
                     mod->channels[channel].sample->middle_c,
                     mod->channels[channel].sample->finetune);
   } else if (mod->channels[channel].effects[ecol].arpeggio_count == 1) {
@@ -150,7 +150,7 @@ static int effect_ST00_Process(MODFILE *mod, int channel, int ecol) {
       octave = (octave + 1) & 0x0f;
     }
     MODFILE_SetNote(mod, channel,
-                    mod->channels[channel].instrument->note[(octave << 4) | semitone],
+                    (octave << 4) | semitone,
                     mod->channels[channel].sample->middle_c,
                     mod->channels[channel].sample->finetune);
   } else if (mod->channels[channel].effects[ecol].arpeggio_count == 2) {
@@ -162,7 +162,7 @@ static int effect_ST00_Process(MODFILE *mod, int channel, int ecol) {
       octave = (octave + 1) & 0x0f;
     }
     MODFILE_SetNote(mod, channel,
-                    mod->channels[channel].instrument->note[(octave << 4) | semitone],
+                    (octave << 4) | semitone,
                     mod->channels[channel].sample->middle_c,
                     mod->channels[channel].sample->finetune);
   }
@@ -187,7 +187,7 @@ static int effect_ST00_Stop(MODFILE *mod, int channel, int ecol) {
  	dnote = ((dnote / 12) << 4) | (dnote % 12);
 
   MODFILE_SetNote(mod, channel,
-                  mod->channels[channel].instrument->note[dnote],
+                  dnote,
                   mod->channels[channel].sample->middle_c,
                   mod->channels[channel].sample->finetune);
 	
@@ -288,6 +288,22 @@ static int effect_ST30_Stop(MODFILE *mod, int channel, int ecol) {
 
 
 
+/* Moves the period by 'scale' 128ths of the wave */
+static void doVibrato(MODFILE *mod, int channel, int scale) {
+
+	MOD_ChannelEffect *effect = &mod->channels[channel].effects[0];
+
+	if (mod->speedcounter != 0) {
+
+		s32 value = (s16)wavetab[effect->vibrato_wave & 3][effect->vibrato_sintabpos];
+
+		MODFILE_SetPeriodOfs(mod, channel, value * scale * effect->vibrato_depth / 128);
+
+		effect->vibrato_sintabpos += effect->vibrato_freq;
+		effect->vibrato_sintabpos &= 63;
+	}
+}
+
 /**** EFFECT_ST40 - Vibrato */
 static int effect_ST40_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
 
@@ -308,22 +324,8 @@ static int effect_ST40_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 }
 
 static int effect_ST40_Process(MODFILE *mod, int channel, int ecol) {
-	
-  if (mod->speedcounter != 0) {
-	  
-	  s32 wavetabval = (s32)(s16)
-	  									wavetab[mod->channels[channel].effects[0].vibrato_wave & 3]
-	  												 [mod->channels[channel].effects[0].vibrato_sintabpos];
 
-		s32 periodofs = ((s32)(wavetabval * 4 *
-    	(s32)(s16)mod->channels[channel].effects[0].vibrato_depth)) >> 7;
-			
-		MODFILE_SetPeriodOfs(mod, channel, periodofs);
-
-    mod->channels[channel].effects[0].vibrato_sintabpos += mod->channels[channel].effects[0].vibrato_freq;
-    mod->channels[channel].effects[0].vibrato_sintabpos &= 63;
-  }
-
+	doVibrato(mod, channel, 4);
 	return 0;
 }
 
@@ -444,31 +446,28 @@ static int effect_ST70_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 	return 0;
 }
 
+/* Moves the volume by 'scale' 128ths of the wave */
+static void doTremolo(MODFILE *mod, int channel, int ecol, int scale) {
+
+	MOD_ChannelEffect *effect = &mod->channels[channel].effects[ecol];
+	int volume = (s16)wavetab[effect->tremolo_wave & 3][effect->tremolo_sintabpos];
+
+	if (mod->speedcounter == 0)
+		effect->tremolo_base = mod->channels[channel].voiceInfo.volume;
+
+	volume = effect->tremolo_base + volume * scale * effect->tremolo_depth / 128;
+	mod->channels[channel].voiceInfo.volume = volume < 0 ? 0 : volume > 64 ? 64 : volume;
+
+	if (mod->speedcounter != 0) {
+
+		effect->tremolo_sintabpos += effect->tremolo_freq;
+		effect->tremolo_sintabpos &= 63;
+	}
+}
+
 static int effect_ST70_Process(MODFILE *mod, int channel, int ecol) {
 
-  u16 v;
-  s16 delta = wavetab[mod->channels[channel].effects[ecol].tremolo_wave & 3][mod->channels[channel].effects[ecol].tremolo_sintabpos];
-  delta *= mod->channels[channel].effects[ecol].tremolo_depth;
-  delta >>= 6;
-
-  if (mod->speedcounter == 0)
-  	mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
-
-  v = mod->channels[channel].effects[ecol].tremolo_base + delta;
-
-  if (v > 64)
-    v = 64;
-  if (v & 0xff80)
-    v = 0;
-
-  mod->channels[channel].voiceInfo.volume = v;
-	
-  if (mod->speedcounter != 0) {
-
-  	mod->channels[channel].effects[ecol].tremolo_sintabpos += mod->channels[channel].effects[ecol].tremolo_freq;
-  	mod->channels[channel].effects[ecol].tremolo_sintabpos &= 63;
-  }
-
+	doTremolo(mod, channel, ecol, 2);
 	return 0;
 }
 
@@ -682,12 +681,16 @@ static int effect_STe5_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 	MOD_Sample *sample = mod->channels[channel].sample;
 
 	/* The sample of the note of this line, which starts after the effects */
-	if (note->instrument - 1 < (u32)mod->nInstruments && note->note < 254)
-		sample = mod->instruments[note->instrument - 1].samples[note->note];
+	if (note->instrument != 0 && note->instrument <= mod->nInstruments && note->note < 254)
+		sample = MODFILE_GetSample(&mod->instruments[note->instrument - 1], note->note);
 
-	if (sample)
-		sample->middle_c =
-			mod_finetunes[mod->channels[channel].effects[ecol].cur_operand & 0x0f];
+	if (sample) {
+
+		u8 operand = mod->channels[channel].effects[ecol].cur_operand & 0x0f;
+
+		sample->middle_c = mod_finetunes[operand];
+		sample->finetune = (operand << 4) - 128;
+	}
 
 	return 0;
 }
@@ -699,9 +702,13 @@ static int effect_STe5_Process(MODFILE *mod, int channel, int ecol) {
 
 static int effect_STe5_Stop(MODFILE *mod, int channel, int ecol) {
 	
-	if (mod->channels[channel].sample)	
-		mod->channels[channel].sample->middle_c =
-			mod->channels[channel].sample->default_middle_c;
+	MOD_Sample *sample = mod->channels[channel].sample;
+
+	if (sample) {
+
+		sample->middle_c = sample->default_middle_c;
+		sample->finetune = sample->default_finetune;
+	}
 
 	return 0;
 }
@@ -903,8 +910,12 @@ static int effect_STed_Process(MODFILE *mod, int channel, int ecol) {
 	
 	MOD_Note *note = mod->channels[channel].effects[ecol].notedelay_note;
 	
-	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
-		MODFILE_TriggerNote(mod, channel, note->note, note->instrument, note->volume, note->effect);
+	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand) {
+
+		MODFILE_TriggerNote(mod, channel, note->note, note->instrument, note->volume);
+		if (note->volume <= 64) /* Also without a note */
+			mod->channels[channel].voiceInfo.volume = note->volume;
+	}
 
 	return 0;
 }
@@ -1049,9 +1060,9 @@ static int effect_XM02_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note
 
 	if (note->operand[ecol] == 0)
 		mod->channels[channel].effects[ecol].cur_operand =
-			mod->channels[channel].effects[ecol].porta_bak;
+			mod->channels[channel].effects[ecol].portadown_bak;
 	else
-		mod->channels[channel].effects[ecol].porta_bak = note->operand[ecol];
+		mod->channels[channel].effects[ecol].portadown_bak = note->operand[ecol];
 
 	return 0;
 }
@@ -1118,18 +1129,18 @@ static int effect_XM11_Process(MODFILE *mod, int channel, int ecol) {
 
   	u8 operand = mod->channels[channel].effects[ecol].cur_operand;
 
-    if (operand & 0x0f) {
-
-    	if ((operand & 0x0f) > mod->cur_master_volume)
-      	mod->cur_master_volume = 0;
-      else
-      	mod->cur_master_volume -= operand & 0x0f;
-    } else {
+    if (operand & 0xf0) { /* Up */
 
       if ((operand >> 4) + mod->cur_master_volume > 64)
       	mod->cur_master_volume = 64;
       else
       	mod->cur_master_volume += operand >> 4;
+    } else { /* Down */
+
+    	if (operand > mod->cur_master_volume)
+      	mod->cur_master_volume = 0;
+      else
+      	mod->cur_master_volume -= operand;
     }
   }
 
@@ -1148,7 +1159,7 @@ static int effect_XM11_Stop(MODFILE *mod, int channel, int ecol) {
 static int effect_XM14_Process(MODFILE *mod, int channel, int ecol) {
 
 	if (mod->speedcounter == mod->channels[channel].effects[ecol].cur_operand)
-		MODFILE_TriggerNote(mod, channel, 0xfe, 0, 0xff, 0);
+		MODFILE_TriggerNote(mod, channel, 0xfe, 0, 0xff);
 
 	return 0;
 }
@@ -1606,55 +1617,20 @@ static int effect_S3Mq0_Stop(MODFILE *mod, int channel, int ecol) {
 
 
 
-/**** EFFECT_S3Mr0 - Tremolo */
-static int effect_S3Mr0_Start(MODFILE *mod, int channel, int ecol, MOD_Note *note) {
-
-	u8 operand;
-
-	if (note->operand[ecol] == 0)
-		mod->channels[channel].effects[ecol].cur_operand =
-			mod->channels[channel].effects[ecol].tremolo_bak;
-	else
-		mod->channels[channel].effects[ecol].tremolo_bak = note->operand[ecol];
-
-	operand = mod->channels[channel].effects[ecol].cur_operand;
-	
-  if (operand & 0x0f)
-  	mod->channels[channel].effects[ecol].tremolo_depth = operand & 0x0f;
-  if (operand & 0xf0)
-  	mod->channels[channel].effects[ecol].tremolo_freq = (operand >> 4) & 0x0f;
-
-	return 0;
-}
-
+/**** EFFECT_S3Mr0 - Tremolo, half as deep as the other one */
 static int effect_S3Mr0_Process(MODFILE *mod, int channel, int ecol) {
 
-  u16 v;
-  s16 delta = wavetab[mod->channels[channel].effects[ecol].tremolo_wave & 3][mod->channels[channel].effects[ecol].tremolo_sintabpos];
-  delta *= mod->channels[channel].effects[ecol].tremolo_depth;
-  delta >>= 7;
-
-  if (mod->speedcounter == 0)
-  	mod->channels[channel].effects[ecol].tremolo_base = mod->channels[channel].voiceInfo.volume;
-
-  v = mod->channels[channel].effects[ecol].tremolo_base + delta;
-
-  if (v > 64)
-    v = 64;
-  if (v & 0xff80)
-    v = 0;
-
-  mod->channels[channel].voiceInfo.volume = v;
-	
- 	mod->channels[channel].effects[ecol].tremolo_sintabpos += mod->channels[channel].effects[ecol].tremolo_freq;
- 	mod->channels[channel].effects[ecol].tremolo_sintabpos &= 63;
-
+	doTremolo(mod, channel, ecol, 1);
 	return 0;
 }
 
-static int effect_S3Mr0_Stop(MODFILE *mod, int channel, int ecol) {
-	
-	mod->channels[channel].voiceInfo.volume = mod->channels[channel].effects[ecol].tremolo_base;
+
+
+
+/**** EFFECT_S3Mu0 - Fine Vibrato */
+static int effect_S3Mu0_Process(MODFILE *mod, int channel, int ecol) {
+
+	doVibrato(mod, channel, 1);
 	return 0;
 }
 
@@ -1747,12 +1723,13 @@ const MODPLAY_EffectHandler MODPLAY_EffectHandlers[] = {
 	{ effect_S3Mk0_Start, effect_S3Mk0_Process, effect_S3Mk0_Stop },	/* EFFECT_S3Mk0 */
 	{ effect_S3Ml0_Start, effect_S3Ml0_Process, effect_S3Ml0_Stop },	/* EFFECT_S3Ml0 */
 	{ effect_S3Mq0_Start, effect_S3Mq0_Process, effect_S3Mq0_Stop },	/* EFFECT_S3Mq0 */
-	{ effect_S3Mr0_Start, effect_S3Mr0_Process, effect_S3Mr0_Stop },	/* EFFECT_S3Mr0 */
+	{ effect_ST70_Start,  effect_S3Mr0_Process, effect_ST70_Stop  },	/* EFFECT_S3Mr0 */
 	{ effect_S3Mt0_Start, effect_S3Mt0_Process, effect_S3Mt0_Stop },	/* EFFECT_S3Mt0 */
 
 	{ effect_S3Mi0_Start, effect_S3Mi0_Process, effect_S3Mi0_Stop },	/* EFFECT_S3Mi0 */
 	{ NULL,               effect_XM14_Process,  NULL              },	/* EFFECT_XM14 */
 	{ effect_XMva_Start,  NULL,                 NULL              },	/* EFFECT_XMva */
+	{ effect_ST40_Start,  effect_S3Mu0_Process, effect_ST40_Stop  },	/* EFFECT_S3Mu0 */
 
 	{ NULL, NULL, NULL }
 };

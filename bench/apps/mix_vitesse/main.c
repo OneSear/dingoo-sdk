@@ -1,4 +1,5 @@
-/* Durée des mélanges de modplay, dont le son est comparé à l'empreinte de celui des boucles simples d'origine, et des conversions
+/* Durée des mélanges de modplay, dont le son est comparé à l'empreinte de celui des boucles simples d'origine (sauf, en stéréo
+ * et sur 8 bits, la valeur qui suivait la fin d'un son et qu'elles faisaient parfois entendre), et des conversions
  * de SDL_ConvertAudio() que demandent les sons chargés par SDL_mixer, comparées à un modèle. */
 #define u8  bench_u8 /* modplay a ses propres types, de même nom */
 #define u16 bench_u16
@@ -94,9 +95,9 @@ static void conversion(const char* name, int format, int channels, int times) {
 
 int main(int argc, char** argv) {
 	song("modplay, 4 voies, 1 seconde a 22 kHz mono", 4, 8, 22050, 1, 0x9774db3d);
-	song("modplay, 4 voies, 1 seconde a 44,1 kHz stereo", 4, 8, 44100, 2, 0xa021c9e0);
+	song("modplay, 4 voies, 1 seconde a 44,1 kHz stereo", 4, 8, 44100, 2, 0xbcafd9cd);
 	song("modplay, 16 voies, 1 seconde a 22 kHz mono", 16, 8, 22050, 1, 0xa39960ce);
-	song("modplay, 16 voies, 1 seconde a 44,1 kHz stereo", 16, 8, 44100, 2, 0x2ffdb0bf);
+	song("modplay, 16 voies, 1 seconde a 44,1 kHz stereo", 16, 8, 44100, 2, 0x90bb5e6b);
 	song("modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono", 16, 16, 22050, 1, 0x8811e316);
 	song("modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo", 16, 16, 44100, 2, 0xdc5054a0);
 	conversion("1500 echantillons de 16 bits, mono vers stereo", AUDIO_S16SYS, 1, 1);

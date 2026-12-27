@@ -199,7 +199,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 
   for (i = 0; i < mod->nInstruments; i++) {
 
-    int temp, j;
+    int temp;
 
     /* Name */
     memcpy(mod->samples[i].name, &modfile[ofs], 22);
@@ -240,11 +240,7 @@ int MODFILE_SetMOD(u8 *modfile, int modlength, MODFILE *mod) {
 
     /* Define a new instrument */
     strcpy(mod->instruments[i].name, mod->samples[i].name);
-    for (j = 0; j < 256; j++) {
-
-      mod->instruments[i].samples[j] = &mod->samples[i];
-      mod->instruments[i].note[j] = j;
-    }
+    mod->instruments[i].samples[0] = &mod->samples[i];
 
     /* Disable instrument envelopes */
     mod->instruments[i].envPanning.enabled = FALSE;

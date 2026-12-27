@@ -6,6 +6,7 @@
 #ifndef MOD_ESSAI_H
 #define MOD_ESSAI_H
 #include "bench.h"
+#include "memoire.h"
 
 enum { MOD, S3M, XM };
 #define PATTERNS 4
@@ -222,14 +223,4 @@ static void module(int format, const char* text) {
 	orders = 0, order_count = 0;
 }
 
-/* Mémoire demandée à malloc() et pas encore rendue, d'après l'en-tête que le mini-firmware met devant chaque bloc, sans les tables
- * de 1028 octets où le SDK note l'adresse des blocs */
-static inline u32 memory(void) {
-	const u32* p = (const u32*)0x81000000;
-	u32 total = 0;
-	for(; p[1] == 0x600DB10Cu || p[1] == 0xF4EEB10Cu; p += (p[0] + 71 & ~31u) / 4)
-		if(p[1] == 0x600DB10Cu && p[0] != 1028)
-			total += p[0];
-	return total;
-}
 #endif

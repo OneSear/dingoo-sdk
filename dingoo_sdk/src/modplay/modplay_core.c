@@ -398,8 +398,16 @@ void MODFILE_AddVolume(MODFILE *mod, int channel, u8 add) {
     mod->channels[channel].voiceInfo.volume += add;
 }
 
+/* Sample that an instrument plays for a note, NULL if it has none */
+MOD_Sample *MODFILE_GetSample(MOD_Instrument *instrument, u8 note) {
+
+  int number = instrument->map[note & 127];
+
+  return instrument->samples[0] != NULL && number != 255 ? instrument->samples[0] + number : NULL;
+}
+
 /* TODO: Rewrite(!) - Sieht aus wie hingekotzt... */
-BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 volume, u16 *commands) {
+BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 volume) {
 
   BOOL ret = FALSE;
   BOOL effect_07h = FALSE,
@@ -415,7 +423,7 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
   if (instrument > 0) {
 	  
 	  /* Without a note, the volume and the panning are those of the last one */
-	  sample = mod->instruments[instrument - 1].samples[note < 254 ? note : mod->channels[channel].last_note];
+	  sample = MODFILE_GetSample(&mod->instruments[instrument - 1], note < 254 ? note : mod->channels[channel].last_note);
 	  if (!sample) {
 		  
 	  	if (note != 0xfe)
@@ -439,7 +447,7 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
 
 			mod->channels[channel].last_instrument = instrument;
       mod->channels[channel].instrument = &mod->instruments[instrument - 1];
-      mod->channels[channel].sample = mod->instruments[instrument - 1].samples[note];
+      mod->channels[channel].sample = sample;
       mod->channels[channel].voiceInfo.sampleInfo =
         &mod->channels[channel].sample->sampleInfo;
 
@@ -463,7 +471,7 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
     mod->channels[channel].last_note = note;
     dnote = ((note >> 4) * 12) + (note & 0x0f);
     if (mod->channels[channel].last_instrument != 0)
-    	mod->channels[channel].sample = mod->instruments[mod->channels[channel].last_instrument - 1].samples[note];
+    	mod->channels[channel].sample = MODFILE_GetSample(&mod->instruments[mod->channels[channel].last_instrument - 1], note);
 
     if (mod->channels[channel].sample &&
     		mod->channels[channel].instrument) {
@@ -476,7 +484,7 @@ BOOL MODFILE_TriggerNote(MODFILE *mod, int channel, u8 note, u8 instrument, u8 v
     	mod->channels[channel].voiceInfo.forward = TRUE;
 
     	MODFILE_SetNote(mod, channel,
-                    	mod->channels[channel].instrument->note[dnote],
+                    	dnote,
                     	mod->channels[channel].sample->middle_c,
                     	mod->channels[channel].sample->finetune);
     	mod->channels[channel].cur_note = dnote;
@@ -548,7 +556,7 @@ u32 MODFILE_Process(MODFILE *mod) {
       int c;
       MOD_Note *patternData = MODFILE_GetCurPatternData(mod, mod->pattern_line, i);
       u8 note = patternData->note;
-      u32 instrument = patternData->instrument;
+      u8 instrument = patternData->instrument;
       u8 volume = patternData->volume;
 
       BOOL doTrigger = TRUE;
@@ -589,9 +597,6 @@ u32 MODFILE_Process(MODFILE *mod) {
         mod->channels[i].effects[c].cur_effect = command;
         mod->channels[i].effects[c].cur_operand = operand;
         mod->channels[i].effects[c].last_effect = command;
-        
-        if (volume <= 64)
-        	mod->channels[i].voiceInfo.volume = volume;
 
         /* Start the next effect */
 				if (command < EFFECT_NUMEFFECTS) {
@@ -630,7 +635,7 @@ u32 MODFILE_Process(MODFILE *mod) {
 	      u8 panning = mod->channels[i].voiceInfo.panning;
 	      u8 vol = mod->channels[i].voiceInfo.volume;
 	        
-      	if (MODFILE_TriggerNote(mod, i, note, instrument, volume, patternData->effect)) {
+      	if (MODFILE_TriggerNote(mod, i, note, instrument, volume)) {
 
         	retval |= 1 << i;
       	}
@@ -659,7 +664,7 @@ u32 MODFILE_Process(MODFILE *mod) {
      		}
     	}
 
-		  if (volume <= 64) {
+		  if (doTrigger && volume <= 64) { /* Else, with the late note */
 
 		    mod->channels[i].voiceInfo.volume = volume;
   		}
