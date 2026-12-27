@@ -60,6 +60,56 @@ static void sign(void) {
 			made[p + 22 + i] = sum >> 8 * i;
 	}
 }
+/* Un fichier muet de deux paquets, dont la courbe a 8 points par partie (63 au plus en tout) */
+static u32 bits, page_no;
+static void put(u32 v, int n) {
+	for(; n--; v >>= 1, bits++) {
+		if(!(bits & 7))
+			made[bits >> 3] = 0;
+		made[bits >> 3] |= (v & 1) << (bits & 7);
+	}
+}
+static void begin(int type) { /* place pour l'en-tête d'une page de moins de 510 octets */
+	bits = (made_size + 27 + 2) * 8;
+	if(type)
+		put(type, 8), put(0x62726f76, 32), put(0x7369, 16); /* « vorbis » */
+}
+static void end(int flags, u32 position) {
+	u8* p = made + made_size;
+	u32 n = (bits + 7) / 8 - made_size - 29;
+	memset(p, 0, 27);
+	memcpy(p, "OggS", 4);
+	p[5] = flags;
+	p[6] = position;
+	p[18] = page_no++;
+	p[26] = 2;
+	p[27] = n < 255 ? n : 255;
+	p[28] = n - p[27];
+	if(n < 255) { /* un seul nombre pour la taille */
+		p[26] = 1;
+		memmove(p + 28, p + 29, n);
+		n--;
+	}
+	made_size += 29 + n;
+}
+static void silent(u32 parts) {
+	u32 i;
+	made_size = page_no = 0;
+	begin(1), put(0, 32), put(1, 8), put(22050, 32), put(0, 32), put(0, 32), put(0, 32), put(0x88, 8), put(1, 1), end(2, 0);
+	begin(3), put(0, 32), put(0, 32), put(1, 1), end(0, 0);
+	begin(5), put(0, 8), put(0x564342, 24), put(1, 16), put(2, 24), put(0, 2), put(0, 10), put(0, 4); /* un dictionnaire de deux mots */
+	put(0, 6), put(0, 16), put(0, 6), put(1, 16), put(parts, 5);
+	for(i = 0; i < parts; i++)
+		put(0, 4);
+	put(7, 3), put(0, 2), put(0, 8), put(0, 2), put(9, 4);
+	for(i = 0; i < parts * 8; i++)
+		put(i + 1, 9);
+	put(0, 6), put(0, 16), put(0, 24), put(0, 24), put(0, 24), put(0, 6), put(0, 8), put(0, 4); /* aucun reste */
+	put(0, 6), put(0, 16), put(0, 4), put(0, 24), put(0, 6), put(0, 33), put(0, 8), put(1, 1), end(0, 0);
+	begin(0), put(0, 8), end(0, 0);
+	begin(0), put(0, 8), end(4, 128);
+	sign();
+}
 static void result(const char* name, u32 got, u32 want) {
 	out(2, name);
 	if(got == want)
@@ -152,6 +202,7 @@ int main(void) {
 	sign();
 	start(&vf);
 	result("Fichier d'une duree nulle : ov_pcm_seek() reussit", ov_pcm_seek(&vf, 0), 0);
+	result("Fichier d'une duree nulle : pas de debit", ov_bitrate(&vf, -1), OV_FALSE);
 	ov_clear(&vf);
 
 	/* Au hasard, avec des sommes de contrôle justes */
@@ -192,5 +243,20 @@ int main(void) {
 		ov_clear(&vf);
 	}
 	result("En-tetes changes au hasard : ouverts ou refuses, sans planter", opened > 5 && opened < 35, 1);
+
+	/* Trop de points dans une courbe : écritures dans la mémoire des autres avant la correction */
+	silent(7);
+	i = start(&vf);
+	result("Courbe de 56 points : lue", i == 0 && play(&vf) == 64, 1); /* une seule voie */
+	if(!i)
+		ov_clear(&vf);
+	for(k = 8, i = 0; k < 32; k++) {
+		silent(k);
+		if(start(&vf) == OV_EBADHEADER)
+			i++;
+		else
+			ov_clear(&vf);
+	}
+	result("Courbes de 64 a 248 points : refusees", i, 24);
 	return 0;
 }

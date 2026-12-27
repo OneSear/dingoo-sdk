@@ -1089,6 +1089,7 @@ long ov_bitrate(OggVorbis_File *vf,int i){
   if(vf->ready_state<OPENED)return(OV_EINVAL);
   if(i>=vf->links)return(OV_EINVAL);
   if(!vf->seekable && i!=0)return(ov_bitrate(vf,0));
+  if(vf->seekable && ov_time_total(vf,i)<=0)return(OV_FALSE);
   if(i<0){
     ogg_int64_t bits=0;
     int i;
@@ -1130,7 +1131,7 @@ long ov_bitrate_instant(OggVorbis_File *vf){
   long ret;
   if(vf->ready_state<OPENED)return(OV_EINVAL);
   if(vf->samptrack==0)return(OV_FALSE);
-  ret=vf->bittrack/vf->samptrack*vf->vi[link].rate;
+  ret=vf->bittrack*vf->vi[link].rate/vf->samptrack;
   vf->bittrack=0;
   vf->samptrack=0;
   return(ret);
@@ -1406,7 +1407,8 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
   }
 
   /* search within the logical bitstream for the page with the highest
-     pcm_pos preceeding (or equal to) pos.  There is a danger here;
+     pcm_pos preceeding pos.  A position on the first page has none: that
+     case is handled separately below.  There is a danger here;
      missing pages or incorrect frame number information in the
      bitstream could make our task impossible.  Account for that (it
      would be an error condition) */
@@ -1414,23 +1416,24 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
   /* new search algorithm by HB (Nicholas Vinen) */
   {
     ogg_int64_t end=vf->offsets[link+1];
-    ogg_int64_t begin=vf->offsets[link];
+    ogg_int64_t begin=vf->dataoffsets[link];
     ogg_int64_t begintime = vf->pcmlengths[link*2];
     ogg_int64_t endtime = vf->pcmlengths[link*2+1]+begintime;
     ogg_int64_t target=pos-total+begintime;
-    ogg_int64_t best=begin;
+    ogg_int64_t best=-1;
     
     while(begin<end){
-      ogg_int64_t bisect;
+      ogg_int64_t bisect; /* never before begin */
       
       if(end-begin<CHUNKSIZE || endtime==begintime){
 	bisect=begin;
       }else{
-	/* take a (pretty decent) guess. */
+	/* take a (pretty decent) guess.  The page that we want ends before
+	   the target, and most pages have a little more than 4 kB */
 	bisect=begin + 
-	  (target-begintime)*(end-begin)/(endtime-begintime) - CHUNKSIZE;
-	if(bisect<=begin)
-	  bisect=begin+1;
+	  (target-begintime)*(end-begin)/(endtime-begintime) - 8*CHUNKSIZE;
+	if(bisect<begin)
+	  bisect=begin;
       }
       
       _seek_helper(vf,bisect);
@@ -1439,32 +1442,32 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
 	result=_get_next_page(vf,&og,end-vf->offset);
 	if(result==OV_EREAD) goto seek_error;
 	if(result<0){
-	  if(bisect<=begin+1)
+	  if(bisect==begin)
 	    end=begin; /* found it */
 	  else{
-	    if(bisect==0) goto seek_error;
 	    bisect-=CHUNKSIZE;
-	    if(bisect<=begin)bisect=begin+1;
+	    if(bisect<begin)bisect=begin;
 	    _seek_helper(vf,bisect);
 	  }
 	}else{
 	  ogg_int64_t granulepos=ogg_page_granulepos(&og);
-	  if(granulepos==-1)continue;
+	  if(granulepos==-1 || ogg_page_serialno(&og)!=vf->serialnos[link])
+	    continue;
 	  if(granulepos<target){
 	    best=result;  /* raw offset of packet with granulepos */ 
 	    begin=vf->offset; /* raw offset of next page */
 	    begintime=granulepos;
 	    
 	    if(target-begintime>44100)break;
-	    bisect=begin; /* *not* begin + 1 */
+	    bisect=begin;
 	  }else{
-	    if(bisect<=begin+1)
+	    if(bisect==begin)
 	      end=begin;  /* found it */
 	    else{
 	      if(end==vf->offset){ /* we're pretty close - we'd be stuck in */
 		end=result;
 		bisect-=CHUNKSIZE; /* an endless loop otherwise. */
-		if(bisect<=begin)bisect=begin+1;
+		if(bisect<begin)bisect=begin;
 		_seek_helper(vf,bisect);
 	      }else{
 		end=bisect;
@@ -1480,16 +1483,23 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
     /* found our page. seek to it, update pcm offset. Easier case than
        raw_seek, don't keep packets preceeding granulepos. */
     {
-      
-      /* seek */
-      result=_seek_helper(vf,best);
-      vf->pcm_offset=-1;
-      if(result) goto seek_error;
-      result=_get_next_page(vf,&og,-1);
-      if(result<0) goto seek_error;
+      /* no page is before pos, and we have just read the first one: a music
+	 that starts again takes this way */
+      int first=(best==-1 && result==vf->dataoffsets[link]);
 
-      if(link!=vf->current_link){
-	/* Different link; dump entire decode machine */
+      if(!first){
+	if(best==-1)best=vf->offsets[link]; /* from the headers on */
+	/* seek */
+	result=_seek_helper(vf,best);
+	vf->pcm_offset=-1;
+	if(result) goto seek_error;
+	result=_get_next_page(vf,&og,-1);
+	if(result<0) goto seek_error;
+      }
+
+      if(link!=vf->current_link || vf->ready_state<STREAMSET){
+	/* Different link, or no decode machine (after a raw seek to the end
+	   or a seek error); dump entire decode machine */
 	_decode_clear(vf);  
 	
 	vf->current_link=link;
@@ -1502,9 +1512,10 @@ int ov_pcm_seek_page(OggVorbis_File *vf,ogg_int64_t pos){
 
       ogg_stream_reset_serialno(vf->os,vf->current_serialno);
       ogg_stream_pagein(vf->os,&og);
+      if(first)vf->pcm_offset=total;
 
       /* pull out all but last packet; the one with granulepos */
-      while(1){
+      while(!first){
 	result=ogg_stream_packetpeek(vf->os,&op);
 	if(result==0){
 	  /* !!! the packet finishing this page originated on a

@@ -77,6 +77,7 @@ static vorbis_info_floor *floor1_unpack (vorbis_info *vi,oggpack_buffer *opb){
   info->partitions=oggpack_read(opb,5); /* only 0 to 31 legal */
   for(j=0;j<info->partitions;j++){
     info->partitionclass[j]=oggpack_read(opb,4); /* only 0 to 15 legal */
+    if(info->partitionclass[j]<0)goto err_out;
     if(maxclass<info->partitionclass[j])maxclass=info->partitionclass[j];
   }
 
@@ -99,9 +100,11 @@ static vorbis_info_floor *floor1_unpack (vorbis_info *vi,oggpack_buffer *opb){
   /* read the post list */
   info->mult=oggpack_read(opb,2)+1;     /* only 1,2,3,4 legal now */ 
   rangebits=oggpack_read(opb,4);
+  if(rangebits<0)goto err_out;
 
   for(j=0,k=0;j<info->partitions;j++){
     count+=info->class_dim[info->partitionclass[j]]; 
+    if(count>VIF_POSIT)goto err_out;
     for(;k<count;k++){
       int t=info->postlist[k+2]=oggpack_read(opb,rangebits);
       if(t<0 || t>=(1<<rangebits))
@@ -282,11 +285,6 @@ static const ogg_int32_t FLOOR_fromdB_LOOKUP[256]={
   XdB(0x69f80e9a), XdB(0x70dafda8), XdB(0x78307d76), XdB(0x7fffffff),
 };
   
-/* a damaged packet can lead out of the table */
-STIN ogg_int32_t fromdB(int y){
-  return FLOOR_fromdB_LOOKUP[y<0?0:y>255?255:y];
-}
-
 /* a line that stays inside the table; y and its step dy have 24 bits after the
    point */
 STIN void render_inside(ogg_int32_t *d,int n,ogg_uint32_t y,ogg_int32_t dy){
@@ -313,6 +311,12 @@ STIN void render_inside(ogg_int32_t *d,int n,ogg_uint32_t y,ogg_int32_t dy){
     *d=MULT31_SHIFT15(*d,FLOOR_fromdB_LOOKUP[y>>24]);
 }
 
+/* a damaged packet can lead out of the table */
+STIN int in_table(int y){
+  return(y<0?0:y>255?255:y);
+}
+
+/* y0 and y1 are in the table */
 static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
   int dy=y1-y0;
   int adx=x1-x0;
@@ -328,7 +332,7 @@ static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
 
   /* y0+dy*(x-x0)/adx, rounded towards y0: 24 bits after the point are enough
      up to 4096 values */
-  if(adx<=4096 && !((y0|y1)&~255)){
+  if(adx<=4096){
     ogg_int32_t step=(((ogg_uint32_t)ady<<24)+adx-1)/adx;
     if(dy>=0)
       render_inside(d+x0,n-x0,(ogg_uint32_t)y0<<24,step);
@@ -342,7 +346,7 @@ static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
   ady-=abs(base*adx);
 
   if(x<n)
-    d[x]= MULT31_SHIFT15(d[x],fromdB(y));
+    d[x]= MULT31_SHIFT15(d[x],FLOOR_fromdB_LOOKUP[y]);
 
   while(++x<n){
     err=err+ady;
@@ -352,7 +356,7 @@ static void render_line(int n, int x0,int x1,int y0,int y1,ogg_int32_t *d){
     }else{
       y+=base;
     }
-    d[x]= MULT31_SHIFT15(d[x],fromdB(y));
+    d[x]= MULT31_SHIFT15(d[x],FLOOR_fromdB_LOOKUP[y]);
   }
 }
 
@@ -427,7 +431,7 @@ static void *floor1_inverse1(vorbis_block *vb,vorbis_look_floor *in){
 	  }
 	}
 
-	fit_value[i]=val+predicted;
+	fit_value[i]=(val+predicted)&0x7fff;
 	fit_value[look->loneighbor[i-2]]&=0x7fff;
 	fit_value[look->hineighbor[i-2]]&=0x7fff;
 
@@ -455,13 +459,13 @@ static int floor1_inverse2(vorbis_block *vb,vorbis_look_floor *in,void *memo,
     int *fit_value=(int *)memo;
     int hx=0;
     int lx=0;
-    int ly=fit_value[0]*info->mult;
+    int ly=in_table(fit_value[0]*info->mult);
     for(j=1;j<look->posts;j++){
       int current=look->forward_index[j];
       int hy=fit_value[current]&0x7fff;
       if(hy==fit_value[current]){
 	
-	hy*=info->mult;
+	hy=in_table(hy*info->mult);
 	hx=info->postlist[current];
 	
 	render_line(n,lx,hx,ly,hy,out);
