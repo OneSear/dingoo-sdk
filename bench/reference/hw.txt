@@ -13,6 +13,8 @@ avant :    acceptes : 0
 apres :    acceptes : 330
 avant :    justes : 0
 apres :    justes : 330
+avant :    qui gardent la vitesse de la carte SD et des pixels : 0
+apres :    qui gardent la vitesse de la carte SD et des pixels : 330
    reglages interdits acceptes : 0
 avant : Rafraichissement, 2852 intervalles : arrete : 2852
 apres : Rafraichissement, 2852 intervalles : arrete : 0
@@ -22,23 +24,49 @@ Reglages de la memoire, 1000 essais : faux : 0
    bits voisins modifies : 0
 avant :    latence CAS differente de celle de la barrette : acceptee
 apres :    latence CAS differente de celle de la barrette : refusee
-avant : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 100 MHz, carte SD 28 MHz
-apres : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 100 MHz, carte SD 28 MHz
-avant : cpu_clock_set(300 MHz) : memoire 150 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 150 MHz, carte SD 27 MHz
-apres : cpu_clock_set(300 MHz) : memoire 150 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 150 MHz, carte SD 27 MHz
-avant : cpu_clock_set(333 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, carte SD 27 MHz
-apres : cpu_clock_set(333 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15375 ns, LCD 111 MHz, carte SD 27 MHz
-avant : cpu_clock_set(336 MHz) : memoire 112 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 112 MHz, carte SD 28 MHz
-apres : cpu_clock_set(336 MHz) : memoire 112 MHz, delais suffisants, rafraichie toutes les 15428 ns, LCD 112 MHz, carte SD 28 MHz
-avant : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 120 MHz, carte SD 27 MHz
-apres : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 120 MHz, carte SD 27 MHz
-avant : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 133 MHz, carte SD 28 MHz
-apres : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 133 MHz, carte SD 28 MHz
-avant : cpu_clock_set(430 MHz) : memoire 143 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 143 MHz, carte SD 28 MHz
-apres : cpu_clock_set(430 MHz) : memoire 143 MHz, delais suffisants, rafraichie toutes les 15181 ns, LCD 143 MHz, carte SD 28 MHz
-avant : cpu_clock_set(500 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, carte SD 27 MHz
-apres : cpu_clock_set(500 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 125 MHz, carte SD 27 MHz
-avant : Acces aux registres d'une largeur interdite : 64127
+LCD et carte SD branches sur la PLL
+avant : cpu_clock_set(80 MHz) : memoire 80 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 80 MHz, pixels 4,0 MHz, carte SD 26,6 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(80 MHz) : memoire 80 MHz, delais suffisants, rafraichie toutes les 15200 ns, LCD 80 MHz, pixels 16,0 MHz, carte SD 20,0 MHz
+avant : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 100 MHz, pixels 10,0 MHz, carte SD 28,5 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 100 MHz, pixels 16,6 MHz, carte SD 22,2 MHz
+avant : cpu_clock_set(240 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 120 MHz, pixels 12,0 MHz, carte SD 26,6 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(240 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 120 MHz, pixels 16,0 MHz, carte SD 24,0 MHz
+avant : cpu_clock_set(300 MHz) : memoire 150 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 150 MHz, pixels 15,0 MHz, carte SD 27,2 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(300 MHz) : memoire 150 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 150 MHz, pixels 16,6 MHz, carte SD 23,0 MHz
+avant : cpu_clock_set(333 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, pixels 16,6 MHz, carte SD 27,7 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(333 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15375 ns, LCD 111 MHz, pixels 16,6 MHz, carte SD 23,7 MHz
+avant : cpu_clock_set(336 MHz) : memoire 112 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 112 MHz, pixels 16,8 MHz, carte SD 28,0 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(336 MHz) : memoire 112 MHz, delais suffisants, rafraichie toutes les 15428 ns, LCD 112 MHz, pixels 16,8 MHz, carte SD 24,0 MHz
+avant : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 120 MHz, pixels 18,0 MHz, carte SD 27,6 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 120 MHz, pixels 16,3 MHz, carte SD 24,0 MHz
+avant : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 133 MHz, pixels 20,0 MHz, carte SD 28,5 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 133 MHz, pixels 16,6 MHz, carte SD 23,5 MHz
+avant : cpu_clock_set(430 MHz) : memoire 143 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 143 MHz, pixels 21,5 MHz, carte SD 28,6 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(430 MHz) : memoire 143 MHz, delais suffisants, rafraichie toutes les 15181 ns, LCD 143 MHz, pixels 16,5 MHz, carte SD 23,8 MHz
+avant : cpu_clock_set(500 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 166 MHz, pixels 25,0 MHz, carte SD 27,7 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(500 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 125 MHz, pixels 16,6 MHz, carte SD 23,8 MHz
+LCD et carte SD branches sur la moitie de la PLL
+avant : cpu_clock_set(80 MHz) : memoire 80 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 40 MHz, pixels 4,0 MHz, carte SD 13,3 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(80 MHz) : memoire 80 MHz, delais suffisants, rafraichie toutes les 15200 ns, LCD 40 MHz, pixels 13,3 MHz, carte SD 20,0 MHz
+avant : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 50 MHz, pixels 10,0 MHz, carte SD 14,2 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(200 MHz) : memoire 100 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 100 MHz, pixels 16,6 MHz, carte SD 20,0 MHz
+avant : cpu_clock_set(240 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 60 MHz, pixels 12,0 MHz, carte SD 13,3 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(240 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 120 MHz, pixels 15,0 MHz, carte SD 24,0 MHz
+avant : cpu_clock_set(300 MHz) : memoire 150 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 75 MHz, pixels 15,0 MHz, carte SD 13,6 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(300 MHz) : memoire 150 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 150 MHz, pixels 16,6 MHz, carte SD 21,4 MHz
+avant : cpu_clock_set(333 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 83 MHz, pixels 16,6 MHz, carte SD 13,8 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(333 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15375 ns, LCD 83 MHz, pixels 16,6 MHz, carte SD 23,7 MHz
+avant : cpu_clock_set(336 MHz) : memoire 112 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 56 MHz, pixels 16,8 MHz, carte SD 14,0 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(336 MHz) : memoire 112 MHz, delais suffisants, rafraichie toutes les 15428 ns, LCD 84 MHz, pixels 16,8 MHz, carte SD 24,0 MHz
+avant : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 60 MHz, pixels 18,0 MHz, carte SD 13,8 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(360 MHz) : memoire 120 MHz, delais suffisants, rafraichie toutes les 14933 ns, LCD 90 MHz, pixels 16,3 MHz, carte SD 22,5 MHz
+avant : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, latence CAS modifiee, jamais rafraichie, LCD 66 MHz, pixels 20,0 MHz, carte SD 14,2 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(400 MHz) : memoire 133 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 100 MHz, pixels 16,6 MHz, carte SD 22,2 MHz
+avant : cpu_clock_set(430 MHz) : memoire 143 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 71 MHz, pixels 21,5 MHz, carte SD 14,3 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(430 MHz) : memoire 143 MHz, delais suffisants, rafraichie toutes les 15181 ns, LCD 107 MHz, pixels 16,5 MHz, carte SD 23,8 MHz
+avant : cpu_clock_set(500 MHz) : memoire 166 MHz, delais trop courts, latence CAS modifiee, jamais rafraichie, LCD 83 MHz, pixels 25,0 MHz, carte SD 13,8 MHz, une autre tache peut s'en servir pendant ce temps
+apres : cpu_clock_set(500 MHz) : memoire 166 MHz, delais suffisants, rafraichie toutes les 15360 ns, LCD 125 MHz, pixels 16,6 MHz, carte SD 22,7 MHz
+avant : Acces aux registres d'une largeur interdite : 64583
 apres : Acces aux registres d'une largeur interdite : 0
 avant : Canal libre au demarrage, 6 pour aucun : 6
 apres : Canal libre au demarrage, 6 pour aucun : 5
@@ -88,5 +116,5 @@ avant :    blocs a cheval : 153
 apres :    blocs a cheval : 0
 avant :    bus monopolise (mode bloc) : 599
 apres :    bus monopolise (mode bloc) : 0
-ROW|Lancer une copie de 4 096 octets|3087|2424|1.27
-ROW|Lancer une copie de 153 600 octets|3087|5436|0.57
+ROW|Lancer une copie de 4 096 octets|3209|2419|1.33
+ROW|Lancer une copie de 153 600 octets|3209|5437|0.59

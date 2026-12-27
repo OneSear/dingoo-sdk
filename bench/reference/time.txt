@@ -1,6 +1,10 @@
 avant : gettimeofday()        : 626 erreurs sur 1000
 apres : gettimeofday()        : 0 erreurs sur 1000
 clock(), une seconde  : 0 erreurs sur 1000
+avant : clock() au tick 429496 : 4294960000
+apres : clock() au tick 429496 : 429496000
+avant : clock() au tick 429497 : 2704
+apres : clock() au tick 429497 : 429497000
 avant : clock() ne repart pas de 0 pendant 1 h
 apres : clock() ne repart pas de 0 pendant 11 h
 avant : time() : faux

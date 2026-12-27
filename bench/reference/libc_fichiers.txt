@@ -13,11 +13,11 @@ open(O_TRUNC) efface le contenu : ok
 open(O_WRONLY) d'un fichier absent : ok
   fichier cree : a.txt 1 octets ce0c068a
 open(O_CREAT) cree le fichier : ok
-ROW|4096 x fputc()|386937
+ROW|4096 x fputc()|658685
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|351292
+ROW|500 x fprintf()|386172
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok

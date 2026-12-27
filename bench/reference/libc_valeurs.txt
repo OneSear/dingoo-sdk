@@ -17,7 +17,7 @@ isprint(0x1F) : ok
 isgraph(' ') : ok
 longjmp(env, 0) : setjmp() rend 1 : ok
 ROW|qsort() 1000 entiers|398926
-ROW|qsort() 1000 structures de 24 octets|982007
+ROW|qsort() 1000 structures de 24 octets|982057
 qsort() : ok
 expf() : 0.52 ulp d'ecart au plus : ok
 ROW|expf()|106

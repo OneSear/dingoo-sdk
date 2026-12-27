@@ -8,3 +8,14 @@ apres : bloc inconnu de taille impaire          : juste
 bloc apres les donnees                  : juste
 avant : fichier coupe avant la fin des donnees  : refuse
 apres : fichier coupe avant la fin des donnees  : juste
+apres : ADPCM mono, blocs de 256 octets         : juste
+apres : ADPCM mono, le bloc fact donne la fin   : juste
+apres : ADPCM mono, dernier bloc plus court     : juste
+apres : ADPCM mono, bloc fact a zero            : juste
+apres : ADPCM stereo, blocs de 512 octets       : juste
+apres : ADPCM stereo, fichier coupe             : juste
+apres : ADPCM stereo, blocs de 500 octets       : refuse
+apres : ADPCM de 3 bits                         : refuse
+apres : ADPCM de 3 voies                        : refuse
+apres : ADPCM, blocs de 2 octets                : refuse
+apres : ADPCM, blocs de 0 octet                 : refuse

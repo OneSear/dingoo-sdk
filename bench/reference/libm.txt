@@ -24,7 +24,7 @@ ROW|tan()|601
 ROW|atan()|442
 ROW|atan2()|517
 ROW|asin()|709
-ROW|acos()|722
+ROW|acos()|724
 ROW|sqrt()|133
 ROW|hypot()|201
 ROW|floor()|26

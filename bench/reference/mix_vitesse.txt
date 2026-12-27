@@ -1,14 +1,14 @@
-ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056944
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1056958
 modplay, 4 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2629713
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2642064
 modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4131950
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4131775
 modplay, 16 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9135977
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9130706
 modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371896
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4371892
 modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9578660
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9579679
 modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
 ROW|1500 echantillons de 16 bits, mono vers stereo|15795
 1500 echantillons de 16 bits, mono vers stereo : ok

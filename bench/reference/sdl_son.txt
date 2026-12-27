@@ -18,6 +18,6 @@ SDL_BuildAudioCVT(), 8000 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 100 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 40 Hz, refus : ok
 SDL_BuildAudioCVT(), 0 Hz, refus : ok
-  0 images 00000000, son : 592896 octets e37be960, 0 fichiers lus, 22 taches
-  memoire : 409548 octets de code et de variables, 81715 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, son : 598016 octets 6771d515, 0 fichiers lus, 22 taches
+  memoire : 412296 octets de code et de variables, 81715 reserves au plus, 0 a la fin en 0 blocs
   fin normale

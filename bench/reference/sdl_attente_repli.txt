@@ -1,0 +1,9 @@
+clock(), erreur : de -9991 a -6 us
+GetTickCount(), erreur : de -9997 a -1 us
+gettimeofday(), erreur : de -9991 a -7 us
+SDL_Delay(1 a 60 ms), duree en trop : de -8969 a 1561 us
+SDL_Delay(500 a 1 203 ms), duree en trop : de -2949 a 2001 us
+Jeu a une image toutes les 16 ms, duree moyenne d'une image : de 17299 a 17299 us
+  1 images 784ffd1f, 0 fichiers lus, 0 taches
+  memoire : 91480 octets de code et de variables, 4527 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

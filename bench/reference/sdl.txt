@@ -1,7 +1,8 @@
 crc=a53c8043
-SDL_GetTicks() : 0 fausses ; SDL_Delay() : 0 fausses
-ROW|SDL, copie opaque 320x240|1315066|362098|3.63
+avant : SDL_GetTicks() : 0 fausses ; SDL_Delay(), erreur la plus grande en us : 10000
+apres : SDL_GetTicks() : 0 fausses ; SDL_Delay(), erreur la plus grande en us : 1000
+ROW|SDL, copie opaque 320x240|1314848|362098|3.63
 ROW|SDL, copie opaque 32x32|13395|4132|3.24
 ROW|SDL, copie transparente 32x32|12759|6440|1.98
-ROW|SDL, remplissage 200x100|95635|43582|2.19
-ROW|SDL_GetTicks()|1621|130|12.47
+ROW|SDL, remplissage 200x100|95777|43563|2.20
+ROW|SDL_GetTicks()|1612|243|6.63

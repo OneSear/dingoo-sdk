@@ -11,6 +11,6 @@ musique relancee pendant la troisieme seconde : niveau du premier tampon : ok
 Mix_FadeInMusicPos(2.2) : niveau : ok
 fondu de debut de 50 ms, puis Mix_FadeOutMusic(500) : ok
   puis Mix_PlayingMusic() : ok
-  1 images 784ffd1f, son : 1896000 octets b3f63a49, 4 fichiers lus, 2 taches
-  memoire : 430428 octets de code et de variables, 218197 reserves au plus, 0 a la fin en 0 blocs
+  1 images 784ffd1f, son : 1896000 octets e1771c89, 4 fichiers lus, 2 taches
+  memoire : 434200 octets de code et de variables, 218205 reserves au plus, 0 a la fin en 0 blocs
   fin normale

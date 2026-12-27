@@ -42,7 +42,3 @@ avant : flip 120x160 STRETCH + ROTATE : 100 % de l'ecran ecrit, en haut a gauche
 apres : flip 120x160 STRETCH + ROTATE : 100 % de l'ecran ecrit, en haut a gauche : pixel (0, 31) de l'image
 avant : strstr("abc", "") : decalage 3 (attendu 0)
 apres : strstr("abc", "") : decalage 0 (attendu 0)
-avant : clock() au tick 429496 : 4294960000
-apres : clock() au tick 429496 : 429496000
-avant : clock() au tick 429497 : 2704
-apres : clock() au tick 429497 : 429497000

@@ -1,0 +1,10 @@
+Un octet, 89 lignes et 256 codes, a partir de 5 valeurs : essais 113920
+   faux : 0
+600 blocs en morceaux au hasard, faux : 0
+   valeurs ecrites apres la fin : 0
+adpcm_sample_count(), 20000 tailles, fausses : 0
+ROW|table du decodeur ADPCM|55631
+ROW|ADPCM mono, 4096 valeurs|71936
+ROW|ADPCM mono, 4096 valeurs a la limite|87332
+ROW|ADPCM stereo, 4096 valeurs|82870
+ROW|ADPCM stereo, 4096 valeurs a la limite|98306

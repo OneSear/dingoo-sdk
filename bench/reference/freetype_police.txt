@@ -3,17 +3,17 @@ ROW|FreeType : FT_Init_FreeType()|29726
 ROW|FreeType : FT_New_Memory_Face()|48549
 Police simple
 Dessin normal  ok
-ROW|FreeType, 76 lettres : Dessin normal|8404370
+ROW|FreeType, 76 lettres : Dessin normal|8398447
 Dessin sans ajustement  ok
-ROW|FreeType, 76 lettres : Dessin sans ajustement|4494962
+ROW|FreeType, 76 lettres : Dessin sans ajustement|4493983
 Dessin avec l'ajustement automatique  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|7996587
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|7995731
 Dessin avec l'ajustement leger  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7288538
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7289081
 Dessin en noir et blanc  ok
-ROW|FreeType, 76 lettres : Dessin en noir et blanc|7872660
+ROW|FreeType, 76 lettres : Dessin en noir et blanc|7871233
 Dessin pour ecran LCD  ok
-ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8284612
+ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8288085
 Erreurs  ok
 Police variable (style par defaut)
 Dessin normal  ok

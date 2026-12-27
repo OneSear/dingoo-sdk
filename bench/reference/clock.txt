@@ -1,0 +1,30 @@
+avant : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 4348
+apres : Jeu a 60 images par seconde, ecart moyen avec le moment prevu, en us : 31
+avant :    ecart le plus grand : 8689
+apres :    ecart le plus grand : 152
+apres : Un pas du compteur apres chaque instruction, essais : 6216
+apres :    heures fausses : 0
+apres :    retard le plus grand, en pas de 30,5 us : 1
+apres : Compteur en marche, appels : 400000
+apres :    retours en arriere : 0
+apres :    heures en avance, ou en retard d'un tick : 0
+apres :    autres heures en retard : 0
+apres : Compteur en marche, drapeau leve 25 instructions trop tard, appels : 400000
+apres :    retours en arriere : 0
+apres :    heures en avance, ou en retard d'un tick : 0
+apres :    autres heures en retard : 227
+apres : Compteur a 32 768 Hz                  : trouve sur les canaux, sur 8 : 8
+apres : Compteur a 12 MHz / 4                 : trouve sur les canaux, sur 8 : 8
+apres : Compteur a 12 MHz / 1024              : trouve sur les canaux, sur 8 : 8
+apres : Compteur a bus peripherique / 64      : trouve sur les canaux, sur 8 : 8
+apres : Compteur a 32 768 Hz, 1000 Hz         : trouve sur les canaux, sur 8 : 0
+apres : Compteur a 12 MHz / 64, 100,9 Hz      : trouve sur les canaux, sur 8 : 8
+apres : Compteur a 12 MHz / 64, 103 Hz        : trouve sur les canaux, sur 8 : 0
+apres :    arrete, millieme de tick rendu : 0
+apres :    sans interruption : 0
+apres :    interruption refusee par le processeur : 0
+apres :    TCU eteint : 0
+apres :    avec un second compteur de 10 ms, sans interruption : 500
+apres :    bloque sur sa derniere valeur, heures justes sur 3 : 3
+ROW|clock()|103|217|0.47
+ROW|gettimeofday()|140|235|0.60

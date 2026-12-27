@@ -1,4 +1,4 @@
-ROW|modplay, chargement de test.mod|2842642
+ROW|modplay, chargement de test.mod|2843413
 test.mod, meme son qu'avant : ok
 MOD, periode inhabituelle : la note la plus proche : ok
 MOD, etiquette M!K! : ok

@@ -8,8 +8,8 @@ apres : RGB888 : 100% de l'ecran ecrit, 0 octets ecrits HORS du framebuffer
 avant : memcmp(0x80, 0x01) < 0 (FAUX, attendu > 0)
 apres : memcmp(0x80, 0x01) > 0 (correct)
 avant : memalign(32,100) = 0x0000001f POINTEUR INVALIDE
-apres : memalign(32,100) = 0x004d44e0 ok
-avant : memalign(32,100) = 0x004ecfa0 ok
-apres : memalign(32,100) = 0x004d4560 ok
-avant : memalign(32,100) = 0x004ed020 ok
-apres : memalign(32,100) = 0x004d45e0 ok
+apres : memalign(32,100) = 0x004d4500 ok
+avant : memalign(32,100) = 0x004ecfc0 ok
+apres : memalign(32,100) = 0x004d4580 ok
+avant : memalign(32,100) = 0x004ed040 ok
+apres : memalign(32,100) = 0x004d4600 ok

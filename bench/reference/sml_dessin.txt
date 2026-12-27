@@ -19,11 +19,11 @@ ligne (-300, -200) - (500, 400), pixels qui manquent : ok
 triangle (24090, 199) (-26111, 125) (25028, -30508) juste : ok
 200 triangles dans -32768..32767, nombre de faux : ok
 ROW|ligne (10, 10) - (200, 100)|2541
-ROW|ligne (-10, -10) - (400, 300)|6995
+ROW|ligne (-10, -10) - (400, 300)|7259
 ROW|ligne (-26600, -20564) - (31852, 24622)|9963
-ROW|triangle de 100x100|13055
+ROW|triangle de 100x100|12885
 ROW|triangle de 6x5|644
-ROW|triangle de 51139x30707|136057
+ROW|triangle de 51139x30707|136064
   fichier cree : small.tga 3618 octets fdedd331
 gfx_tex_save_tga(), image de 40x30 : ok
   fichier cree : big.tga 18 octets 2cf34d17
