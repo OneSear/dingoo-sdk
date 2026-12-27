@@ -13,7 +13,7 @@ typedef struct {
 	int bits;
 	u32 mask[4]; /* rouge, vert, bleu, alpha */
 } Format;
-enum { RGB565 = 1, RGB555 = 0, RGB24 = 6, BGR24, XRGB, XBGR, ARGB, ABGR, INDEX = 14, FORMATS };
+enum { RGB565 = 1, RGB555 = 0, RGB24 = 6, BGR24, XRGB, XBGR, ARGB, ABGR, INDEX = 16, FORMATS, ARGB1555 = 4, ARGB4444 = 5 };
 static const Format formats[FORMATS] = {
 	{"RGB 555", 15, {0x7c00, 0x3e0, 0x1f, 0}}, {"RGB 565", 16, {0xf800, 0x7e0, 0x1f, 0}},
 	{"BGR 565", 16, {0x1f, 0x7e0, 0xf800, 0}}, {"BGR 555", 15, {0x1f, 0x3e0, 0x7c00, 0}},
@@ -22,6 +22,7 @@ static const Format formats[FORMATS] = {
 	{"XRGB 32 bits", 32, {0xff0000, 0xff00, 0xff, 0}}, {"XBGR 32 bits", 32, {0xff, 0xff00, 0xff0000, 0}},
 	{"ARGB 32 bits", 32, {0xff0000, 0xff00, 0xff, 0xff000000}}, {"ABGR 32 bits", 32, {0xff, 0xff00, 0xff0000, 0xff000000}},
 	{"RGBA 32 bits", 32, {0xff000000, 0xff0000, 0xff00, 0xff}}, {"BGRA 32 bits", 32, {0xff00, 0xff0000, 0xff000000, 0xff}},
+	{"RGBA 4444", 16, {0xf000, 0xf00, 0xf0, 0xf}}, {"RGBA 5551", 16, {0xf800, 0x7c0, 0x3e, 1}},
 	{"8 bits", 8, {0, 0, 0, 0}}};
 
 static int first_bit(u32 mask) { int n = 0; while(!(mask & 1)) mask >>= 1, n++; return n; }
@@ -29,8 +30,10 @@ static int bit_count(u32 mask) { int n = 0; for(; mask; mask >>= 1) n += mask & 
 static u32 get(const u8* p, int bytes) {
 	return bytes == 1 ? *p : bytes == 2 ? *(const u16*)p : bytes == 3 ? p[0] | p[1] << 8 | p[2] << 16 : *(const u32*)p;
 }
-/* Ce que devient un point. Les bits de poids fort d'une composante sont gardés ; de 565 vers 32 bits avec alpha, sans couleur
- * transparente, SDL répartit les valeurs jusqu'à 255 (254 pour le vert, calculé en deux morceaux). */
+/* Une valeur de n bits répartie de 0 à 255 : ce qui est opaque doit le rester */
+static int spread_out(int v, int n) { return v * 255 / ((1 << n) - 1); }
+/* Ce que devient un point. Les bits de poids fort d'une couleur sont gardés, l'alpha est réparti de 0 à 255 ; de 565 vers 32 bits
+ * avec alpha, sans couleur transparente, SDL répartit aussi les couleurs (jusqu'à 254 pour le vert, calculé en deux morceaux). */
 static u32 model(u32 pixel, const Format* from, const Format* to, int key, int swap) {
 	int i, spread = from == &formats[RGB565] && to->bits == 32 && to->mask[3] && !key;
 	u32 r = 0, c[4];
@@ -39,7 +42,8 @@ static u32 model(u32 pixel, const Format* from, const Format* to, int key, int s
 		if(!n) c[i] = 255; /* pas d'alpha : opaque */
 		else {
 			c[i] = (pixel & from->mask[i]) >> first_bit(from->mask[i]);
-			if(!spread) c[i] <<= 8 - n;
+			if(i == 3) c[i] = spread_out(c[i], n);
+			else if(!spread) c[i] <<= 8 - n;
 			else if(i == 1) c[i] = (c[i] & 56) * 255 / 63 + (c[i] & 7) * 255 / 63;
 			else c[i] = c[i] * 255 / 31;
 		}
@@ -110,7 +114,7 @@ static void test(void) {
 				SDL_FreeSurface(d);
 			}
 	outu(2, total, 0);
-	out(2, " points convertis entre 14 formats, et vers 8 bits : ");
+	out(2, " points convertis entre 16 formats, et vers 8 bits : ");
 	if(bad) {
 		out(2, "FAUX, ");
 		outu(2, bad, 0);
@@ -175,7 +179,7 @@ static void indexed(void) {
 						SDL_Delay(1);
 					}
 	outu(2, total, 0);
-	out(2, " points de 8 bits et de 1 bit, vers 14 formats et deux palettes : ");
+	out(2, " points de 8 bits et de 1 bit, vers 16 formats et deux palettes : ");
 	if(bad) {
 		out(2, "FAUX, ");
 		outu(2, bad, 0);
@@ -228,7 +232,7 @@ static void blend(void) {
 						}
 						p = get((u8*)s->pixels + y * s->pitch + (x - dx + sx) * from, from);
 						total++;
-						if(a->mask[3]) alpha = part(p, a->mask[3]);
+						if(a->mask[3]) alpha = spread_out((p & a->mask[3]) >> first_bit(a->mask[3]), bit_count(a->mask[3]));
 						if(!alpha || (key == 1 && p == color)) {
 							bad += got != old;
 							continue;
@@ -242,8 +246,8 @@ static void blend(void) {
 						bad += i < 3;
 						/* L'alpha de la destination : opaque si l'image a le même partout, sinon gardé */
 						if(b->mask[3]) alphas += (got & b->mask[3]) != (a->mask[3] ? old & b->mask[3] : b->mask[3]);
-						/* Un point opaque de 32 bits (ARGB, ABGR) remplace celui de l'écran */
-						if((f == ARGB || f == ABGR) && t == RGB565 && alpha == 255) opaque += got != model(p, a, b, 0, 0);
+						/* Un point opaque de 16 bits ou de 32 bits (ARGB, ABGR) remplace celui de l'écran */
+						if((f == ARGB || f == ABGR || (a->bits == 16 && a->mask[3])) && t == RGB565 && alpha == 255) opaque += got != model(p, a, b, 0, 0);
 					}
 				SDL_FreeSurface(s);
 				SDL_FreeSurface(d);
@@ -251,7 +255,7 @@ static void blend(void) {
 				SDL_Delay(1);
 			}
 	outu(2, total, 0);
-	out(2, " points avec transparence, de 15 formats vers 14 : ");
+	out(2, " points avec transparence, de 17 formats vers 16 : ");
 	if(bad) {
 		out(2, "FAUX, ");
 		outu(2, bad, 0);
@@ -260,6 +264,45 @@ static void blend(void) {
 	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
 	out(2, alphas ? "alpha de l'image d'arrivee : FAUX\n" : "alpha de l'image d'arrivee : ok\n");
 	out(2, opaque ? "points opaques recopies tels quels : FAUX\n" : "points opaques recopies tels quels : ok\n");
+}
+/* Images à alpha par point vers un écran de 8 bits, dont la palette n'a rien de régulier : un point transparent ne change pas l'écran, un
+ * point opaque donne la même couleur que la copie sans transparence. */
+static void on_palette(void) {
+	int f, x, y, i;
+	u32 clear = 0, solid = 0;
+	SDL_Color colors[256];
+	for(i = 0; i < 256; i++) colors[i].r = i, colors[i].g = i * 7, colors[i].b = 255 - i;
+	for(f = 0; f < INDEX; f++) if(formats[f].mask[3]) {
+		u32 mask = formats[f].mask[3];
+		SDL_Surface *s = create(f, W, H), *d = create(INDEX, W, H), *plain = create(INDEX, W, H), *before = create(INDEX, W, H);
+		int from = s->format->BytesPerPixel;
+		for(y = 0; y < s->pitch * H; y++) ((u8*)s->pixels)[y] = rnd() >> 8;
+		for(x = 0; x < W * H; x++) {
+			u8* p = (u8*)s->pixels + x / W * s->pitch + x % W * from;
+			u32 v = get(p, from);
+			v = x % 3 == 0 ? v & ~mask : x % 3 == 1 ? v | mask : v;
+			memcpy(p, &v, from);
+		}
+		for(y = 0; y < d->pitch * H; y++) ((u8*)before->pixels)[y] = ((u8*)d->pixels)[y] = rnd() >> 8;
+		SDL_SetColors(d, colors, 0, 256);
+		SDL_SetColors(plain, colors, 0, 256);
+		SDL_SetAlpha(s, SDL_SRCALPHA, 255);
+		SDL_BlitSurface(s, NULL, d, NULL);
+		SDL_SetAlpha(s, 0, 255);
+		SDL_BlitSurface(s, NULL, plain, NULL);
+		for(x = 0; x < W * H; x++) {
+			int at = x / W * d->pitch + x % W;
+			if(x % 3 == 0) clear += ((u8*)d->pixels)[at] != ((u8*)before->pixels)[at];
+			if(x % 3 == 1) solid += ((u8*)d->pixels)[at] != ((u8*)plain->pixels)[at];
+		}
+		SDL_FreeSurface(s);
+		SDL_FreeSurface(d);
+		SDL_FreeSurface(plain);
+		SDL_FreeSurface(before);
+		SDL_Delay(1);
+	}
+	out(2, clear ? "vers 8 bits, points transparents : FAUX\n" : "vers 8 bits, points transparents : ok\n");
+	out(2, solid ? "vers 8 bits, points opaques : FAUX\n" : "vers 8 bits, points opaques : ok\n");
 }
 /* Durée d'une copie d'une image de w x h points. alpha : 0 (sans transparence), sinon celui de l'image entière ; une image qui a un
  * alpha par point a un tiers de points transparents et un tiers de points opaques. */
@@ -272,9 +315,12 @@ static void measure(int from, int to, int w, int h, int key, int alpha) {
 	for(i = 0; i < s->pitch * h; i++) ((u8*)s->pixels)[i] = rnd() >> 8;
 	if(alpha && formats[from].mask[3])
 		for(i = 0; i < w * h; i++) {
-			int what = rnd() % 3;
-			if(what == 0) ((u32*)s->pixels)[i] &= ~formats[from].mask[3];
-			if(what == 1) ((u32*)s->pixels)[i] |= formats[from].mask[3];
+			int what = rnd() % 3, size = s->format->BytesPerPixel;
+			u8* p = (u8*)s->pixels + i * size;
+			u32 v = get(p, size);
+			if(what == 0) v &= ~formats[from].mask[3];
+			if(what == 1) v |= formats[from].mask[3];
+			memcpy(p, &v, size);
 		}
 	SDL_SetAlpha(s, alpha ? SDL_SRCALPHA : 0, alpha ? alpha : SDL_ALPHA_OPAQUE);
 	if(key) SDL_SetColorKey(s, SDL_SRCCOLORKEY, 0);
@@ -289,11 +335,35 @@ static void measure(int from, int to, int w, int h, int key, int alpha) {
 	SDL_FreeSurface(s);
 	SDL_FreeSurface(d);
 }
+/* Un dessin avec transparence comme ceux des jeux : un disque opaque au bord lissé, dans un carré transparent */
+static void disc(int from, int size) {
+	SDL_Surface *s = create(from, size, size), *d = create(RGB565, 320, 240);
+	SDL_Rect r = {0, 0, 1, 1}, r2 = {33, 20, 0, 0};
+	int x, y, bytes = s->format->BytesPerPixel, middle = size * 8 - 8, radius = size * 8;
+	char name[100];
+	u32 c;
+	for(y = 0; y < size; y++)
+		for(x = 0; x < size; x++) { /* distances en seizièmes de point */
+			int dx = x * 16 - middle, dy = y * 16 - middle, inside = (radius * radius - dx * dx - dy * dy) / (2 * radius) * 16;
+			u32 v = SDL_MapRGBA(s->format, x * 4, y * 4, 200, inside < 0 ? 0 : inside > 255 ? 255 : inside);
+			memcpy((u8*)s->pixels + y * s->pitch + x * bytes, &v, bytes);
+		}
+	SDL_BlitSurface(s, &r, d, &r2);
+	c = CYC();
+	SDL_BlitSurface(s, NULL, d, &r2);
+	c = CYC() - c;
+	sprintf(name, "disque de %d x %d, %s -> RGB 565", size, size, formats[from].name);
+	row(name, c);
+	SDL_Delay(1);
+	SDL_FreeSurface(s);
+	SDL_FreeSurface(d);
+}
 int main(int argc, char** argv) {
 	SDL_Init(SDL_INIT_VIDEO);
 	SDL_SetVideoMode(320, 240, 16, SDL_SWSURFACE);
 	test();
 	blend();
+	on_palette();
 	indexed();
 	measure(BGR24, RGB565, 320, 240, 0, 0);
 	measure(RGB24, RGB565, 320, 240, 0, 0);
@@ -315,6 +385,20 @@ int main(int argc, char** argv) {
 	measure(BGR24, RGB565, 320, 240, 1, 100);
 	measure(XRGB, RGB565, 320, 240, 0, 128);
 	measure(ABGR, RGB565, 320, 240, 0, 255);
+	measure(ARGB4444, RGB565, 320, 240, 0, 255);
+	measure(ARGB1555, RGB565, 320, 240, 0, 255);
+	measure(ARGB4444, RGB565, 32, 32, 0, 255);
+	measure(ARGB1555, RGB565, 32, 32, 0, 255);
+	measure(ARGB, RGB565, 320, 240, 0, 255);
+	measure(ARGB, RGB565, 32, 32, 0, 255);
+	disc(ARGB, 64);
+	disc(ARGB4444, 64);
+	disc(ARGB1555, 64);
+	disc(ARGB, 16);
+	disc(ARGB4444, 16);
+	disc(ARGB1555, 16);
+	measure(ARGB4444, ARGB, 320, 240, 0, 0);
+	measure(ARGB1555, ARGB, 320, 240, 0, 0);
 	measure(INDEX, RGB565, 320, 240, 0, 128);
 	measure(BGR24, XRGB, 320, 240, 0, 128);
 	measure(BGR24, RGB565, 32, 32, 0, 128);

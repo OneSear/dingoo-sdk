@@ -118,6 +118,16 @@ int main(void) {
 	ok("pthread_mutex_unlock() d'un mutex libre", pthread_mutex_unlock(&mutex), EPERM);
 
 	{
+		pthread_mutex_t m;
+		for(i = 0, sum = 0; i < 200; i++) {
+			m = (pthread_mutex_t)0x5A5A5A5A; /* mémoire quelconque avant pthread_mutex_init() */
+			sum += pthread_mutex_init(&m, NULL) == 0 && pthread_mutex_lock(&m) == 0 && pthread_mutex_destroy(&m) == EBUSY
+			    && pthread_mutex_unlock(&m) == 0 && pthread_mutex_destroy(&m) == 0;
+		}
+		ok("200 mutex crees, pris, rendus et detruits", sum, 200);
+		ok("pthread_mutex_destroy() d'un mutex jamais utilise", (m = PTHREAD_MUTEX_INITIALIZER, pthread_mutex_destroy(&m)), 0);
+	}
+	{
 		FILE* f = fopen("efface.txt", "wb");
 		fputc('x', f);
 		fclose(f);

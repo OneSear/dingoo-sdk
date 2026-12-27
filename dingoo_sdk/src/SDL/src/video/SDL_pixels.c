@@ -386,32 +386,6 @@ Uint32 SDL_MapRGBA
 	}
 }
 
-/*
- * This makes sure that the result is mapped to the
- * interval [0..255], and the maximum value for each
- * component is 255. This is important to make sure
- * that white is indeed reported as (255, 255, 255),
- * and that opaque alpha is 255.
- */
-static __inline__ Uint8 Widen(unsigned v, unsigned loss)
-{
-	if ( loss <= 4 ) {
-		return((v << loss) + (v >> (8 - (loss << 1))));
-	}
-	/* Less than 4 bits, such as the alpha of a 1555 pixel: they are
-	   repeated several times */
-	if ( loss < 8 ) {
-		unsigned bits;
-
-		v <<= loss;
-		for ( bits=8-loss; bits<8; bits<<=1 ) {
-			v |= v >> bits;
-		}
-		return(v);
-	}
-	return(0);
-}
-
 void SDL_GetRGBA(Uint32 pixel, const SDL_PixelFormat * const fmt,
 		 Uint8 *r, Uint8 *g, Uint8 *b, Uint8 *a)
 {

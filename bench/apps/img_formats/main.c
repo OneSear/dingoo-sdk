@@ -220,7 +220,7 @@ static int random_palette(int w, int h, int bits) {
 }
 
 int main(int argc, char** argv) {
-	static const u32 rgb565[3] = {0xf800, 0x07e0, 0x001f}, argb[4] = {0xff0000, 0xff00, 0xff, 0xff000000};
+	static const u32 rgb565[3] = {0xf800, 0x07e0, 0x001f}, argb1555[4] = {0x7c00, 0x03e0, 0x001f, 0x8000}, argb[4] = {0xff0000, 0xff00, 0xff, 0xff000000};
 	static const char colors[] = "\xff\0\0\0\xff\0\xff\xff\xff";
 	static u8 sprite[32 * 32 * 4];
 	static SDL_Surface* (SDLCALL* const absent[9])(SDL_RWops*) = {IMG_LoadGIF_RW, IMG_LoadJPG_RW, IMG_LoadLBM_RW, IMG_LoadPCX_RW, IMG_LoadPNM_RW,
@@ -244,6 +244,8 @@ int main(int argc, char** argv) {
 	draw("BMP 32 bits avec transparence", "f800 001f");
 	make_bmp(16, 3, 40, rgb565, 3, 0xf800, 0x07e0);
 	draw("BMP 16 bits, 3 masques", "f800 07e0");
+	make_bmp(16, 3, 56, argb1555, 4, 0xfc00, 0x03e0);
+	draw("BMP 16 bits, 4 masques, avec transparence", "f800 001f");
 	make_bmp(32, 3, 40, argb, 3, 0x00ff0000, 0x0000ff00);
 	draw("BMP 32 bits, 3 masques", "f800 07e0");
 	make_bmp(32, 3, 56, argb, 4, 0xffff0000, 0x0000ff00);

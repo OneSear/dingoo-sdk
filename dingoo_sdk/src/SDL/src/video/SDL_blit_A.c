@@ -74,7 +74,6 @@ static __inline__ void BlendNto1(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 	Uint32 ckey = srcfmt->colorkey;
 	unsigned sA = srcfmt->alpha;
 
-	/* FIXME: fix alpha bit field expansion here too? */
 	while ( height-- ) {
 		int n;
 		for ( n = info->d_width; n > 0; --n, src += srcbpp, ++dst ) {
@@ -84,13 +83,26 @@ static __inline__ void BlendNto1(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 			RETRIEVE_RGB_PIXEL(src, srcbpp, Pixel);
 			if ( keyed && Pixel == ckey )
 				continue;
+			if ( pixel_alpha ) {
+				/* Opaque is 255, even with one bit of alpha */
+				sA = Widen((Pixel & srcfmt->Amask) >> srcfmt->Ashift, srcfmt->Aloss);
+				/* Another color of the palette may be nearer to RGB 3-3-2
+				   than the one that is there: do not touch it */
+				if ( !sA )
+					continue;
+			}
 			RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
-			if ( pixel_alpha )
-				sA = ((Pixel & srcfmt->Amask) >> srcfmt->Ashift) << srcfmt->Aloss;
-			dR = colors[*dst].r;
-			dG = colors[*dst].g;
-			dB = colors[*dst].b;
-			ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			if ( pixel_alpha && sA == SDL_ALPHA_OPAQUE ) {
+				/* The blending is not exact in this case */
+				dR = sR;
+				dG = sG;
+				dB = sB;
+			} else {
+				dR = colors[*dst].r;
+				dG = colors[*dst].g;
+				dB = colors[*dst].b;
+				ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			}
 			/* Pack RGB into 8bit pixel */
 			Pixel = (dR & 0xe0) | (dG >> 3 & 0x1c) | (dB >> 6 & 0x03);
 			*dst = palmap ? palmap[Pixel] : Pixel;
@@ -2575,11 +2587,6 @@ static __inline__ void BlendNtoN(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 	int sA = srcfmt->alpha;
 	int dA = dstfmt->Amask ? SDL_ALPHA_OPAQUE : 0;
 
-	/* FIXME: for 8bpp source alpha, this doesn't get opaque values
-	   quite right. for <8bpp source alpha, it gets them very wrong
-	   (check all macros!)
-	   It is unclear whether there is a good general solution that doesn't
-	   need a branch (or a divide). */
 	if ( !pixel_alpha && !sA ) {
 		return;
 	}
@@ -2593,15 +2600,24 @@ static __inline__ void BlendNtoN(SDL_BlitInfo *info, int keyed, int pixel_alpha)
 			if ( keyed && Pixel == ckey )
 				continue;
 			if ( pixel_alpha ) {
-				RGBA_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB, sA);
+				/* Opaque is 255, even with one bit of alpha */
+				sA = Widen((Pixel & srcfmt->Amask) >> srcfmt->Ashift, srcfmt->Aloss);
 				if ( !sA )
 					continue;
+				RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
 				DISEMBLE_RGBA(dst, dstbpp, dstfmt, Pixel, dR, dG, dB, dA);
 			} else {
 				RGB_FROM_PIXEL(Pixel, srcfmt, sR, sG, sB);
 				DISEMBLE_RGB(dst, dstbpp, dstfmt, Pixel, dR, dG, dB);
 			}
-			ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			if ( pixel_alpha && sA == SDL_ALPHA_OPAQUE ) {
+				/* The blending is not exact in this case */
+				dR = sR;
+				dG = sG;
+				dB = sB;
+			} else {
+				ALPHA_BLEND(sR, sG, sB, sA, dR, dG, dB);
+			}
 			ASSEMBLE_RGBA(dst, dstbpp, dstfmt, dR, dG, dB, dA);
 		}
 		src += info->s_skip;

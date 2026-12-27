@@ -1154,9 +1154,18 @@ struct pixel_moves {
 /* How far the pixels are moved to be at the top of a word */
 #define TOP_BITS(bpp)	(32 - 8*(bpp))
 
+/* Alpha has fewer bits than in the other format.  They are not only moved but
+   repeated: what is opaque must stay so. */
+static __inline__ int WidensAlpha(const SDL_PixelFormat *srcfmt,
+					const SDL_PixelFormat *dstfmt)
+{
+	return srcfmt->Amask && dstfmt->Amask && srcfmt->Aloss > dstfmt->Aloss;
+}
+
 /* Finds how to convert pixels that are 'top' bits higher than usual.
    Returns 1 if there are three moves, and only the last one may go left.
-   Otherwise there are four, for red, green, blue and alpha: returns 0. */
+   Otherwise there are four, for red, green, blue and alpha: returns 0.  This is
+   also the case when the bits of alpha are repeated: MoveAny() does it. */
 static int FindMoves(struct pixel_moves *moves, const SDL_PixelFormat *srcfmt,
 				const SDL_PixelFormat *dstfmt, int top)
 {
@@ -1201,6 +1210,10 @@ static int FindMoves(struct pixel_moves *moves, const SDL_PixelFormat *srcfmt,
 			}
 			moves->mask[i] = mask;
 		}
+	}
+
+	if ( WidensAlpha(srcfmt, dstfmt) ) {
+		return 0;
 	}
 
 	/* Use the first place that is free or has the same move */
@@ -1350,7 +1363,8 @@ MOVE_FUNC(Move32to16, 4, 2)
 MOVE_FUNC(Move32to24, 4, 3)
 MOVE_FUNC(Move32to32, 4, 4)
 
-/* The same with four moves, for any other format, and one pixel at a time */
+/* The same with four moves, for any other format or for an alpha of a few bits,
+   and one pixel at a time */
 static void MoveAny(SDL_BlitInfo *info, const struct pixel_moves *moves,
 						Uint32 ckey, Uint32 keymask)
 {
@@ -1358,6 +1372,8 @@ static void MoveAny(SDL_BlitInfo *info, const struct pixel_moves *moves,
 	int left0 = moves->left[0], left1 = moves->left[1], left3 = moves->left[3];
 	int right3 = moves->right[3];
 	DECLARE_MOVES(moves);
+	Uint32 low = info->src->Amask >> info->src->Ashift, repeat = 0;
+	int ashift = 0;
 	int srcbpp = info->src->BytesPerPixel;
 	int dstbpp = info->dst->BytesPerPixel;
 	int height = info->d_height;
@@ -1365,18 +1381,28 @@ static void MoveAny(SDL_BlitInfo *info, const struct pixel_moves *moves,
 	Uint8 *dst = info->d_pixels;
 	const Uint8 *map = info->table;
 
+	if ( WidensAlpha(info->src, info->dst) ) {
+		/* 1, 2 or 4 bits become 2, 4 or 8 */
+		repeat = (info->dst->Amask >> info->dst->Ashift) / low
+						<< info->dst->Ashift;
+		ashift = info->src->Ashift + TOP_BITS(srcbpp);
+	}
 	while ( height-- ) {
 		int n;
 		for ( n = info->d_width; n > 0; --n, src += srcbpp, dst += dstbpp ) {
-			Uint32 a, moved;
+			Uint32 a, moved, alpha;
 			RETRIEVE_RGB_PIXEL(src, srcbpp, a);
 			a <<= TOP_BITS(srcbpp);
 			if ( (a & keymask) == ckey )
 				continue;
+			if ( repeat )
+				alpha = (a >> ashift & low) * repeat;
+			else
+				alpha = (a & mask3) << left3 >> right3;
 			moved = ((a & mask0) << left0 >> right0) |
 				((a & mask1) << left1 >> right1) |
 				((a & mask2) << left2 >> right2) |
-				((a & mask3) << left3 >> right3) | set;
+				alpha | set;
 			STORE_PIXEL(dst, dstbpp, 0, moved);
 		}
 		src += info->s_skip;
@@ -1661,6 +1687,88 @@ static void Blit2to2Key(SDL_BlitInfo *info)
 }
 
 /* Normal N to N optimized blitters */
+/* One pixel with alpha, at the top of a word, on RGB 5-6-5 */
+#define BLEND_2TO2(dst, s)						\
+do {									\
+	Uint32 _a = (s) & amask;					\
+	if ( _a == amask ) {						\
+		(dst) = MOVE_PIXEL(s);					\
+	} else if ( _a ) {						\
+		/* All the components at the same time.  1 to 14, out of 15,	\
+		   become 2 to 29, out of 32. */			\
+		Uint32 _s = MOVE_PIXEL(s), _d = (dst);			\
+		_a = (_a >> ashift) + (_a >> ashift >> 4);		\
+		_s = (_s | _s << 16) & 0x07e0f81f;			\
+		_d = (_d | _d << 16) & 0x07e0f81f;			\
+		_d += (_s - _d) * _a >> 5;				\
+		_d &= 0x07e0f81f;					\
+		(dst) = (Uint16)(_d | _d >> 16);			\
+	}								\
+} while(0)
+
+/* The same for two pixels of a word: most of them are transparent or opaque, and
+   so are their neighbors */
+#define BLEND_2TO2_TWO(dst, s)						\
+do {									\
+	Uint32 _both = (s) & amasks, _first = (s) << 16;		\
+	if ( _both == amasks ) {					\
+		(dst)[0] = MOVE_PIXEL(_first);				\
+		(dst)[1] = MOVE_PIXEL(s);				\
+	} else if ( _both ) {						\
+		BLEND_2TO2((dst)[0], _first);				\
+		BLEND_2TO2((dst)[1], s);				\
+	}								\
+} while(0)
+
+/* 16-bit pixels with 4 bits or 1 bit of alpha, to a 16-bit screen: such images
+   take half the memory of 32-bit ones */
+static void Blit2to2PixelAlpha(SDL_BlitInfo *info)
+{
+	int height = info->d_height;
+	Uint16 *src = (Uint16 *)info->s_pixels;
+	int srcskip = info->s_skip / 2;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	int srcnext = info->d_width + srcskip;
+	int dstnext = info->d_width + dstskip;
+	Uint32 amask = info->src->Amask << 16, amasks = info->src->Amask * 0x10001;
+	int ashift = info->src->Ashift + 15;
+	struct pixel_moves moves;
+
+	FindMoves(&moves, info->src, info->dst, 16);
+	{
+	DECLARE_MOVES(&moves);
+	while ( height-- ) {
+		int n = info->d_width;
+		if ( !height )
+			srcnext = dstnext = 0;
+		while ( n > 0 ) {
+			Uint32 a, b;
+			if ( n >= 4 && !((uintptr_t)src & 3) ) do {
+				a = __word_at(src, 0);
+				b = __word_at(src, 1);
+				__dcache_line_fetch(src + srcnext);
+				BLEND_2TO2_TWO(dst, a);
+				__dcache_line_fetch(dst + dstnext);
+				BLEND_2TO2_TWO(dst + 2, b);
+				n -= 4;
+				src += 4;
+				dst += 4;
+			} while ( n >= 4 );
+			if ( n <= 0 )
+				break;
+			a = (Uint32)*src << 16;
+			BLEND_2TO2(*dst, a);
+			--n;
+			++src;
+			++dst;
+		}
+		src += srcskip;
+		dst += dstskip;
+	}
+	}
+}
+
 struct blit_table {
 	Uint32 srcR, srcG, srcB;
 	int dstbpp;
@@ -1775,6 +1883,12 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 
 	if ( blit_index & 2 ) {
 	        /* alpha or alpha+colorkey */
+	        if ( srcfmt->BytesPerPixel == 2 &&
+		     (srcfmt->Aloss == 4 || srcfmt->Aloss == 7) &&
+		     dstfmt->BytesPerPixel == 2 && dstfmt->Gmask == 0x7e0 &&
+		     FindMoves(&moves, srcfmt, dstfmt, 16) ) {
+			return Blit2to2PixelAlpha;
+		}
 	        return SDL_CalculateAlphaBlit(surface, blit_index);
 	}
 
