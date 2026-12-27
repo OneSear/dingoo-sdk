@@ -1,8 +1,17 @@
 /* Calculs en virgule fixe : fix16_div() et fix16_sdiv() arrondis au plus proche quels que soient les signes, somme bornée de deux
  * nombres très négatifs, fract32_create(n, d) égal à n / d. Durée des divisions et des fonctions qui s'en servent. */
 #include "bench.h"
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
 #include <sml/fixmath.h>
+#include <sml/graphics.h>
+#include <sml/sound.h>
+#include <sml/sprite.h>
+#include <sml/timer.h>
+typedef unsigned long long u64;
 #define N 1024
 static char line[160];
 static fix16_t a[N], b[N];
@@ -92,6 +101,77 @@ static void fractions(void) {
 	check("fract32_usmul(1000, fract32_create(3, 4))", fract32_usmul(1000, fract32_create(3, 4)), 750);
 }
 
+/* Les autres fonctions, comparées au même calcul fait en 64 bits ou en double précision */
+static void others(void) {
+	static const double reals[] = {0, 1, -1, 0.5, -0.5, 1234.5678, -1234.5678, 32767.99, -32768, 1.0 / 65536, -1.0 / 65536, 0.1};
+	u32 mul = 0, smul = 0, lerp = 0, usmul = 0, signedmul = 0, invert = 0, real = 0, integer = 0, logs = 0;
+	int i, k, worst = 0;
+	for(i = 0; i < 4096; i++) {
+		fix16_t x = (int32_t)rnd() >> (rnd() & 15), y = (int32_t)rnd() >> (rnd() & 15);
+		u32 u = rnd() >> (rnd() & 15), f = rnd();
+		int64_t p = ((int64_t)x * y + 0x8000) >> 16;
+		mul += fix16_mul(x, y) != (int32_t)p;
+		smul += fix16_smul(x, y) != bounded(p);
+		lerp += fix16_lerp16(x, y, f) != (int32_t)(((int64_t)x * (65536 - (f & 0xFFFF)) + (int64_t)y * (f & 0xFFFF)) >> 16);
+		usmul += fract32_usmul(u, f) != (u32)(((u64)u * f) >> 32);
+		signedmul += fract32_smul(x, f) != (x < 0 ? -(int32_t)(((u64) - (int64_t)x * f) >> 32) : (int32_t)(((u64)x * f) >> 32));
+		invert += fract32_invert(f) != ~f;
+		integer += fix16_to_int(x) != (int32_t)(((int64_t)x + 0x8000) >> 16) && x < 0x7FFF8000;
+		integer += fix16_from_int((int16_t)f) != (int16_t)f * 65536;
+	}
+	check("fix16_mul(), 4096 tirages, nombre de faux", mul, 0);
+	check("fix16_smul(), 4096 tirages, nombre de faux", smul, 0);
+	check("fix16_smul(200, -200)", fix16_smul(200 * 65536, -200 * 65536), fix16_MIN);
+	check("fix16_lerp16(), 4096 tirages, nombre de faux", lerp, 0);
+	check("fract32_usmul(), 4096 tirages, nombre de faux", usmul, 0);
+	check("fract32_smul(), 4096 tirages, nombre de faux", signedmul, 0);
+	check("fract32_invert(), 4096 tirages, nombre de faux", invert, 0);
+	check("fix16_from_int(), fix16_to_int(), nombre de faux", integer, 0);
+	for(i = 0; i < (int)(sizeof reals / sizeof *reals); i++) {
+		fix16_t x = fix16_from_dbl(reals[i]);
+		real += x != (int32_t)(reals[i] * 65536) || fix16_from_float((float)reals[i]) != (int32_t)((float)reals[i] * 65536);
+		real += fix16_to_dbl(x) * 65536 != x || fix16_to_float(x >> 8) * 65536 != x >> 8;
+	}
+	check("fix16_from_dbl(), fix16_to_dbl(), float, nombre de faux", real, 0);
+	for(i = 0; i < 32; i++)
+		logs += uint32_log2(1u << i) != (u32)i || uint32_log2((2u << i) - 1) != (u32)i;
+	check("uint32_log2(), nombre de faux", logs + uint32_log2(0), 0);
+	for(i = -300; i <= 300; i++) { /* jusqu'à 1,5 radian */
+		k = fix16_tan(i * 328) - (int)(tan(i * 328 / 65536.0) * 65536);
+		k = (k < 0 ? -k : k) / (1 + abs((int)(tan(i * 328 / 65536.0) * tan(i * 328 / 65536.0))));
+		worst = k > worst ? k : worst;
+	}
+	check("fix16_tan(), ecart d'au plus 4/65536 fois 1 + tan2", worst <= 4, 1);
+	check("fix16_tan(pi / 2), borne", fix16_tan(102944) == fix16_MAX || fix16_tan(102944) > 1000 * 65536, 1);
+}
+
+static void divers(void) {
+	static u8 tga[18 + 2 * 3 * 2] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 16, 32};
+	timer* t = timer_create();
+	sprite* s;
+	int i, bad = 0;
+	u32 total, delta;
+	for(i = 0; i < 1000; i++) {
+		gfx_color c = gfx_color_rand(200, 0, 255);
+		bad += c >> 11 < 200 >> 3 || (c & 31) != 31;
+	}
+	check("gfx_color_rand(), nombre de faux", bad, 0);
+	usleep(30000);
+	delta = timer_delta(t);
+	usleep(20000);
+	total = timer_total(t);
+	check("timer_total()", delta >= 30 * (CLOCKS_PER_SEC / 1000) && total >= 50 * (CLOCKS_PER_SEC / 1000) && total < 90 * (CLOCKS_PER_SEC / 1000), 1);
+	timer_delete(t);
+	check("sound_buffer_size_set(), bornes", sound_buffer_size_set(1) == 1024 && sound_buffer_size_set(1500) == 1496 && sound_buffer_size_set(9999) == 2048, 1);
+	for(i = 18; i < (int)sizeof tga; i++)
+		tga[i] = i < 22 ? 0x55 : i;
+	s = sprite_load_from_tga_buffer(tga, sizeof tga, 0x5555);
+	check("sprite_load_from_tga_buffer()", s != NULL && s->width == 2 && s->height == 3 && s->frame_count == 1, 1);
+	if(s)
+		sprite_delete(s);
+	check("sprite_load_from_tga_buffer(), fichier coupe", sprite_load_from_tga_buffer(tga, 10, 0) == NULL, 1);
+}
+
 #define TIME(name, code)              \
 	do {                              \
 		u32 c;                        \
@@ -111,6 +191,8 @@ static void durations(void) {
 	TIME("fix16_sdiv x1024, signes opposes", fix16_sdiv(a[i], b[i]));
 	TIME("fix16_atan2 x1024", fix16_atan2(a[i], b[i]));
 	TIME("fract32_create x1024", fract32_create(i, 1024 + i));
+	TIME("fix16_tan x1024", fix16_tan(a[i]));
+	TIME("uint32_log2 x1024", uint32_log2(a[i]));
 }
 
 int main(void) {
@@ -122,6 +204,8 @@ int main(void) {
 	divisions();
 	saturation();
 	fractions();
+	others();
+	divers();
 	durations();
 	check("fract32_create(0, 1)", fract32_create(0, 1), 0); /* divisait par zéro */
 	return 0;
