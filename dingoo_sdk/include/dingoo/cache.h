@@ -2,13 +2,24 @@
 #define __cache_h__
 
 #ifndef __ASSEMBLER__
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
+// Functions of the firmware, which go through the 512 lines of a cache. __dcache_writeback_all() writes the whole data cache
+// back to memory and empties it: everything has to be read again afterwards.
 extern void __dcache_writeback_all();
 extern void __icache_invalidate_all();
+
+// Writes back to memory the lines of the data cache which hold the inSize bytes at inPtr, and keeps them in the cache.
+extern void __dcache_writeback_range(const void* inPtr, uintptr_t inSize);
+// Makes the processor run the instructions which have just been written in the inSize bytes at inPtr: writes them back to
+// memory, removes them from the instruction cache and empties the branch prediction. It takes a few cycles per line of 32
+// bytes: a recompiler calls it after each block. On the A320, above 64 KB, and on the other consoles, the two functions of the
+// firmware are called instead. cacheflush(), in sys/cachectl.h, does the same thing.
+extern void __icache_invalidate_range(const void* inPtr, uintptr_t inSize);
 
 #ifdef __cplusplus
 }
