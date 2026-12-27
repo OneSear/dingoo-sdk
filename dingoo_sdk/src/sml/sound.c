@@ -6,9 +6,11 @@
 #include <dingoo/cache.h>
 #include <dingoo/ucos2.h>
 
+#include <sml/adpcm.h>
 #include <sml/mtaudio.h>
 
-// The counts and the offset are in values: a stereo sound has two values for each of its samples.
+// The counts and the offset are in values: a stereo sound has two values for each of its samples. An IMA ADPCM sound uses
+// neither the offset nor the fraction, but a _voice_t.
 typedef struct {
 	int16_t*  sample_data;
 	uintptr_t sample_count;
@@ -22,11 +24,35 @@ typedef struct {
 	bool      used;
 } _channel_t;
 
+// IMA ADPCM sounds are decoded in pieces of this many samples, just before these are mixed.
+#define _SOUND_PIECE_SIZE 256
+// The decoder can give up to 8 samples at once. The next piece may need them, and the last one of those that were asked for.
+#define _SOUND_KEPT_SIZE  9
+
+// Where an IMA ADPCM sound is. The counts are in samples.
+typedef struct {
+	const uint8_t*  data;        // What to decode next.
+	uintptr_t       left;        // Samples to decode until the end of the sound.
+	uintptr_t       block_count; // Samples in a block.
+	uintptr_t       block_left;  // Samples to decode in this block, or 0 if another one begins.
+	adpcm_channel_t state[2];
+	int16_t         kept[_SOUND_KEPT_SIZE * 2];
+	uintptr_t       kept_count;
+	uint32_t        position;    // From the first sample that was kept, as 16.16 fixed point.
+} _voice_t;
+
+typedef struct {
+	int32_t  table[ADPCM_TABLE_SIZE];
+	int16_t  piece[(_SOUND_PIECE_SIZE + 8) * 2]; // The decoder may give 7 more samples, and the last one of a sound is repeated.
+	_voice_t voice[16];
+} _adpcm_t;
+
 
 
 volatile uintptr_t  _sound_sources_count = 16;
 volatile _channel_t _sound_sources[16];
 OS_EVENT*  _sound_sources_semaphore = NULL;
+_adpcm_t*  _sound_adpcm             = NULL; // Allocated for the first IMA ADPCM sound.
 
 int16_t   _sound_buffer[3][4096];
 uintptr_t _sound_buffer_used[3]  = { 0, 0, 0 };
@@ -277,6 +303,25 @@ _SOUND_ADD_LOOP(_sound_add_stereo8,
 	"	bne	%[dest], %[end], 1b\n"
 	"	sh	%[l], -4(%[dest])\n"
 )
+#else
+// What _sound_adpcm_convert() needs of the loops above.
+static void _sound_add_stereo16(int16_t* outDest, uintptr_t inCount, const int16_t* inSrc, uint32_t inPos, uint32_t inStep) {
+	for(; inCount != 0; inCount--, outDest += 2, inPos += inStep) {
+		const int16_t* tempSrc   = &inSrc[(inPos >> 16) << 1];
+		int32_t        tempFract = ((inPos & 0xFFFF) >> 1);
+		outDest[0] = _sound_clip(outDest[0] + tempSrc[0] + (((tempSrc[2] - tempSrc[0]) * tempFract) >> 15));
+		outDest[1] = _sound_clip(outDest[1] + tempSrc[1] + (((tempSrc[3] - tempSrc[1]) * tempFract) >> 15));
+	}
+}
+
+static void _sound_add_mono16(int16_t* outDest, uintptr_t inCount, const int16_t* inSrc, uint32_t inPos, uint32_t inStep) {
+	for(; inCount != 0; inCount--, outDest += 2, inPos += inStep) {
+		const int16_t* tempSrc   = &inSrc[inPos >> 16];
+		int32_t        tempValue = (tempSrc[0] + (((tempSrc[1] - tempSrc[0]) * (int32_t)((inPos & 0xFFFF) >> 1)) >> 15));
+		outDest[0] = _sound_clip(outDest[0] + tempValue);
+		outDest[1] = _sound_clip(outDest[1] + tempValue);
+	}
+}
 #endif
 
 // Converts the next samples of a sound to 16 bits and 48 KHz, adds them to the buffer, and moves the position of the sound
@@ -337,6 +382,97 @@ static uintptr_t _sound_convert(volatile _channel_t* inChannel, int16_t* outDest
 	return i;
 }
 
+// Decodes the next samples of an IMA ADPCM sound: inCount or a few more, or less if the sound ends before.
+static uintptr_t _sound_adpcm_decode(volatile _channel_t* inChannel, _voice_t* inVoice, int16_t* outDest, uintptr_t inCount) {
+	uintptr_t tempChannels = (inChannel->stereo ? 2 : 1);
+	uintptr_t tempDone     = 0;
+
+	while(tempDone < inCount) {
+		if(inVoice->left == 0) {
+			if(!inChannel->loop)
+				break;
+			inVoice->data       = (const uint8_t*)inChannel->sample_data;
+			inVoice->left       = (inChannel->sample_count >> (tempChannels - 1));
+			inVoice->block_left = 0;
+		}
+
+		int16_t*  tempDest  = &outDest[tempDone * tempChannels];
+		uintptr_t tempCount = 1;
+		uintptr_t tempSize  = (tempChannels << 2);
+		if(inVoice->block_left == 0) {
+			inVoice->block_left = inVoice->block_count;
+			adpcm_block_begin(inVoice->state, tempDest, inVoice->data, tempChannels);
+		} else {
+			// Each byte of a mono sound has 2 samples, and each 8 bytes of a stereo one have 8.
+			uintptr_t tempGroup = (tempChannels == 2 ? 8 : 2);
+			tempCount = ((min((inCount - tempDone), inVoice->block_left) + (tempGroup - 1)) & ~(tempGroup - 1));
+			tempSize  = ((tempCount * tempChannels) >> 1);
+			adpcm_decode(_sound_adpcm->table, inVoice->state, tempDest, inVoice->data, tempSize, tempChannels);
+		}
+		inVoice->data       += tempSize;
+		inVoice->block_left -= tempCount;
+
+		tempCount = min(tempCount, inVoice->left);
+		inVoice->left -= tempCount;
+		tempDone      += tempCount;
+	}
+	return tempDone;
+}
+
+// Does the same as _sound_convert() for an IMA ADPCM sound, and tells the mixer if the sound is over.
+static uintptr_t _sound_adpcm_convert(volatile _channel_t* inChannel, int16_t* outDest, uintptr_t inCount) {
+	_voice_t* tempVoice  = &_sound_adpcm->voice[inChannel - _sound_sources];
+	int16_t*  tempPiece  = _sound_adpcm->piece;
+	bool      tempStereo = inChannel->stereo;
+	uint32_t  tempStep   = inChannel->sample_step;
+	uint32_t  tempPos    = tempVoice->position;
+	uintptr_t tempHave   = tempVoice->kept_count;
+	bool      tempEnd    = false;
+
+	uintptr_t i, j;
+	for(j = 0; j < (tempHave << tempStereo); j++)
+		tempPiece[j] = tempVoice->kept[j];
+
+	for(i = 0; (i < inCount) && !tempEnd;) {
+		// Decode up to the sample after the last one that is needed. The last sample of the sound is followed by itself.
+		uintptr_t tempNeed = (((tempPos + ((inCount - i - 1) * tempStep)) >> 16) + 2);
+		tempNeed = min(tempNeed, _SOUND_PIECE_SIZE);
+		if(tempHave < tempNeed)
+			tempHave += _sound_adpcm_decode(inChannel, tempVoice, &tempPiece[tempHave << tempStereo], (tempNeed - tempHave));
+		uintptr_t tempLast = tempHave;
+		if(tempHave < tempNeed) {
+			tempEnd = true;
+			if(tempHave == 0)
+				break;
+			for(j = 0; j < (1U << tempStereo); j++)
+				tempPiece[(tempHave << tempStereo) + j] = tempPiece[((tempHave - 1) << tempStereo) + j];
+		} else
+			tempLast--;
+
+		if((tempPos >> 16) < tempLast) {
+			uintptr_t tempCount = ((((tempLast << 16) - 1 - tempPos) / tempStep) + 1);
+			tempCount = min(tempCount, (inCount - i));
+			(tempStereo ? _sound_add_stereo16 : _sound_add_mono16)(&outDest[i << 1], tempCount, tempPiece, tempPos, tempStep);
+			tempPos += (tempCount * tempStep);
+			i       += tempCount;
+		}
+
+		// Keep the samples which have not been used yet.
+		uintptr_t tempFirst = min((tempPos >> 16), tempHave);
+		tempHave -= tempFirst;
+		tempPos  -= (tempFirst << 16);
+		for(j = 0; j < (tempHave << tempStereo); j++)
+			tempPiece[j] = tempPiece[(tempFirst << tempStereo) + j];
+	}
+
+	for(j = 0; j < (tempHave << tempStereo); j++)
+		tempVoice->kept[j] = tempPiece[j];
+	tempVoice->kept_count = tempHave;
+	tempVoice->position   = tempPos;
+	inChannel->used       = (inChannel->loop || ((tempPos >> 16) < (tempHave + tempVoice->left)));
+	return i;
+}
+
 static void _sound_channel_mix(volatile _channel_t* inChannel) {
 	if((inChannel == NULL) || !inChannel->used)
 		return;
@@ -353,7 +489,9 @@ static void _sound_channel_mix(volatile _channel_t* inChannel) {
 		tempUsed = tempSize;
 	}
 
-	for(i = 0; i < tempSize;) {
+	if(inChannel->sample_bits == 4)
+		i = (_sound_adpcm_convert(inChannel, tempBuffer, (tempSize >> 1)) << 1);
+	else for(i = 0; i < tempSize;) {
 		// The beginning of the buffer already holds the sum of other sounds.
 		bool      tempAdd   = (i < tempUsed);
 		uintptr_t tempCount = ((tempAdd ? tempUsed : tempSize) - i);
@@ -512,11 +650,23 @@ void sound_term() {
 
 	free(_sound_mixer_thread_stack);
 	_sound_mixer_thread_stack = NULL;
+	free(_sound_adpcm);
+	_sound_adpcm = NULL;
 
 	mtaudio_term();
 	uint8_t tempError;
 	OSSemDel(_sound_sources_semaphore, OS_DEL_NO_PEND, &tempError);
 	_sound_sources_semaphore = NULL;
+}
+
+// Only the applications which play an IMA ADPCM sound need the memory for its decoder.
+static bool _sound_adpcm_init() {
+	if(_sound_adpcm == NULL) {
+		_sound_adpcm = (_adpcm_t*)malloc(sizeof(_adpcm_t));
+		if(_sound_adpcm != NULL)
+			adpcm_table_init(_sound_adpcm->table);
+	}
+	return (_sound_adpcm != NULL);
 }
 
 uintptr_t sound_play(sound_t inSound, bool inLoop) {
@@ -526,18 +676,26 @@ uintptr_t sound_play(sound_t inSound, bool inLoop) {
 		return 0;
 	if(inSound.sample_data == NULL)
 		return 0;
-	if((inSound.sample_bits != 8) && (inSound.sample_bits != 16))
+	if((inSound.sample_bits != 4) && (inSound.sample_bits != 8) && (inSound.sample_bits != 16))
 		return 0;
 	if((inSound.sample_rate == 0) || (inSound.sample_rate > 192000))
 		return 0;
 	if((inSound.channels == 0) || (inSound.channels > 2))
 		return 0;
 
+	uintptr_t tempBlockCount = 0;
+	if(inSound.sample_bits == 4) {
+		tempBlockCount = adpcm_sample_count(inSound.block_size, inSound.block_size, inSound.channels);
+		if(tempBlockCount == 0)
+			return 0;
+	}
+
 	uint8_t tempError;
 	OSSemPend(_sound_sources_semaphore, 0, &tempError);
 
 	uintptr_t i, tempId = 0;
-	for(i = 0; i < _sound_sources_count; i++) {
+	bool tempReady = ((inSound.sample_bits != 4) || _sound_adpcm_init());
+	for(i = 0; tempReady && (i < _sound_sources_count); i++) {
 		if(!_sound_sources[i].used) {
 			tempId = _sound_id_max++;
 			_sound_sources[i].sample_data   = inSound.sample_data;
@@ -549,6 +707,15 @@ uintptr_t sound_play(sound_t inSound, bool inLoop) {
 				_sound_sources[i].sample_step = 0;
 			else
 				_sound_sources[i].sample_step = (((inSound.sample_rate << 9) + 187) / 375); // sample_rate * 65536 / 48000
+			if(inSound.sample_bits == 4) {
+				_voice_t* tempVoice = &_sound_adpcm->voice[i];
+				tempVoice->data        = (const uint8_t*)inSound.sample_data;
+				tempVoice->left        = inSound.sample_count;
+				tempVoice->block_count = tempBlockCount;
+				tempVoice->block_left  = 0;
+				tempVoice->kept_count  = 0;
+				tempVoice->position    = 0;
+			}
 			_sound_sources[i].sound_id      = tempId;
 			_sound_sources[i].stereo        = (inSound.channels == 2);
 			_sound_sources[i].loop          = inLoop;

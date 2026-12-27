@@ -13,8 +13,9 @@ typedef struct {
 	int16_t* sample_data;
 	uint32_t sample_count; /*!< the number of samples: the left and the right value of a stereo sound count as one */
 	uint32_t sample_rate;  /*!< from 1 to 192000 Hz. Any other rate than 48000 Hz is converted while the sound plays */
-	uint8_t  sample_bits;  /*!< 16, or 8 for unsigned bytes */
+	uint8_t  sample_bits;  /*!< 16, 8 for unsigned bytes, or 4 for IMA ADPCM, which is decoded while the sound plays */
 	uint8_t  channels;     /*!< 1 or 2 */
+	uint16_t block_size;   /*!< the size of the blocks of an IMA ADPCM sound in bytes. The other ones don't use it */
 } sound_t;
 
 extern bool sound_init();
@@ -23,7 +24,8 @@ extern void sound_term();
 /**
 	\brief Plays a sound
 	\return the number to give to sound_stop(), or 0 if the sound is not played: there are 16 of them already, sound_init()
-	did not succeed, or the format is not supported
+	did not succeed, the format is not supported, or there is no memory left for the first IMA ADPCM sound, which takes 8 KB
+	until sound_term()
 */
 extern uintptr_t sound_play(sound_t inSound, bool inLoop);
 

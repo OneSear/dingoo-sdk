@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <sml/adpcm.h>
 #include <sml/fixmath.h>
 #include <sml/graphics.h>
 #include <sml/control.h>
@@ -64,6 +65,7 @@ sound_t* _wav_load(FILE* tempFile) {
 	wavFmtChunk  tempFmtChunk;
 	wavDataChunk tempDataChunk;
 	bool         tempFmtFound = false;
+	uint32_t     tempFact     = 0xFFFFFFFF;
 	uint32_t     tempLeft;
 	while(true) {
 		if(fread(&tempDataChunk, sizeof(tempDataChunk), 1, tempFile) != 1) {
@@ -83,6 +85,9 @@ sound_t* _wav_load(FILE* tempFile) {
 			fread(&tempFmtChunk.wfcAudioFormat, 16, 1, tempFile);
 			tempFmtFound = true;
 			tempSkip    -= 16;
+		} else if((strncmp(tempDataChunk.wdcSubchunk2ID, "fact", 4) == 0) && (tempSkip >= 4)) {
+			fread(&tempFact, 4, 1, tempFile);
+			tempSkip -= 4;
 		}
 		if(tempSkip != 0)
 			fseek(tempFile, tempSkip, SEEK_CUR);
@@ -92,6 +97,33 @@ sound_t* _wav_load(FILE* tempFile) {
 		wav_error("No fmt chunk detected.", 6);
 		goto wav_load_end;
 	}
+
+	if(tempDataChunk.wdcSubchunk2Size > tempLeft)
+		tempDataChunk.wdcSubchunk2Size = tempLeft; // Truncated file: keep what there is.
+
+	// An IMA ADPCM sound stays as it is: sound_play() decodes it. The fact chunk tells where it ends in the last block.
+	if((tempFmtChunk.wfcAudioFormat == 0x11) && (tempFmtChunk.wfcBitsPerSample == 4)) {
+		uint32_t tempCount = adpcm_sample_count(tempDataChunk.wdcSubchunk2Size, tempFmtChunk.wfcBlockAlign, tempFmtChunk.wfcNumChannels);
+		if(tempCount == 0) {
+			wav_error("Invalid IMA ADPCM format.", 12);
+			goto wav_load_end;
+		}
+
+		tempOut = (sound_t*)malloc(sizeof(sound_t) + tempDataChunk.wdcSubchunk2Size);
+		if(tempOut == NULL) {
+			wav_error("Unable to allocate wav buffer.", 11);
+			goto wav_load_end;
+		}
+		tempOut->sample_data  = (int16_t*)((uintptr_t)tempOut + sizeof(sound_t));
+		tempOut->sample_count = ((tempFact != 0) && (tempFact < tempCount) ? tempFact : tempCount);
+		tempOut->sample_rate  = tempFmtChunk.wfcSampleRate;
+		tempOut->sample_bits  = 4;
+		tempOut->channels     = tempFmtChunk.wfcNumChannels;
+		tempOut->block_size   = tempFmtChunk.wfcBlockAlign;
+		fread(tempOut->sample_data, 1, tempDataChunk.wdcSubchunk2Size, tempFile);
+		goto wav_load_end;
+	}
+
 	if(tempFmtChunk.wfcAudioFormat != 1) {
 		wav_error("Incompatible audio format.", 7);
 		goto wav_load_end;
@@ -104,8 +136,6 @@ sound_t* _wav_load(FILE* tempFile) {
 		wav_error("Invalid block align value in format chunk.", 10);
 		goto wav_load_end;
 	}
-	if(tempDataChunk.wdcSubchunk2Size > tempLeft)
-		tempDataChunk.wdcSubchunk2Size = tempLeft; // Truncated file: keep what there is.
 
 	uint32_t tempSampleCount = (tempDataChunk.wdcSubchunk2Size / tempFmtChunk.wfcBlockAlign);
 	uint32_t tempSampleSize = ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3);
@@ -121,6 +151,7 @@ sound_t* _wav_load(FILE* tempFile) {
 	tempOut->sample_rate  = tempFmtChunk.wfcSampleRate;
 	tempOut->sample_bits  = tempFmtChunk.wfcBitsPerSample;
 	tempOut->channels     = tempFmtChunk.wfcNumChannels;
+	tempOut->block_size   = 0;
 
 	uint32_t i;
 	uint8_t* tempSamplePtr;

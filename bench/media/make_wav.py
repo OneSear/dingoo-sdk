@@ -4,6 +4,9 @@ t.mp3 et t.ogg en ont été tirés avec LAME et oggenc (paquets lame et vorbis-t
     python3 make_wav.py
     lame --quiet -b 128 -m j t.wav t.mp3
     oggenc -Q -q 4 t.wav -o t.ogg
+ffmpeg.wav et sox.wav, au format IMA ADPCM, viennent de ffmpeg et de SoX :
+    ffmpeg -i t.wav -t 0.4 -ac 1 -ar 22050 -c:a adpcm_ima_wav ffmpeg.wav
+    sox -D t.wav -e ima-adpcm sox.wav trim 0 0.3
 Les refaire avec d'autres versions de ces outils changerait les fichiers, donc les résultats de référence.
 """
 import math

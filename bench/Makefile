@@ -97,8 +97,8 @@ $B/o/$1/media_%.o: src/media.S media/t.%
 	@$(CC412) $(ARCH) -DMEDIA='"media/t.$$*"' -c $$< -o $$@
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
-# Dans le SDK d'origine, tout est dans string.c
-$B/o/avant/mips32_string.o: Makefile
+# Dans le SDK d'origine, tout est dans string.c, et il n'y a pas de décodeur ADPCM
+$B/o/avant/mips32_string.o $B/o/avant/adpcm.o: Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -204,10 +204,11 @@ LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
 $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,time_10ms,$(SDK_$v)/src/libc/time.c,-UMPU_JZ4740)))
 
 # Son, virgule fixe, TGA, SDL, allocation, nombres flottants
-$(call test,sound,start t_snd fixmath stubs $(LIBC))
-$(call test,play,start t_play sound mtaudio stubs_noos $(LIBC))
+$(call test,sound,start t_snd adpcm fixmath stubs $(LIBC))
+$(call test,play,start t_play sound mtaudio adpcm stubs_noos $(LIBC))
+$(call test,adpcm,start t_adpcm adpcm,,,apres)
 $(call variant,stubs_noos,src/stubs.c,-DNO_OS)
-$(call test,wav,start stdio_names t_wav wav stdio stubs $(LIBC))
+$(call test,wav,start stdio_names t_wav wav adpcm stdio stubs $(LIBC))
 $(call test,fixmath,start t_fix fixmath stubs $(LIBC))
 $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC))
 $(call test,trig,start t_trig fixmath $(MEM) stubs_strict,-n 100000000)
@@ -467,7 +468,8 @@ APP_OPT  := $(ARCH) -O2 -fno-builtin -ffunction-sections -fdata-sections -D_DING
             $(addprefix -I$(FULL)/include,/ /SDL /mikmod /png /zlib /freetype2 /stlport)
 APP_LIBS := $(addprefix -l,SDL tremor mikmod freetype png z modplay mad smlgui fgl pthread m sml c jz4740 gcc stdc++)
 TESTS    += $(APPS)
-# Fichiers montrés, en plus de ceux du dossier, aux applications dont le nom commence par mod_, ogg_ ou ttf_
+# Fichiers montrés, en plus de ceux du dossier, aux applications dont le nom commence par adpcm_, mod_, ogg_ ou ttf_
+SHOWN_adpcm := media/ffmpeg.wav media/sox.wav
 SHOWN_mod := $(SDK_apres)/samples/modplay_demo/test.mod
 SHOWN_ogg := media/t.ogg
 SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf

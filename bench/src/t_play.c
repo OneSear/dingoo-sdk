@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sml/mtaudio.h>
 #include <sml/sound.h>
+#include "adpcm.h"
 #define P(s) out(1, s)
 #define N(v) outu(1, v, 0)
 
@@ -122,13 +123,20 @@ int atexit(void* f) { return f == 0; }
 
 /* ---- Essais ---- */
 static u8 data[60000];
-static int value(int bits, u32 i) { return bits == 8 ? (data[i] - 128) * 256 : ((int16_t*)data)[i]; }
+static int16_t plain[30000]; /* data[] lu comme de l'ADPCM */
+static int value(int bits, u32 i) { return bits == 4 ? plain[i] : bits == 8 ? (data[i] - 128) * 256 : ((int16_t*)data)[i]; }
 /* Joue un son, puis compare la sortie avec le résultat attendu : interpolation linéaire, à 1 près */
 static void play(const char* name, u32 rate, int bits, int channels, u32 frames, bool loop) {
 	sound_t s = {(int16_t*)data, frames, rate, bits, channels};
 	u32 step = (rate * 512 + 187) / 375, pos = 0, fract = 0, i, k, wrong = 0, wanted, id;
 	n_played = 0;
 	memset(played, 0, sizeof played);
+#ifndef ORIGINAL
+	if(bits == 4) {
+		s.block_size = channels * 36 + 8;
+		ima_blocks(plain, data, 12000, s.block_size, channels);
+	}
+#endif
 	id = sound_play(s, loop);
 	P(name);
 	if(!id) {
@@ -177,6 +185,26 @@ int main(void) {
 	play(" 8 bits, 48 000 Hz, mono        : ", 48000, 8, 1, 5000, false);
 	play(" 8 bits, 11 025 Hz, stereo      : ", 11025, 8, 2, 3000, false);
 	play(" 8 bits,  8 000 Hz, mono, boucle: ", 8000, 8, 1, 3, true);
+#ifndef ORIGINAL
+	play("ADPCM,   48 000 Hz, stereo      : ", 48000, 4, 2, 5001, false);
+	play("ADPCM,   22 050 Hz, mono        : ", 22050, 4, 1, 5001, false);
+	play("ADPCM,   44 100 Hz, stereo, boucle: ", 44100, 4, 2, 777, true);
+	play("ADPCM,    8 000 Hz, mono, boucle: ", 8000, 4, 1, 3, true);
+	{ /* blocs impossibles */
+		static const u16 size[] = {0, 3, 4, 7, 12, 20};
+		u32 played = 0;
+		for(i = 0; i < 12; i++) {
+			sound_t s = {(int16_t*)data, 100, 22050, 4, 1 + i / 6, size[i % 6]};
+			u32 id = sound_play(s, false);
+			played += (id != 0) << i;
+			sound_stop(id);
+		}
+		P("ADPCM, blocs de 0, 3, 4, 7, 12 et 20 octets, mono puis stereo : ");
+		for(i = 0; i < 12; i++)
+			P(played >> i & 1 ? "joue " : "refuse ");
+		P("\n");
+	}
+#endif
 	sound_volume_set(50);
 	sound_play(noise, false);
 	show_volume("volume 50 % pendant un son  : ");
