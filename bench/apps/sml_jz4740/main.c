@@ -30,7 +30,7 @@ static void controller(void* ticks) {
 static void transfer(int ticks) {
 	REG_DMAC_DCCSR(CHANNEL) = DMAC_DCCSR_NDES | DMAC_DCCSR_EN;
 	if(ticks != 0)
-		OSTaskCreate(controller, (void*)ticks, &stack[1022], PRIORITY);
+		OSTaskCreate(controller, (void*)ticks, OS_STK_TOP(stack, 1024), PRIORITY);
 }
 static bool finished(void) { return (REG_DMAC_DCCSR(CHANNEL) & DMAC_DCCSR_TT) != 0; }
 

@@ -169,8 +169,7 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 	t->next = uthread_list;
 	uthread_list = t;
 	uint8_t error;
-	// The stack is given by its end. The numbers of type double need a multiple of 8.
-	OS_STK* top = (OS_STK*)((uintptr_t)&t->stack[THREAD_STACK - 1] & ~7);
+	OS_STK* top = OS_STK_TOP(t->stack, THREAD_STACK);
 	t->priority = THREAD_PRIORITY;
 	while ((error = OSTaskCreate(uthread_entry, t, top, t->priority)) == OS_PRIO_EXIST)
 		t->priority++;

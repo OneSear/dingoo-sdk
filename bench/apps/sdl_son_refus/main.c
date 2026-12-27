@@ -34,7 +34,13 @@ static int wait_10_ms(waveout_inst* instance, char* data, int size) {
 	return size;
 }
 /* L'application appelle les fonctions du firmware à travers un saut : le modifier les remplace */
-static void hook(void* function, void* by) { *(u32*)function = 0x08000000 | ((u32)by >> 2 & 0x03FFFFFF); }
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
+static void hook(void* function, void* by) {
+	*(u32*)function = 0x08000000 | ((u32)by >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all(); /* le processeur ne voit le nouveau saut qu'une fois les caches vidés */
+	__icache_invalidate_all();
+}
 
 int main(int argc, char** argv) {
 	static OS_STK stack[256];
@@ -58,8 +64,10 @@ int main(int argc, char** argv) {
 	*(u32*)waveout_open = saved[0];
 	*(u32*)waveout_write = saved[1];
 	*(u32*)waveout_close = saved[2];
+	__dcache_writeback_all();
+	__icache_invalidate_all();
 
-	OSTaskCreate(worker, NULL, &stack[255], 5);
+	OSTaskCreate(worker, NULL, OS_STK_TOP(stack, 256), 5);
 	calls = 0;
 	result = SDL_OpenAudio(&spec, NULL);
 	check("priorite 5 prise : resultat de SDL_OpenAudio()", result == 0, result, "0");

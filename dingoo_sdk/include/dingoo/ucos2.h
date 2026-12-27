@@ -21,6 +21,17 @@ extern "C"
 typedef void OS_EVENT;
 typedef unsigned int OS_STK;
 
+// Address to give to OSTaskCreate() for a stack of inWords words. The firmware of the A320 takes the address of the last
+// word of the stack, and the task starts with its stack pointer 4 bytes above it. That pointer must be a multiple of 8, for
+// the arguments of type double or long long, and the first function may write its own arguments in the 16 bytes above it:
+// the task therefore starts 16 bytes before the end of the stack. Each interrupt also needs 192 bytes of the stack of the
+// task which is running.
+#ifdef MPU_JZ4740
+#define OS_STK_TOP(inStack, inWords) ((OS_STK*)((((uintptr_t)(inStack) + ((inWords) * sizeof(OS_STK))) & ~(uintptr_t)7) - 20))
+#else
+#define OS_STK_TOP(inStack, inWords) ((OS_STK*)((uintptr_t)&(inStack)[(inWords) - 1] & ~(uintptr_t)7))
+#endif
+
 // Turns the interrupts off, so that no other task can run, and returns what OSCPURestoreSR() needs to turn them on again.
 extern uint32_t  OSCPUSaveSR();
 extern void      OSCPURestoreSR(uint32_t sr);

@@ -42,10 +42,14 @@ void interrupted(u32 place) {
 }
 
 /* L'application appelle les fonctions du firmware à travers un saut : le modifier les remplace */
+extern void __dcache_writeback_all(void);
+extern void __icache_invalidate_all(void);
 static void* replace(void* function, void* other) {
 	u32* jump = function;
 	void* old = (void*)(0x80000000 | (*jump & 0x03FFFFFF) << 2);
 	*jump = 0x08000000 | ((u32)other >> 2 & 0x03FFFFFF);
+	__dcache_writeback_all(); /* le processeur ne voit le nouveau saut qu'une fois les caches vidés */
+	__icache_invalidate_all();
 	return old;
 }
 static u32 save_sr(void) {
@@ -144,7 +148,7 @@ static void check(const char* name) {
 
 int main(int argc, char** argv) {
 	static OS_STK stack[1024];
-	OS_STK* top = (OS_STK*)((uintptr_t)&stack[1023] & ~7);
+	OS_STK* top = OS_STK_TOP(stack, 1024);
 	int i, j;
 	char line[100];
 	u8 error;

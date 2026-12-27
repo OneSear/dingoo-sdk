@@ -32,7 +32,6 @@ static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* t
 
 	TaskRunning[task] = 1;
 	TaskPrio[task] = TASK_START_PRIO;
-	top = (OS_STK *)((uintptr_t)top & ~7);  // The numbers of type double need a multiple of 8
 	while ((error = OSTaskCreate(function, (void *) 0, top, TaskPrio[task])) == OS_PRIO_EXIST)
 		TaskPrio[task]++;
 
@@ -76,8 +75,8 @@ int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(
 	soundThreadPause = 1;
 
 	if (woHandle == NULL
-	 || !_dingooSoundCreateTask(0, _dingooSoundPlay, &TaskStk[TASK_STK_SIZE_PLAY - 1])
-	 || !_dingooSoundCreateTask(1, _dingooSoundUpdate, &TaskStk[TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE - 1]))
+	 || !_dingooSoundCreateTask(0, _dingooSoundPlay, OS_STK_TOP(TaskStk, TASK_STK_SIZE_PLAY))
+	 || !_dingooSoundCreateTask(1, _dingooSoundUpdate, OS_STK_TOP(TaskStk, TASK_STK_SIZE_PLAY + TASK_STK_SIZE_UPDATE)))
 	{
 		dingooSoundClose();
 		return -1;

@@ -616,7 +616,7 @@ bool sound_init() {
 
 	uint8_t j;
 	for(i = 6;; i++) {
-		j = OSTaskCreate(_sound_mixer_thread, NULL, (void*)((uintptr_t)&_sound_mixer_thread_stack[_sound_mixer_thread_stack_size - 1] & ~7), i); // Aligned on 8 bytes.
+		j = OSTaskCreate(_sound_mixer_thread, NULL, OS_STK_TOP(_sound_mixer_thread_stack, _sound_mixer_thread_stack_size), i);
 		if(j == OS_NO_ERR)
 			break;
 		if(j >= OS_PRIO_INVALID) {
