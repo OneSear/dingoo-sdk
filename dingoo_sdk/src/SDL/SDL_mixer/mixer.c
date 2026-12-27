@@ -478,6 +478,8 @@ int Mix_OpenAudio(int frequency, Uint16 format, int nchannels, int chunksize)
  */
 int Mix_AllocateChannels(int numchans)
 {
+	struct _Mix_Channel *channels;
+
 	if ( numchans<0 || numchans==num_channels )
 		return(num_channels);
 
@@ -490,7 +492,14 @@ int Mix_AllocateChannels(int numchans)
 		}
 	}
 	SDL_LockAudio();
-	mix_channel = (struct _Mix_Channel *) realloc(mix_channel, numchans * sizeof(struct _Mix_Channel));
+	channels = (struct _Mix_Channel *) realloc(mix_channel, numchans * sizeof(struct _Mix_Channel));
+	if ( channels == NULL && numchans > num_channels ) {
+		/* The channels stay as they are */
+		SDL_UnlockAudio();
+		SDL_SetError("Out of memory");
+		return(num_channels);
+	}
+	mix_channel = channels;
 	if ( numchans > num_channels ) {
 		/* Initialize the new channels */
 		int i;
@@ -544,6 +553,7 @@ Mix_Chunk *Mix_LoadWAV_RW(SDL_RWops *src, int freesrc)
 	SDL_AudioSpec wavespec, *loaded;
 	SDL_AudioCVT wavecvt;
 	int samplesize;
+	Uint32 size;
 
 	/* rcg06012001 Make sure src is valid */
 	if ( ! src ) {
@@ -629,21 +639,33 @@ Mix_Chunk *Mix_LoadWAV_RW(SDL_RWops *src, int freesrc)
 	}
 	samplesize = ((wavespec.format & 0xFF)/8)*wavespec.channels;
 	wavecvt.len = chunk->alen & ~(samplesize-1);
-	wavecvt.buf = (Uint8 *)malloc(wavecvt.len*wavecvt.len_mult);
-	if ( wavecvt.buf == NULL ) {
-		SDL_SetError("Out of memory");
-		SDL_FreeWAV(chunk->abuf);
-		free(chunk);
-		return(NULL);
+	/* The sound is converted where it is: only one that grows moves */
+	wavecvt.buf = chunk->abuf;
+	size = wavecvt.len*wavecvt.len_mult;
+	if ( size > chunk->alen ) {
+		wavecvt.buf = (Uint8 *)realloc(chunk->abuf, size);
+		if ( wavecvt.buf == NULL ) {
+			SDL_SetError("Out of memory");
+			SDL_FreeWAV(chunk->abuf);
+			free(chunk);
+			return(NULL);
+		}
+	} else {
+		size = chunk->alen;
 	}
-	memcpy(wavecvt.buf, chunk->abuf, wavecvt.len);
-	SDL_FreeWAV(chunk->abuf);
 
 	/* Run the audio converter */
 	if ( SDL_ConvertAudio(&wavecvt) < 0 ) {
 		free(wavecvt.buf);
 		free(chunk);
 		return(NULL);
+	}
+	/* Give back what a sound of a lower rate does not use any more */
+	if ( wavecvt.len_cvt > 0 && (Uint32)wavecvt.len_cvt < size ) {
+		Uint8 *smaller = (Uint8 *)realloc(wavecvt.buf, wavecvt.len_cvt);
+		if ( smaller != NULL ) {
+			wavecvt.buf = smaller;
+		}
 	}
 	chunk->allocated = 1;
 	chunk->abuf = wavecvt.buf;
@@ -680,7 +702,7 @@ Mix_Chunk *Mix_QuickLoad_WAV(Uint8 *mem)
 		chunk->alen = ((mem[3]<<24)|(mem[2]<<16)|(mem[1]<<8)|(mem[0]));
 		mem += 4;
 		chunk->abuf = mem;
-		mem += chunk->alen;
+		mem += chunk->alen + (chunk->alen & 1); /* What follows is at an even place */
 	} while ( memcmp(magic, "data", 4) != 0 );
 	chunk->volume = MIX_MAX_VOLUME;
 
@@ -865,6 +887,12 @@ int Mix_PlayChannelTimed(int which, Mix_Chunk *chunk, int loops, int ticks)
 	return(which);
 }
 
+/* The clock of a channel stops while it is paused */
+static Uint32 channel_ticks(int which)
+{
+	return mix_channel[which].paused ? mix_channel[which].paused : SDL_GetTicks();
+}
+
 /* Change the expiration delay for a channel */
 int Mix_ExpireChannel(int which, int ticks)
 {
@@ -877,7 +905,7 @@ int Mix_ExpireChannel(int which, int ticks)
 		}
 	} else if ( which < num_channels ) {
 		SDL_LockAudio();
-		mix_channel[which].expire = (ticks>0) ? (SDL_GetTicks() + ticks) : 0;
+		mix_channel[which].expire = (ticks>0) ? (channel_ticks(which) + ticks) : 0;
 		SDL_UnlockAudio();
 		++ status;
 	}
@@ -1043,7 +1071,7 @@ int Mix_FadeOutChannel(int which, int ms)
 				mix_channel[which].fade_volume = mix_channel[which].volume;
 				mix_channel[which].fading = MIX_FADING_OUT;
 				mix_channel[which].fade_length = ms;
-				mix_channel[which].ticks_fade = SDL_GetTicks();
+				mix_channel[which].ticks_fade = channel_ticks(which);
 				++status;
 			}
 			SDL_UnlockAudio();
@@ -1148,18 +1176,29 @@ void Mix_Pause(int which)
 		int i;
 
 		for ( i=0; i<num_channels; ++i ) {
-			if ( mix_channel[i].playing > 0 ) {
-				mix_channel[i].paused = sdl_ticks;
-			}
+			Mix_Pause(i);
 		}
 	} else {
-		if ( mix_channel[which].playing > 0 ) {
-			mix_channel[which].paused = sdl_ticks;
+		/* A channel that is paused already keeps the time of its first pause */
+		if ( mix_channel[which].playing > 0 && ! mix_channel[which].paused ) {
+			mix_channel[which].paused = sdl_ticks ? sdl_ticks : 1;
 		}
 	}
 }
 
 /* Resume a paused channel */
+static void resume_channel(struct _Mix_Channel *channel, Uint32 sdl_ticks)
+{
+	if ( channel->playing > 0 && channel->paused ) {
+		/* What is left to play, and to fade, is what was left before the pause */
+		if ( channel->expire > 0 ) {
+			channel->expire += sdl_ticks - channel->paused;
+		}
+		channel->ticks_fade += sdl_ticks - channel->paused;
+		channel->paused = 0;
+	}
+}
+
 void Mix_Resume(int which)
 {
 	Uint32 sdl_ticks = SDL_GetTicks();
@@ -1169,18 +1208,10 @@ void Mix_Resume(int which)
 		int i;
 
 		for ( i=0; i<num_channels; ++i ) {
-			if ( mix_channel[i].playing > 0 ) {
-				if(mix_channel[i].expire > 0)
-					mix_channel[i].expire += sdl_ticks - mix_channel[i].paused;
-				mix_channel[i].paused = 0;
-			}
+			resume_channel(&mix_channel[i], sdl_ticks);
 		}
 	} else {
-		if ( mix_channel[which].playing > 0 ) {
-			if(mix_channel[which].expire > 0)
-				mix_channel[which].expire += sdl_ticks - mix_channel[which].paused;
-			mix_channel[which].paused = 0;
-		}
+		resume_channel(&mix_channel[which], sdl_ticks);
 	}
 	SDL_UnlockAudio();
 }

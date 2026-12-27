@@ -127,9 +127,11 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
     Uint16 period;
     unsigned int i;
 
-    v->silent = 0;
+    /* An empty block is skipped */
     while (v->rest == 0)
     {
+        v->silent = 0;
+
         if (SDL_RWread(src, &block, sizeof (block), 1) != 1)
             return 1;  /* assume that's the end of the file. */
 
@@ -179,9 +181,9 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
                 }
 
                 v->has_extended = 0;
-                v->rest = sblen - 2;
+                v->rest = (sblen > 2) ? sblen - 2 : 0;
                 v->size = ST_SIZE_BYTE;
-                return 1;
+                break;
 
             case VOC_DATA_16:
                 if (SDL_RWread(src, &new_rate_long, sizeof (new_rate_long), 1) != 1)
@@ -218,12 +220,12 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
                 if (SDL_RWread(src, trash, sizeof (Uint8), 6) != 6)
                     return 0;
 
-                v->rest = sblen - 12;
-                return 1;
+                v->rest = (sblen > 12) ? sblen - 12 : 0;
+                break;
 
             case VOC_CONT:
                 v->rest = sblen;
-                return 1;
+                break;
 
             case VOC_SILENCE:
                 if (SDL_RWread(src, &period, sizeof (period), 1) != 1)
@@ -238,18 +240,22 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
                     return 0;
                 }
 
-                /*
-                 * Some silence-packed files have gratuitously
-                 * different sample rate codes in silence.
-                 * Adjust period.
-                 */
-                if ((v->rate != -1) && (uc != v->rate))
-                    period = (Uint16)((period * (256 - uc))/(256 - v->rate));
-                else
+                if (v->rate == -1)
+                {
                     v->rate = uc;
-                v->rest = period;
+                    spec->freq = 1000000/(256 - uc);
+                    v->channels = 1;
+                }
+
+                /*
+                 * The silence has its own rate, which is not always
+                 * the one of the sound. Count it in bytes of the sound.
+                 */
+                v->rest = (Uint32) ((double) period * (256 - uc) *
+                                    spec->freq / 1000000 + 0.5);
+                v->rest *= v->size * (spec->channels ? spec->channels : v->channels);
                 v->silent = 1;
-                return 1;
+                break;
 
             case VOC_LOOP:
             case VOC_LOOPEND:
@@ -293,8 +299,7 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
                 if (SDL_RWread(src, &uc, sizeof (uc), 1) != 1)
                     return 0;
 
-                if (uc)
-                    spec->channels = 2;  /* Stereo */
+                spec->channels = uc ? 2 : 1;  /* Stereo or mono */
                 /* Needed number of channels before finishing
                    compute for rate */
                 spec->freq = (256000000L/(65536L - v->rate))/spec->channels;
@@ -303,13 +308,7 @@ static int voc_get_block(SDL_RWops *src, vs_t *v, SDL_AudioSpec *spec)
                 /* can be grabed.                */
                 continue;
 
-            case VOC_MARKER:
-                if (SDL_RWread(src, trash, sizeof (Uint8), 2) != 2)
-                    return 0;
-
-                /* Falling! Falling! */
-
-            default:  /* text block or other krapola. */
+            default:  /* marker, text block or other krapola. */
                 for(i = 0; i < sblen; i++)
                 {
                     if (SDL_RWread(src, &trash, sizeof (Uint8), 1) != 1)
@@ -329,15 +328,6 @@ static int voc_read(SDL_RWops *src, vs_t *v, Uint8 *buf, SDL_AudioSpec *spec)
 {
     int done = 0;
     Uint8 silence = 0x80;
-
-    if (v->rest == 0)
-    {
-        if (!voc_get_block(src, v, spec))
-            return 0;
-    }
-
-    if (v->rest == 0)
-        return 0;
 
     if (v->silent)
     {
@@ -364,7 +354,6 @@ static int voc_read(SDL_RWops *src, vs_t *v, Uint8 *buf, SDL_AudioSpec *spec)
                     samples++;
                 }
             #endif
-            done >>= 1;
         }
     }
 
@@ -379,20 +368,20 @@ SDL_AudioSpec *Mix_LoadVOC_RW (SDL_RWops *src, int freesrc,
     vs_t v;
     int was_error = 1;
     int samplesize;
-    Uint8 *fillptr;
     void *ptr;
 
     if ( (!src) || (!audio_buf) || (!audio_len) )   /* sanity checks. */
-        goto done;
+        return(NULL);
+
+    *audio_buf = NULL;
+    *audio_len = 0;
 
     if ( !voc_check_header(src) )
         goto done;
 
+    memset(&v, '\0', sizeof (v));
     v.rate = -1;
-    v.rest = 0;
-    v.has_extended = 0;
-    *audio_buf = NULL;
-    *audio_len = 0;
+    v.size = ST_SIZE_BYTE;
     memset(spec, '\0', sizeof (SDL_AudioSpec));
 
     if (!voc_get_block(src, &v, spec))
@@ -407,31 +396,30 @@ SDL_AudioSpec *Mix_LoadVOC_RW (SDL_RWops *src, int freesrc,
     spec->format = ((v.size == ST_SIZE_WORD) ? AUDIO_S16 : AUDIO_U8);
     if (spec->channels == 0)
         spec->channels = v.channels;
-
-    *audio_len = v.rest;
-    *audio_buf = malloc(v.rest);
-    if (*audio_buf == NULL)
-        goto done;
-
-    fillptr = *audio_buf;
-
-    while (voc_read(src, &v, fillptr, spec) > 0)
+    if ((spec->channels != 1) && (spec->channels != 2))
     {
-        if (!voc_get_block(src, &v, spec))
-            goto done;
+        SDL_SetError("VOC with an unknown number of channels");
+        goto done;
+    }
 
-        *audio_len += v.rest;
-        ptr = realloc(*audio_buf, *audio_len);
+    /* Until the end of the file, or until a block that is cut */
+    while (v.rest > 0)
+    {
+        ptr = realloc(*audio_buf, *audio_len + v.rest);
         if (ptr == NULL)
-        {
-            free(*audio_buf);
-            *audio_buf = NULL;
-            *audio_len = 0;
             goto done;
-        }
 
         *audio_buf = ptr;
-        fillptr = ((Uint8 *) ptr) + (*audio_len - v.rest);
+        *audio_len += voc_read(src, &v, *audio_buf + *audio_len, spec);
+        if (v.rest > 0)
+            break;
+        if (!voc_get_block(src, &v, spec))
+            goto done;
+    }
+    if (*audio_len == 0)
+    {
+        SDL_SetError("VOC data had no sound!");
+        goto done;
     }
 
     spec->samples = (Uint16)(*audio_len / v.size);
@@ -452,7 +440,12 @@ done:
     }
 
     if ( was_error )
+    {
         spec = NULL;
+        free(*audio_buf);
+        *audio_buf = NULL;
+        *audio_len = 0;
+    }
 
     return(spec);
 } /* Mix_LoadVOC_RW */

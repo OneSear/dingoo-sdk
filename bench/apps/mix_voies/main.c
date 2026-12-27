@@ -1,14 +1,16 @@
 /* Voies de SDL_mixer : une voie arrêtée ne joue plus, son volume est rendu après un fondu, les numéros hors du tableau sont refusés,
- * les effets de position donnent le bon volume du bon côté sans écrire après le son. À la fin : aucune voie. */
+ * les effets de position donnent le bon volume du bon côté sans écrire après le son. Une pause ne change ni la durée qui reste à
+ * jouer, ni un fondu ; les groupes, les voies réservées et les sons pris dans un fichier en mémoire. À la fin : aucune voie. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static short stereo[2 * 2205]; /* 0,1 s : 10000 à gauche, 5000 à droite */
 static short mono[1001];
-static int finished[8];
+static int finished[12];
 static int left, right; /* valeurs les plus fortes du dernier tampon */
 static int overflow;
 static u32 start, cycles;
@@ -46,6 +48,131 @@ static void before_effect(int channel, void* stream, int len, void* data) { *(sh
 static void after_effect(int channel, void* stream, int len, void* data) {
 	if(*(short*)data != *(short*)((char*)stream + len))
 		overflow++;
+}
+
+/* Pauses : ce qui reste à jouer d'une voie limitée dans le temps, ou d'un fondu, ne doit pas changer */
+static void pauses(Mix_Chunk* c) {
+	int volume;
+	Mix_PlayChannelTimed(0, c, -1, 400);
+	SDL_Delay(200);
+	Mix_Resume(-1);
+	SDL_Delay(400);
+	check("voie de 400 ms, Mix_Resume() sans pause : Mix_Playing() apres 600 ms", Mix_Playing(0), 0, 0);
+	Mix_PlayChannelTimed(0, c, -1, 400);
+	SDL_Delay(100);
+	Mix_Pause(-1);
+	SDL_Delay(300);
+	Mix_Pause(0);
+	check("Mix_Pause() deux fois : Mix_Paused(-1)", Mix_Paused(-1), 1, 1);
+	SDL_Delay(100);
+	check("  Mix_Playing()", Mix_Playing(0), 1, 1);
+	Mix_Resume(0);
+	SDL_Delay(200);
+	check("  200 ms apres Mix_Resume(), sur les 300 qui restent : Mix_Playing()", Mix_Playing(0), 1, 1);
+	SDL_Delay(250);
+	check("  450 ms apres", Mix_Playing(0), 0, 0);
+	Mix_PlayChannel(0, c, -1);
+	Mix_FadeOutChannel(0, 1000);
+	SDL_Delay(300);
+	Mix_Pause(0);
+	volume = Mix_Volume(0, -1);
+	check("fondu de fin d'une seconde, volume apres 300 ms", volume, 85, 96);
+	SDL_Delay(2000);
+	Mix_Resume(0);
+	SDL_Delay(200);
+	check("  pause de 2 s, volume 200 ms apres", Mix_Volume(0, -1), volume - 35, volume - 15);
+	check("  Mix_Playing()", Mix_Playing(0), 1, 1);
+	SDL_Delay(700);
+	check("  Mix_Playing() 700 ms plus tard", Mix_Playing(0), 0, 0);
+	/* Fondu et durée demandés pendant une pause : ils commencent quand elle finit */
+	Mix_PlayChannel(0, c, -1);
+	Mix_PlayChannel(1, c, -1);
+	SDL_Delay(50);
+	Mix_Pause(-1);
+	SDL_Delay(500);
+	Mix_FadeOutChannel(0, 400);
+	Mix_ExpireChannel(1, 400);
+	SDL_Delay(500);
+	Mix_Resume(-1);
+	SDL_Delay(200);
+	check("fondu de 400 ms demande pendant une pause, volume 200 ms apres sa fin", Mix_Volume(0, -1), 50, 80);
+	check("Mix_ExpireChannel(1, 400) pendant une pause, 200 ms apres : Mix_Playing()", Mix_Playing(1), 1, 1);
+	SDL_Delay(300);
+	check("  300 ms plus tard : voies qui jouent", Mix_Playing(-1), 0, 0);
+	Mix_PlayChannel(1, c, -1);
+	check("Mix_ExpireChannel(1, 200)", Mix_ExpireChannel(1, 200), 1, 1);
+	SDL_Delay(400);
+	check("  Mix_Playing()", Mix_Playing(1), 0, 0);
+	check("Mix_ExpireChannel(-1, 0)", Mix_ExpireChannel(-1, 0), 8, 8);
+	Mix_HaltChannel(-1);
+}
+
+/* Groupes : voies 0 à 2 dans le groupe 1, 3 et 4 dans le groupe 2 */
+static void groups(Mix_Chunk* c) {
+	int i;
+	Mix_GroupChannels(0, 7, -1);
+	Mix_GroupChannels(0, 2, 1);
+	Mix_GroupChannels(4, 3, 2); /* rien : la fin est avant le début */
+	Mix_GroupChannels(3, 4, 2);
+	check("Mix_GroupCount(1), (2), (-1)", Mix_GroupCount(1) * 100 + Mix_GroupCount(2) * 10 + Mix_GroupCount(-1), 328, 328);
+	check("Mix_GroupAvailable(2)", Mix_GroupAvailable(2), 3, 3);
+	for(i = 4; i >= 0; i--) {
+		Mix_PlayChannel(i, c, -1);
+		SDL_Delay(50);
+	}
+	check("Mix_GroupAvailable(2), tout joue", Mix_GroupAvailable(2), -1, -1);
+	check("Mix_GroupOldest(1), Mix_GroupNewer(1)", Mix_GroupOldest(1) * 10 + Mix_GroupNewer(1), 20, 20);
+	check("Mix_GroupOldest(-1), Mix_GroupNewer(-1)", Mix_GroupOldest(-1) * 10 + Mix_GroupNewer(-1), 40, 40);
+	check("Mix_GroupOldest(3), vide", Mix_GroupOldest(3), -1, -1);
+	Mix_HaltGroup(1);
+	check("Mix_HaltGroup(1) : voies qui jouent", Mix_Playing(-1), 2, 2);
+	check("Mix_FadeOutGroup(2, 100)", Mix_FadeOutGroup(2, 100), 2, 2);
+	SDL_Delay(300);
+	check("  voies qui jouent", Mix_Playing(-1), 0, 0);
+	check("Mix_ReserveChannels(3)", Mix_ReserveChannels(3), 3, 3);
+	check("  premiere voie libre", Mix_PlayChannel(-1, c, -1), 3, 3);
+	check("Mix_ReserveChannels(20) avec 8 voies", Mix_ReserveChannels(20), 8, 8);
+	check("  plus de voie libre", Mix_PlayChannel(-1, c, -1), -1, -1);
+	Mix_ReserveChannels(0);
+	Mix_HaltChannel(-1);
+	check("Mix_AllocateChannels(12)", Mix_AllocateChannels(12), 12, 12);
+	check("  premiere voie libre du groupe -1", Mix_GroupAvailable(-1), 0, 0);
+	check("  voie 11", Mix_PlayChannel(11, c, -1), 11, 11);
+	check("Mix_AllocateChannels(8)", Mix_AllocateChannels(8), 8, 8);
+	check("  voies qui jouent", Mix_Playing(-1), 0, 0);
+	check("  appels de Mix_ChannelFinished() pour la voie 11", finished[11], 1, 1);
+}
+
+/* Son pris directement dans un fichier WAV en mémoire, après un bloc d'un nombre impair d'octets, suivi d'un octet de plus */
+static void quick(void) {
+	static Uint8 wav[12 + 8 + 18 + 8 + 4 + 8 + 3 + 1 + 8 + 4000] __attribute__((aligned(4))) = "RIFF----WAVEfmt \022\0\0";
+	static const Uint8 middle[] = {'f', 'a', 'c', 't', 4, 0, 0, 0, 1, 2, 3, 4, 'j', 'u', 'n', 'k', 3, 0, 0, 0, 5, 6, 7, 0, 'd', 'a', 't', 'a', 4000 & 255, 4000 >> 8, 0, 0};
+	Mix_Chunk* c;
+	int i;
+	memcpy(wav + 38, middle, sizeof middle);
+	for(i = 0; i < 4000; i += 4) {
+		wav[38 + sizeof middle + i + 1] = 0x10;
+		wav[38 + sizeof middle + i + 3] = 0x20;
+	}
+	c = Mix_QuickLoad_WAV(wav);
+	check("Mix_QuickLoad_WAV() : longueur", c->alen, 4000, 4000);
+	check("  debut du son", c->abuf - wav, 38 + sizeof middle, 38 + sizeof middle);
+	check("Mix_VolumeChunk()", Mix_VolumeChunk(c, 64) * 1000 + Mix_VolumeChunk(c, 500) + Mix_VolumeChunk(c, -1), 128 * 1000 + 64 + 128, 128 * 1000 + 64 + 128);
+	Mix_PlayChannel(0, c, -1);
+	SDL_Delay(200);
+	check("  gauche", left, 0x1000, 0x1000);
+	check("  droite", right, 0x2000, 0x2000);
+	check("Mix_GetChunk(0)", Mix_GetChunk(0) == c, 1, 1);
+	check("Mix_SetReverseStereo(0, 1)", Mix_SetReverseStereo(0, 1), 1, 1);
+	SDL_Delay(200);
+	check("  gauche", left, 0x2000, 0x2000);
+	check("  droite", right, 0x1000, 0x1000);
+	check("Mix_SetReverseStereo(0, 0)", Mix_SetReverseStereo(0, 0), 1, 1);
+	SDL_Delay(200);
+	check("  gauche", left, 0x1000, 0x1000);
+	check("Mix_UnregisterEffect(), effet absent", Mix_UnregisterEffect(0, before_effect), 0, 0);
+	Mix_HaltChannel(0);
+	Mix_FreeChunk(c);
 }
 
 int main(int argc, char** argv) {
@@ -123,6 +250,9 @@ int main(int argc, char** argv) {
 	check("Mix_GroupChannel(8, 1) avec 8 voies", Mix_GroupChannel(8, 1), 0, 0);
 	check("Mix_GroupChannels(0, 8, 1) avec 8 voies", Mix_GroupChannels(0, 8, 1), 8, 8);
 
+	pauses(c);
+	groups(c);
+
 	/* Effets de position */
 	Mix_HookMusic(before_mix, NULL);
 	Mix_SetPostMix(after_mix, NULL);
@@ -144,6 +274,7 @@ int main(int argc, char** argv) {
 	check("Mix_SetPosition(-90), pareil : gauche", left, 4999, 5000);
 	check("Mix_SetPosition(-90), pareil : droite", right, 0, 0);
 	Mix_HaltChannel(0);
+	quick();
 	for(i = 0; i < 4; i++)
 		Mix_PlayChannel(i, c, -1);
 	SDL_Delay(200);
