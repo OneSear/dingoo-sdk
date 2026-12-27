@@ -591,3 +591,10 @@ clean:
 # strcasecmp() et strncasecmp() sont de vraies fonctions, dans strings.c, et non plus des macros de <strings.h>. SDL les
 # appelle : les programmes de test qui s'en servent prennent donc cet objet en plus, après les leurs.
 $(patsubst %,$B/bin/apres/%,$(SDL_TESTS) slcd): $B/o/apres/strings.o
+
+# cpp_manques : dans statiques.cpp, g++ 4.1.2 appelle de lui-même __cxa_atexit() et __cxa_guard_*(), comme un g++ récent le
+# fait partout. Il faut pour cela -fuse-cxa-atexit, et ne pas donner -fno-threadsafe-statics.
+$B/apps/cpp_manques/statiques.cpp.o: apps/cpp_manques/statiques.cpp $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(APP_OPT) -fno-rtti -fuse-cxa-atexit -c $< -o $@
+$B/apps/cpp_manques/statiques.cpp.o $B/apps/cpp_manques/main.cpp.o: apps/cpp_manques/etapes.h
