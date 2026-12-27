@@ -29,7 +29,8 @@ That is:
 	- The other options stay. "-mips32", which may also be written "-march=mips32", matters more than before: without
 	  it, these compilers use instructions of MIPS32 release 2, which the processor of the console does not have.
 	  "-msoft-float", "-mno-abicalls", "-fno-pic" and "-G0" are needed as with GCC 4.1.2: the console has no floating
-	  point unit, and the applications are loaded at a fixed address, without small data.
+	  point unit, and the applications are loaded at a fixed address. small-data.txt tells how to give another value
+	  than "-G0", to reach the small variables through the register gp.
 
 LD may stay mipsel-linux-ld: both linkers give the same application, byte for byte. The newer one refuses the option
 "-nodefaultlibs", which the Makefiles of the samples no longer give.

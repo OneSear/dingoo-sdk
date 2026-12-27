@@ -128,6 +128,7 @@ Les bibliothèques du SDK sont statiques : il faut recompiler une application p
 | `gfx_init()` | Elle refuse un écran dont les pixels n'ont pas la taille attendue. `gfx_render_target->width` contient l'écart entre deux lignes, qui peut dépasser la largeur visible. | Vérifier la valeur renvoyée. |
 | `gfx_tex_save_tga()` et `sprite_save()` | Elles renvoient `false` si la carte est pleine. | Prévenir le joueur. |
 | `control_lock()` | La durée se donne dans l'unité de `timer_resolution`, un cent-millième de seconde. | Rien si l'application utilise cette constante. |
+| `display_flip()` d'une image de 256 points de large, avec `DISPLAY_STRETCH` et `DISPLAY_FILTER_LINEAR` | De 120 à 240 lignes, le filtre n'est plus le même : chaque point mélange deux voisins de sa ligne par quarts, et une ligne ajoutée est la moyenne de ses deux voisines (voir [3.17](#317-servir-les-émulateurs)). Les couleurs changent donc un peu. Sans filtre, l'image est la même qu'avant. | Rien. |
 | `fix16_div()`, `fix16_asin()`, `fix16_atan()` et `fix16_tan()` | Le résultat peut changer d'une unité (1/65 536). | Rien. |
 | `fract32_create(n, d)` | Elle donne vraiment n / d. Avant, elle donnait n / (d − 1). | Revoir les réglages choisis à l'essai. Dans `AstroLander`, par exemple, la friction agit enfin. |
 
@@ -782,7 +783,7 @@ Cycles par image du cœur SNES sur quatre scènes, selon la façon de le compile
 
 **Fréquence.** `cpu_clock_set()` donne maintenant à la mémoire ce que le firmware lui donne : le tiers de la fréquence du processeur. `cpu_clock_set_bus(432000000, 112000000)` fixe en plus une limite à la mémoire et aux bus, qui restent ici à 108 MHz. La console retrouve ses réglages quand l'application se termine, ou avec `cpu_clock_reset()` (`src/jz4740/cpu.h`).
 
-**Vidage de cache par zone.** `cacheflush()`, de `<sys/cachectl.h>`, ignorait la zone demandée : elle appelait les deux fonctions du firmware, qui parcourent les 512 lignes de chaque cache et vident celui des données. Avec `ICACHE` seul, que PCSX4ALL emploie, elle ne réécrivait même pas les données en mémoire : le processeur pouvait exécuter l'ancien code. Elle parcourt maintenant les seules lignes de la zone, avec les instructions qu'emploie l'émulateur du constructeur. `_flush_cache()` est le nom qu'appelle GCC pour `__builtin___clear_cache()`.
+**Vidage de cache par zone.** `cacheflush()`, de `<sys/cachectl.h>`, ignorait la zone demandée : elle appelait les deux fonctions du firmware, qui parcourent les 512 lignes de chaque cache et vident celui des données. Avec `ICACHE` seul, que PCSX4ALL emploie, elle ne réécrivait même pas les données en mémoire : le processeur pouvait exécuter l'ancien code. Elle parcourt maintenant les seules lignes de la zone, avec les instructions qu'emploie l'émulateur du constructeur. Au-delà de 64 Ko, parcourir tout le cache est plus court : elle repasse alors par les fonctions du firmware. `_flush_cache()` est le nom qu'appelle GCC pour `__builtin___clear_cache()`. `dingoo/cache.h` donne les deux fonctions dont elle se sert : `__icache_invalidate_range()`, pour du code qui vient d'être écrit, et `__dcache_writeback_range()`, qui réécrit des données en mémoire sans les retirer du cache.
 
 | Rendre exécutable un bloc de code de 256 octets | Cycles | Puis relire 8 Ko de données |
 |---|---:|---:|
