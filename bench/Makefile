@@ -486,7 +486,7 @@ $B/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h) Makefile
 # $(call app_rules,nom,fichiers montrés en plus,options de mipsim)
 define app_rules
 $B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp))
-	@$(LD412) $$^ -nodefaultlibs --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
+	@$(LD412) $$^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
 		-o $$(@:.app=.elf)
 	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1
 $B/out/$1.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $2 $(FIRMWARE) $B/mipsim
