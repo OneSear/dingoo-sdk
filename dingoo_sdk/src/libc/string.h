@@ -25,6 +25,8 @@ extern int _strcmp(const char *inStr0, const char *inStr1);
 extern int strncmp(const char *inStr0, const char *inStr1, size_t inLength);
 extern int _stricmp(const char *s1, const char *s2);
 extern int _strnicmp(const char *s1, const char *s2, size_t n);
+extern int strcasecmp(const char *s1, const char *s2);
+extern int strncasecmp(const char *s1, const char *s2, size_t n);
 
 extern size_t strspn(const char *s1, const char *s2);
 extern size_t strcspn(const char *s1, const char *s2);

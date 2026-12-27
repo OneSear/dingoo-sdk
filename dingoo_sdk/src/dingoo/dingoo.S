@@ -63,7 +63,6 @@ _start_on_stack:
 	function _waveout_open
 	function _waveout_set_volume
 	function jz_pm_pllconvert
-	function strncasecmp
 	function sys_get_ccpmp_config
 	function vxGoHome
 	function cmGetSysModel

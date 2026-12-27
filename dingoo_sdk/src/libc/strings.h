@@ -11,8 +11,9 @@ extern "C"
 
 extern int ffs(int i);
 
-#define strcasecmp(x, y) _stricmp(x, y)
-#define strncasecmp(x, y, z) _strnicmp(x, y, z)
+// Functions of the SDK, also declared in <string.h>. Only the letters without an accent have two cases.
+extern int strcasecmp(const char *s1, const char *s2);
+extern int strncasecmp(const char *s1, const char *s2, size_t n);
 
 #ifdef __cplusplus
 }

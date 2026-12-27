@@ -584,3 +584,10 @@ clean:
 	@rm -rf $B/*
 
 -include $(shell find $B/o -name '*.d' 2> /dev/null)
+
+# ---------------------------------------------------------------- Ajouts pour les émulateurs
+# Tout ce bloc a été ajouté d'un seul tenant : rien d'autre ne change plus haut pour lui.
+
+# strcasecmp() et strncasecmp() sont de vraies fonctions, dans strings.c, et non plus des macros de <strings.h>. SDL les
+# appelle : les programmes de test qui s'en servent prennent donc cet objet en plus, après les leurs.
+$(patsubst %,$B/bin/apres/%,$(SDL_TESTS) slcd): $B/o/apres/strings.o

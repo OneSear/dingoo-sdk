@@ -32,7 +32,6 @@ _kbd_get_key
 _waveout_open
 _waveout_set_volume
 jz_pm_pllconvert
-strncasecmp
 sys_get_ccpmp_config
 vxGoHome
 cmGetSysModel
