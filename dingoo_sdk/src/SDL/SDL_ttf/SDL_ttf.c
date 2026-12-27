@@ -300,6 +300,13 @@ TTF_Font* TTF_OpenFontIndexRW( SDL_RWops *src, int freesrc, int ptsize, long ind
 	}
 	face = font->face;
 
+	/* FreeType only selects a Unicode table: take the one of a symbol font,
+	   or the only one of an old font */
+	if ( ! face->charmap && face->num_charmaps > 0 &&
+	     FT_Select_Charmap(face, FT_ENCODING_MS_SYMBOL) != 0 ) {
+		FT_Set_Charmap(face, face->charmaps[0]);
+	}
+
 	/* Make sure that our font face is scalable (global metrics) */
 	if ( FT_IS_SCALABLE(face) ) {
 
@@ -346,6 +353,9 @@ TTF_Font* TTF_OpenFontIndexRW( SDL_RWops *src, int freesrc, int ptsize, long ind
 
 	if ( font->underline_height < 1 ) {
 		font->underline_height = 1;
+	}
+	if ( font->height < 1 ) {	/* damaged font */
+		font->height = 1;
 	}
 
 #ifdef DEBUG_FONTS
@@ -592,13 +602,13 @@ static __attribute__((noinline)) FT_Error Load_Glyph( TTF_Font* font, Uint16 ch,
 					}  else if ( glyph->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY2 ) {
 						for ( j = 0; j < src->width; j += 4 ) {
 							unsigned char ch = *srcp++;
-							*dstp++ = (((ch&0xA0) >> 6) >= 0x2) ? 1 : 0;
+							*dstp++ = (((ch&0xC0) >> 6) >= 0x2) ? 1 : 0;
 							ch <<= 2;
-							*dstp++ = (((ch&0xA0) >> 6) >= 0x2) ? 1 : 0;
+							*dstp++ = (((ch&0xC0) >> 6) >= 0x2) ? 1 : 0;
 							ch <<= 2;
-							*dstp++ = (((ch&0xA0) >> 6) >= 0x2) ? 1 : 0;
+							*dstp++ = (((ch&0xC0) >> 6) >= 0x2) ? 1 : 0;
 							ch <<= 2;
-							*dstp++ = (((ch&0xA0) >> 6) >= 0x2) ? 1 : 0;
+							*dstp++ = (((ch&0xC0) >> 6) >= 0x2) ? 1 : 0;
 						}
 					} else if ( glyph->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY4 ) {
 						for ( j = 0; j < src->width; j += 2 ) {
@@ -646,8 +656,8 @@ static __attribute__((noinline)) FT_Error Load_Glyph( TTF_Font* font, Uint16 ch,
 					for ( j = 0; j < src->width; j += 4 ) {
 						ch = *srcp++;
 						for ( k = 0; k < 4; ++k ) {
-							if ((ch&0xA0) >> 6) {
-								*dstp++ = NUM_GRAYS * ((ch&0xA0) >> 6) / 3 - 1;
+							if ((ch&0xC0) >> 6) {
+								*dstp++ = NUM_GRAYS * ((ch&0xC0) >> 6) / 3 - 1;
 							} else {
 								*dstp++ = 0x00;
 							}
@@ -728,6 +738,7 @@ static FT_Error Find_Glyph( TTF_Font* font, Uint16 ch, int want )
 		if ( ! font->others ) {
 			font->others = (c_glyph *)calloc( 256, sizeof(c_glyph) );
 			if ( ! font->others ) {
+				TTF_SetError( "Out of memory" );
 				return FT_Err_Out_Of_Memory;
 			}
 		}
@@ -738,6 +749,9 @@ static FT_Error Find_Glyph( TTF_Font* font, Uint16 ch, int want )
 	}
 	if ( (font->current->stored & want) != want ) {
 		retval = Load_Glyph( font, ch, font->current, want );
+		if( retval ) {
+			TTF_SetFTError( "Couldn't find glyph", retval );
+		}
 	}
 	return retval;
 }
@@ -944,6 +958,13 @@ static int Get_Kerning(TTF_Font *font, FT_UInt prev_index, FT_UInt index)
 }
 
 /* 'want' can also ask for the pixels, which the render functions need just after */
+/* The row after the underline, in an image whose first row is 'top' pixels above
+   the base line */
+static __inline__ int Underline_End(const TTF_Font *font, int top)
+{
+	return top - font->underline_offset - 1 + font->underline_height;
+}
+
 static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int want)
 {
 	int status;
@@ -951,7 +972,7 @@ static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int 
 	int swapped;
 	int x, z;
 	int minx, maxx;
-	int miny, maxy;
+	int miny;
 	c_glyph *glyph;
 	FT_Error error;
 	FT_Long use_kerning;
@@ -964,7 +985,7 @@ static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int 
 	}
 	status = 0;
 	minx = maxx = 0;
-	miny = maxy = 0;
+	miny = 0;
 	swapped = TTF_byteswapped;
 
 	/* check kerning */
@@ -1043,9 +1064,6 @@ static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int 
 		if ( glyph->miny < miny ) {
 			miny = glyph->miny;
 		}
-		if ( glyph->maxy > maxy ) {
-			maxy = glyph->maxy;
-		}
 		prev_index = glyph->index;
 	}
 
@@ -1054,11 +1072,11 @@ static int Size_UNICODE(TTF_Font *font, const Uint16 *text, int *w, int *h, int 
 		*w = (maxx - minx);
 	}
 	if ( h ) {
-#if 0 /* This is correct, but breaks many applications */
-		*h = (maxy - miny);
-#else
-		*h = font->height;
-#endif
+		/* Some fonts descend below their height */
+		*h = SDL_max(font->height, font->ascent - miny);
+		if( font->style & TTF_STYLE_UNDERLINE ) {
+			*h = SDL_max(*h, Underline_End(font, font->ascent));
+		}
 	}
 	return status;
 }
@@ -1174,20 +1192,24 @@ static SDL_Surface *Create_Blended(int width, int height, Uint32 pixel)
 	return(textbuf);
 }
 
-/* Find the lines to underline: the image of a glyph can be too small for them */
-static int Underline_Row(TTF_Font *font, SDL_Surface *textbuf, int *lines)
+/* Find the first line to underline, and how many there are, in an image whose
+   first row is 'top' pixels above the base line */
+static int Underline_Row(TTF_Font *font, int top, int *lines)
 {
-	int row;
+	int end = Underline_End(font, top);
+	int row = SDL_max(0, end - font->underline_height);
 
-	row = font->ascent - font->underline_offset - 1;
-	if ( row >= textbuf->h) {
-		row = (textbuf->h-1) - font->underline_height;
-	}
-	if ( row < 0 ) {
-		row = 0;
-	}
-	*lines = SDL_min(font->underline_height, textbuf->h - row);
+	*lines = end - row;
 	return row;
+}
+
+/* The height of the image of a glyph */
+static int Glyph_Height(const TTF_Font *font, const c_glyph *glyph, int rows)
+{
+	if( font->style & TTF_STYLE_UNDERLINE ) {
+		rows = SDL_max(rows, Underline_End(font, glyph->maxy));
+	}
+	return rows;
 }
 
 /* Convert the Latin-1 text to UNICODE and render it
@@ -1263,11 +1285,13 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 	FT_UInt prev_index = 0;
 
 	/* Get the dimensions of the text surface */
-	if( ( Size_UNICODE(font, text, &width, NULL, CACHED_METRICS|CACHED_BITMAP) < 0 ) || !width ) {
+	if( Size_UNICODE(font, text, &width, &height, CACHED_METRICS|CACHED_BITMAP) < 0 ) {
+		return NULL;
+	}
+	if( !width ) {
 		TTF_SetError( "Text has zero width" );
 		return NULL;
 	}
-	height = font->height;
 
 	/* Create the target surface */
 	textbuf = SDL_AllocSurface(SDL_SWSURFACE, width, height, 8, 0, 0, 0, 0);
@@ -1337,7 +1361,7 @@ SDL_Surface *TTF_RenderUNICODE_Solid(TTF_Font *font,
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, font->ascent, &lines);
 		dst = (Uint8 *)textbuf->pixels + row * textbuf->pitch;
 		for ( row=lines; row>0; --row ) {
 			/* 1 because 0 is the bg color */
@@ -1367,7 +1391,7 @@ SDL_Surface *TTF_RenderGlyph_Solid(TTF_Font *font, Uint16 ch, SDL_Color fg)
 	/* Create the target surface */
 	textbuf = SDL_CreateRGBSurface( SDL_SWSURFACE,
 					glyph->bitmap.width,
-					glyph->bitmap.rows,
+					Glyph_Height(font, glyph, glyph->bitmap.rows),
 					8, 0, 0, 0, 0 );
 	if ( ! textbuf ) {
 		return(NULL);
@@ -1386,7 +1410,7 @@ SDL_Surface *TTF_RenderGlyph_Solid(TTF_Font *font, Uint16 ch, SDL_Color fg)
 	/* Copy the character from the pixmap */
 	src = glyph->bitmap.buffer;
 	dst = (Uint8*) textbuf->pixels;
-	for ( row = 0; row < textbuf->h; ++row ) {
+	for ( row = 0; row < glyph->bitmap.rows; ++row ) {
 		memcpy( dst, src, glyph->bitmap.width );
 		src += glyph->bitmap.pitch;
 		dst += textbuf->pitch;
@@ -1394,7 +1418,7 @@ SDL_Surface *TTF_RenderGlyph_Solid(TTF_Font *font, Uint16 ch, SDL_Color fg)
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, glyph->maxy, &lines);
 		dst = (Uint8 *)textbuf->pixels + row * textbuf->pitch;
 		for ( row=lines; row>0; --row ) {
 			/* 1 because 0 is the bg color */
@@ -1479,11 +1503,13 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 	FT_UInt prev_index = 0;
 
 	/* Get the dimensions of the text surface */
-	if( ( Size_UNICODE(font, text, &width, NULL, CACHED_METRICS|CACHED_PIXMAP) < 0 ) || !width ) {
-		TTF_SetError("Text has zero width");
+	if( Size_UNICODE(font, text, &width, &height, CACHED_METRICS|CACHED_PIXMAP) < 0 ) {
 		return NULL;
 	}
-	height = font->height;
+	if( !width ) {
+		TTF_SetError( "Text has zero width" );
+		return NULL;
+	}
 
 	/* Create the target surface */
 	textbuf = SDL_AllocSurface(SDL_SWSURFACE, width, height, 8, 0, 0, 0, 0);
@@ -1545,7 +1571,7 @@ SDL_Surface* TTF_RenderUNICODE_Shaded( TTF_Font* font,
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, font->ascent, &lines);
 		dst = (Uint8 *)textbuf->pixels + row * textbuf->pitch;
 		for ( row=lines; row>0; --row ) {
 			memset( dst, NUM_GRAYS - 1, textbuf->w );
@@ -1577,7 +1603,7 @@ SDL_Surface* TTF_RenderGlyph_Shaded( TTF_Font* font,
 	/* Create the target surface */
 	textbuf = SDL_CreateRGBSurface( SDL_SWSURFACE,
 					glyph->pixmap.width,
-					glyph->pixmap.rows,
+					Glyph_Height(font, glyph, glyph->pixmap.rows),
 					8, 0, 0, 0, 0 );
 	if( !textbuf ) {
 		return NULL;
@@ -1588,15 +1614,15 @@ SDL_Surface* TTF_RenderGlyph_Shaded( TTF_Font* font,
 	/* Copy the character from the pixmap */
 	src = glyph->pixmap.buffer;
 	dst = (Uint8*) textbuf->pixels;
-	for ( row = 0; row < textbuf->h; ++row ) {
-		memcpy( dst, src, glyph->pixmap.pitch );
+	for ( row = 0; row < glyph->pixmap.rows; ++row ) {
+		memcpy( dst, src, glyph->pixmap.width );
 		src += glyph->pixmap.pitch;
 		dst += textbuf->pitch;
 	}
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, glyph->maxy, &lines);
 		dst = (Uint8 *)textbuf->pixels + row * textbuf->pitch;
 		for ( row=lines; row>0; --row ) {
 			memset( dst, NUM_GRAYS - 1, textbuf->w );
@@ -1677,11 +1703,13 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 	FT_UInt prev_index = 0;
 
 	/* Get the dimensions of the text surface */
-	if ( (Size_UNICODE(font, text, &width, NULL, CACHED_METRICS|CACHED_PIXMAP) < 0) || !width ) {
+	if ( Size_UNICODE(font, text, &width, &height, CACHED_METRICS|CACHED_PIXMAP) < 0 ) {
+		return(NULL);
+	}
+	if ( !width ) {
 		TTF_SetError("Text has zero width");
 		return(NULL);
 	}
-	height = font->height;
 
 	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;	/* fg and 0 alpha */
 	textbuf = Create_Blended(width, height, pixel);
@@ -1741,7 +1769,7 @@ SDL_Surface *TTF_RenderUNICODE_Blended(TTF_Font *font,
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, font->ascent, &lines);
 		dst = (Uint32 *)textbuf->pixels + row * textbuf->pitch/4;
 		pixel |= 0xFF000000; /* Amask */
 		for ( row=lines; row>0; --row ) {
@@ -1773,13 +1801,14 @@ SDL_Surface *TTF_RenderGlyph_Blended(TTF_Font *font, Uint16 ch, SDL_Color fg)
 	glyph = font->current;
 
 	pixel = (fg.r<<16)|(fg.g<<8)|fg.b;	/* fg and 0 alpha */
-	textbuf = Create_Blended(glyph->pixmap.width, glyph->pixmap.rows, pixel);
+	textbuf = Create_Blended(glyph->pixmap.width,
+				Glyph_Height(font, glyph, glyph->pixmap.rows), pixel);
 	if ( ! textbuf ) {
 		return(NULL);
 	}
 
 	/* Copy the character from the pixmap */
-	for ( row=0; row<textbuf->h; ++row ) {
+	for ( row=0; row<glyph->pixmap.rows; ++row ) {
 		/* Changed src to take pitch into account, not just width */
 		src = glyph->pixmap.buffer + row * glyph->pixmap.pitch;
 		dst = (Uint32 *)textbuf->pixels + row * textbuf->pitch/4;
@@ -1791,7 +1820,7 @@ SDL_Surface *TTF_RenderGlyph_Blended(TTF_Font *font, Uint16 ch, SDL_Color fg)
 
 	/* Handle the underline style */
 	if( font->style & TTF_STYLE_UNDERLINE ) {
-		row = Underline_Row(font, textbuf, &lines);
+		row = Underline_Row(font, glyph->maxy, &lines);
 		dst = (Uint32 *)textbuf->pixels + row * textbuf->pitch/4;
 		pixel |= 0xFF000000; /* Amask */
 		for ( row=lines; row>0; --row ) {

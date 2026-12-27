@@ -5,6 +5,7 @@
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LINES 10
@@ -36,36 +37,118 @@ static TTF_Font* open_font(int points) {
 	return TTF_OpenFontRW(rw, 1, points);
 }
 
-/* La même police avec un crénage : une paire de glyphes sur sept, dans une table « kern » ajoutée à la fin. Elle remplace la table
- * « GPOS », que FreeType ne lit pas. Les écarts vont de -unit à 3 unit. ascender est la hauteur d'une ligne au-dessus de sa base (885
- * dans le fichier). */
-static u8 kerned[70000], *w;
+/* La police est aussi copiée en mémoire, pour la modifier */
+static u8 file[70000], *w;
 static void w16(int v) {
 	*w++ = v >> 8;
 	*w++ = v;
 }
-static TTF_Font* open_kerned_font(int points, int unit, int ascender) {
+static void w32(u32 v) {
+	w16(v >> 16);
+	w16(v);
+}
+static int load_file(void) {
 	SDL_RWops* rw = SDL_RWFromFile("Share-TechMono.ttf", "rb");
-	int size = SDL_RWread(rw, kerned, 1, 60000), pairs = 0, i, j;
-	u8* pair;
+	int size = SDL_RWread(rw, file, 1, 60000);
 	SDL_RWclose(rw);
-	pair = w = kerned + size + 18;
+	return size;
+}
+/* Fiche d'une table, puis la table elle-même */
+static u8* entry(const char* name) {
+	u8* p = file + 12;
+	while(memcmp(p, name, 4))
+		p += 16;
+	return p;
+}
+static u8* table(const char* name) {
+	const u8* p = entry(name);
+	return file + (p[9] << 16 | p[10] << 8 | p[11]);
+}
+/* Une table inutile (old) est remplacée par une nouvelle, écrite de start à w */
+static void replace(const char* old, const char* name, const u8* start) {
+	u8* end = w;
+	w = entry(old);
+	memcpy(w, name, 4);
+	w += 8;
+	w32(start - file);
+	w32(end - start);
+	w = end;
+}
+static TTF_Font* open_file(int size, int points) { return TTF_OpenFontRW(SDL_RWFromConstMem(file, size), 1, points); }
+
+/* La même police avec un crénage : une paire de glyphes sur sept, dans une table « kern ». Elle remplace la table « GPOS », que FreeType
+ * ne lit pas. Les écarts vont de -unit à 3 unit. ascender est la hauteur d'une ligne au-dessus de sa base (885 dans le fichier). */
+static TTF_Font* open_kerned_font(int points, int unit, int ascender) {
+	int size = load_file(), pairs = 0, i, j;
+	u8* start = file + size;
+	w = start + 18;
 	for(i = 0; i < 98; i++)
 		for(j = i % 7; j < 98; j += 7, pairs++)
 			w16(i), w16(j), w16((i * 37 + j) % 5 * unit - unit);
-	size = w - kerned;
-	w = pair - 18;
+	size = w - file;
+	w = start;
 	w16(0), w16(1), w16(0), w16(14 + 6 * pairs), w16(1), w16(pairs), w16(6 << 10), w16(10), w16(6 * pairs - (6 << 10));
-	for(w = kerned + 12; memcmp(w, "GPOS", 4); w += 16)
-		;
-	memcpy(w, "kern", 4);
-	w += 8;
-	w16((pair - 18 - kerned) >> 16), w16(pair - 18 - kerned), w16(0), w16(18 + 6 * pairs);
-	for(w = kerned + 12; memcmp(w, "hhea", 4); w += 16)
-		;
-	w = kerned + (w[9] << 16 | w[10] << 8 | w[11]) + 4;
+	w = file + size;
+	replace("GPOS", "kern", start);
+	w = table("hhea") + 4;
 	w16(ascender);
-	return TTF_OpenFontRW(SDL_RWFromConstMem(kerned, size), 1, points);
+	return open_file(size, points);
+}
+
+/* La même police, avec une seule table de caractères : « symboles » de Windows (3, 0) ou ancien Mac (1, 0) */
+static TTF_Font* open_old_font(int points, int platform) {
+	int size = load_file(), i;
+	u8* p = table("cmap") + 4;
+	for(i = 0; i < 3; i++, p += 8) {
+		if(p[1] != platform)
+			p[1] = 7;
+		p[3] = 0;
+	}
+	return open_file(size, points);
+}
+
+/* La même police, avec un nombre de 16 bits changé dans sa table « hhea » : 4, hauteur au-dessus de la base ; 6, au-dessous (négatif) ;
+ * 10, largeur maximum d'une lettre */
+static TTF_Font* open_changed_font(int points, int offset, int value) {
+	int size = load_file();
+	w = table("hhea") + offset;
+	w16(value);
+	return open_file(size, points);
+}
+
+/* La même police, avec en plus des images de lettres pour la taille 12, comme dans beaucoup de polices chinoises. Les lettres 1 à 87 ont la
+ * même image de 9 x 12 points, qui ont 2 puissance depth valeurs. La lettre 88 (« w ») est faite de deux de ces images, côte à côte. La
+ * lettre 89 (« x ») est faite d'elle-même, par erreur : FreeType doit alors la dessiner avec ses contours. */
+static u8 points_of[12][9];
+static TTF_Font* open_bitmap_font(int depth) {
+	int length = (9 * 12 * depth + 7) / 8, i, x, y, bit;
+	u8* start = w = file + ((load_file() + 3) & ~3);
+	w32(0x20000), w32(1);                                               /* une taille */
+	w32(56), w32(56), w32(2), w32(0);                                   /* deux groupes de lettres */
+	for(i = 0; i < 2; i++)                                              /* mesures des lignes */
+		w16(10 << 8 | (-3 & 255)), w16(9 << 8), w32(0), w32(0);
+	w16(1), w16(89), w16(12 << 8 | 12), w16(depth << 8 | 1);            /* taille 12 */
+	w16(1), w16(87), w32(16), w16(88), w16(89), w32(36);
+	w16(2), w16(5), w32(4), w32(length);                                /* premier groupe : mêmes mesures pour toutes */
+	w16(12 << 8 | 9), w16(1 << 8 | 10), w16(11 << 8), w16(0);
+	w16(1), w16(9), w32(4 + 87 * length), w32(0), w32(18), w32(36);     /* second groupe : lettres faites d'autres lettres */
+	replace("LTSH", "EBLC", start);
+	start = w;
+	w32(0x20000);
+	memset(w, 0, 87 * length);
+	for(i = 0; i < 87; i++, w += length)
+		for(y = 0; y < 12; y++)
+			for(x = 0; x < 9; x++) {
+				points_of[y][x] = (x * 5 + y * 3 + x * y) & ((1 << depth) - 1);
+				bit = (y * 9 + x) * depth;
+				w[bit / 8] |= points_of[y][x] << (8 - depth - bit % 8);
+			}
+	for(i = 88; i < 90; i++) {
+		w16(12 << 8 | 18), w16(1 << 8 | 10), w16(20 << 8), w16(0), w16(2);
+		w16(i == 88 ? 1 : 89), w16(0), w16(i == 88 ? 1 : 89), w16(9 << 8);
+	}
+	replace("VDMX", "EBDT", start);
+	return open_file(w - file, 12);
 }
 
 static void check(const char* what, int got, int min, int max) {
@@ -126,6 +209,159 @@ static int underlined(const SDL_Surface* s, int mode) {
 	return 0;
 }
 
+static SDL_Surface* render_glyph(TTF_Font* font, int mode, int c) {
+	return mode == 0 ? TTF_RenderGlyph_Solid(font, c, fg) : mode == 1 ? TTF_RenderGlyph_Shaded(font, c, fg, bg) : TTF_RenderGlyph_Blended(font, c, fg);
+}
+
+/* Pixels différents entre deux textes en mode Solid */
+static int different(const SDL_Surface* a, const SDL_Surface* b) {
+	int k, n = 0;
+	if(a->w != b->w || a->h != b->h)
+		return 9999;
+	for(k = 0; k < a->h * a->pitch; k++)
+		n += ((u8*)a->pixels)[k] != ((u8*)b->pixels)[k];
+	return n;
+}
+
+/* Une lettre soulignée est au même endroit, avec le même trait, que dans un texte souligné : pixels différents */
+static int glyph_as_text(TTF_Font* font, int mode, int c) {
+	char s[2] = {c, 0};
+	int minx, maxy, x, y, n = 0, bytes = mode == 2 ? 4 : 1;
+	SDL_Surface *glyph = render_glyph(font, mode, c), *text = render(font, mode, s);
+	TTF_GlyphMetrics(font, c, &minx, NULL, NULL, &maxy, NULL);
+	y = TTF_FontAscent(font) - maxy;
+	for(x = 0; x < text->h - y || x < glyph->h; x++) {
+		const u8* t = (u8*)text->pixels + (y + x) * text->pitch + (minx > 0 ? minx : 0) * bytes;
+		int blank = 0;
+		if(x < text->h - y && x < glyph->h)
+			n += memcmp((u8*)glyph->pixels + x * glyph->pitch, t, glyph->w * bytes) != 0;
+		else if(x >= glyph->h) { /* une ligne du texte en trop : elle doit être vide */
+			int i;
+			for(i = 0; i < glyph->w; i++)
+				blank |= mode == 2 ? t[i * 4 + 3] : t[i];
+			n += blank != 0;
+		} else
+			n++;
+	}
+	SDL_FreeSurface(glyph);
+	SDL_FreeSurface(text);
+	return n;
+}
+
+static const char* const modes[3] = {"Solid", "Shaded", "Blended"};
+
+/* Une police qui contient des images de lettres : points faux dans l'image d'une lettre, puis d'un texte de deux lettres */
+static void bitmaps(void) {
+	TTF_Font* plain = open_font(12);
+	SDL_Surface *a, *b;
+	int depth, mode, i, x, y, n;
+	for(depth = 1; depth <= 4; depth *= 2) {
+		TTF_Font* font = open_bitmap_font(depth);
+		for(mode = 0; mode < 3; mode++)
+			for(i = 0; i < 2; i++) {
+				SDL_Surface* s = i ? render(font, mode, "Ab") : render_glyph(font, mode, 'g');
+				char t[100];
+				/* dans un texte : une colonne vide avant la lettre, puis 11 points entre deux lettres ; 10 lignes au-dessus de la base */
+				int left = i, top = i ? TTF_FontAscent(font) - 10 : 0, top_value = (1 << depth) - 1;
+				for(y = n = 0; y < s->h; y++)
+					for(x = 0; x < s->w; x++) {
+						const u8* p = (u8*)s->pixels + y * s->pitch;
+						int column = (x - left) % 11, inside = x >= left && column < 9 && y >= top && y < top + 12;
+						int v = inside ? points_of[y - top][column] : 0;
+						int expected = mode == 0 ? v * 2 > top_value : v ? 256 * v / top_value - 1 : 0;
+						n += (mode == 2 ? p[x * 4 + 3] : p[x]) != expected;
+					}
+				sprintf(t, "images de lettres de %d bit(s), %s, %s : points faux", depth, modes[mode], i ? "texte" : "lettre");
+				check(t, n + 1000 * (i == 0 && (s->w != 9 || s->h != 12)), 0, 0);
+				SDL_FreeSurface(s);
+			}
+		for(mode = 0; mode < 3; mode++) {
+			SDL_Surface* s = render_glyph(font, mode, 'w');
+			for(y = n = 0; y < s->h; y++)
+				for(x = 0; x < s->w; x++) {
+					const u8* p = (u8*)s->pixels + y * s->pitch;
+					int top_value = (1 << depth) - 1, v = y < 12 && x < 18 ? points_of[y][x % 9] : 0;
+					n += (mode == 2 ? p[x * 4 + 3] : p[x]) != (mode == 0 ? v * 2 > top_value : v ? 256 * v / top_value - 1 : 0);
+				}
+			check("  lettre faite de deux images : points faux", n + 1000 * (s->w != 18 || s->h != 12), 0, 0);
+			SDL_FreeSurface(s);
+		}
+		a = render_glyph(font, 0, 'x');
+		b = render_glyph(plain, 0, 'x');
+		check("  lettre faite d'elle-meme : pixels differents des contours", different(a, b), 0, 0);
+		SDL_FreeSurface(a);
+		SDL_FreeSurface(b);
+		TTF_CloseFont(font);
+	}
+	TTF_CloseFont(plain);
+}
+
+/* Défauts corrigés dans les versions suivantes de SDL_ttf */
+static void newer_versions(void) {
+	TTF_Font *font, *other;
+	SDL_Surface *a, *b;
+	char t[100];
+	int k, i, points, n, h;
+	for(k = 0; k < 3; k++) {
+		for(points = 8, n = 0; points <= 24; points++) {
+			font = open_font(points);
+			TTF_SetFontStyle(font, TTF_STYLE_UNDERLINE);
+			for(i = 0; i < 7; i++)
+				n += glyph_as_text(font, k, "A-._agj"[i]);
+			TTF_CloseFont(font);
+			SDL_Delay(10);
+		}
+		sprintf(t, "TTF_RenderGlyph_%s() souligne : lignes differentes d'un texte souligne", modes[k]);
+		check(t, n, 0, 0);
+	}
+	font = open_font(20);
+	a = render(font, 0, "Agj");
+	/* Sans table Unicode, FreeType n'ajuste pas les contours aux pixels : les lettres sont un peu différentes */
+	other = open_old_font(20, 3);
+	b = render(other, 0, "Agj");
+	check("police de symboles (table 3, 0) : pixels differents", different(a, b), 0, 40);
+	SDL_FreeSurface(b);
+	TTF_CloseFont(other);
+	other = open_old_font(20, 1);
+	b = render(other, 0, "Agj");
+	check("police pour Mac (table 1, 0) : pixels differents", different(a, b), 0, 40);
+	SDL_FreeSurface(b);
+	TTF_CloseFont(other);
+	other = open_changed_font(20, 6, 0);
+	b = render(other, 0, "Agj");
+	for(k = i = 0; k < a->h * a->pitch; k++)
+		i += ((u8*)a->pixels)[k];
+	for(k = n = 0; k < b->h * b->pitch; k++)
+		n += ((u8*)b->pixels)[k];
+	check("lettres plus basses que la police ne le dit : pixels", n, i, i);
+	TTF_SizeUTF8(other, "Agj", NULL, &h);
+	check("  hauteur donnee par TTF_SizeUTF8()", h, b->h, b->h);
+	SDL_FreeSurface(b);
+	TTF_SetFontStyle(other, TTF_STYLE_UNDERLINE);
+	b = render(other, 0, "A");
+	check("  texte souligne : trait complet", underlined(b, 0) && b->h > TTF_FontAscent(other), 1, 1);
+	SDL_FreeSurface(b);
+	TTF_CloseFont(other);
+	/* Police à chasse fixe avec quelques lettres deux fois plus larges, comme les polices chinoises : les autres gardent leur largeur */
+	other = open_changed_font(20, 10, 1080);
+	TTF_GlyphMetrics(font, 'A', NULL, NULL, NULL, NULL, &n);
+	TTF_GlyphMetrics(other, 'A', NULL, NULL, NULL, NULL, &h);
+	check("police a chasse fixe avec des lettres de largeur double : largeur de « A »", h, n, n);
+	TTF_CloseFont(other);
+	/* Police abîmée : hauteur négative ou nulle */
+	for(i = -300, n = 0; i <= -200; i += 5) {
+		other = open_changed_font(20, 4, i);
+		TTF_SetFontStyle(other, TTF_STYLE_ITALIC);
+		b = render(other, 0, "Agj");
+		n += TTF_FontHeight(other) < 1 || !b;
+		SDL_FreeSurface(b);
+		TTF_CloseFont(other);
+	}
+	check("police abimee, de hauteur negative ou nulle : textes faux", n, 0, 0);
+	SDL_FreeSurface(a);
+	TTF_CloseFont(font);
+}
+
 /* Mesures de la police, d'une lettre et d'un texte. La police est à chasse fixe : toutes les lettres avancent de la même largeur. */
 static void sizes(TTF_Font* font) {
 	static const Uint16 unicode[] = {0xFEFF, 'A', 0xE9, 0x20AC, 0}, swapped[] = {0xFFFE, 'A' << 8, 0xE900, 0xAC20, 0};
@@ -174,7 +410,6 @@ static void sizes(TTF_Font* font) {
 }
 
 int main(int argc, char** argv) {
-	static const char* const modes[3] = {"Solid", "Shaded", "Blended"};
 	static const int styles[4] = {TTF_STYLE_NORMAL, TTF_STYLE_BOLD, TTF_STYLE_ITALIC, TTF_STYLE_UNDERLINE};
 	/* Sommes obtenues avant l'ajout du cache */
 	static const u32 expected[3] = {0x73057008, 0xac0ab02e, 0xa5c762d0};
@@ -289,6 +524,8 @@ int main(int argc, char** argv) {
 	font = open_font(14);
 	sizes(font);
 	TTF_CloseFont(font);
+	newer_versions();
+	bitmaps();
 	TTF_Quit();
 	check("TTF_WasInit() apres TTF_Quit()", TTF_WasInit(), 0, 0);
 	SDL_Quit();
