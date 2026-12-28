@@ -349,8 +349,7 @@ static void SLCD_dma_copy_part(unsigned long dest, unsigned long source, int y_s
    draws on the image before last: the screen flickers if it only draws what has changed. */
 static void SLCD_display_rects(_THIS, int numrects, SDL_Rect *rects, int can_swap)
 {
-	// Will probably crash if user provides out of boundaries rects,
-	// but according to docs that's the user's responsibility to check
+	/* SDL_UpdateRects() has cut the rectangles that stick out of the screen */
 
 #ifdef MPU_JZ4740
 	int lcd_active;

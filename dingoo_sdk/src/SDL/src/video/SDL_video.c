@@ -1024,6 +1024,35 @@ void SDL_UpdateRect(SDL_Surface *screen, Sint32 x, Sint32 y, Uint32 w, Uint32 h)
 		SDL_UpdateRects(screen, 1, &rect);
 	}
 }
+
+/* Cuts these rectangles to the size of the screen, and leaves out those which are out of it. Returns how many are left. */
+static int SDL_CutRects (const SDL_Surface *screen, int numrects, const SDL_Rect *rects, SDL_Rect *cut)
+{
+	int i, count = 0;
+
+	for ( i=0; i<numrects; ++i ) {
+		int left = rects[i].x, right = left + rects[i].w;
+		int top = rects[i].y, bottom = top + rects[i].h;
+
+		if ( left < 0 )
+			left = 0;
+		if ( top < 0 )
+			top = 0;
+		if ( right > screen->w )
+			right = screen->w;
+		if ( bottom > screen->h )
+			bottom = screen->h;
+		if ( (left < right) && (top < bottom) ) {
+			cut[count].x = (Sint16)left;
+			cut[count].y = (Sint16)top;
+			cut[count].w = (Uint16)(right - left);
+			cut[count].h = (Uint16)(bottom - top);
+			++count;
+		}
+	}
+	return count;
+}
+
 void SDL_UpdateRects (SDL_Surface *screen, int numrects, SDL_Rect *rects)
 {
 	int i;
@@ -1033,6 +1062,24 @@ void SDL_UpdateRects (SDL_Surface *screen, int numrects, SDL_Rect *rects)
 	if ( (screen->flags & (SDL_OPENGL | SDL_OPENGLBLIT)) == SDL_OPENGL ) {
 		SDL_SetError("OpenGL active, use SDL_GL_SwapBuffers()");
 		return;
+	}
+
+	/* The rectangles should not stick out of the screen, but this often goes unnoticed on a PC. Here, the memory of
+	   malloc() comes right after the one of the screen, and would be overwritten. */
+	for ( i=0; i<numrects; ++i ) {
+		if ( (rects[i].x < 0) || (rects[i].y < 0) ||
+		     ((rects[i].x + rects[i].w) > screen->w) || ((rects[i].y + rects[i].h) > screen->h) ) {
+			SDL_Rect *cut = (SDL_Rect *)SDL_malloc(numrects * sizeof(*cut));
+			if ( cut == NULL ) {
+				SDL_OutOfMemory();
+				return;
+			}
+			numrects = SDL_CutRects(screen, numrects, rects, cut);
+			if ( numrects > 0 )
+				SDL_UpdateRects(screen, numrects, cut);
+			SDL_free(cut);
+			return;
+		}
 	}
 	if ( screen == SDL_ShadowSurface ) {
 		/* Blit the shadow surface using saved mapping */
