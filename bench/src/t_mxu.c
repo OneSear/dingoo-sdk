@@ -5,6 +5,10 @@
 #include "bench.h"
 #include <dingoo/mxu.h>
 
+#ifndef NEXT /* appelé avant chaque variante : vitesse/simd.c y montre où il en est */
+#define NEXT(text, first)
+#endif
+
 /* Une instruction, avec son texte */
 #define T(text) "	.word 1f, 2f\n	.text\n1:	" text "\n	jr	$31\n	nop\n2:	.asciiz \"" text "\"\n	.align 2\n	.data\n"
 /* Opérations, moitiés de registres, décalages, formes de S32SFL */
@@ -87,6 +91,7 @@ int main(void) {
 			if(a[k] == b[k])
 				break;
 		}
+		NEXT(a, n == names);
 		if(n == names)
 			result[names++].name = a;
 		for(k = 0; k < 100; k++) {

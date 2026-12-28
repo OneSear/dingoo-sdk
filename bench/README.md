@@ -8,7 +8,7 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 ./run.sh qemu         # vérifie que QEMU calcule la même chose que le simulateur
 ./run.sh sdk          # compile tout le SDK, puis lance l'application de test de ses auteurs, les 21 exemples et les petites applications
 ./run.sh origine      # compile les exemples du SDK d'origine avec chacun des deux SDK, sans rien y changer, et les compare
-./run.sh vitesse      # la même chose avec un programme de vitesse, et prépare les deux .app à lancer sur la console
+./run.sh vitesse      # la même chose avec un programme de vitesse, et prépare les .app à lancer sur la console
 ./run.sh gcc12        # compile les bibliothèques C du SDK avec GCC 12 et affiche ce qui bloque
 ./run.sh clean        # vide build/
 ```
@@ -41,6 +41,8 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 
 - **`origine`** compile les 20 exemples du SDK d'origine avec leurs propres Makefiles, sans rien y changer. Elle donne pour chacun les cycles d'une image et ceux du lancement, la mémoire et la taille du `.app`. Les cycles sont ceux de l'application et du SDK : le firmware et les attentes n'y sont pas.
 - **`vitesse`** compile `vitesse/main.c`, qui chronomètre trente opérations avec la seule horloge du système, celle dont dispose aussi une vraie console. Dans le simulateur, les essais sont raccourcis. Les versions complètes, à copier sur la console, sont `build/vitesse/vitesse_master.app` et `build/vitesse/vitesse_v2.app`. La partie 10 de l'analyse dit comment s'en servir.
+
+`./run.sh vitesse` prépare aussi `build/vitesse/essai_simd.app`, compilé depuis `vitesse/simd.c`, qui contrôle sur la console les instructions SIMD du processeur. Il reprend le test `mxu_codes`, instruction par instruction, puis compare les images et les sons que font SML et SDL avec elles et sans elles. Une version plus courte tourne dans le simulateur : son résultat est `reference/simd.txt`. Le programme sait voir une erreur : avec un simulateur où une instruction a été rendue fausse exprès, il donne son nom et les images qu'elle abîme (mesuré).
 
 ## Tests
 
@@ -142,7 +144,7 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `src/memoire.h` : la mémoire qu'une petite application a réservée, pour vérifier que rien n'est perdu.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.
-- `vitesse/` : le programme de vitesse pour la console. Il ne se sert que de ce que les deux SDK ont en commun.
+- `vitesse/` : les programmes pour la console. `main.c` est l'essai de vitesse, qui ne se sert que de ce que les deux SDK ont en commun, et `simd.c` le contrôle des instructions SIMD.
 - `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
 - `merge.awk`, `origine.awk`, `vitesse.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
 - `pcmdiff.c`, `ieee.c`, `fixall.c`, `floatall.c` et `doubleall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` et `double` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.

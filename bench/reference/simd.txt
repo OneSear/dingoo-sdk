@@ -1,0 +1,28 @@
+  199 images 8fe51484, son : 155648 octets 2634f483, 0 fichiers lus, 3 taches
+  memoire : 813684 octets de code et de variables, 15724309 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+Instructions SIMD : essai sur la console
+Memoire libre : 15024 Ko
+Envoi a l'ecran : 21 puis 0 microsecondes
+Le firmware les permet : oui (reglages 00000003)
+Instructions justes : 58 sur 58
+Microsecondes                sans  avec  gain
+ok   Palette 256x224         2027   885  2,29
+ok   Palette 256x224 filtre  2560  1920  1,33
+ok   Palette 160x120         1354   661  2,04
+ok   RGBA5551 256x224        2282  1482  1,53
+ok   RGB565 160x144 filtre   6559  3456  1,89
+ok   RGB565 320x224 filtre   5589  2293  2,43
+ok   RGB888 320x240          3627  1493  2,42
+ok   RGBA8888 320x240        3242  1695  1,91
+ok   SDL, palette            1419  1045  1,35
+ok   SDL, BGR555             4064  1088  3,73
+ok   SDL, 24 bits            2347  1494  1,57
+ok   SDL, 32 bits            2475  1664  1,48
+ok   SDL, video YV12         4907  2912  1,68
+ok   SDL, voile              3317  2101  1,57
+ok   SDL, 0,8 s de son       3584  1664  2,15
+16 sons : 7,5 puis 3,7 % du processeur
+Pendant les sons : 26 images justes sur 26
+Tout est juste
+Fini en 71 s. START : quitter

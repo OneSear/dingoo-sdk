@@ -624,6 +624,26 @@ $(foreach p,$(SPEED_PARTS),$(eval $(call speed_part,apres,avant,$(firstword $(su
 $B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(firstword $(subst -, ,$p)).txt)) vitesse.awk
 	@awk -f vitesse.awk $(filter %.txt,$^) > $@
 	@echo "  vitesse"
+# essai_simd.app : vitesse/simd.c, qui contrôle sur la console les instructions SIMD du processeur. Il est plus court, lui aussi,
+# dans le simulateur.
+# $(call simd_rules,dossier,options)
+define simd_rules
+$1/essai_simd.app: vitesse/simd.c src/t_mxu.c src/bench.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
+	@mkdir -p $$(@D)
+	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(WHOLE_apres)/include \
+		-I$(WHOLE_apres)/include/SDL $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference $2 -c vitesse/simd.c -o $1/essai_simd.o
+	@$(LD412) $1/essai_simd.o --gc-sections --script $(WHOLE_apres)/lib/dingoo.xn -L$(WHOLE_apres)/lib $(SPEED_LIBS) \
+		-o $$(@:.app=.elf)
+	@cd $$(@D) && $(WHOLE_apres)/tools/elf2app/elf2app essai_simd
+endef
+$(eval $(call simd_rules,$B/vitesse,))
+$(eval $(call simd_rules,$B/vitesse/simd,-DREPEATS=2 -DIMAGES=2 -DSPARE=100))
+$B/out/simd.txt: FIRMWARE := $(CLOCKED)
+$B/out/simd.txt: $B/vitesse/simd/essai_simd.app $(CLOCKED) $B/mipsim
+	@printf '60000S\n99999F\n' > $(<D)/touches.txt
+	$(call run_app,simd,$<,$(<D)/touches.txt,)
+	@sed -i '/^  fichier cree/d' $@
+	@echo "  simd"
 
 # ---------------------------------------------------------------- Commandes
 
@@ -666,10 +686,10 @@ $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S s
 		$(FULL)/test/main.o -L$(FULL)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
 
 # Les deux SDK face à face. ./run.sh seul n'y passe pas : il faut aussi compiler tout le SDK d'origine.
-vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app)
+vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app) $B/vitesse/essai_simd.app $B/out/simd.txt
 origine vitesse: %: $B/out/%.txt
-	@cat $B/out/$@.txt
-	@./compare.sh $@
+	@cat $B/out/$@.txt $(if $(filter vitesse,$@),$B/out/simd.txt)
+	@./compare.sh $@ $(if $(filter vitesse,$@),simd)
 
 # Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
 # Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.
