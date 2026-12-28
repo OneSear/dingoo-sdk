@@ -1,0 +1,36 @@
+ 32000 Hz joues a 32000 Hz, valeurs fausses : 0
+ 44100 Hz joues a 44100 Hz, valeurs fausses : 0
+ 48000 Hz joues a 48000 Hz, valeurs fausses : 0
+ 65536 Hz joues a 48000 Hz, valeurs fausses : 0
+ 31602 Hz joues a 32000 Hz, valeurs fausses : 0
+ 32768 Hz joues a 32000 Hz, valeurs fausses : 0
+ 55555 Hz joues a 48000 Hz, valeurs fausses : 0
+ 53267 Hz joues a 48000 Hz, valeurs fausses : 0
+  1000 Hz joues a  8000 Hz, valeurs fausses : 0
+200000 Hz joues a 48000 Hz, valeurs fausses : 0
+ 22255 Hz joues a 22050 Hz, valeurs fausses : 0
+ 44099 Hz joues a 44100 Hz, valeurs fausses : 0
+ 11025 Hz joues a 11025 Hz, valeurs fausses : 0
+131072 Hz joues a 48000 Hz, valeurs fausses : 0
+appels de mtaudio_buffer_set() faux : 0
+tampons et semaphore rendus : ok
+la file d'attente a servi : ok
+parametres refuses : ok
+ferme : sans effet : ok
+tache du son arretee : 10 attentes, puis aucune : ok
+elle repart : le son aussi : ok
+pause : aucune attente, rien n'est garde : ok
+un bloc seul est joue au sixieme tour : ok
+deux blocs : au tour suivant : ok
+le firmware joue encore : un seul bloc suffit : ok
+volume : ok
+volume trop fort : 30 : ok
+ouvert deux fois, ferme deux fois : ok
+frequence changee en route, ruptures : 0
+total des valeurs fausses : 0
+ROW|32000 Hz, mono, une image|1109
+ROW|32768 Hz, mono, une image|10653
+ROW|65536 Hz, mono, une image|16541
+ROW|32000 Hz, stereo, une image|2345
+ROW|32768 Hz, stereo, une image|15139
+ROW|65536 Hz, stereo, une image|30204

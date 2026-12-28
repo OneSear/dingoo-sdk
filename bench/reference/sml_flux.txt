@@ -1,0 +1,26 @@
+9 ms par image : trous dans le son : ok
+valeurs qui ne se suivent pas : ok
+images irregulieres : ok
+duree de 280 images : ok
+echantillons joues : ok
+65 536 Hz, 15 ms par image, et 45 ms une fois sur 50 : trous : ok
+duree de 280 images : ok
+65 ms, deux blocs d'avance : trous : ok
+65 ms, six blocs d'avance : trous : ok
+21 ms par image, toutes dessinees : trous : ok
+avec des images laissees de cote : trous : ok
+duree de 580 images : ok
+images dessinees sur 600 : ok
+images laissees de cote a la suite, au plus : ok
+14 ms, et 30 ms une fois sur 20 : trous : ok
+images dessinees sur 600 : ok
+22 050 Hz, mono, deux appels par image : trous : ok
+blocs : ok
+valeurs qui ne se suivent pas : ok
+pause : blocs joues : ok
+reprise : blocs joues : ok
+valeurs qui ne se suivent pas : rupture a la pause seulement : ok
+ouvert 40 fois : echecs : ok
+  0 images 00000000, son : 7547934 octets f2aa51ee, 0 fichiers lus, 50 taches
+  memoire : 52768 octets de code et de variables, 73918 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

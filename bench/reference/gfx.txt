@@ -5,28 +5,28 @@ sprite_draw        400 dessins, ecarts=0
 avant : gfx_font_print     200 dessins, ecarts=8
 apres : gfx_font_print     200 dessins, ecarts=0
 gfx_tri_fill_draw  400 dessins, ecarts=0
-ROW|gfx_tex_draw fond 320x240|3236068|357703|9.05
+ROW|gfx_tex_draw fond 320x240|3236068|357661|9.05
 ROW|gfx_tex_draw tuile 32x32|38969|3981|9.79
 ROW|sprite_draw disque 32x32|45032|4398|10.24
-ROW|gfx_rect_fill_draw 100x50|86028|8364|10.29
-ROW|gfx_rect_draw 100x50|5021|1011|4.97
-ROW|gfx_font_print 13 car. 8x8|33751|9086|3.71
-ROW|gfx_line_draw (10,10)-(200,100)|3060|2541|1.20
-ROW|gfx_tri_fill_draw, triangle de 100x100|21290|12255|1.74
+ROW|gfx_rect_fill_draw 100x50|86028|8064|10.67
+ROW|gfx_rect_draw 100x50|5021|1008|4.98
+ROW|gfx_font_print 13 car. 8x8|33751|9089|3.71
+ROW|gfx_line_draw (10,10)-(200,100)|3060|2535|1.21
+ROW|gfx_tri_fill_draw, triangle de 100x100|21290|12095|1.76
 ROW|gfx_render_target_clear|354873|161686|2.19
-ROW|display_flip par copie|605502|367485|1.65
+ROW|display_flip par copie|605502|368859|1.64
 ROW|display_flip direct|605461|2936|206.22
-ROW|gfx_tex_draw_flip 32x32|-|4746|-
+ROW|gfx_tex_draw_flip 32x32|-|4749|-
 ROW|sprite_draw_flip 32x32|-|4934|-
-ROW|gfx_tex_draw_scaled 32x32 en 64x64|-|25020|-
-ROW|sprite_draw_scaled 32x32 en 64x64|-|32015|-
+ROW|gfx_tex_draw_scaled 32x32 en 64x64|-|25176|-
+ROW|sprite_draw_scaled 32x32 en 64x64|-|31382|-
 ROW|gfx_tex_draw_alpha 32x32, moitie|-|9266|-
-ROW|gfx_tex_draw_alpha 32x32, quart|-|12553|-
+ROW|gfx_tex_draw_alpha 32x32, quart|-|12562|-
 ROW|sprite_draw_alpha 32x32, moitie|-|9649|-
 ROW|sprite_draw_alpha 32x32, quart|-|14091|-
-ROW|gfx_tex_draw_alpha 320x240, moitie|-|727061|-
-ROW|gfx_tex_draw_alpha 320x240, quart|-|702580|-
-ROW|gfx_rect_fill_draw_alpha 320x240, moitie|-|414733|-
-ROW|gfx_rect_fill_draw_alpha 320x240, quart|-|646126|-
+ROW|gfx_tex_draw_alpha 320x240, moitie|-|726962|-
+ROW|gfx_tex_draw_alpha 320x240, quart|-|702502|-
+ROW|gfx_rect_fill_draw_alpha 320x240, moitie|-|414699|-
+ROW|gfx_rect_fill_draw_alpha 320x240, quart|-|646092|-
 ROW|gfx_circle_draw, rayon 50|-|15879|-
-ROW|gfx_circle_fill_draw, rayon 50|-|28120|-
+ROW|gfx_circle_fill_draw, rayon 50|-|28165|-

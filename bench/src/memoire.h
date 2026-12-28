@@ -8,7 +8,7 @@
  * découpe les petits, de 31 octets et de plusieurs fois 1056, ne comptent. */
 extern size_t _pool_used(void);
 static inline u32 memory(void) {
-	const u32* p = (const u32*)0x81000000;
+	const u32* p = (const u32*)0x81025820;
 	u32 total = _pool_used();
 	for(; p[1] == 0x600DB10Cu || p[1] == 0xF4EEB10Cu; p += (p[0] + 71 & ~31u) / 4)
 		if(p[1] == 0x600DB10Cu && p[0] != 1028 && (p[0] < 8 * 1056 || (p[0] - 31) % 1056))

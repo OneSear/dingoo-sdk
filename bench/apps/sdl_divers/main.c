@@ -1,5 +1,5 @@
-/* Le reste de SDL : SDL_INIT_EVERYTHING, taille de l'écran, flèche de la souris, restes du mode précédent, zone de découpe vide,
- * SDL_SoftStretch(), minuteries, touches en unicode, entiers de 64 bits, et SDL_strlcpy() dans un programme en C++. */
+/* Le reste de SDL : SDL_INIT_EVERYTHING, taille de l'écran, flèche de la souris, restes du mode précédent, rectangles qui dépassent
+ * de l'écran, zone de découpe vide, SDL_SoftStretch(), minuteries, touches en unicode, entiers de 64 bits, et SDL_strlcpy() dans un programme en C++. */
 #include "bench.h"
 #include <SDL.h>
 #include <SDL_endian.h>
@@ -70,6 +70,38 @@ static void test_screen(void) {
 	blue_mode(320, 240, 32);
 	check("points de la fleche demandee, 32 bits", others(BLUE, 0, 0, 320, 240, false), 90, 100);
 	SDL_ShowCursor(SDL_DISABLE);
+}
+/* SDL_UpdateRects() avec des rectangles qui dépassent de l'écran : seule leur partie visible est montrée, et la mémoire voisine,
+ * celle de malloc(), garde ses valeurs. */
+static void test_outside(void) {
+	static const SDL_Rect given[] = {{-20, -10, 50, 40}, {300, 220, 50, 40}, {400, 0, 10, 10}, {-50, 100, 20, 20}, {100, 100, 32, 32},
+		{-5, 200, 400, 1}, {0, 239, 320, 60}, {10, 300, 5, 5}, {200, -300, 5, 300}, {-32768, -32768, 32768, 32768}};
+	enum { COUNT = sizeof given / sizeof *given };
+	static u8 model[240][320];
+	SDL_Color white = {255, 255, 255, 0};
+	u32 wrong = 0, changed = 0;
+	int bits, i, x, y;
+	memset(model, 0, sizeof model);
+	for(i = 0; i < COUNT; i++)
+		for(y = 0; y < 240; y++)
+			for(x = 0; x < 320; x++)
+				model[y][x] |= x >= given[i].x && x < given[i].x + given[i].w && y >= given[i].y && y < given[i].y + given[i].h;
+	for(bits = 8; bits <= 32; bits *= 2) {
+		SDL_Surface* s = blue_mode(320, 240, bits);
+		SDL_Rect r[COUNT];
+		const u16* p = lcd_get_frame();
+		SDL_SetColors(s, &white, 2, 1);
+		SDL_FillRect(s, NULL, bits == 8 ? 2 : SDL_MapRGB(s->format, 255, 255, 255));
+		memcpy(r, given, sizeof r);
+		SDL_UpdateRects(s, COUNT, r);
+		changed += memcmp(r, given, sizeof r) != 0;
+		for(y = 0; y < 240; y++)
+			for(x = 0; x < 320; x++, p++)
+				wrong += *p != (model[y][x] ? 0xFFFF : BLUE);
+		SDL_UpdateRects(s, 1, r + 2); /* rien à montrer */
+	}
+	check("SDL_UpdateRects(), rectangles qui depassent, points faux", wrong, 0, 0);
+	check("  rectangles de l'application, modifies", changed, 0, 0);
 }
 static void test_clip(void) {
 	u32 written = 0;
@@ -239,6 +271,7 @@ int main(int argc, char** argv) {
 	check("SDL_SetTimer() sans SDL_INIT_TIMER, refus", SDL_SetTimer(20, alarm) == -1, 1, 1);
 	SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER);
 	test_screen();
+	test_outside();
 	test_clip();
 	test_stretch();
 	test_config();

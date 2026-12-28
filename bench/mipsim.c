@@ -33,8 +33,8 @@
  *   9007  copie des octets comme le DMA, en mémoire vive et sans passer par le cache
  *   9008  renvoie le nombre d'accès aux registres d'une autre largeur que celle prévue par le manuel, puis le remet à zéro
  *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail
- *   9010  appelle une fonction après un certain nombre d'instructions, comme une interruption. $27 contient l'adresse où
- *         reprendre
+ *   9010  appelle une fonction après un certain nombre d'instructions, comme une interruption, ou dès que l'application reprend
+ *         la main si le troisième paramètre n'est pas nul. $27 contient l'adresse où reprendre
  *   9011  à chaque écriture à une adresse, recopie ce que d'autres contiennent à ce moment-là. Reçoit cette adresse, et une
  *         liste de paires : adresse à lire, copie
  *   9012  renvoie le nombre de cycles passés dans l'application, c'est-à-dire à partir de 0x80a00000 et non dans le programme
@@ -69,6 +69,7 @@ static struct {
 } later; /* appel 9009 */
 static u32 handler;       /* appel 9010 */
 static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
+static u32 alarm_from;    /* et adresse à partir de laquelle on l'appelle */
 static u32 watched, watch_list, watch_count; /* appel 9011 */
 #define APPLICATION 0x80a00000u
 static u64 in_app;                 /* appel 9012 */
@@ -781,7 +782,7 @@ int main(int ac, char** av) {
 		}
 		if(icount > budget)
 			die("instruction budget exceeded", 0);
-		if(icount >= alarm && npc == p + 4) { /* pas entre un branchement et l'instruction qui le suit */
+		if(icount >= alarm && npc == p + 4 && p >= alarm_from) { /* pas entre un branchement et l'instruction qui le suit */
 			alarm = ~0ull;
 			R[27] = p;
 			p = pc = handler;
@@ -907,6 +908,7 @@ int main(int ac, char** av) {
 				} else if(n == 9010) {
 					handler = R[4];
 					alarm = icount + R[5];
+					alarm_from = R[6] ? APPLICATION : 0;
 					R[2] = 0;
 				} else if(n == 9012) {
 					R[2] = (u32)in_app;

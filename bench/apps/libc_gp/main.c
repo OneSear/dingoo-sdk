@@ -3,10 +3,16 @@
  * une autre valeur dans gp : start.c et os_task_create() doivent y mettre celle de l'application. libc_gp_256 est la même
  * application, compilée avec -G256. */
 #include "bench.h"
+#include <assert.h>
+#include <errno.h>
+#include <math.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <dingoo/ucos2.h>
+#include <sml/fixmath.h>
+#include <sml/graphics.h>
 #include <sml/mtaudio.h>
 
 extern char _gp[];
@@ -54,6 +60,37 @@ static void sound(void) {
 	mtaudio_buffer_set(silence, sizeof silence, 2, 30, 44100);
 }
 
+/* Les variables des bibliothèques, compilées en -G0, sont hors de portée de gp. Leurs en-têtes le disent au compilateur : sans
+ * cela, l'éditeur de liens refuserait ce fichier. */
+static void libraries(void) {
+	static gfx_texture other;
+	gfx_texture* first;
+	char s[40] = "";
+	FILE* f;
+	errno = 0;
+	fopen("absent.txt", "rb");
+	ok("errno, ecrite par la libc", errno, ENOENT);
+	freopen("sortie.txt", "wb", stdout);
+	fprintf(stdout, "ecrit dans %s", "stdout");
+	fclose(stdout);
+	f = fopen("sortie.txt", "rb");
+	fgets(s, sizeof s, f);
+	fclose(f);
+	ok("stdout", strcmp(s, "ecrit dans stdout"), 0);
+	ok("stdin et stderr", stdin != NULL && stderr != NULL && stdin != stderr, 1);
+	lgamma(-0.5);
+	ok("signgam", signgam, -1);
+	ok("SIG_DFL et SIG_ERR", signal(SIGINT, (void (*)(int))SIG_DFL) != SIG_ERR, 1);
+	ok("fix16_pi, fix16_e et fix16_one", fix16_pi + fix16_e + fix16_one, 205887 + 178145 + 65536);
+	first = gfx_render_target;
+	gfx_render_target_set(&other);
+	ok("gfx_render_target, changee par SML", first != NULL && gfx_render_target == &other, 1);
+	gfx_render_target_set(NULL);
+	ok("  puis remise", gfx_render_target == first, 1);
+	assert(counter != 0);
+	remove("sortie.txt");
+}
+
 int main(int argc, char** argv) {
 	static OS_STK stack[1024];
 	pthread_t t;
@@ -86,5 +123,6 @@ int main(int argc, char** argv) {
 	mtaudio_term();
 	ok("fonction appelee par la tache du son : gp de l'application", seen[2], (u32)_gp);
 	ok("  petites variables lues par elle", from_sound, 42);
+	libraries();
 	return 0;
 }

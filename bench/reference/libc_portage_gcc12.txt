@@ -1,0 +1,118 @@
+  fichier cree : lecture.txt 72 octets 9402d59b
+commentaire : 1 reglages
+volume : 2 volume 25
+   position 22, feof 0
+langue : 2 langue fr
+zoom : 2 zoom 150
+masque : 2 masque ff00
+   position 56, feof 0
+nom : 1 Mon jeu
+fin : -1
+   position 72, feof 1
+  fichier cree : lecture.txt 26 octets 49e042f9
+12abc : 1 12 -1, suite 'a'
+bc : 2 bc 34, suite ';'
+chiffres un par un : 5 6 3
+nombre saute : 0
+   position 22, feof 0
+dernier : 1 8
+   position 26, feof 1
+plus rien : -1
+   position 26, feof 1
+apres rewind() : 1 12
+   position 2, feof 0
+  fichier cree : lecture.txt 217 octets e1cd6d3b
+  fichier cree : lecture.txt 219 octets 7c1cc2bb
+  fichier cree : lecture.txt 221 octets ed8121e7
+  fichier cree : lecture.txt 223 octets ac1e3a1f
+  fichier cree : lecture.txt 225 octets 6c541aab
+  fichier cree : lecture.txt 227 octets 1c2f1393
+  fichier cree : lecture.txt 229 octets 003df447
+  fichier cree : lecture.txt 231 octets 00e5a5f7
+  fichier cree : lecture.txt 233 octets 60d027fb
+  fichier cree : lecture.txt 235 octets 5b2fee8b
+  fichier cree : lecture.txt 237 octets 1ca7d070
+  fichier cree : lecture.txt 239 octets eaa8d682
+  fichier cree : lecture.txt 241 octets 2acf1dd8
+  fichier cree : lecture.txt 243 octets c7722e5a
+  fichier cree : lecture.txt 245 octets 3fe61fc0
+  fichier cree : lecture.txt 247 octets 800c8362
+  fichier cree : lecture.txt 249 octets f48ee780
+  fichier cree : lecture.txt 251 octets 57c1ebc2
+  fichier cree : lecture.txt 253 octets 769fbb10
+  fichier cree : lecture.txt 255 octets 23cdea42
+  fichier cree : lecture.txt 257 octets bafaa6c9
+  fichier cree : lecture.txt 259 octets 76a4aa0d
+  fichier cree : lecture.txt 261 octets 133b0419
+  fichier cree : lecture.txt 263 octets e1d0cfdd
+  fichier cree : lecture.txt 265 octets 2161ab39
+  fichier cree : lecture.txt 267 octets b3211cfd
+  fichier cree : lecture.txt 269 octets 7adb8e49
+  fichier cree : lecture.txt 271 octets f84cd76d
+  fichier cree : lecture.txt 273 octets 9c8a6dc9
+  fichier cree : lecture.txt 275 octets e374f1cd
+  fichier cree : lecture.txt 277 octets 48cece4e
+  fichier cree : lecture.txt 279 octets c48658b4
+  fichier cree : lecture.txt 281 octets 94105492
+  fichier cree : lecture.txt 283 octets 1d99b180
+  fichier cree : lecture.txt 285 octets cf66dcce
+  fichier cree : lecture.txt 287 octets 15119d9c
+  fichier cree : lecture.txt 481 octets 4f99ed4f
+  fichier cree : lecture.txt 675 octets fec43def
+  fichier cree : lecture.txt 869 octets 76d70a96
+  fichier cree : lecture.txt 1063 octets 9c764491
+  fichier cree : lecture.txt 1257 octets dd4bb5e4
+  fichier cree : lecture.txt 1451 octets a5e10cf4
+  fichier cree : lecture.txt 1645 octets 0ddbaf0f
+  fichier cree : lecture.txt 1839 octets c306535a
+  fichier cree : lecture.txt 2035 octets de38fe77
+  fichier cree : lecture.txt 2229 octets 931ef7ea
+longueurs de 100 a 1200 : lues
+  fichier cree : lecture.txt 12334 octets 5f4370aa
+2000 nombres, somme b0bea154, fin -1
+  fichier cree : lecture.txt 3000 octets ffe64cdd
+au hasard : 1838 essais, 980 reussis, somme f12443bf
+mmap() de 100 001 octets : adresse multiple de 4096 : ok
+  des zeros, jusqu'a la fin de la derniere page : ok
+mremap() plus grand : contenu garde : ok
+  la suite est a zero : ok
+mremap() plus petit : a la meme place : ok
+mremap() plus grand sans MREMAP_MAYMOVE : refuse : ok
+munmap() : ok
+munmap() une seconde fois : refuse : ok
+bouts rendus d'abord : ok
+  puis le milieu : ok
+  fichier cree : carte.bin 10000 octets b4f07fa9
+un fichier, a partir de l'octet 1000 : ok
+  des zeros apres sa fin : ok
+  sa position ne change pas : ok
+plus que sa taille : des zeros a la fin : ok
+ecrire dans un fichier par la memoire : refuse : ok
+longueur nulle : refusee : ok
+adresse imposee : refusee : ok
+trop grand : refuse : ok
+toute la memoire est rendue : ok
+wcslen() : ok
+wcscpy() rend la destination : ok
+wcscat() : ok
+wcscmp() : ok
+wcsncmp() : ok
+wcschr() : ok
+wcsrchr() : ok
+wcsncpy() complete avec des zeros : ok
+wcsncpy() coupe sans zero : ok
+wmemset() : ok
+wmemmove() vers la droite, blocs qui se couvrent : ok
+wmemmove() vers la gauche : ok
+wmemchr() : ok
+section .jit : dans .bss, donc absente du fichier : ok
+  a zero au depart : ok
+  code ecrit, puis appele : ok
+  code ecrit, puis appele : ok
+  code ecrit, puis appele : ok
+stat() d'un dossier : ok
+un dossier n'est ni un lien, ni un tube : ok
+DT_LNK, DT_DIR et DT_REG sont differents : ok
+  0 images 00000000, 51 fichiers lus, 0 taches
+  memoire : 212224 octets de code et de variables, 15726421 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

@@ -11,5 +11,5 @@ SDL_Flip(), mode 320x240,  8 bits : ok
 SDL_Flip(), mode 320x240, 16 bits : ok
 SDL_Flip(), mode 320x240, 32 bits : ok
   1 images 09e9a32f, 0 fichiers lus, 1 taches
-  memoire : 321772 octets de code et de variables, 474794 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 324528 octets de code et de variables, 474794 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -1,0 +1,17 @@
+malloc_available() compte les deux : ok
+bloc entre la fin de l'application et le tas : ok
+bloc entre la fin de l'application et le tas : ok
+bloc entre la fin de l'application et le tas : ok
+bloc entre la fin de l'application et le tas : ok
+bloc entre la fin de l'application et le tas : ok
+14 blocs de 1 Mo du firmware, puis les autres : ok
+contenus : ok
+petit bloc : ok
+realloc() d'un bloc du firmware, qui est plein : ok
+contenu : ok
+tout est rendu : ok
+le firmware d'abord : ok
+puis le reste : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 32892 octets de code et de variables, 15726134 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

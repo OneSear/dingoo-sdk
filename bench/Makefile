@@ -101,7 +101,7 @@ $B/o/$1/media_%.o: src/media.S media/t.%
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
 # Dans le SDK d'origine, tout est dans string.c, et il n'y a ni décodeur ADPCM ni boucles pour le MXU
-$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu,$B/o/avant/$o.o): Makefile
+$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu scale,$B/o/avant/$o.o): Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -164,7 +164,7 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 MEM   := string mips32_string
 MXU   := mxu_usable mxu_loops mxu_convert blend display_mxu sound_mxu
 LIBC  := $(MEM) uclibc_memcmp $(MXU)
-DRAW  := graphics sprite display fixmath stubs $(LIBC)
+DRAW  := graphics sprite display scale fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
 $(call test,string,start t_string $(LIBC))
 $(call test,string_all,start t_string_all strings $(LIBC),-c,,apres)
@@ -172,8 +172,11 @@ $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
 $(call test,effects,start t_effects $(DRAW),,,apres)
-$(call test,display,start t_display display stubs_nolcd $(LIBC),-n 6000000000)
+$(call test,display,start t_display display scale stubs_nolcd $(LIBC),-n 9000000000)
+$(call test,zones,start t_zones display scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
+$(eval $(call variant_rules,apres,t_zones,src/t_display.c,-DZONES))
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
+$(call test,scale,start t_scale scale stubs $(LIBC),-n 6000000000,,apres)
 $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
 $(call variant,t_profile,src/t_frame.c,-DPROFILE)
@@ -197,9 +200,9 @@ $(call test,frame_nopref30,$(call NOPREF,$(FRAME)),,,apres)
 # Avec des couleurs de 32 bits (option SML_COLOR_32BIT de la SML)
 $(foreach o,src/t_gfx src/t_edges src/t_effects $(addprefix $(SDK_apres)/src/sml/,graphics sprite),$(eval \
 	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,$(if $(findstring /sml/,$o),$(TUNE)) -DSML_COLOR_32BIT)))
-$(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
-$(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
-$(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display fixmath stubs $(LIBC),,,apres)
+$(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
+$(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
+$(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
 
 # Options propres à libm dans son Makefile
 LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
@@ -210,13 +213,14 @@ $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,time_10ms,$(SDK_$v)/src/l
 # Son, virgule fixe, TGA, SDL, allocation, nombres flottants
 $(call test,sound,start t_snd adpcm fixmath stubs $(LIBC))
 $(call test,play,start t_play sound mtaudio adpcm stubs_noos $(LIBC))
+$(call test,stream,start t_stream mtaudio_stream $(LIBC),,,apres)
 $(call test,adpcm,start t_adpcm adpcm,,,apres)
 $(call variant,stubs_noos,src/stubs.c,-DNO_OS)
 $(call test,wav,start stdio_names t_wav wav adpcm stdio stubs $(LIBC))
 $(call test,fixmath,start t_fix fixmath stubs $(LIBC))
 $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC))
 $(call test,trig,start t_trig fixmath $(MEM) stubs_strict,-n 100000000)
-$(call test,tga,start stdio_names t_tga graphics sprite fixmath display stdio stubs $(LIBC))
+$(call test,tga,start stdio_names t_tga graphics sprite fixmath display scale stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
 $(call test,resource,start stdio_names t_resource stdio ctype $(LIBC),,,apres)
 $(call test,sdl,start t_sdl time stubs $(LIBC))
@@ -234,7 +238,8 @@ $(call test,mxu_codes,start t_mxu $(MEM),,,apres)
 $(call test,blend_nomxu,start t_blend stubs $(LIBC),-x 1,,apres)
 $(call test,sdlmix_nomxu,start t_sdlmix time_10ms stubs $(LIBC),-x 1,,apres)
 $(call test,sound_nomxu,start t_snd adpcm fixmath stubs $(LIBC),-x 1,,apres)
-$(call test,display_nomxu,start t_display display stubs_nolcd $(LIBC),-n 6000000000 -x 1,,apres)
+$(call test,display_nomxu,start t_display display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
+$(call test,zones_nomxu,start t_zones display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
 $B/bin/apres/sdlmix_nomxu: $(LIBSDL_apres)
 $(call test,misc,start t_misc malloc snprintf stubs_libc $(MEM))
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
@@ -310,18 +315,19 @@ $(foreach v,$(VERSIONS),$(eval $(call fixall_rules,$v)))
 $(eval $(call result_rules,fix_all,$(VERSIONS)))
 
 # Bugs
-BUGS := display fixmath malloc $(LIBC) stubs_bugs
+BUGS := display scale fixmath malloc $(LIBC) stubs_bugs
 $(call test,bugs,start t_bugs $(BUGS))
 $(call test,bugs_sqrt,start t_bugs_neg $(BUGS),-n 60000000)
 $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG)
 $(call variant,stubs_bugs,src/stubs.c,-DREAL_LIBC -DNO_LCD)
-$(call test,bugs2,start stdio_names t_bugs2 display graphics fixmath mtaudio malloc stdio $(LIBC) time sys_time \
+$(call test,bugs2,start stdio_names t_bugs2 display scale graphics fixmath mtaudio malloc stdio $(LIBC) time sys_time \
 	emc stubs_strict)
-$(call test,bugs3,start t_bugs3 display graphics sprite fixmath malloc $(LIBC) stubs_strict)
+$(call test,bugs3,start t_bugs3 display scale graphics sprite fixmath malloc $(LIBC) stubs_strict)
 $(call test,bugs_mixer,start t_mixbug stubs $(LIBC),-n 300000000)
-$(call test,clip,start t_clip graphics sprite display fixmath stubs $(LIBC))
+$(call test,clip,start t_clip graphics sprite display scale fixmath stubs $(LIBC))
 $(call test,exit,start t_exit malloc $(MEM) stubs_strict)
 $(call test,malloc,start t_malloc malloc $(MEM) stubs_strict)
+$(call test,malloc_add,start t_malloc2 malloc errno $(MEM),,,apres)
 $(call test,time,start t_time sys_time stubs_strict)
 $(call test,clock,start t_clock sys_time stubs_noos $(LIBC))
 $(call test,hw,start t_hw cpm cpu emc dma stubs_nodelay $(LIBC),-c)
@@ -355,12 +361,16 @@ $(eval $(call result_rules,assert,$(VERSIONS)))
 
 # $(call option,nom,compilateur et options,éditeur de liens) : image type compilée avec d'autres options
 option = $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call option_rules,$v,$d,opt_$1,$2))))$(call \
-	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display fixmath string) stubs mips32_string uclibc_memcmp $(MXU),,$3)
+	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display scale fixmath string) stubs mips32_string uclibc_memcmp $(MXU),,$3)
 define option_rules
 $B/o/$1/$3/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
 	@$4 $(INC_$1) $(EXTRA) -c $$< -o $$@
 endef
+# scale.c n'existe pas dans le SDK d'origine
+$B/o/avant/opt_%/scale.o: Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 $(call option,O3_sdk,$(CC412) $(ARCH) -O3 -finline-functions -fno-builtin)
 $(call option,O2,$(CC412) $(ARCH) -O2 -fno-builtin)
 $(call option,Os,$(CC412) $(ARCH) -Os -fno-builtin)
@@ -458,7 +468,7 @@ define run_app
 	@timeout 300 $B/mipsim -c $4 $B/bin/apps/$1 > $B/out/apps/$1.ppm 2> $@ || echo "rc=$$?" >> $@
 endef
 # $(call shown,dossiers) : leurs fichiers, sans les sources ni ce que donne la compilation
-shown = $$(find $1 -type f | grep -vE '\.(c|cpp|h|o|elf|bin|app|sim|opendingux|stamp)$$|/Makefile$$' | sort)
+shown = $$(find $1 -type f | grep -vE '\.(c|cpp|h|S|o|elf|bin|app|sim|opendingux|stamp)$$|/Makefile$$' | sort)
 
 # Les exemples du SDK. Deux n'ont pas de fichiers à montrer : ceux de VIEWED les remplacent.
 SAMPLES := $(notdir $(patsubst %/Makefile,%,$(wildcard $(SDK_apres)/samples/*/Makefile)))
@@ -494,15 +504,20 @@ SIM_sdl_relance := -l
 APP_OPT_libc_gp     := -G8 -specs=$(FULL)/lib/small-data.specs
 APP_OPT_libc_gp_256 := -G256 -specs=$(FULL)/lib/small-data.specs
 APP_LD_libc_gp_256  := -G 256
+$B/apps/libc_gp_256/main.c.o: apps/libc_gp/main.c
+APP_LD_sml_flux     := --wrap=waveout_write
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(if $(APP_OPT_$(*D)),$(filter-out -G0,$(APP_OPT)) $(APP_OPT_$(*D)),$(APP_OPT)) -c $< -o $@
 $B/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(APP_OPT) -fno-rtti -fno-threadsafe-statics -c $< -o $@
+$B/apps/%.S.o: apps/%.S $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(APP_OPT) -c $< -o $@
 # $(call app_rules,nom,fichiers montrés en plus,options de mipsim)
 define app_rules
-$B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp))
+$B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp apps/$1/*.S))
 	@$(LD412) $$^ $(APP_LD_$1) --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
 		-o $$(@:.app=.elf)
 	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1
@@ -535,6 +550,14 @@ $B/out/sdl_attente_repli.txt: $B/apps/sdl_attente/sdl_attente.app $B/o/apres/sta
 	$(call run_app,sdl_attente_repli,$<,,)
 	@echo "  sdl_attente_repli"
 
+# sml_flux avec un firmware dont les interruptions arrivent n'importe quand
+TESTS += sml_flux_interrompu
+$(eval $(call variant_rules,apres,firmware_interrompt,src/firmware.c,-DPREEMPT))
+$B/out/sml_flux_interrompu.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_interrompt.o
+$B/out/sml_flux_interrompu.txt: $B/apps/sml_flux/sml_flux.app $B/o/apres/start.o $B/o/apres/firmware_interrompt.o $B/mipsim
+	$(call run_app,sml_flux_interrompu,$<,,)
+	@echo "  sml_flux_interrompu"
+
 # Avec un firmware qui n'a pas mis le MXU en marche : le SDK doit donner les mêmes images et les mêmes sons sans lui
 define nomxu_rules
 $B/out/$1_nomxu.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $(FIRMWARE) $B/mipsim
@@ -547,7 +570,7 @@ $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
 	$(call run_app,mxu_perdu,$<,,-x 2)
 	@echo "  mxu_perdu"
-VARIED := deux_decale sdl_attente_repli $(NOMXU:%=%_nomxu) mxu_perdu
+VARIED := deux_decale sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
 TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
 
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK
@@ -733,24 +756,36 @@ $B/apps/cpp_manques/statiques.cpp.o: apps/cpp_manques/statiques.cpp $(FULL)/.sta
 	@$(CC412) $(APP_OPT) -fno-rtti -fuse-cxa-atexit -c $< -o $@
 $B/apps/cpp_manques/statiques.cpp.o $B/apps/cpp_manques/main.cpp.o: apps/cpp_manques/etapes.h
 
-# libc_manques_gcc12 : la petite application libc_manques, compilée avec GCC 12 et liée par son ld aux bibliothèques du SDK, qui
-# restent celles de GCC 4.1.2. Les réglages sont ceux de dingoo_sdk/doc/gcc12.txt : les options des autres applications, plus
-# -fno-stack-protector. GCC 12 appelle alors de lui-même les fonctions ajoutées à libgcc.
-$B/apps/libc_manques_gcc12/%.o: apps/libc_manques/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
+# <nom>_gcc12 : les mêmes petites applications, compilées avec GCC 12 et liées par son ld aux bibliothèques du SDK, qui restent
+# celles de GCC 4.1.2. Les réglages sont ceux de dingoo_sdk/doc/gcc12.txt. GCC 12 appelle alors de lui-même les fonctions
+# ajoutées à libgcc, et range autrement l'adresse des constructeurs. Le résultat doit être celui de GCC 4.1.2.
+GCC12     := libc_manques libc_portage cpp_std cpp_demarrage cpp_exit cpp_manques
+GCC12_OPT := $(filter-out -I$(FULL)/include/stlport,$(APP_OPT)) -fno-stack-protector
+GCC12_CPP := -nostdinc++ -I$(FULL)/include/stlport -fno-rtti -fno-exceptions
+$B/gcc12/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
-	@$(CC12) $(APP_OPT) -fno-stack-protector -c $< -o $@
-$B/apps/libc_manques_gcc12/libc_manques_gcc12.app: \
-		$(patsubst apps/libc_manques/%.c,$B/apps/libc_manques_gcc12/%.o,$(wildcard apps/libc_manques/*.c))
-	@mipsel-linux-gnu-ld $^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
-		-o $(@:.app=.elf)
-	@cd $(@D) && $(FULL)/tools/elf2app/elf2app libc_manques_gcc12
-$B/out/libc_manques_gcc12.txt: $B/apps/libc_manques_gcc12/libc_manques_gcc12.app $(wildcard apps/libc_manques/*) \
-		$(FIRMWARE) $B/mipsim
-	$(call run_app,libc_manques_gcc12,$<,$(call shown,apps/libc_manques),)
-	@echo "  libc_manques_gcc12"
-.PHONY: libc_manques_gcc12
-libc_manques_gcc12: $B/out/libc_manques_gcc12.txt
-	@cat $<
-# ./run.sh et ./run.sh sdk le lancent, puis le comparent à sa référence avec les petites applications
-test sdk: $B/out/libc_manques_gcc12.txt
-APPS += libc_manques_gcc12
+	@$(CC12) $(GCC12_OPT) -c $< -o $@
+$B/gcc12/apps/%.S.o: apps/%.S $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@$(CC12) $(GCC12_OPT) -c $< -o $@
+$B/gcc12/apps/%.cpp.o: apps/%.cpp $(FULL)/.stamp $(wildcard src/*.h apps/cpp_manques/*.h) Makefile
+	@mkdir -p $(@D)
+	@$(CC12:gcc=g++) $(GCC12_OPT) $(GCC12_CPP) $(if $(filter %statiques.cpp,$<),-fuse-cxa-atexit,-fno-threadsafe-statics) \
+		-c $< -o $@
+define gcc12_rules
+$B/apps/$1_gcc12/$1_gcc12.app: $(patsubst %,$B/gcc12/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp apps/$1/*.S))
+	@mkdir -p $$(@D)
+	@mipsel-linux-gnu-ld --no-warn-rwx-segments $$^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib \
+		$(APP_LIBS) $(APP_LIBS) -o $$(@:.app=.elf)
+	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1_gcc12
+$B/out/$1_gcc12.txt: $B/apps/$1_gcc12/$1_gcc12.app $(wildcard apps/$1/*) $(FIRMWARE) $B/mipsim
+	$$(call run_app,$1_gcc12,$$<,$$(call shown,apps/$1),)
+	@echo "  $1_gcc12"
+.PHONY: $1_gcc12
+$1_gcc12: $B/out/$1_gcc12.txt
+	@cat $$<
+endef
+$(foreach a,$(GCC12),$(eval $(call gcc12_rules,$a)))
+# ./run.sh et ./run.sh sdk les lancent, puis les comparent à leurs références avec les autres petites applications
+test sdk: $(GCC12:%=$B/out/%_gcc12.txt)
+APPS += $(GCC12:%=%_gcc12)

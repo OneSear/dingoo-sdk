@@ -16,7 +16,7 @@ AMF 1.0, boucle du son : ok
 ROW|XM de 60 instruments, lectures|5427
 ROW|XM de 60 instruments, deplacements dans le fichier|118
   fichier cree : essai.xm 20329 octets 63572596
-ROW|XM de 60 instruments, chargement depuis la carte|1667448
+ROW|XM de 60 instruments, chargement depuis la carte|1683904
 IT a motif sans ligne : ok
 STX a 300 positions : ok
 ULT a 100 voies : ok
@@ -24,5 +24,5 @@ OKT coupe, refuse 20 fois, octets perdus : ok
 OKT coupe : ok
 DSM aux effets inconnus : ok
   0 images 00000000, son : 3948544 octets 24cdcc95, 1 fichiers lus, 3 taches
-  memoire : 534556 octets de code et de variables, 276265 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 536928 octets de code et de variables, 276265 reserves au plus, 0 a la fin en 0 blocs
   fin normale

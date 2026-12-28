@@ -1,0 +1,29 @@
+le firmware d'abord : ok
+firmware plein, aucune autre memoire connue : NULL : ok
+bloc garde quand realloc() echoue : ok
+trop petite : refusee : ok
+premier morceau, en deux fois : ok
+les deux moities n'en font qu'une : ok
+deja donnee : refusee : ok
+second morceau, a une adresse quelconque : ok
+malloc_available() compte les deux : ok
+bloc du firmware agrandi ailleurs, puis rendu au firmware : ok
+agrandi sur place : ok
+reduit sur place, le reste est rendu : ok
+tout est rendu : ok
+le plus grand bloc annonce existe : ok
+un octet de plus que ce qui reste : NULL : ok
+tailles impossibles : NULL : ok
+au hasard, contenus perdus : 0
+au hasard, blocs mal places : 0
+au hasard, memoire parfois pleine, blocs agrandis sur place et deplaces : ok
+tout est rendu : ok
+table pleine : malloc() refuse, apres au moins 200 blocs : ok
+table pleine, contenus perdus : 0
+tout est rendu : ok
+6000 petits blocs, contenus perdus : 0
+6000 petits blocs, mal places : 0
+octets ecrits entre les deux morceaux : 0
+le firmware de nouveau, des qu'il a de la place : ok
+fermeture, blocs du firmware encore pris : 0
+fermeture : la memoire donnee est oubliee : ok

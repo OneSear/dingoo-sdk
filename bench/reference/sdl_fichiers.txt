@@ -10,13 +10,13 @@ SDL_LoadWAV(), tailles inconnues : ok
 SDL_LoadWAV(), bloc LIST a la fin : ok
 SDL_LoadWAV(), deux fichiers a la suite : ok
 SDL_LoadWAV(), IMA ADPCM, mono : ok
-ROW|  chargement, pour 22 000 echantillons|1178285
+ROW|  chargement, pour 22 000 echantillons|1178677
 SDL_LoadWAV(), IMA ADPCM, stereo : ok
-ROW|  chargement, pour 22 000 echantillons|1174390
+ROW|  chargement, pour 22 000 echantillons|1174700
 SDL_LoadWAV(), MS ADPCM, mono : ok
-ROW|  chargement, pour 22 000 echantillons|1178378
+ROW|  chargement, pour 22 000 echantillons|1178738
 SDL_LoadWAV(), MS ADPCM, stereo : ok
-ROW|  chargement, pour 22 000 echantillons|1173989
+ROW|  chargement, pour 22 000 echantillons|1174241
 SDL_LoadWAV(), ADPCM, plus d'echantillons que n'en contient un bloc : refus : ok
 SDL_LoadWAV(), ADPCM, bloc abime : ok
 BMP de 2 bits par point : refuse : ok
@@ -41,28 +41,28 @@ SDL_LoadBMP(), 4 bits, en-tete V5 : ok
   lectures : ok
 SDL_LoadBMP(), 1 bit : ok
   lectures : ok
-ROW|SDL_LoadBMP(), 320 x 240, 4 bits|686533
-ROW|SDL_LoadBMP(), 320 x 240, 1 bit|461444
+ROW|SDL_LoadBMP(), 320 x 240, 4 bits|686286
+ROW|SDL_LoadBMP(), 320 x 240, 1 bit|463986
 SDL_LoadBMP(), 1 bit, largeurs de 1 a 70 : ok
 SDL_LoadBMP(), 4 bits, largeurs de 1 a 70 : ok
 IMG_LoadBMP_RW(), 1 bit, largeurs de 1 a 70 : ok
 IMG_LoadBMP_RW(), 4 bits, largeurs de 1 a 70 : ok
 IMG_LoadBMP_RW(), 320 x 240, 1 bit : ok
   lectures : ok
-ROW|IMG_LoadBMP_RW(), 320 x 240, 1 bit|469707
+ROW|IMG_LoadBMP_RW(), 320 x 240, 1 bit|470599
 IMG_LoadBMP_RW(), 320 x 240, 4 bits : ok
   lectures : ok
-ROW|IMG_LoadBMP_RW(), 320 x 240, 4 bits|693528
+ROW|IMG_LoadBMP_RW(), 320 x 240, 4 bits|693180
 IMG_LoadBMP_RW(), 200 x 150, 4 bits, compresse : ok
   lectures : ok
-ROW|IMG_LoadBMP_RW(), 200 x 150, 4 bits, compresse|1363297
+ROW|IMG_LoadBMP_RW(), 200 x 150, 4 bits, compresse|1368087
 IMG_LoadBMP_RW(), 200 x 150, 8 bits, compresse : ok
   lectures : ok
-ROW|IMG_LoadBMP_RW(), 200 x 150, 8 bits, compresse|1376332
+ROW|IMG_LoadBMP_RW(), 200 x 150, 8 bits, compresse|1376962
 SDL_SaveBMP(), 8 bits, puis SDL_LoadBMP() : ok
   ecritures : ok
-ROW|SDL_SaveBMP(), 101 x 80, 8 bits|65548
+ROW|SDL_SaveBMP(), 101 x 80, 8 bits|66251
 SDL_LoadBMP(), 1000 couleurs annoncees : ok
   0 images 00000000, 0 fichiers lus, 1 taches
-  memoire : 247724 octets de code et de variables, 122122 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 250064 octets de code et de variables, 122122 reserves au plus, 0 a la fin en 0 blocs
   fin normale

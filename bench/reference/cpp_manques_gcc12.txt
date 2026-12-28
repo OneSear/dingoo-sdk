@@ -1,0 +1,30 @@
+1. constructeur de main.cpp : ok
+2. constructeur a : ok
+3. constructeur b : ok
+4. main() : ok
+strcasecmp() et strncasecmp() en C++ : ok
+operator delete(p, taille) rend le bloc : ok
+operator delete[](p, taille) rend le bloc : ok
+operator delete(NULL, taille) ne fait rien : ok
+__cxa_guard_acquire() : objet a construire : ok
+pendant la construction, une autre tache attend : ok
+__cxa_guard_release() marque le premier octet : ok
+elle trouve ensuite l'objet construit : ok
+__cxa_guard_acquire() : objet construit : ok
+__cxa_guard_abort() : la construction est a refaire : ok
+5. constructeur de la variable locale : ok
+variable locale : la meme aux deux appels : ok
+__cxa_atexit() rend 0 : ok
+6. __cxa_atexit() y : ok
+7. atexit() 2 : ok
+8. __cxa_atexit() x, qui appelle exit() : ok
+9. destructeur de la variable locale : ok
+10. atexit() 1 : ok
+11. 100 fonctions de __cxa_atexit(), la derniere d'abord : ok
+12. destructeur b : ok
+13. destructeur a : ok
+toutes les etapes sont passees, une fois chacune : ok
+14. destructeur de main.cpp : ok
+  0 images 00000000, 0 fichiers lus, 1 taches
+  memoire : 39044 octets de code et de variables, 3474 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

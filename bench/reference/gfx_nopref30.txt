@@ -3,28 +3,28 @@ gfx_rect_fill_draw 400 dessins, ecarts=0
 sprite_draw        400 dessins, ecarts=0
 gfx_font_print     200 dessins, ecarts=0
 gfx_tri_fill_draw  400 dessins, ecarts=0
-ROW|gfx_tex_draw fond 320x240|594945
+ROW|gfx_tex_draw fond 320x240|594900
 ROW|gfx_tex_draw tuile 32x32|3975
 ROW|sprite_draw disque 32x32|4398
 ROW|gfx_rect_fill_draw 100x50|8114
-ROW|gfx_rect_draw 100x50|1001
+ROW|gfx_rect_draw 100x50|1004
 ROW|gfx_font_print 13 car. 8x8|9086
-ROW|gfx_line_draw (10,10)-(200,100)|2541
-ROW|gfx_tri_fill_draw, triangle de 100x100|12371
+ROW|gfx_line_draw (10,10)-(200,100)|2538
+ROW|gfx_tri_fill_draw, triangle de 100x100|12202
 ROW|gfx_render_target_clear|353178
-ROW|display_flip par copie|604755
-ROW|display_flip direct|2970
-ROW|gfx_tex_draw_flip 32x32|4743
+ROW|display_flip par copie|605994
+ROW|display_flip direct|2973
+ROW|gfx_tex_draw_flip 32x32|4740
 ROW|sprite_draw_flip 32x32|4934
-ROW|gfx_tex_draw_scaled 32x32 en 64x64|25148
-ROW|sprite_draw_scaled 32x32 en 64x64|32015
+ROW|gfx_tex_draw_scaled 32x32 en 64x64|25112
+ROW|sprite_draw_scaled 32x32 en 64x64|31382
 ROW|gfx_tex_draw_alpha 32x32, moitie|9266
-ROW|gfx_tex_draw_alpha 32x32, quart|12565
+ROW|gfx_tex_draw_alpha 32x32, quart|12937
 ROW|sprite_draw_alpha 32x32, moitie|9649
-ROW|sprite_draw_alpha 32x32, quart|14091
-ROW|gfx_tex_draw_alpha 320x240, moitie|727101
-ROW|gfx_tex_draw_alpha 320x240, quart|702622
-ROW|gfx_rect_fill_draw_alpha 320x240, moitie|414729
-ROW|gfx_rect_fill_draw_alpha 320x240, quart|646162
-ROW|gfx_circle_draw, rayon 50|15879
-ROW|gfx_circle_fill_draw, rayon 50|38195
+ROW|sprite_draw_alpha 32x32, quart|14094
+ROW|gfx_tex_draw_alpha 320x240, moitie|727039
+ROW|gfx_tex_draw_alpha 320x240, quart|705409
+ROW|gfx_rect_fill_draw_alpha 320x240, moitie|414771
+ROW|gfx_rect_fill_draw_alpha 320x240, quart|646164
+ROW|gfx_circle_draw, rayon 50|16164
+ROW|gfx_circle_fill_draw, rayon 50|38075

@@ -1,0 +1,19 @@
+160 -> 320, lisse          : 0 images fausses sur 40
+160 -> 240, lisse          : 0 images fausses sur 40
+240 -> 320, lisse          : 0 images fausses sur 40
+256 -> 320, lisse          : 0 images fausses sur 40
+384 -> 320, lisse          : 0 images fausses sur 40
+320 -> 320, lisse          : 0 images fausses sur 40
+250 -> 250, lisse          : 0 images fausses sur 40
+256 -> 320, au plus proche : 0 images fausses sur 40
+250 -> 250, au plus proche : 0 images fausses sur 40
+largeurs acceptees : 6, comme prevu
+ROW|160x144 -> 320x240|417938
+ROW|160x144 -> 240x216|310099
+ROW|240x160 -> 320x240|445865
+ROW|240x160 -> 320x213|386364
+ROW|240x224 -> 320x240|392215
+ROW|256x224 -> 320x240|405042
+ROW|256x192 -> 320x240|427838
+ROW|320x224 -> 320x240|378156
+ROW|384x224 -> 320x240|543644

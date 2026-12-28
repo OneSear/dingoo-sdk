@@ -55,10 +55,11 @@ static void at_end(void) {
 }
 
 /* Mémoire libre : le firmware ne la donne pas, la bibliothèque la trouve en demandant des blocs. Le petit firmware a 15 Mo
- * à donner, dont la pile privée de cette application. */
+ * à donner, dont la pile privée de cette application. S'y ajoute ce qui reste entre l'application et l'écran. */
 #include <malloc.h>
+extern char _end[];
 static void memory(void) {
-	size_t largest = malloc_largest(), all = malloc_available();
+	size_t largest = malloc_largest(), all = malloc_available(), spare = all - largest, room = 0x81000000u - (u32)_end;
 	void *a, *b;
 	char s[120];
 	sprintf(s, "malloc_largest() : %u Ko, malloc_available() : %u Ko\n", (unsigned)(largest >> 10), (unsigned)(all >> 10));
@@ -66,14 +67,18 @@ static void memory(void) {
 	ok("plus grand bloc libre : entre 14 et 15 Mo", largest > (14 << 20) && largest <= (15 << 20), 1);
 	a = malloc(largest);
 	ok("  malloc() de cette taille", a != NULL, 1);
-	ok("  il ne reste alors presque rien", malloc_largest() < 16384, 1);
+	ok("  il ne reste alors que la place entre l'application et l'ecran", malloc_largest() <= room && malloc_largest() + 16384 > room, 1);
+	b = malloc(malloc_largest());
+	ok("  puis presque rien", b != NULL && malloc_largest() < 16384, 1);
+	free(b);
 	free(a);
 	a = malloc(4 << 20);
 	b = malloc(6 << 20);
-	ok("apres 10 Mo pris en deux blocs : 4 a 5 Mo libres", malloc_available() > (4 << 20) && malloc_available() < (5 << 20), 1);
+	all = malloc_available() - spare;
+	ok("apres 10 Mo pris en deux blocs : 4 a 5 Mo libres, plus cette place", all > (4 << 20) && all < (5 << 20), 1);
 	free(a);
-	ok("le premier rendu : deux trous, le plus grand fait 4 a 5 Mo", malloc_largest() >= (4 << 20) && malloc_largest() < (5 << 20), 1);
-	ok("  et il y a 8 a 9 Mo en tout", malloc_available() > (8 << 20) && malloc_available() < (9 << 20), 1);
+	all = malloc_available() - spare;
+	ok("le premier rendu : 8 a 9 Mo libres, plus cette place", all > (8 << 20) && all < (9 << 20), 1);
 	free(b);
 	/* la bibliothèque a pu réserver entre-temps un de ses blocs de suivi derrière le second : ce trou-là reste à part */
 	ok("tout est rendu : un bloc de 10 Mo au moins d'un seul tenant", malloc_largest() >= (10 << 20), 1);

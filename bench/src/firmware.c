@@ -5,13 +5,16 @@
  * - Il se comporte comme le firmware officiel (versions 1.20 et 1.22), d'après la lecture de son code : rythme donné par
  *   l'horloge temps réel et non par un compteur, pile et registre gp d'une nouvelle tâche, application dans la tâche de
  *   priorité 23 sur une pile de 64 Ko, modes de fsys_fopen(), son sur deux buffers, touches relues toutes les 20 ms,
- *   cache de données vidé à chaque image et à chaque buffer de son, registres de MXU gardés pour chaque tâche.
+ *   cache de données vidé à chaque image et à chaque buffer de son, registres de MXU gardés pour chaque tâche, image de
+ *   l'écran au début du tas, et rien d'autre que huit adresses entre la fin de l'application et ce tas.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
  * Avec TIMES, il note les cycles passés dans l'application à chaque image. Ses malloc(), realloc() et free() en font partie, car
  * les deux SDK ne les appellent pas aussi souvent.
  * Avec REAL_TIME, l'horloge suit au contraire les cycles de l'application, à 336 MHz, et les fichiers qu'elle a écrits sont
  * affichés à la fin : c'est pour les applications qui se chronomètrent elles-mêmes.
+ * Avec PREEMPT, les tâches prennent aussi le processeur pendant que l'application calcule : à l'heure, si REAL_TIME est là, et
+ * sinon à des moments quelconques, ce qui fait apparaître les fautes entre deux tâches.
  * Sortie 1 : dernière image affichée, au format PPM. Sortie 2 : résumé. */
 #include "bench.h"
 #include <dingoo/audio.h>
@@ -63,8 +66,10 @@ void* _memset(void* d, int v, size_t n) {
 #ifndef SHIFT /* de combien d'octets chaque bloc est décalé par rapport aux lignes du cache */
 #define SHIFT 0
 #endif
-#define HEAP      ((u8*)0x81000000)
+#define SCREEN    ((u16*)0x81000000) /* l'image de l'écran est le premier bloc du tas de la console */
+#define HEAP      ((u8*)0x81025820)
 #define HEAP_SIZE (15u << 20) /* ce qui reste à l'application : le tas de la console fait 16 Mo, firmware compris */
+#define TABLE     ((u32*)0x80E80000) /* huit adresses que le firmware écrit au démarrage */
 #define USED      0x600DB10Cu
 #define FREED     0xF4EEB10Cu
 /* Comme le firmware : une table de descripteurs de 8 octets, dans l'ordre des adresses, parcourue depuis le début à chaque
@@ -84,10 +89,11 @@ static void mark(u32 at, u32 size, u32 kind) {
 	head[0] = size - OVERHEAD;
 	head[1] = kind;
 }
-static void fill_heap(void) { /* au départ, pour que malloc() ne coûte rien de plus dans les mesures */
-	u32 *p = (u32*)HEAP, *end = (u32*)(HEAP + HEAP_SIZE);
-	for(; p < end; p += 8)
-		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = FILL * 0x01010101u;
+/* Au départ, pour que malloc() ne coûte rien de plus dans les mesures. De start à end, multiples de 32. */
+static void fill(void* start, void* end, u32 value) {
+	u32* p = start;
+	for(; p < (u32*)end; p += 8)
+		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = value;
 }
 static void* fw_malloc(u32 n) {
 	u32 size = (n + OVERHEAD + 31) & ~31u, i, k, *head;
@@ -239,6 +245,23 @@ asm(".text\n.set noreorder\n.set noat\n"
     ".set at\n.set reorder\n");
 static void finish(const char* why);
 static bool masked; /* interruptions coupées par OSCPUSaveSR() : aucune autre tâche ne peut passer */
+#ifdef PREEMPT
+#define PREEMPTIVE 1 /* interruptions dans l'application seulement : le firmware de la console les coupe aussi */
+#else
+#define PREEMPTIVE 0
+#endif
+/* Nombre d'instructions avant la prochaine interruption, si l'application n'appelle pas le firmware d'ici là */
+static u32 patience(void) {
+#if defined PREEMPT && defined REAL_TIME
+	return 168000; /* environ une demi-milliseconde */
+#elif defined PREEMPT
+	static u32 seed = 1;
+	seed = seed * 1103515245u + 12345u;
+	return 100 + (seed >> 16) % (seed >> 31 ? 1000 : 30000);
+#else
+	return 100000000;
+#endif
+}
 /* Passe à la plus prioritaire des tâches prêtes. S'il n'y en a pas, le temps avance jusqu'au prochain réveil. */
 static void schedule(void) {
 	u32 i, next, first, old = current;
@@ -274,7 +297,7 @@ static void spend(u32 us) {
 	now += passed;
 #endif
 	alone = 0;
-	sc(9010, (long)interrupt, 100000000, 0);
+	sc(9010, (long)interrupt, patience(), PREEMPTIVE);
 	do {
 		u32 i, next = us;
 		for(i = 0; i < current; i++)
@@ -296,12 +319,27 @@ static void wait_ticks(u32 ticks) { wait((now / TICK + ticks) * TICK - now); }
  * comptent dans les durées. */
 void interrupted(void) {
 	u32 i, first = NEVER;
+#ifdef PREEMPT
+	if(masked) { /* elle attend un peu */
+		sc(9010, (long)interrupt, 50, 1);
+		return;
+	}
+#ifdef REAL_TIME
+	spend(0);
+	return;
+#endif
+#endif
 	for(i = 0; i < TASKS; i++)
 		if(i != current && task[i].sp && task[i].wake > now && task[i].wake < first)
 			first = task[i].wake;
 	if(first == NEVER && ++alone > 5)
 		finish("l'application attend sans fin");
+#ifdef PREEMPT
+	alone = 0;
+	sc(9010, (long)interrupt, patience(), PREEMPTIVE);
+#else
 	sc(9010, (long)interrupt, first == NEVER ? 100000000 : 1000000, 0);
+#endif
 	if(first != NEVER)
 		now = first;
 	schedule();
@@ -466,9 +504,9 @@ static int fw_sem_post(sem_t* sem) {
 }
 
 /* ---- Écran : lu en mémoire vive comme le fait le DMA, donc sans ce qui est resté dans le cache ---- */
-static u16 lcd[320 * 240] __attribute__((aligned(32))), shown[320 * 240] __attribute__((aligned(32)));
+static u16 shown[320 * 240] __attribute__((aligned(32)));
 static u32 images, images_sum;
-static void* fw_lcd_get(void) { return lcd; }
+static void* fw_lcd_get(void) { return SCREEN; }
 #ifdef TIMES
 #define SHOWN_TIMES 1024
 static u32 when[SHOWN_TIMES];
@@ -483,7 +521,7 @@ static void fw_lcd_set(void) {
 	sc(9005, 0, 0, 0);
 	for(i = 0; i < sizeof shown; i += 32)
 		asm volatile(".set push\n.set mips32\ncache 0x11, 0(%0)\n.set pop" : : "r"((u8*)shown + i));
-	sc(9007, (long)shown, (long)lcd, sizeof lcd);
+	sc(9007, (long)shown, (long)SCREEN, sizeof shown);
 	images++;
 	images_sum = (images_sum ^ crc(shown, sizeof shown)) * 16777619u;
 #ifdef REAL_TIME
@@ -639,7 +677,7 @@ static int fw_wave_write(void* inst, const u8* data, int bytes) {
 		u32 part = (u32)(bytes - done) < most ? (u32)(bytes - done) : most, us;
 		if(sound_end[0] > now)
 			wait(sound_end[0] - now);
-		us = part / frame * 1000u / (sound.sample_rate / 50) * 20;
+		us = part / frame * 40000u / (sound.sample_rate / 25);
 		sound_end[0] = sound_end[1];
 		sound_end[1] = (sound_end[1] > now ? sound_end[1] : now) + us;
 		sc(9005, 0, 0, 0); /* le firmware vide le cache de données à chaque morceau */
@@ -1152,12 +1190,17 @@ int main(void) {
 	bool viewer = exported("GetFileType") != 0;
 	static char path[64] = "A:\\GAME\\", text[4] = "???";
 	static u32 dummy;
+	bool table;
 
-	fill_heap();
 	for(i = 0; i < 256; i++)
 		stack[i] = FILL * 0x01010101u;
-	check((u32)base + total <= (u32)HEAP, "l'application depasse les 6 Mo entre 0x80A00000 et le tas");
-	_memset(base, FILL, total + 64);
+	check((u32)base + total <= (u32)SCREEN, "l'application depasse les 6 Mo entre 0x80A00000 et le tas");
+	fill(base, SCREEN, FILL * 0x01010101u);
+	fill(SCREEN, HEAP, 0);
+	fill(HEAP, HEAP + HEAP_SIZE, FILL * 0x01010101u);
+	table = (u32*)(base + total) <= TABLE; /* sinon, l'application l'a remplacée en se chargeant */
+	for(i = 0; table && i < 8; i++)
+		TABLE[i] = 0x80123450 + 4 * i;
 	_memcpy(base, app + head[0x68 / 4], size);
 	for(i = 0; i < imports[0]; i++)
 		link_import(imports, i);
@@ -1199,6 +1242,8 @@ int main(void) {
 		unload(0, 1);
 	}
 	check(!blocks, "memoire non liberee");
+	for(i = 0; table && i < 8; i++)
+		check(TABLE[i] == 0x80123450 + 4 * i, "adresses du firmware en 0x80E80000 perdues");
 	finish(0);
 	return 0;
 }
