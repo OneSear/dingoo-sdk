@@ -12,7 +12,8 @@ binutils-mipsel-linux-gnu of Debian 12, in the simulator of the bench and not on
 	  in the bench directory runs one of them;
 	- the 20 samples written in C were compiled this way once: they gave the same pictures, sounds and files as with
 	  GCC 4.1.2;
-	- so were eight free cores of emulators, written in C and in C++: they gave the same pictures and sounds as on a PC.
+	- so were nine cores of emulators whose source code is public, in C and in C++: they gave the same pictures and sounds
+	  as when they are compiled for Linux.
 Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the two compilers.
 
 

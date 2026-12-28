@@ -71,7 +71,7 @@ La cinquième passe a essayé ce qui ne l'avait jamais été : les fonctions qu
 
 La sixième passe a cherché ce que l'assembleur pouvait encore apporter. En code ordinaire, presque rien : les boucles qui comptent y étaient déjà passées. Mais ce processeur a aussi des instructions qui traitent deux ou quatre valeurs à la fois (SIMD), que GCC ne sait pas employer. Le SDK s'en sert maintenant pour les images, la vidéo, la transparence et les sons. Une image de 256 couleurs, comme en produisent beaucoup d'émulateurs, s'agrandit ainsi 2,7 fois plus vite, et huit sons stéréo se mélangent 1,63 à 1,83 fois plus vite (voir [3.19](#319-employer-les-instructions-simd)).
 
-La septième passe a vérifié que les émulateurs trouvent dans le SDK tout ce qu'il leur faut. Neuf cœurs libres ont été compilés avec lui, puis lancés dans le simulateur : NES, SNES, Game Boy, Game Boy Color, GBA, Master System, Game Gear, Mega Drive, 32X, Neo Geo Pocket, Neo Geo et arcade. Leurs images et leurs sons sont ceux des mêmes cœurs sur PC. Trois manques comptaient, et sont comblés : 3 à 5 Mo de mémoire que rien n'employait, un son de n'importe quelle fréquence qui donne sa vitesse à l'émulateur, et des images lissées deux à quatre fois plus vite pour toutes ces consoles.
+La septième passe a vérifié que les émulateurs trouvent dans le SDK tout ce qu'il leur faut. Neuf cœurs d'émulateurs, au code source public, ont été compilés avec lui, puis lancés dans le simulateur : NES, SNES, Game Boy, Game Boy Color, GBA, Master System, Game Gear, Mega Drive, 32X, Neo Geo Pocket, Neo Geo et arcade. Leurs images et leurs sons sont ceux des mêmes cœurs sur PC. Trois manques comptaient, et sont comblés : 3 à 5 Mo de mémoire que rien n'employait, un son de n'importe quelle fréquence qui donne sa vitesse à l'émulateur, et des images lissées deux à quatre fois plus vite pour toutes ces consoles.
 
 Au simulateur et à 336 MHz, toutes tournent à pleine vitesse, sauf trois. La SNES y arrive en sautant des images dans les scènes chargées. Le 32X et la Neo Geo restent trop lents, et c'est le cœur qui prend ce temps, pas le SDK (voir [3.23](#323-bilan-console-par-console)).
 
@@ -1147,7 +1147,7 @@ Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
 ### 3.20 Employer toute la mémoire
 
-La septième passe part d'une question : le SDK a-t-il tout ce qu'il faut pour les émulateurs de NES, SNES, Game Boy, Game Boy Color, GBA, Master System, Game Gear, Mega Drive, 32X, Neo Geo Pocket, Neo Geo et arcade ? Pour y répondre, un cœur libre de chaque console a été compilé avec lui, puis lancé dans le simulateur. Cette partie et les deux suivantes décrivent les trois manques qui comptaient. La [3.23](#323-bilan-console-par-console) donne le bilan, console par console. Dans ces quatre parties, « Avant » désigne le SDK de la sixième passe.
+La septième passe part d'une question : le SDK a-t-il tout ce qu'il faut pour les émulateurs de NES, SNES, Game Boy, Game Boy Color, GBA, Master System, Game Gear, Mega Drive, 32X, Neo Geo Pocket, Neo Geo et arcade ? Pour y répondre, un cœur d'émulateur au code source public a été compilé avec lui pour chaque console, puis lancé dans le simulateur. Cette partie et les deux suivantes décrivent les trois manques qui comptaient. La [3.23](#323-bilan-console-par-console) donne le bilan, console par console. Dans ces quatre parties, « Avant » désigne le SDK de la sixième passe.
 
 **Avant.** Une application dispose de 6 Mo pour son code et ses variables. `malloc()` puise dans les 16 Mo qui suivent, que le firmware entame lui-même : il en reste 12,5 à 15 (estimé). Ce que l'application n'occupait pas dans ses 6 Mo ne servait à rien.
 
@@ -1315,7 +1315,7 @@ La Mega Drive y gagne 2,7 à 4,9 % du processeur, et le 32X en profitera de mê
 
 ### 3.23 Bilan, console par console
 
-**Méthode.** Neuf cœurs libres ont été compilés avec GCC 12 et ce SDK, sans toucher à leur code de calcul, puis lancés dans le simulateur. Ils ont joué à vingt jeux amateurs et à trois démonstrations. Quatre petits programmes ont été écrits pour le reste : Neo Geo, 32X, carte de Pac-Man et processeur de la SNES occupé sans arrêt. Faute de jeu amateur de Game Gear, deux jeux de Master System ont été lancés dans son mode.
+**Méthode.** Neuf cœurs, au code source public, ont été compilés avec GCC 12 et ce SDK, sans toucher à leur code de calcul, puis lancés dans le simulateur. Ils ont joué à vingt jeux amateurs et à trois démonstrations. Quatre petits programmes ont été écrits pour le reste : Neo Geo, 32X, carte de Pac-Man et processeur de la SNES occupé sans arrêt. Faute de jeu amateur de Game Gear, deux jeux de Master System ont été lancés dans son mode.
 
 Les 14 570 images et leurs sons sont ceux des mêmes cœurs sur PC. Pour le 32X, dont le recompilateur est propre au processeur, la comparaison se fait avec le même cœur sous Linux pour MIPS. L'[annexe D](#annexe-d-sources) donne les sources. Rien de tout cela n'est dans le dépôt.
 
@@ -1400,6 +1400,7 @@ Les 14 570 images et leurs sons sont ceux des mêmes cœurs sur PC. Pour le 32X
 - **Ce sont des durées de simulateur.** Aucun de ces émulateurs n'a tourné sur une console (essai 37 de la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 - Les jeux du commerce sont souvent plus lourds que ces jeux amateurs. Pour la SNES, les cartouches à processeur Super FX ou SA-1 seront trop lentes (estimé).
 - De FB Alpha, seule la partie Neo Geo a été essayée.
+- Les licences de PicoDrive, Snes9x 2002, FB Alpha et MAME 2000 interdisent tout usage commercial. Les cinq autres cœurs sont sous licence GPL 2 (lu). Le SDK, lui, n'en contient rien.
 - `<zlib.h>` et `<png.h>` sont dans leurs propres dossiers : un cœur qui les demande sous ce nom se compile avec `-I$(DINGOO_SDK)/include/zlib` ou `-I$(DINGOO_SDK)/include/png`. Et `sound_init()` est aussi le nom d'une fonction de RACE : il faut renommer la sienne pour employer en plus le mélangeur de SML.
 - Quelques réglages comptent : `gpsp_sound_rate` à 32 768 Hz pour gpSP, `snes9x2002_frameskip` en automatique, `-DNO_UNALIGNED_MEM` pour FB Alpha. MAME 2000 et FB Alpha ont été compilés avec `-G0`, et gpSP avec `-G8`.
 
