@@ -24,6 +24,13 @@ extern "C"
 	- 5 for 4, when it is a multiple of 64 (256 makes 320): s0, 1/4 s0 + 3/4 s1, 1/2 s1 + 1/2 s2, 3/4 s2 + 1/4 s3, s3
 	- 5 for 6, when it is a multiple of 96 (384 makes 320): 3/4 s0 + 1/4 s1, 3/4 s1 + 1/4 s2, 1/2 s2 + 1/2 s3, 1/4 s3 + 3/4 s4,
 	  1/4 s4 + 3/4 s5
+	- 6 for 7, when it is a multiple of 112 (224 makes 192): 3/4 s0 + 1/4 s1, 3/4 s1 + 1/4 s2, 1/2 s2 + 1/2 s3, 1/2 s3 + 1/2 s4,
+	  1/4 s4 + 3/4 s5, 1/4 s5 + 3/4 s6
+	- 4 for 5, when it is a multiple of 80 (240 makes 192, 320 makes 256): 3/4 s0 + 1/4 s1, 1/2 s1 + 1/2 s2, 1/2 s2 + 1/2 s3,
+	  1/4 s3 + 3/4 s4
+
+	The last two are for the arcade games whose screen is vertical: their 224x288, 224x256 or 240x320 pixels are shown upright, on
+	192x240 pixels.
 
 	Halves are rounded up. The quarter of one pixel is rounded down and the three quarters of the other one are rounded up: the
 	result is at most 3/4 of a level away from the exact one, above as often as below. The weights always add up to 1: a plain

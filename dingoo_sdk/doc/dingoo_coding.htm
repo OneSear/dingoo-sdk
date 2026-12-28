@@ -148,7 +148,7 @@ finally call <code>lcd_set_frame()</code> to copy the temporary framebuffer to t
 
 <div class="sdknote">
 <p><strong>SDK note.</strong> Read in the firmware: <code>lcd_get_frame()</code> always returns the same address, 153600 bytes taken with <code>malloc()</code> when the console starts. <code>lcd_set_frame()</code> writes the whole data cache back to memory, which empties it, then starts the DMA and returns. If the transfer before is not over, it first waits for it, keeping the processor. A transfer takes 5 to 10&nbsp;ms: this is computed from the clock of the pixels, not measured. Nothing tells when the screen begins a new picture: an image may be shown torn, whatever the method.</p>
-<p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>. With <code>DISPLAY_LINES</code>, <code>display_lines()</code> enlarges an image a few lines at a time, as an emulator draws them.</p>
+<p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>. With <code>DISPLAY_LINES</code>, <code>display_lines()</code> enlarges an image a few lines at a time, as an emulator draws them. An emulator whose console has a palette gives its pixels of 8 bits as they are, with <code>DISPLAY_FORMAT_CLUT8</code>: SML finds their colors with SIMD instructions while it changes the size of the image, which spares 4 to 17% of the processor (measured on the simulator).</p>
 </div>
 
 <h3>FIFO</h3>

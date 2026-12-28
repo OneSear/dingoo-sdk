@@ -196,13 +196,63 @@ static bool _display_lines_direct(uint32_t inWidth, uint32_t inHeight, uint32_t 
 
 // The image that display_lines() draws.
 static struct {
-	const display* owner;  // The display it is for, or NULL when no line has been given yet.
-	uint32_t*      colors; // For _display_mxu_start(), if it needs them.
-	uint32_t       pos;    // Position of the first pixel in a line, and
-	uint32_t       step;   // from one pixel to the next one, when the nearest ones are shown: see _display_axis_t.
-	scale_image    scale;
+	const display*  owner;  // The display it is for, or NULL when no line has been given yet.
+	uint32_t*       colors; // For _display_mxu_start(), if it needs them.
+	const uint32_t* smooth; // From _display_smooth_colors().
+	uint32_t        pos;    // Position of the first pixel in a line, and
+	uint32_t        step;   // from one pixel to the next one, when the nearest ones are shown: see _display_axis_t.
+	scale_image     scale;
 } _display_lines;
 
+// Images of 8 bits that scale.c smoothes and makes wider or narrower: it does it right from their colors, which takes less time than
+// making RGB565 pixels before.
+extern uint32_t _scale_colors_size(const scale_image* inImage);
+extern void     _scale_colors_update(const scale_image* inImage, uint32_t* ioColors, const uint16_t* inPalette, bool inAll);
+extern void     _scale_lines_colors(scale_image* ioImage, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inCount, const uint32_t* inColors);
+
+// Tables that _scale_colors_update() makes, for all the displays that display_create() has made. They are kept for the next image:
+// most of the time, few colors have changed.
+static struct {
+	void*                       memory;
+	uint32_t                    size;   // Bytes at colors, which is the start of a line of the cache.
+	uint32_t*                   colors;
+	const struct _scale_loop_t* loop;   // The widths they are for, or NULL when there is nothing in them yet.
+} _display_smooth;
+
+// Does scale.c show this image from its colors? This gets the memory for that. Without it, the image is only slower.
+static bool _display_smooth_create(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags, const _display_area_t* inArea) {
+	scale_image tempImage;
+	if((_display_format_size[inFlags & 0xF] != 8) || ((~inFlags & (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR)) != 0) || !_display_scaled(inWidth, inHeight, inFlags, inArea))
+		return false;
+	(void)scale_begin(&tempImage, NULL, 0, inArea->width, inArea->height, inWidth, inHeight, true);
+	uint32_t tempSize = _scale_colors_size(&tempImage);
+	if(tempSize <= _display_smooth.size)
+		return (tempSize != 0);
+	void* tempMemory = malloc(tempSize + DCACHE_LINE_SIZE);
+	if(tempMemory == NULL)
+		return false;
+	free(_display_smooth.memory);
+	_display_smooth.memory = tempMemory;
+	_display_smooth.size   = tempSize;
+	_display_smooth.colors = (uint32_t*)(((uintptr_t)tempMemory + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
+	_display_smooth.loop   = NULL;
+	_display_lines.owner   = NULL; // The lines that this image still needs will find the new ones.
+	return true;
+}
+
+// The tables for an image, whose widths are the ones of inScale, or NULL if its pixels have to be converted before.
+static const uint32_t* _display_smooth_colors(const scale_image* inScale, const display* inDisplay) {
+	uint32_t        tempFormat  = (inDisplay->flags & 0xF);
+	const uint16_t* tempPalette = (inDisplay->palette == NULL ? _display_lut[tempFormat] : (const uint16_t*)inDisplay->palette);
+	if((_display_smooth.size == 0) || (_display_format_size[tempFormat] != 8))
+		return NULL;
+	uint32_t tempSize = _scale_colors_size(inScale);
+	if((tempSize == 0) || (tempSize > _display_smooth.size))
+		return NULL;
+	_scale_colors_update(inScale, _display_smooth.colors, tempPalette, (_display_smooth.loop != inScale->loop));
+	_display_smooth.loop = inScale->loop;
+	return _display_smooth.colors;
+}
 
 
 // Widens a component of inBits bits to 8 bits, by repeating its bits.
@@ -338,9 +388,10 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 			return NULL;
 		}
 	}
-	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & DISPLAY_FILTER_LINEAR)) {
+	bool tempSmooth = _display_smooth_create(inWidth, inHeight, inFlags, &tempArea);
+	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & (DISPLAY_FILTER_LINEAR | DISPLAY_ROTATE))) {
 		// The answer takes a while: better now than when the first image is shown.
-		if(mxu_usable() && (inFlags & DISPLAY_LINES) && (_display_lines.colors == NULL) && (_display_format_size[inFlags & 0xF] == 8))
+		if(mxu_usable() && (inFlags & DISPLAY_LINES) && !tempSmooth && (_display_lines.colors == NULL) && (_display_format_size[inFlags & 0xF] == 8))
 			_display_lines.colors = malloc(_DISPLAY_COLORS_SIZE); // Without it, these images are only slower.
 	}
 
@@ -426,6 +477,9 @@ void display_delete(display* inDisplay) {
 		_display_work = NULL;
 		free(_display_lines.colors);
 		_display_lines.colors = NULL;
+		free(_display_smooth.memory);
+		_display_smooth.memory = NULL;
+		_display_smooth.size   = 0;
 	}
 	free(inDisplay);
 }
@@ -629,6 +683,10 @@ static struct {
 // Stretched images of 8 bits, with the same colors: each pixel makes two, or 256 make 320. See display_mxu.S.
 extern void _display_mxu_double(uint16_t* outLine, const uint8_t* inSrc, uint32_t inLines, const uint8_t* inNext, const uint32_t* inColors);
 extern void _display_mxu_widen(uint16_t* outLine, const uint8_t* inSrc, const uint8_t* inNext, const uint32_t* inColors);
+
+// Rotated images: 16 lines make 16 columns of the screen.
+extern void _display_mxu_rotate(uint16_t* outDest, int32_t inDestPitch, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inTiles, uint16_t* inDestNext, const uint16_t* inSrcNext);
+extern void _display_mxu_rotate_clut8(uint16_t* outDest, int32_t inDestPitch, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inTiles, uint16_t* inDestNext, const uint8_t* inSrcNext, const uint32_t* inColors);
 
 // How many pixels an image of 8 bits needs for its colors to be worth making.
 #define _DISPLAY_MXU_COLORS 1024
@@ -1127,6 +1185,12 @@ static void _display_half_rgb565(uint16_t* outLine, display* inDisplay) {
 
 static void _display_columns_write(uint16_t* outLine, const uint16_t* inColumn, uint32_t inWidth, uint32_t inHeight) {
 	uint32_t i, a, b, c, d;
+#ifdef _DISPLAY_MXU
+	if((inWidth == _DISPLAY_BLOCK) && ((inHeight % _DISPLAY_BLOCK) == 0) && mxu_usable()) {
+		_display_mxu_rotate(outLine, (SCREEN_WIDTH * 2), inColumn, (SCREEN_HEIGHT * 2), (inHeight / _DISPLAY_BLOCK), NULL, NULL);
+		return;
+	}
+#endif
 	for(; inHeight != 0; inHeight--, outLine += SCREEN_WIDTH, inColumn++) {
 		if(inWidth == _DISPLAY_BLOCK) {
 			__dcache_line_prepare(outLine);
@@ -1190,12 +1254,14 @@ static void _display_scale_line(scale_image* ioScale, display* inDisplay, uint32
 // Starts the image whose lines display_lines() is given.
 static void _display_lines_start(display* inDisplay) {
 	uint32_t tempFlags = inDisplay->flags;
-	_display_lines.owner = inDisplay;
+	_display_lines.owner  = inDisplay;
+	_display_lines.smooth = NULL;
+	if(inDisplay->buffer != NULL) {
 #ifdef _DISPLAY_MXU
-	_display_mxu_start(inDisplay, _display_lines.colors);
+		_display_mxu_start(inDisplay, _display_lines.colors);
 #endif
-	if(inDisplay->buffer != NULL)
 		return; // display_flip() will show it.
+	}
 
 	uint16_t*       tempScreen = (uint16_t*)_lcd_get_frame();
 	_display_area_t tempArea;
@@ -1213,6 +1279,11 @@ static void _display_lines_start(display* inDisplay) {
 		tempWidth = tempArea.width;
 	}
 	(void)scale_begin(&_display_lines.scale, _display_area_start(tempScreen, &tempArea), (SCREEN_WIDTH * 2), tempArea.width, tempArea.height, tempWidth, inDisplay->height, tempLinear);
+	_display_lines.smooth = _display_smooth_colors(&_display_lines.scale, inDisplay);
+#ifdef _DISPLAY_MXU
+	if(_display_lines.smooth == NULL)
+		_display_mxu_start(inDisplay, _display_lines.colors);
+#endif
 }
 
 void display_lines(display* inDisplay, uint32_t inLine, uint32_t inCount, const void* inPixels) {
@@ -1230,6 +1301,10 @@ void display_lines(display* inDisplay, uint32_t inLine, uint32_t inCount, const 
 			scale_seek(tempScale, inLine);
 		if((tempFormat == DISPLAY_FORMAT_RGB565) && (_display_lines.step == 0)) {
 			scale_lines(tempScale, (const uint16_t*)inPixels, (inDisplay->stride * 2), inCount);
+			return;
+		}
+		if(_display_lines.smooth != NULL) {
+			_scale_lines_colors(tempScale, (const uint8_t*)inPixels, inDisplay->stride, inCount, _display_lines.smooth);
 			return;
 		}
 	}
@@ -1258,12 +1333,16 @@ void display_lines(display* inDisplay, uint32_t inLine, uint32_t inCount, const 
 }
 
 void display_palette_update(display* inDisplay) {
-#ifdef _DISPLAY_MXU
 	// The other functions read the palette each time.
-	if((inDisplay != NULL) && (_display_lines.owner == inDisplay) && (_display_mxu.convert == _mxu_convert_clut8) && (inDisplay->palette != NULL))
+	if((inDisplay == NULL) || (_display_lines.owner != inDisplay) || (inDisplay->palette == NULL))
+		return;
+	if(_display_lines.smooth != NULL) {
+		_display_lines.smooth = _display_smooth_colors(&_display_lines.scale, inDisplay);
+		return;
+	}
+#ifdef _DISPLAY_MXU
+	if(_display_mxu.convert == _mxu_convert_clut8)
 		_mxu_convert_colors((uint32_t*)_display_mxu.colors, (const uint16_t*)inDisplay->palette);
-#else
-	(void)inDisplay;
 #endif
 }
 
@@ -1315,17 +1394,25 @@ void* display_flip(display* inDisplay) {
 	bool      tempFull   = ((tempArea.width == SCREEN_WIDTH) && (tempArea.height == SCREEN_HEIGHT));
 	bool      tempSimple = ((tempFormat == DISPLAY_FORMAT_RGB565) && ((tempFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) == 0));
 	bool      tempLinear = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_FILTER_LINEAR));
+	bool      tempScaled = _display_scaled(inDisplay->width, inDisplay->height, tempFlags, &tempArea);
+	scale_image     tempScale;
+	const uint32_t* tempSmooth = NULL;
+	if(tempScaled) {
+		(void)scale_begin(&tempScale, tempDest, (SCREEN_WIDTH * 2), tempArea.width, tempArea.height, inDisplay->width, inDisplay->height, tempLinear);
+		tempSmooth = _display_smooth_colors(&tempScale, inDisplay);
+	}
 #ifdef _DISPLAY_MXU
-	uint32_t  tempColors[_DISPLAY_COLORS_SIZE / 4];
-	_display_mxu_start(inDisplay, tempColors);
+	uint32_t tempColors[_DISPLAY_COLORS_SIZE / 4];
+	if(tempSmooth == NULL)
+		_display_mxu_start(inDisplay, tempColors);
 #endif
 	if(tempSimple && tempFull && (inDisplay->width == SCREEN_WIDTH) && (inDisplay->height == SCREEN_HEIGHT) && (inDisplay->stride == SCREEN_WIDTH)) {
 		memcpy(tempScreen, inDisplay->buffer, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
 	} else if(tempSimple && tempFull && tempLinear && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
 		_display_half_rgb565(tempScreen, inDisplay);
-	} else if(_display_scaled(inDisplay->width, inDisplay->height, tempFlags, &tempArea)) {
-		scale_image tempScale;
-		(void)scale_begin(&tempScale, tempDest, (SCREEN_WIDTH * 2), tempArea.width, tempArea.height, inDisplay->width, inDisplay->height, tempLinear);
+	} else if(tempSmooth != NULL) {
+		_scale_lines_colors(&tempScale, (const uint8_t*)inDisplay->buffer, inDisplay->stride, inDisplay->height, tempSmooth);
+	} else if(tempScaled) {
 		if(tempFormat == DISPLAY_FORMAT_RGB565) {
 			scale_lines(&tempScale, (const uint16_t*)inDisplay->buffer, (inDisplay->stride * 2), inDisplay->height);
 		} else {
@@ -1423,11 +1510,38 @@ void* display_flip(display* inDisplay) {
 		} else {
 			// Each line of the image makes a column of the screen. As many columns as a line of the cache holds are written together.
 			uint32_t tempCount = (((0 - (uintptr_t)tempDest) & (DCACHE_LINE_SIZE - 1)) >> 1);
+#ifdef _DISPLAY_MXU
+			// An image that keeps its size does not have to be copied before. 16 of its lines have to stay in the cache together.
+			int32_t tempPitch = ((inDisplay->stride * _display_format_size[tempFormat]) >> 3);
+			bool    tempTiles = (((tempAxisX.step + 0x10000) & ~0x20000) == 0) && (((tempAxisY.step + 0x10000) & ~0x20000) == 0) && ((tempAxisX.count % _DISPLAY_BLOCK) == 0) && ((tempPitch % 1024) != 0);
+			if(tempFormat == DISPLAY_FORMAT_RGB565)
+				tempTiles = (tempTiles && ((((uintptr_t)inDisplay->buffer | tempPitch) & 3) == 0) && mxu_usable());
+			else
+				tempTiles = (tempTiles && (_display_mxu.convert == _mxu_convert_clut8));
+#endif
 			for(j = tempAxisY.count; j != 0; j -= tempCount, tempDest += tempCount) {
 				if((tempCount == 0) || (j < tempAxisY.count))
 					tempCount = _DISPLAY_BLOCK;
 				if(tempCount > j)
 					tempCount = j;
+#ifdef _DISPLAY_MXU
+				if(tempTiles && (tempCount == _DISPLAY_BLOCK)) {
+					const uint8_t* tempSrc       = &((const uint8_t*)inDisplay->buffer)[(int32_t)(tempPos >> 16) * tempPitch];
+					int32_t        tempSrcPitch  = (tempAxisY.step == 0x10000 ? tempPitch : -tempPitch);
+					uint16_t*      tempOut       = (tempVFlip ? &tempDest[(tempAxisX.count - 1) * SCREEN_WIDTH] : tempDest);
+					int32_t        tempOutPitch  = (tempVFlip ? -(SCREEN_WIDTH * 2) : (SCREEN_WIDTH * 2));
+					// What comes after these columns, unless they are the last ones.
+					bool           tempMore      = (j >= (2 * _DISPLAY_BLOCK));
+					const uint8_t* tempSrcNext   = (tempMore ? (tempSrc + (tempSrcPitch * _DISPLAY_BLOCK)) : NULL);
+					uint16_t*      tempOutNext   = (tempMore ? (tempOut + _DISPLAY_BLOCK) : NULL);
+					if(tempFormat == DISPLAY_FORMAT_RGB565)
+						_display_mxu_rotate(tempOut, tempOutPitch, (const uint16_t*)tempSrc, tempSrcPitch, (tempAxisX.count / _DISPLAY_BLOCK), tempOutNext, (const uint16_t*)tempSrcNext);
+					else
+						_display_mxu_rotate_clut8(tempOut, tempOutPitch, tempSrc, tempSrcPitch, (tempAxisX.count / _DISPLAY_BLOCK), tempOutNext, tempSrcNext, _display_mxu.colors);
+					tempPos += (tempAxisY.step * _DISPLAY_BLOCK);
+					continue;
+				}
+#endif
 				for(i = 0; i < tempCount; i++, tempPos += tempAxisY.step)
 					_display_line_make(tempWork->column[i], tempWork, inDisplay, &tempAxisX, tempPos);
 				_display_columns_write(tempDest, tempWork->column[0], tempCount, tempAxisX.count);

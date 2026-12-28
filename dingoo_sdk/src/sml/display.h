@@ -9,6 +9,14 @@ extern "C"
 /*!
 	\file display.h
 	\brief Defines flags and functions to manage the LCD display.
+
+	An emulator whose console has a palette should not make RGB565 pixels by itself. It gives its pixels of 8 bits as they are, with
+	DISPLAY_FORMAT_CLUT8 and this palette in RGB565: display_flip() and display_lines() find the colors while they copy the image or
+	change its size, which takes no longer than with RGB565 pixels. Measured on 16 games, it spares 5% of the processor to an emulator
+	of Game Boy, 10% to those of NES, Master System and Game Gear, and 17% to one of Mega Drive, at 60 images per second.
+
+	When some of the 8 bits are not for the color, such as a priority, the palette repeats its colors for each of their values. When a
+	color changes in the middle of an image, see display_palette_update().
 */
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,7 +40,7 @@ extern "C"
 #define DISPLAY_ROTATE         (1 << 6) /*!< Rotate the display by 90 degrees clockwise, before it is flipped. The image is then up to 240 pixels wide and 320 pixels high */
 #define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen, or to the one of DISPLAY_SIZE(). Without this flag, a smaller display is centered on a black screen. A RGB565 or 8-bit display that is 256 pixels wide is stretched nearly as fast as it would be copied, if it is neither flipped nor rotated: see scale.h */
 #define DISPLAY_FILTER_NEAREST (0 << 8) /*!< Resize the display using nearest-neighbor algorithm (usually ugly but fast) */
-#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower). A display that is 160, 240, 256, 320 or 384 pixels wide, as those of most emulators, is smoothed by the functions of scale.h instead when it is neither flipped nor rotated. Their fixed weights make them 2 to 4 times as fast. This is for the widths that scale.h lists, on the whole screen or on the area that DISPLAY_SIZE() gives, whose height has to be between half and twice the one of the display */
+#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower). A display that is 160, 240, 256, 320 or 384 pixels wide, as those of most emulators, is smoothed by the functions of scale.h instead when it is neither flipped nor rotated. Their fixed weights make them 2 to 4 times as fast. This is for the widths that scale.h lists, on the whole screen or on the area that DISPLAY_SIZE() gives, whose height has to be between half and twice the one of the display. An image of 8 bits (GRAY8, CLUT8, RGB332 or RGBA2222) is smoothed right from its colors, for which such displays share 1.5 to 4.5 KB of memory. The halves of two colors are then rounded apart: they may be one level darker than those of a RGB565 image */
 #define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< The buffer was given by the application, so it won't be freed from memory when the display is freed. display_create() sets this flag itself */
 #define DISPLAY_PALETTE_STATIC (1 << 10) /*!< Use a preallocated palette, so it won't be freed from memory when the display is freed */
 #define DISPLAY_DIRECT         (1 << 11) /*!< Draw straight into the memory of the screen, which spares display_flip() a copy. Each call to display_flip() changes the address of the buffer (gfx_render_target_swap() takes care of it) and leaves an older image there: draw the whole screen again for each frame. Only for a 320x240 RGB565 display that is not flipped nor rotated, without a buffer of your own */
@@ -41,8 +49,10 @@ extern "C"
 
 /*! Stretch the display to an area of the screen, in its middle, instead of the whole screen: this is DISPLAY_STRETCH with a
 	size. For instance, DISPLAY_SIZE(240, 216) keeps the shape of the 160x144 pixels of a Game Boy, and DISPLAY_SIZE(320, 213)
-	the one of the 240x160 pixels of a Game Boy Advance. With the size of the display itself, it is only centered. The rest
-	of the screen is black, and is drawn once and not for each image, as with DISPLAY_KEEP_HEIGHT.
+	the one of the 240x160 pixels of a Game Boy Advance. DISPLAY_SIZE(192, 240) shows upright an arcade game whose screen is
+	vertical, 224x288, 224x256 or 240x320 pixels, which is quick with DISPLAY_FILTER_LINEAR: with DISPLAY_ROTATE, it is larger but
+	the console has to be turned. With the size of the display itself, it is only centered. The rest of the screen is black, and
+	is drawn once and not for each image, as with DISPLAY_KEEP_HEIGHT.
 	\param inWidth width of this area, a multiple of 16 from 16 to 320
 	\param inHeight height of this area, from 1 to 240. For a display that is rotated, it has to be a multiple of 16 too
 */
@@ -137,6 +147,10 @@ extern void     display_lines(display* inDisplay, uint32_t inLine, uint32_t inCo
 
 /*! Tells that the program has changed the palette of a display since it gave the first line of an image to display_lines(). The next
 	lines will have the new colors, while those already given keep theirs. Between two images, there is no need to call it.
+
+	Many games change a color while the screen of the console draws the image. The emulator gives the lines it has drawn so far to
+	display_lines(), changes the palette, then calls this function. It takes about 750 cycles. When the image is smoothed, it takes
+	1,200 to 1,900 cycles, and 60 to 130 more for each color that has changed: a game may do it several times for each image.
 	\param inDisplay the display, whose format is DISPLAY_FORMAT_CLUT8
 */
 extern void     display_palette_update(display* inDisplay);

@@ -12,6 +12,7 @@
 
 #define zero	$0
 #define v0	$2
+#define v1	$3
 #define a0	$4
 #define a1	$5
 #define a2	$6
@@ -24,6 +25,14 @@
 #define t5	$13
 #define t6	$14
 #define t7	$15
+#define s0	$16
+#define s1	$17
+#define s2	$18
+#define s3	$19
+#define s4	$20
+#define s5	$21
+#define t8	$24
+#define t9	$25
 #define sp	$29
 #define ra	$31
 
@@ -831,5 +840,196 @@
 	jr	ra
 	nop
 	end	_display_mxu_widen
+
+/* void _display_mxu_rotate(uint16_t* outDest, int32_t inDestPitch, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inTiles,
+                            uint16_t* inDestNext, const uint16_t* inSrcNext)
+   16 lines of RGB565 pixels, inSrcPitch bytes from each other, make 16 columns of the screen, whose lines are inDestPitch bytes from
+   each other: outDest is the start of a line of the cache, and inSrc a multiple of 4. This is done by tiles of 16 pixels by 16.
+   Two pixels of two lines are read at once, then written as two pixels of two other lines. Meanwhile, the cache gets ready for the
+   next tile. After the last one, it is at inDestNext and inSrcNext, or there is none if they are NULL: what is asked for is then what
+   the cache already has. A line of the destination that has pixels must not be reserved again, which makes it black if something
+   else, such as an interrupt, has taken its place in the cache meanwhile: without inDestNext, a line of the stack is, 16 times. */
+	function	_display_mxu_rotate
+	lw	t3, 16(sp)
+	addiu	sp, sp, -64
+	addiu	t6, sp, 31
+	srl	t6, t6, 5
+	sll	t6, t6, 5				// this line,
+	move	v1, a1					// and the distance between the ones to reserve
+	sll	v0, a1, 4
+1:
+	addiu	t3, t3, -1
+	addu	t8, a0, v0
+	bnez	t3, 2f
+	addiu	t9, a2, 32
+	lw	t8, 64 + 20(sp)				// the last tile
+	lw	t9, 64 + 24(sp)
+	movz	v1, zero, t8
+	movz	t8, t6, t8
+	movz	t9, a2, t9
+2:
+	addiu	t4, a2, -4				// a line before the first word to read,
+	subu	t5, a0, a1				// and the line of the screen before the first one
+	li	t7, 8
+3:
+	prepare	0(t8)
+	move	t0, t4
+	addu	t1, t4, a3
+	move	t2, t5
+	S32LDI	xr1, t0, 4
+	S32LDI	xr2, t1, 4
+	S32LDI	xr3, t0, 4
+	S32LDI	xr4, t1, 4
+	S32SFL	xr5, xr2, xr1, xr6, ptn3
+	fetch	0(t9)
+	S32SDIV	xr6, t2, a1, 0
+	S32SFL	xr7, xr4, xr3, xr8, ptn3
+	S32SDIV	xr5, t2, a1, 0
+	S32LDI	xr1, t0, 4
+	S32LDI	xr2, t1, 4
+	S32SDIV	xr8, t2, a1, 0
+	S32SDIV	xr7, t2, a1, 0
+	S32LDI	xr3, t0, 4
+	S32LDI	xr4, t1, 4
+	S32SFL	xr5, xr2, xr1, xr6, ptn3
+	addu	t8, t8, v1
+	S32SDIV	xr6, t2, a1, 0
+	S32SFL	xr7, xr4, xr3, xr8, ptn3
+	S32SDIV	xr5, t2, a1, 0
+	prepare	0(t8)
+	S32SDIV	xr8, t2, a1, 0
+	S32SDIV	xr7, t2, a1, 0
+	S32LDI	xr1, t0, 4
+	S32LDI	xr2, t1, 4
+	S32LDI	xr3, t0, 4
+	S32LDI	xr4, t1, 4
+	S32SFL	xr5, xr2, xr1, xr6, ptn3
+	addu	t9, t9, a3
+	S32SDIV	xr6, t2, a1, 0
+	S32SFL	xr7, xr4, xr3, xr8, ptn3
+	fetch	0(t9)
+	S32SDIV	xr5, t2, a1, 0
+	S32LDI	xr1, t0, 4
+	S32LDI	xr2, t1, 4
+	S32SDIV	xr8, t2, a1, 0
+	S32SDIV	xr7, t2, a1, 0
+	S32LDI	xr3, t0, 4
+	S32LDI	xr4, t1, 4
+	S32SFL	xr5, xr2, xr1, xr6, ptn3
+	addu	t8, t8, v1
+	S32SDIV	xr6, t2, a1, 0
+	S32SFL	xr7, xr4, xr3, xr8, ptn3
+	S32SDIV	xr5, t2, a1, 0
+	addu	t9, t9, a3
+	S32SDIV	xr8, t2, a1, 0
+	addu	t4, t4, a3
+	S32SDIV	xr7, t2, a1, 0
+	addu	t4, t4, a3
+	addiu	t7, t7, -1
+	bnez	t7, 3b
+	addiu	t5, t5, 4
+	addiu	a2, a2, 32
+	bnez	t3, 1b
+	addu	a0, a0, v0
+	jr	ra
+	addiu	sp, sp, 64
+	end	_display_mxu_rotate
+
+/* void _display_mxu_rotate_clut8(uint16_t* outDest, int32_t inDestPitch, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inTiles,
+                                  uint16_t* inDestNext, const uint8_t* inSrcNext, const uint32_t* inColors)
+   Same thing from an image of 8 bits, at any address. inColors comes from _mxu_convert_colors(). A line of the cache has the pixels
+   of two tiles: each tile asks for half of the ones of the next two tiles. */
+	.macro	rotate_4 offset
+	lbu	t0, \offset(t4)
+	lbu	t1, \offset(s0)
+	lbu	t2, \offset + 1(t4)
+	lbu	t3, \offset + 1(s0)
+	lbu	t6, \offset + 2(t4)
+	lbu	v0, \offset + 2(s0)
+	lbu	v1, \offset + 3(t4)
+	lbu	s1, \offset + 3(s0)
+	S32LDDV	xr1, s2, t0, 2
+	S32LDDV	xr2, s2, t1, 2
+	S32LDDV	xr3, s2, t2, 2
+	S32LDDV	xr4, s2, t3, 2
+	S32LDDV	xr5, s2, t6, 2
+	S32SFL	xr1, xr2, xr1, xr0, ptn3
+	S32LDDV	xr6, s2, v0, 2
+	S32SFL	xr3, xr4, xr3, xr0, ptn3
+	S32LDDV	xr7, s2, v1, 2
+	S32LDDV	xr8, s2, s1, 2
+	S32SDIV	xr1, s3, a1, 0
+	S32SFL	xr5, xr6, xr5, xr0, ptn3
+	S32SDIV	xr3, s3, a1, 0
+	S32SFL	xr7, xr8, xr7, xr0, ptn3
+	S32SDIV	xr5, s3, a1, 0
+	S32SDIV	xr7, s3, a1, 0
+	.endm
+
+	function	_display_mxu_rotate_clut8
+	addiu	sp, sp, -88
+	sw	s0, 64(sp)
+	sw	s1, 68(sp)
+	sw	s2, 72(sp)
+	sw	s3, 76(sp)
+	sw	s4, 80(sp)
+	sw	s5, 84(sp)
+	lw	s4, 88 + 16(sp)
+	lw	s2, 88 + 28(sp)
+	move	s5, a1					// distance between the lines to reserve
+1:
+	sll	t2, a1, 4
+	lw	t0, 88 + 20(sp)
+	lw	t1, 88 + 24(sp)
+	addiu	s4, s4, -1
+	addu	t8, a0, t2
+	addiu	t6, sp, 31
+	srl	t6, t6, 5
+	sll	t6, t6, 5
+	or	t2, s4, t0
+	movz	s5, zero, t2
+	movz	t0, t6, t0
+	movz	t8, t0, s4
+	movz	t1, a2, t1
+	andi	t3, s4, 1				// 0 for one tile out of two, the last one included
+	addiu	t9, a2, 32
+	srl	t6, s4, 1
+	movz	t9, t1, t6
+	sll	t2, a3, 3
+	addu	t2, t9, t2
+	movz	t9, t2, t3
+	move	t4, a2
+	subu	t5, a0, a1
+	li	t7, 8
+2:
+	prepare	0(t8)
+	addu	s0, t4, a3
+	move	s3, t5
+	rotate_4	0
+	addu	t8, t8, s5
+	fetch	0(t9)
+	rotate_4	4
+	addu	t9, t9, a3
+	rotate_4	8
+	prepare	0(t8)
+	addu	t8, t8, s5
+	rotate_4	12
+	addu	t4, s0, a3
+	addiu	t7, t7, -1
+	bnez	t7, 2b
+	addiu	t5, t5, 4
+	sll	t0, a1, 4
+	addiu	a2, a2, 16
+	bnez	s4, 1b
+	addu	a0, a0, t0
+	lw	s0, 64(sp)
+	lw	s1, 68(sp)
+	lw	s2, 72(sp)
+	lw	s3, 76(sp)
+	lw	s4, 80(sp)
+	lw	s5, 84(sp)
+	jr	ra
+	addiu	sp, sp, 88
+	end	_display_mxu_rotate_clut8
 
 #endif
