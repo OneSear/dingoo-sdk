@@ -51,10 +51,14 @@ extern const uintptr_t _app_stack_size __attribute__((weak));
 // Calls a function on another stack, whose top is a multiple of 8. See dingoo.S.
 extern int _start_on_stack(int (*inFunction)(char*), char* inArgument, void* inTop);
 
+// The stack that the firmware gives to the application: malloc.c finds from it whether the memory after it is free.
+uintptr_t _start_stack;
+
 int AppMain(char* inPath) {
 	// The register gp of the application, for the ones which are compiled to reach their small variables through it. The
 	// firmware never uses its own one.
 	__asm__ __volatile__("la $28, _gp");
+	__asm__ __volatile__("move %0, $29" : "=r" (_start_stack));
 	if(inPath == NULL)
 		return 0;
 	if((&_app_stack_size != NULL) && (_app_stack_size != 0)) {

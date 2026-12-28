@@ -29,6 +29,9 @@ tools/elf2app/export. The SDK defines them: an application written with it only 
 	- The firmware reads the code of the application straight to the address written in the .app file, 0x80A00000
 	  with the SDK. Nothing checks its size, and the variables without a value are not cleared: the SDK clears them.
 	  The code, the data and the variables must end below 0x81000000, where the memory of malloc() begins: 6 MB.
+	- Nothing uses the memory from 0x806C0000 to 0x80A00000 in the ten firmwares of the A320 which were read (1.01 to
+	  1.22, TD-1 to TD-3, and a Brazilian 1.2). An application linked with lib/dingoo-large.xn instead of
+	  lib/dingoo.xn is loaded at 0x806C0000, and has 9.25 MB: 9,699,328 bytes.
 	- It empties the caches, then calls dl_main(handle, 0, 0), and ignores its result.
 	- It calls AppMain() with one argument and ignores its result. For an application started from the menu of the
 	  games, the argument is the path of the .app file, in characters of 16 bits. The emulators of the maker get the
@@ -325,9 +328,11 @@ void* realloc(void*, size_t);  [stdlib.h of the SDK]
 	- realloc() always takes a new block, copies and frees the old one, even to make a block smaller.
 	- The three take a semaphore: not from a function given to StartSwTimer().
 	In the SDK, malloc(), realloc() and free() are functions of its C library, which call these. When nothing is left
-	here, they also use the memory between the end of the application and 0x81000000. While an application runs, the
-	firmware does nothing with it. When the console starts, it only writes a table of 32 bytes there, at 0x80E80000:
-	the SDK puts it back when the application ends. malloc_add(), in malloc.h, gives it another piece of memory.
+	here, they also use the memory between the end of the application and 0x81000000, then the 3.25 MB from
+	0x806C0000 to the application. While an application runs, the firmware does nothing with them. When the console
+	starts, it only writes a table of 32 bytes there, at 0x80E80000: the SDK puts it back when the application ends.
+	It leaves the 3.25 MB alone when the stack of the main task is not where the known firmwares have it, just before
+	them. malloc_add(), in malloc.h, gives another piece of memory.
 
 void *memcpy(void *outDest, const void *inSrc, size_t inLength);  [string.h of the SDK]
 void *memset(void *outDest, int inValue, size_t inLength);  [string.h of the SDK]
@@ -489,9 +494,10 @@ dl_load(path, 0)
 dl_free(handle)
 dl_get_proc(handle, name)
 	dl_load() loads a file of the same format as an application (.app, .sim, .dl) and calls its dl_main(handle, 0,
-	0). The path is in characters of 16 bits, unless it begins with "z:". An application of the SDK is always loaded
-	at 0x80A00000: loading another one from it overwrites it. dl_get_proc() returns the address of a function that
-	the file exports, by its name. dl_free() calls dl_main(handle, 1, 0) and frees the file.
+	0). The path is in characters of 16 bits, unless it begins with "z:". The applications of the SDK are always
+	loaded at the same address, 0x80A00000 or 0x806C0000: loading another one from one of them overwrites it.
+	dl_get_proc() returns the address of a function that the file exports, by its name. dl_free() calls
+	dl_main(handle, 1, 0) and frees the file.
 
 void* dl_res_open(void* inHandle, int inUnknown0, const char* inName, int inUnknown1);  [dl.h]
 int dl_res_get_size(void* inResource);  [dl.h]

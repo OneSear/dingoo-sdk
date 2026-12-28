@@ -164,7 +164,7 @@ uintptr_t _app_strlen(const char* inString) {
 	return tempLen;
 }
 
-app* app_create(void* inData, uint32_t inSize, uint32_t inEntry, uint32_t inBSS) {
+app* app_create(void* inData, uint32_t inSize, uint32_t inOrigin, uint32_t inEntry, uint32_t inBSS) {
 	app* tempApp = (app*)malloc(sizeof(app));
 	if(tempApp == NULL)
 		return NULL;
@@ -178,10 +178,11 @@ app* app_create(void* inData, uint32_t inSize, uint32_t inEntry, uint32_t inBSS)
 	tempApp->resource_count = 0;
 	tempApp->resource_data  = NULL;
 
-	tempApp->bin_size  = inSize;
-	tempApp->bin_data  = inData;
-	tempApp->bin_entry = inEntry;
-	tempApp->bin_bss   = inBSS;
+	tempApp->bin_size   = inSize;
+	tempApp->bin_data   = inData;
+	tempApp->bin_origin = inOrigin;
+	tempApp->bin_entry  = inEntry;
+	tempApp->bin_bss    = inBSS;
 
 	return tempApp;
 }
@@ -353,7 +354,7 @@ bool app_save(app* inApp, const char* inPath) {
 
 	tempRAWD.offset = tempEXPT.offset + tempEXPT.size;
 	tempRAWD.size   = (inApp->bin_size + 15) & 0xFFFFFFF0;
-	tempRAWD.origin = 0x80A00000;
+	tempRAWD.origin = inApp->bin_origin;
 	tempRAWD.entry  = inApp->bin_entry;
 	tempRAWD.prog_size = tempRAWD.size + inApp->bin_bss;
 

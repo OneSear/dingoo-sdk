@@ -1,4 +1,4 @@
-/* Script for the linker: every application is linked with it, and is loaded at the same address by the firmware. */
+/* Script for the linker: every application is linked with it, and is loaded by the firmware at the address that it gives. */
 ENTRY(AppMain)
 OUTPUT_FORMAT("elf32-tradlittlemips")
 
@@ -7,8 +7,11 @@ EXTERN(GetFileType GetDefaultPath GetModuleName)
 
 SECTIONS
 {
+    /* An application must end below 0x81000000: this leaves 6 MB for its code and its variables. The ones which need more are
+       linked with dingoo-large.xn, the same script with an address 3.25 MB lower: see the Makefile. */
     .dingoo 0x80A00000 :
     {
+        _ftext = .;
         KEEP(dingoo.o (.text))
         *(.text*)
         *(.rodata*)

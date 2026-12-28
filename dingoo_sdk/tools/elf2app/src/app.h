@@ -30,13 +30,14 @@ typedef struct {
 	app_resource_entry** resource_data;
 	uint32_t             bin_size;
 	void*                bin_data;
+	uint32_t             bin_origin;
 	uint32_t             bin_entry;
 	uint32_t             bin_bss;
 } app;
 
 
 
-extern app* app_create(void* inData, uint32_t inSize, uint32_t inEntry, uint32_t inBSS);
+extern app* app_create(void* inData, uint32_t inSize, uint32_t inOrigin, uint32_t inEntry, uint32_t inBSS);
 extern void app_delete(app* inApp);
 
 extern bool app_import_add(app* inApp, const char* inName, uint32_t inOffset);

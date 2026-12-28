@@ -78,7 +78,7 @@ elf_symbol_entry* elf_symbol_entry_parse(const char* inLine) {
 
 elf_symbol_table* elf_symbol_table_read(const char* inPath) {
 	char tempString[512];
-	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -t \"%s\"", inPath);
+	sprintf(tempString, "mipsel-linux-objdump -t \"%s\"", inPath);
 
 	FILE* tempFile = popen(tempString, "r");
 	if(tempFile == NULL)
@@ -121,21 +121,25 @@ uint32_t elf_symbol_table_find_offset(elf_symbol_table* inTable, const char* inN
 
 
 
-uint32_t elf_bss_size(const char* inPath) {
+bool elf_section_find(const char* inPath, const char* inName, uint32_t* outSize, uint32_t* outAddress) {
 	char tempString[512];
-	sprintf(tempString, "mipsel-linux-objdump --adjust-vma=0x80a00000 -h \"%s.elf\"", inPath);
+	sprintf(tempString, "mipsel-linux-objdump -h \"%s.elf\"", inPath);
 	FILE* tempFile = popen(tempString, "r");
 	if(tempFile == NULL)
-		return 0;
+		return false;
 
 	char     tempName[512];
-	uint32_t tempSize = 0;
-	while(fgets(tempString, 512, tempFile) != NULL) {
-		if((sscanf(tempString, " %*u %s %" SCNx32, tempName, &tempSize) == 2) && (strcmp(tempName, ".bss") == 0))
-			break;
-		tempSize = 0;
+	uint32_t tempSize, tempAddress;
+	bool     tempFound = false;
+	while(!tempFound && (fgets(tempString, 512, tempFile) != NULL)) {
+		if((sscanf(tempString, " %*u %s %" SCNx32 " %" SCNx32, tempName, &tempSize, &tempAddress) == 3) && (strcmp(tempName, inName) == 0))
+			tempFound = true;
 	}
 	pclose(tempFile);
 
-	return tempSize;
+	if(tempFound) {
+		*outSize    = tempSize;
+		*outAddress = tempAddress;
+	}
+	return tempFound;
 }

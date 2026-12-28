@@ -34,7 +34,8 @@ extern void  _free(void* ptr);
 
 
 // Nothing uses the memory between the end of the application and the heap of the firmware while the application runs: 3 to 5 MB
-// for most of them. malloc() takes it when the firmware has none left, and so it does with what malloc_add() is given.
+// for most of them. malloc() takes it when the firmware has none left. Then it takes the 3.25 MB between the end of the firmware
+// and the beginning of the application, which nothing uses either. It does the same with what malloc_add() is given.
 // As in the firmware, what is known of the blocks is in a table, apart from them: a program that writes after the end of one of
 // them does no more harm. This table is read from its beginning, which is quick: these blocks are few, since the small ones come
 // from the arenas below.
@@ -49,11 +50,21 @@ typedef struct {
 #define _HEAP_END    0x82000000
 #define _BOOT_TABLE  0x80E80000 // The firmware writes these few addresses when it starts: they are given back as they were.
 
+// In all the versions of the firmware of the A320 that were read (1.01, 1.02, 1.03, 1.1, 1.20, 1.22 and four made from them), the
+// last thing below the application is the stack of the task that runs it, 64 KB which end from 0x806B7D50 to 0x806BBEA0. No
+// instruction makes an address between it and 0x80A00000. With another firmware, whose stack is somewhere else, nothing is
+// taken there.
+#define _STACK_FIRST 0x806A7D50
+#define _STACK_LAST  0x806BBEA0
+#define _LOW_START   0x806C0000
+
 static _spare_block* _spare_list  = NULL; // In the first part of this memory that is added.
 static uintptr_t     _spare_count = 0;
-static bool          _spare_known = false; // Has the memory after the application been added, if there is any?
+static uintptr_t     _spare_step  = 0;    // 0 before anything is added, 1 with the memory after the application, 2 with the rest.
 #ifdef MPU_JZ4740
-extern uint8_t _end[]; // End of the application, from dingoo.xn.
+extern uint8_t   _end[];                             // End of the application, from dingoo.xn.
+extern uint8_t   _ftext[]     __attribute__((weak)); // Its beginning.
+extern uintptr_t _start_stack __attribute__((weak)); // From start.c.
 static uint32_t _boot_table[8];
 static bool     _boot_saved = false;
 #endif
@@ -117,23 +128,30 @@ int malloc_add(void* inStart, size_t inSize) {
 	return tempRoom;
 }
 
-static void _spare_start(void) {
-	uint32_t tempStatus = OSCPUSaveSR();
-	bool     tempFirst  = !_spare_known;
-	_spare_known = true;
+// Adds the memory that is known to be free: the one after the application first, then the one before it. Returns false when
+// there is nothing more to add.
+static bool _spare_more(void) {
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t tempStep   = _spare_step;
+	if(tempStep < 2)
+		_spare_step++;
 #ifdef MPU_JZ4740
 	// On a console whose screen is somewhere else, the heap may not be where it is on the A320.
-	if(tempFirst && (((uintptr_t)_lcd_get_frame() & 0xFFFF0000) == _HEAP_START) && ((uintptr_t)_end < _HEAP_START)) {
-		if((uintptr_t)_end <= _BOOT_TABLE) {
-			memcpy(_boot_table, (const void*)_BOOT_TABLE, sizeof(_boot_table));
-			_boot_saved = true;
+	if((tempStep < 2) && (((uintptr_t)_lcd_get_frame() & 0xFFFF0000) == _HEAP_START)) {
+		if((tempStep == 0) && ((uintptr_t)_end < _HEAP_START)) {
+			if((uintptr_t)_end <= _BOOT_TABLE) {
+				memcpy(_boot_table, (const void*)_BOOT_TABLE, sizeof(_boot_table));
+				_boot_saved = true;
+			}
+			malloc_add(_end, (_HEAP_START - (uintptr_t)_end));
 		}
-		malloc_add(_end, (_HEAP_START - (uintptr_t)_end));
+		if((tempStep == 1) && (&_start_stack != NULL) && (_start_stack > _STACK_FIRST) && (_start_stack < _STACK_LAST)
+			&& ((uintptr_t)_ftext > _LOW_START))
+			malloc_add((void*)_LOW_START, ((uintptr_t)_ftext - _LOW_START));
 	}
-#else
-	(void)tempFirst;
 #endif
 	OSCPURestoreSR(tempStatus);
+	return (tempStep < 2);
 }
 
 // At the end of the application.
@@ -145,7 +163,7 @@ static void _spare_stop(void) {
 #endif
 	_spare_count = 0;
 	_spare_list  = NULL;
-	_spare_known = false;
+	_spare_step  = 0;
 }
 
 // What the table says of a block of this size.
@@ -153,21 +171,35 @@ static inline uintptr_t _spare_round(size_t inSize) {
 	return ((inSize + _SPARE_AFTER + 31) & ~(uintptr_t)31);
 }
 
+// First block which is large enough, or _spare_count.
+static uintptr_t _spare_fit(uintptr_t inIndex, uintptr_t inSize) {
+	for(; (inIndex < _spare_count) && ((_spare_list[inIndex].size < inSize) || (_spare_list[inIndex].size & 1)); inIndex++);
+	return inIndex;
+}
+
 static void* _spare_malloc(size_t inSize) {
-	_spare_start();
 	if(inSize > (SIZE_MAX >> 1))
 		return NULL;
-	void*     tempOut    = NULL;
-	uintptr_t tempSize   = _spare_round(inSize);
-	uint32_t  tempStatus = OSCPUSaveSR();
-	uintptr_t i;
-	for(i = 0; (i < _spare_count) && ((_spare_list[i].size < tempSize) || (_spare_list[i].size & 1)); i++);
-	if(i != _spare_count) {
-		_spare_cut(i, tempSize);
-		_spare_list[i].size |= 1;
-		tempOut = (void*)_spare_list[i].start;
-	}
-	OSCPURestoreSR(tempStatus);
+	void*     tempOut  = NULL;
+	uintptr_t tempSize = _spare_round(inSize);
+	do {
+		uint32_t  tempStatus = OSCPUSaveSR();
+		uintptr_t i          = 0;
+#ifdef MPU_JZ4740
+		// The memory before the application is only for the programs that would have none left otherwise.
+		while((i < _spare_count) && (_spare_list[i].start < (uintptr_t)_end))
+			i++;
+#endif
+		i = _spare_fit(i, tempSize);
+		if(i == _spare_count)
+			i = _spare_fit(0, tempSize);
+		if(i != _spare_count) {
+			_spare_cut(i, tempSize);
+			_spare_list[i].size |= 1;
+			tempOut = (void*)_spare_list[i].start;
+		}
+		OSCPURestoreSR(tempStatus);
+	} while((tempOut == NULL) && _spare_more());
 	return tempOut;
 }
 
@@ -227,7 +259,7 @@ static bool _spare_resize(void* inPtr, size_t inSize) {
 
 // Bytes that can still be taken in these blocks: in the largest one, or in all those which have 4 KB or more.
 static size_t _spare_left(bool inAll) {
-	_spare_start();
+	while(_spare_more());
 	size_t    tempLeft   = 0;
 	uint32_t  tempStatus = OSCPUSaveSR();
 	uintptr_t i;

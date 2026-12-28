@@ -26,8 +26,12 @@ extern void* valloc(size_t size);
 
 // malloc() takes its memory from the firmware: 16 MB on the A320, less what the firmware uses itself, which leaves some 12 to 15
 // MB. When there is none left, it takes what lies between the end of the application and these 16 MB, which nothing else uses:
-// 6 MB less the size of the application, with its variables. An emulator should then ask malloc() for its large buffers, rather
-// than keep room for them in its variables: the memory that it does not need stays available.
+// 6 MB less the size of the application, with its variables. Then it takes the 3.25 MB between the firmware and the application.
+// An emulator should then ask malloc() for its large buffers, rather than keep room for them in its variables: the memory that it
+// does not need stays available.
+//
+// An application linked with dingoo-large.xn instead of dingoo.xn has these two parts in one piece: 9.25 MB for its code, its
+// variables and these blocks.
 //
 // malloc_largest() returns the size of the largest block which can be taken now, to the nearest 4 KB below, and
 // malloc_available() what can be taken in all, in blocks of 4 KB or more. They ask the firmware for blocks and give them back

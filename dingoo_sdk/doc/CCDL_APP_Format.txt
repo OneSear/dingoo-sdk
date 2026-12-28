@@ -58,7 +58,7 @@ The RAWD chunk chunk identifier is 1.
 The chunk specific fields are:
 uint32_t unknown; // Unknown always seems to be set to 0.
 uint32_t entry;   // THE LMA (Literal Memory Address) of the programs entry function (dl_main).
-uint32_t origin;  // The LMA that the code will be loaded into (0x80A00000 on the dingoo).
+uint32_t origin;  // The LMA that the code will be loaded into (0x80A00000 on the dingoo, 0x806C0000 with dingoo-large.xn).
 uint32_t alloc;   // The amount of memory that should be allocated for the code and static data (.bss) at runtime.
 
 

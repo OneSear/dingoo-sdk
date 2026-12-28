@@ -4,9 +4,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <ctype.h>
+#include <inttypes.h>
 
 #include "app.h"
 #include "elf.h"
+
+#define _APP_HEAP 0x81000000 // The memory of the firmware begins there on the A320: an application must end before it.
 
 
 
@@ -178,8 +181,20 @@ int main(int argc, char** argv) {
 	}
 
 
+	// The firmware loads the application at the address which the script of the linker gives to it.
+	uint32_t tempOrigin = 0x80A00000, tempBSS = 0, tempUnused;
+	elf_section_find(argv[1], ".dingoo", &tempUnused, &tempOrigin);
+	elf_section_find(argv[1], ".bss", &tempBSS, &tempUnused);
+
+	uint32_t tempRoom = (_APP_HEAP - tempOrigin); // On the A320.
+	if((tempOrigin < _APP_HEAP) && ((tempBodyLen + tempBSS) > tempRoom)) {
+		printf("Warning: \"%s\" needs %" PRIu32 " bytes of memory, and has %" PRIu32 " on the A320.\n", argv[1],
+			(uint32_t)(tempBodyLen + tempBSS), tempRoom);
+		printf("Use malloc() for its largest arrays%s.\n", (tempRoom < 0x900000 ? ", or link it with dingoo-large.xn instead of dingoo.xn" : ""));
+	}
+
 	//printf("Status: Creating app structure.\n");
-	_app = app_create(tempBody, tempBodyLen, elf_symbol_table_find_offset(_sym, "dl_main"), elf_bss_size(argv[1]));
+	_app = app_create(tempBody, tempBodyLen, tempOrigin, elf_symbol_table_find_offset(_sym, "dl_main"), tempBSS);
 	if(_app == NULL) {
 		printf("Error: Couldn't create app struct.\n");
 		free(tempBody);
