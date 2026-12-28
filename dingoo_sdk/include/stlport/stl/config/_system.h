@@ -36,6 +36,11 @@
 #ifndef __stl_config__system_h
 #define __stl_config__system_h
 
+/* This copy only serves the SDK: an application does not have to be compiled with -D_DINGOO. */
+#if !defined (_DINGOO)
+#  define _DINGOO 1
+#endif
+
 #if defined (_DINGOO)
 #  include <stl/config/_dingoo.h>
 #  elif defined (__sun)
