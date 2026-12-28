@@ -158,4 +158,4 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 
 ## Pour conserver le banc longtemps
 
-La toolchain officielle (44 Mo) n'est pas dans le dépôt : elle est téléchargée depuis l'archive de Google Code, puis contrôlée. Les autres outils viennent de Debian 12. Pour ne pas dépendre de ces sites, on peut garder une copie de l'image avec `docker save dingoo-bench -o dingoo-bench.tar`.
+La toolchain officielle (44 Mo) n'est pas dans le dépôt : elle est téléchargée depuis l'archive de Google Code, puis contrôlée. Les autres outils viennent de Debian 12. Les résultats de référence, eux, ont été obtenus avec les mêmes paquets pris dans Ubuntu 23.04, faute d'accès aux serveurs de Debian. La version de GCC est la même, 12.2.0, et les réglages qu'Ubuntu lui ajoute ne changent aucun résultat. Pour ne pas dépendre de ces sites, on peut garder une copie de l'image avec `docker save dingoo-bench -o dingoo-bench.tar`.

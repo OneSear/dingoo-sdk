@@ -6,7 +6,8 @@ The SDK is made for GCC 4.1.2, the compiler of the official toolchain, and its l
 An application can be compiled with a newer GCC and linked with these same libraries.
 
 This was tried with GCC 12.2 and binutils 2.40, the packages gcc-mipsel-linux-gnu, g++-mipsel-linux-gnu and
-binutils-mipsel-linux-gnu of Debian 12, in the simulator of the bench and not on a console:
+binutils-mipsel-linux-gnu of Ubuntu 23.04, in the simulator of the bench and not on a console. Debian 12 has the same
+packages, with the same version of GCC. The results:
 	- two applications of the bench in C (libc_manques and libc_portage) and four in C++ (cpp_std, cpp_demarrage, cpp_exit
 	  and cpp_manques) are compiled this way too and give the same results as with GCC 4.1.2: "./run.sh libc_portage_gcc12"
 	  in the bench directory runs one of them;
@@ -28,8 +29,8 @@ In the Makefile of a sample, three lines change:
 	W_OPTS    = -Wall -Wextra -ffunction-sections -fdata-sections -fomit-frame-pointer -msoft-float -fno-builtin -fno-exceptions -fno-stack-protector
 
 That is:
-	- "-fno-stack-protector" is added. The compilers of Debian and Ubuntu protect the stack by default, with
-	  __stack_chk_guard and __stack_chk_fail, which the SDK does not have: the linker then stops on them.
+	- "-fno-stack-protector" is added. The compiler of Ubuntu protects the stack by default, with __stack_chk_guard and
+	  __stack_chk_fail, which the SDK does not have: the linker then stops on them.
 	- The other options stay. "-mips32", which may also be written "-march=mips32", matters more than before: without
 	  it, these compilers use instructions of MIPS32 release 2, which the processor of the console does not have.
 	  "-msoft-float", "-mno-abicalls", "-fno-pic" and "-G0" are needed as with GCC 4.1.2: the console has no floating
