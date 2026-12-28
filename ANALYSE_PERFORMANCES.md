@@ -70,7 +70,7 @@ La cinquième passe a essayé ce qui ne l'avait jamais été : les fonctions qu
 
 La sixième passe a cherché ce que l'assembleur pouvait encore apporter. En code ordinaire, presque rien : les boucles qui comptent y étaient déjà passées. Mais ce processeur a aussi des instructions qui traitent deux ou quatre valeurs à la fois (SIMD), que GCC ne sait pas employer. Le SDK s'en sert maintenant pour les images, la vidéo, la transparence et les sons. Une image de 256 couleurs, comme en produisent beaucoup d'émulateurs, s'agrandit ainsi 2,7 fois plus vite, et huit sons stéréo se mélangent 1,63 à 1,83 fois plus vite (voir [3.19](#319-employer-les-instructions-simd)).
 
-**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse est prêt pour les vérifier : il suffit de lancer deux programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
+**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse et un contrôle des instructions SIMD sont prêts pour les vérifier : il suffit de lancer trois programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 ### Ce qui a été amélioré
 
@@ -1082,6 +1082,8 @@ La sixième passe est partie d'une question : que peut-on encore gagner en écr
 | RGB565, 320×224 agrandie, avec filtre | 1 888 606 | 783 469 | ×2,4 |
 | RGB565, 512×240 réduite, avec filtre | 3 677 104 | 1 890 603 | ×1,94 |
 
+Les images de 256 points de large doivent une partie de leur gain à une meilleure méthode, qui sert aussi sans ces instructions : chaque ligne est d'abord convertie, puis agrandie par la boucle écrite pour RGB565 (voir [3.17](#317-servir-les-émulateurs)). Sans elles, l'image à palette de 256×224 prend 694 724 cycles, ou 875 764 avec le filtre, et celle en RGBA5551 en prend 782 078. Les autres lignes du tableau doivent tout leur gain aux nouvelles boucles.
+
 Une image RGB565 sans filtre ne demande aucun calcul, et garde à peu près sa durée. Seule celle de 240×160 y gagne beaucoup : 371 733 cycles au lieu de 549 985. C'est du code ordinaire, en C, qui recopie maintenant ses points deux par deux. Un cœur d'émulateur qui sort du RGB565 n'y gagne donc rien, comme celui de l'annexe [A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk) (mesuré). En 256×224 agrandie, une image à palette est même la plus rapide de toutes : 312 637 cycles, contre 335 339 en RGB565, car elle prend deux fois moins de mémoire.
 
 | SDL : 320×240 vers le format de l'écran | Avant | Après | Gain |
@@ -1115,7 +1117,7 @@ Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
 **L'ordre des lectures compte autant que les instructions.** Une partie de ce gain vient de là. Le simulateur suppose que `pref 4` charge une seule ligne à la fois : une deuxième demande faite trop tôt bloque le processeur jusqu'à la fin de la première. Les nouvelles boucles réservent donc d'abord la ligne à écrire (`pref 30`), puis demandent celles à lire, loin les unes des autres. `dingoo/mxu.h` donne cette règle.
 
-**Si le firmware ne les permet pas.** Un programme ne peut employer ces instructions que si le firmware met l'unité en marche, et s'il garde ses registres pour chaque tâche. Les versions 1.20 et 1.22 le font (lu). Pour les autres, `mxu_usable()` le vérifie une fois, avec une petite tâche qui change ces registres pendant que l'application tourne. Si la réponse est non, le SDK garde ses boucles d'avant : rien ne casse, mais rien n'est gagné. La Gemei A330 les garde toujours, tout comme un SDK compilé avec `-DNO_MXU`.
+**Si le firmware ne les permet pas.** Un programme ne peut employer ces instructions que si le firmware met l'unité en marche, et s'il garde ses registres pour chaque tâche. Les versions 1.20 et 1.22 le font (lu). Pour les autres, `mxu_usable()` le vérifie une fois, avec une petite tâche qui change ces registres pendant que l'application tourne. Si la réponse est non, le SDK garde ses boucles ordinaires, et rien ne casse. Les images de 256 points de large et celles de 240×160 en RGB565 y gagnent encore ; les autres durent autant qu'avant, à 3 % près (mesuré). La Gemei A330 les garde toujours, tout comme un SDK compilé avec `-DNO_MXU`.
 
 **Exactitude.** Avec ou sans ces instructions, les images et les sons sont les mêmes, au bit près. Une seule chose a changé par rapport à la cinquième passe : le filtre des images de 256 points de large (voir [3.17](#317-servir-les-émulateurs)) sert maintenant à tous les formats, alors qu'il était réservé à RGB565. Leurs couleurs lissées diffèrent donc un peu.
 
@@ -1123,7 +1125,7 @@ Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
 **Points de vigilance.**
 
-- **À confirmer sur console.** Toutes les instructions employées par le SDK le sont aussi par les lecteurs vidéo du constructeur, dans le firmware 1.20 (lu) : ce processeur les a donc. Leurs durées, elles, viennent du manuel et du simulateur.
+- **À confirmer sur console.** Toutes les instructions employées par le SDK le sont aussi par les lecteurs vidéo du constructeur, dans le firmware 1.20 (lu) : ce processeur les a donc. Leurs durées, elles, viennent du manuel et du simulateur. Un programme est prêt pour tout vérifier en une minute environ (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 - La vérification prend 10 ms, une seule fois : le plus souvent à la création de l'affichage ou à l'ouverture du son. Une application peut choisir ce moment en appelant elle-même `mxu_usable()`.
 - Il vaut mieux que cet appel vienne de `main()`. La vérification demande une tâche plus prioritaire que celle qui la lance : faite par une tâche de priorité 5 ou moins, elle échoue, et toute l'application se passe alors de ces instructions.
 - Aucune fonction ne garde les registres `xr1` à `xr15` : une application qui écrit elle-même ces instructions n'y laisse rien pendant un appel.
@@ -1811,6 +1813,15 @@ Chacun chronomètre trente opérations, pendant une seconde environ chacune, et 
 
 Les deux premières lignes sont des témoins, qui n'emploient rien du SDK : leurs durées doivent être les mêmes dans les deux programmes. Tout le reste est à comparer au dernier tableau de l'[annexe A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk). Si le témoin du processeur s'en écarte, la console ne tourne pas à 336 MHz. Si c'est celui de la mémoire, elle n'a pas la vitesse que suppose le simulateur.
 
+**Ensuite, le contrôle des instructions SIMD.** `bench/run.sh vitesse` range aussi `essai_simd.app` dans `bench/build/vitesse/`. Le copier sur la console, le lancer, et attendre « Fini ». Il dure une minute environ et montre :
+
+1. si le firmware permet ces instructions. Sinon, il s'arrête là : le SDK s'en passe alors tout seul ;
+2. combien d'entre elles font ce que croit le simulateur. Il faut 58 sur 58 ;
+3. la durée de quinze opérations sans elles, puis avec elles. Chaque ligne doit commencer par « ok » : l'image ou le son est alors le même des deux façons. Au simulateur, les gains vont de ×1,3 à ×3,7. Sur la console, l'envoi à l'écran, dont la durée est donnée à part, s'ajoute aux huit premières lignes et à la vidéo ;
+4. la part du processeur que prennent 16 sons, puis le nombre d'images justes pendant qu'ils jouent. Il faut qu'elles le soient toutes, et que l'accord s'entende sans craquement.
+
+Tout est aussi écrit dans `essai_simd.txt`, à côté du programme. Si la console se fige, la dernière ligne de ce fichier dit sur quel essai.
+
 Les autres essais, dans l'ordre conseillé :
 
 | À essayer | Pourquoi | Ce qu'il faut voir |
@@ -1847,7 +1858,7 @@ Les autres essais, dans l'ordre conseillé :
 | 30. Écrire un fichier, puis lui donner avec `rename()` le nom d'un fichier qui existe, plusieurs fois | Le SDK met l'ancien fichier de côté, renomme le nouveau, puis efface l'ancien. | Le nouveau contenu à chaque fois, et aucun fichier dont le nom finit par `~0` |
 | 31. Une musique WAV, puis un OGG, en boucle avec SDL_mixer | Le retour au début a été réécrit. | Aucun blanc entre deux tours |
 | 32. Une image PNG transparente convertie en ARGB 4444 | Sa boucle de dessin est nouvelle. | Image entière, bords lisses, et rien du fond à travers les points opaques |
-| 33. Afficher ce que renvoie `mxu_usable()`, puis une image à palette avec `display_create()`, agrandie, avec et sans filtre, pendant que plusieurs sons jouent | Les instructions SIMD n'ont jamais tourné sur une console avec ce SDK. | `true`, puis une image et des sons justes pendant plusieurs minutes |
+| 33. Un jeu ou un émulateur qui affiche une image à palette, agrandie, avec et sans filtre, pendant que plusieurs sons jouent | `essai_simd.app` ne dure qu'une minute environ. | Une image et des sons justes pendant plusieurs minutes |
 
 En cas de problème avec la première application :
 
@@ -1859,7 +1870,7 @@ make install_extra_libs CC="mipsel-linux-gcc -DNO_MXU" CPP="mipsel-linux-g++ -DN
 make install_extra_libs CC="mipsel-linux-gcc -DNO_PREF30 -DNO_PREF4" CPP="mipsel-linux-g++ -DNO_PREF30 -DNO_PREF4"
 ```
 
-Une petite application pourrait enchaîner ces essais, comme le fait déjà l'essai de vitesse pour les durées. Elle reste à écrire. Avec `freopen()`, elle peut écrire ses résultats dans un fichier.
+Une petite application pourrait enchaîner ces autres essais, comme le font déjà les deux premiers. Elle reste à écrire. Avec `freopen()`, elle peut écrire ses résultats dans un fichier.
 
 ## Annexe A. Mesures détaillées
 
