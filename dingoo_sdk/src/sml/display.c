@@ -42,6 +42,9 @@ uint8_t _display_format_size[16] = {
 // Most of the pixels are made 16 at a time, as many as a line of the cache holds.
 #define _DISPLAY_BLOCK (DCACHE_LINE_SIZE >> 1)
 
+// Memory that _display_mxu_start() needs: 256 colors, from the start of a line of the cache.
+#define _DISPLAY_COLORS_SIZE ((256 * 4) + DCACHE_LINE_SIZE)
+
 // What display_flip() needs to filter or to rotate an image. The arrays start with a line of the cache.
 typedef struct {
 	uint32_t line[2][SCREEN_WIDTH]; // Last two lines of the image, as wide as the screen: most of them are needed several times.
@@ -72,67 +75,133 @@ static void* _display_work_create() {
 static void*    _display_work       = NULL;
 static uint32_t _display_work_count = 0;
 
-// Black bands that display_flip() has left above and below an image, with DISPLAY_KEEP_HEIGHT: they are only drawn again once
-// something else was shown. The firmware may give several memories for the screen in turn: this is known for each of them.
-#define _DISPLAY_BANDS_COUNT 4
+// Area of the screen that an image covers, in its middle. All around it, the screen is black.
+typedef struct {
+	uint32_t width;
+	uint32_t height;
+} _display_area_t;
+
+static void _display_area_set(_display_area_t* outArea, uint32_t inWidth, uint32_t inHeight, uint32_t inFlags) {
+	bool tempRotate = ((inFlags & DISPLAY_ROTATE) != 0);
+	outArea->width  = (tempRotate ? inHeight : inWidth);
+	outArea->height = (tempRotate ? inWidth : inHeight);
+	if((inFlags & DISPLAY_STRETCH) == 0)
+		return;
+	uint32_t tempWidth = SCREEN_WIDTH, tempHeight = SCREEN_HEIGHT;
+	if(inFlags & _DISPLAY_SIZE_MASK) {
+		tempWidth  = _DISPLAY_SIZE_WIDTH(inFlags);
+		tempHeight = _DISPLAY_SIZE_HEIGHT(inFlags);
+	}
+	// With DISPLAY_KEEP_HEIGHT, the height of the image stays as it is: this is the width of the area when it is rotated.
+	bool tempKeep = ((inFlags & DISPLAY_KEEP_HEIGHT) != 0);
+	if(!tempKeep || !tempRotate)
+		outArea->width = tempWidth;
+	if(!tempKeep || tempRotate)
+		outArea->height = tempHeight;
+}
+
+// First pixel of this area.
+static inline uint16_t* _display_area_start(uint16_t* inScreen, const _display_area_t* inArea) {
+	return &inScreen[(((SCREEN_HEIGHT - inArea->height) >> 1) * SCREEN_WIDTH) + ((SCREEN_WIDTH - inArea->width) >> 1)];
+}
+
+// What is black around an image is only drawn once with DISPLAY_KEEP_HEIGHT, DISPLAY_SIZE() or DISPLAY_LINES, until something
+// else is shown. The firmware may give several memories for the screen in turn: this is known for each of them.
+#define _DISPLAY_BLACK_COUNT 4
 typedef struct {
 	const void* screen; // Memory of the screen.
-	uint32_t    lines;  // Black lines at its top, in the high half, and at its bottom: 0 when nothing is known.
-} _display_bands_t;
-static _display_bands_t _display_bands[_DISPLAY_BANDS_COUNT];
-static uint32_t         _display_bands_next = 0;
-static bool             _display_bands_some = false; // Is anything known? Most programs never use DISPLAY_KEEP_HEIGHT.
+	uint32_t    area;   // It is black all around this area, whose width is in the high half: 0 when nothing is known.
+} _display_black_t;
+static _display_black_t _display_black[_DISPLAY_BLACK_COUNT];
+static uint32_t         _display_black_next = 0;
+static bool             _display_black_some = false; // Is anything known? Most programs never use these flags.
+
+static bool _display_black_once(uint32_t inFlags) {
+	return ((inFlags & DISPLAY_LINES) || ((inFlags & DISPLAY_STRETCH) && (inFlags & (DISPLAY_KEEP_HEIGHT | _DISPLAY_SIZE_MASK))));
+}
 
 // What is known of the memory of the screen at inScreen. A new one takes the place of the oldest one.
-static _display_bands_t* _display_bands_of(const void* inScreen) {
+static _display_black_t* _display_black_of(const void* inScreen) {
 	uint32_t i;
-	for(i = 0; i < _DISPLAY_BANDS_COUNT; i++) {
-		if(_display_bands[i].screen == inScreen)
-			return &_display_bands[i];
+	for(i = 0; i < _DISPLAY_BLACK_COUNT; i++) {
+		if(_display_black[i].screen == inScreen)
+			return &_display_black[i];
 	}
-	_display_bands_t* tempOut = &_display_bands[_display_bands_next];
-	_display_bands_next = ((_display_bands_next + 1) % _DISPLAY_BANDS_COUNT);
+	_display_black_t* tempOut = &_display_black[_display_black_next];
+	_display_black_next = ((_display_black_next + 1) % _DISPLAY_BLACK_COUNT);
 	tempOut->screen = inScreen;
-	tempOut->lines  = 0;
+	tempOut->area   = 0;
 	return tempOut;
 }
 
 // Forgets all of them.
-static void _display_bands_forget() {
-	if(_display_bands_some)
-		memset(_display_bands, 0, sizeof(_display_bands));
-	_display_bands_some = false;
+static void _display_black_forget() {
+	if(_display_black_some)
+		memset(_display_black, 0, sizeof(_display_black));
+	_display_black_some = false;
 }
 
-// Clears the lines of the screen above inTop and from inBottom on, unless inBlack tells that they are black already. Returns
-// what to remember of them.
-static uint32_t _display_bands_draw(uint16_t* outScreen, uint32_t inTop, uint32_t inBottom, uint32_t inBlack) {
-	uint32_t tempLines = ((inTop << 16) | (SCREEN_HEIGHT - inBottom));
-	if(tempLines != inBlack) {
-		memset(outScreen, 0x00, (inTop * SCREEN_WIDTH * 2));
-		memset(&outScreen[inBottom * SCREEN_WIDTH], 0x00, ((SCREEN_HEIGHT - inBottom) * SCREEN_WIDTH * 2));
+// Makes the screen black around this area, which an image is about to cover, unless it is known to be so. inOnce is what
+// _display_black_once() tells of this image: with it, what is drawn is remembered.
+static void _display_black_draw(uint16_t* outScreen, const _display_area_t* inArea, bool inOnce) {
+	uint32_t          tempArea  = ((inArea->width << 16) | inArea->height);
+	_display_black_t* tempBlack = NULL;
+	if(inOnce || _display_black_some) {
+		tempBlack = _display_black_of(outScreen);
+		if(inOnce && (tempBlack->area == tempArea))
+			return;
+		tempBlack->area = (inOnce ? tempArea : 0);
+		_display_black_some = true;
 	}
-	return tempLines;
+
+	uint32_t  tempTop    = ((SCREEN_HEIGHT - inArea->height) >> 1);
+	uint32_t  tempBottom = (tempTop + inArea->height);
+	uint32_t  tempLeft   = ((SCREEN_WIDTH - inArea->width) >> 1);
+	uint32_t  tempRight  = (tempLeft + inArea->width);
+	uint16_t* tempLine   = &outScreen[tempTop * SCREEN_WIDTH];
+	uint16_t* tempEnd    = &outScreen[tempBottom * SCREEN_WIDTH];
+	memset(outScreen, 0x00, (tempTop * SCREEN_WIDTH * 2));
+	memset(tempEnd, 0x00, ((SCREEN_HEIGHT - tempBottom) * SCREEN_WIDTH * 2));
+	if(inArea->width == SCREEN_WIDTH)
+		return;
+	for(; tempLine != tempEnd; tempLine += SCREEN_WIDTH) {
+		memset(tempLine, 0x00, (tempLeft * 2));
+		memset(&tempLine[tempRight], 0x00, ((SCREEN_WIDTH - tempRight) * 2));
+	}
 }
 
-#if SCALE_256_DEST != SCREEN_WIDTH
-	#error "scale.h widens images to the width of the screen"
-#endif
-
-// Is this a display that _scale_256() shows, much faster than what follows and without the memory above? Its lines have 256
-// pixels, and it is stretched, but neither flipped nor rotated. When its height is stretched and smoothed, a line of the image
-// makes two lines of the screen at most: more lines, or fewer lines than the image has, are left to the linear filter.
-static bool _display_wide(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags) {
-	if(inWidth != SCALE_256_SRC)
-		return false;
+// Is this an image that the functions of scale.h show, much faster than what follows and without the memory above? It is
+// stretched, but neither flipped nor rotated, and they know both widths. When it is smoothed, a line of the image makes two
+// lines of the screen at most, and one line out of two at most is mixed with the one before it: beyond that, the linear filter
+// does better.
+static bool _display_scaled(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags, const _display_area_t* inArea) {
 	if((inFlags & (DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) != DISPLAY_STRETCH)
 		return false;
-	if(inFlags & DISPLAY_KEEP_HEIGHT)
-		return (inHeight <= SCREEN_HEIGHT);
-	if(inFlags & DISPLAY_FILTER_LINEAR)
-		return ((inHeight >= (SCREEN_HEIGHT / 2)) && (inHeight <= SCREEN_HEIGHT));
+	if((inFlags & DISPLAY_FILTER_LINEAR) == 0)
+		return ((inWidth == SCALE_256_SRC) && (inArea->width == SCALE_256_DEST));
+	if((inArea->height > (inHeight * 2)) || (inHeight > (inArea->height * 2)))
+		return false;
+	scale_image tempImage;
+	return scale_begin(&tempImage, NULL, 0, inArea->width, inArea->height, inWidth, inHeight, true);
+}
+
+// With DISPLAY_LINES, can the lines go straight to the screen? If not, the image is first kept in memory.
+static bool _display_lines_direct(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags, const _display_area_t* inArea) {
+	if(inFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE))
+		return false;
+	if((inFlags & DISPLAY_STRETCH) && (inFlags & DISPLAY_FILTER_LINEAR))
+		return _display_scaled(inWidth, inHeight, inFlags, inArea);
 	return true;
 }
+
+// The image that display_lines() draws.
+static struct {
+	const display* owner;  // The display it is for, or NULL when no line has been given yet.
+	uint32_t*      colors; // For _display_mxu_start(), if it needs them.
+	uint32_t       pos;    // Position of the first pixel in a line, and
+	uint32_t       step;   // from one pixel to the next one, when the nearest ones are shown: see _display_axis_t.
+	scale_image    scale;
+} _display_lines;
 
 
 
@@ -216,9 +285,22 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 				return NULL;
 		} else if((inWidth > SCREEN_WIDTH) || (inHeight > SCREEN_HEIGHT))
 			return NULL;
-	} else if((inFlags & DISPLAY_KEEP_HEIGHT) && (inHeight > ((inFlags & DISPLAY_ROTATE) ? SCREEN_WIDTH : SCREEN_HEIGHT)))
-		return NULL;
+	} else {
+		if((inFlags & DISPLAY_KEEP_HEIGHT) && (inHeight > ((inFlags & DISPLAY_ROTATE) ? SCREEN_WIDTH : SCREEN_HEIGHT)))
+			return NULL;
+		if(inFlags & _DISPLAY_SIZE_MASK) {
+			// The filters make 16 pixels at a time, which are a column of the screen for a display that is rotated.
+			uint32_t tempWidth  = _DISPLAY_SIZE_WIDTH(inFlags);
+			uint32_t tempHeight = _DISPLAY_SIZE_HEIGHT(inFlags);
+			if((tempWidth == 0) || (tempWidth > SCREEN_WIDTH) || (tempHeight == 0) || (tempHeight > SCREEN_HEIGHT))
+				return NULL;
+			if(((tempWidth % _DISPLAY_BLOCK) != 0) || ((inFlags & DISPLAY_ROTATE) && ((tempHeight % _DISPLAY_BLOCK) != 0)))
+				return NULL;
+		}
+	}
 
+	if((inFlags & DISPLAY_LINES) && ((inFlags & DISPLAY_DIRECT) || (inBuffer != NULL)))
+		return NULL;
 	if(inFlags & DISPLAY_DIRECT) {
 		if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)))
 			return NULL;
@@ -231,7 +313,7 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 	display* tempDisplay = (display*)malloc(sizeof(display));
 	if(tempDisplay == NULL)
 		return NULL;
-	_display_bands_forget(); // The program may have shown something else by other means.
+	_display_black_forget(); // The program may have shown something else by other means.
 	tempDisplay->width   = inWidth;
 	tempDisplay->height  = inHeight;
 	tempDisplay->stride  = (inStride == 0 ? inWidth : inStride);
@@ -241,21 +323,26 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 	if(inFlags & DISPLAY_DIRECT)
 		tempDisplay->flags |= DISPLAY_BUFFER_STATIC;
 
+	_display_area_t tempArea;
+	_display_area_set(&tempArea, inWidth, inHeight, inFlags);
 	_display_work_count++;
 	_display_lut_ref[inFlags & 0xF]++;
 	if((_display_lut_ref[inFlags & 0xF] == 1) && !_display_lut_create(inFlags & 0xF)) {
 		display_delete(tempDisplay);
 		return NULL;
 	}
-	if((_display_work == NULL) && _display_work_needed(inFlags) && !_display_wide(inWidth, inHeight, inFlags)) {
+	if((_display_work == NULL) && _display_work_needed(inFlags) && !_display_scaled(inWidth, inHeight, inFlags, &tempArea)) {
 		_display_work = _display_work_create();
 		if(_display_work == NULL) {
 			display_delete(tempDisplay);
 			return NULL;
 		}
 	}
-	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & DISPLAY_FILTER_LINEAR))
-		(void)mxu_usable(); // The answer takes a while: better now than when the first image is shown.
+	if(((inFlags & 0xF) != DISPLAY_FORMAT_RGB565) || (inFlags & DISPLAY_FILTER_LINEAR)) {
+		// The answer takes a while: better now than when the first image is shown.
+		if(mxu_usable() && (inFlags & DISPLAY_LINES) && (_display_lines.colors == NULL) && (_display_format_size[inFlags & 0xF] == 8))
+			_display_lines.colors = malloc(_DISPLAY_COLORS_SIZE); // Without it, these images are only slower.
+	}
 
 	if((((inFlags & 0xF) == DISPLAY_FORMAT_CLUT4) || ((inFlags & 0xF) == DISPLAY_FORMAT_CLUT8)) && (inPalette != NULL)) {
 		if((uintptr_t)inPalette & 0x3) {
@@ -296,10 +383,14 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 		}
 		tempDisplay->buffer = inBuffer;
 		tempDisplay->flags |= DISPLAY_BUFFER_STATIC;
+	} else if((inFlags & DISPLAY_LINES) && _display_lines_direct(inWidth, inHeight, inFlags, &tempArea)) {
+		tempDisplay->flags |= DISPLAY_BUFFER_STATIC; // There is none: the lines go straight to the screen.
 	} else {
 		// Without a buffer from the application, DISPLAY_BUFFER_STATIC has no effect.
 		tempDisplay->flags &= ~DISPLAY_BUFFER_STATIC;
 		size_t tempSize = _display_buffer_size(tempDisplay);
+		if(inFlags & DISPLAY_LINES)
+			tempSize = (((inWidth * inHeight * 2) + 3) & ~3); // display_lines() makes RGB565 pixels, one line right after the other.
 		tempDisplay->buffer = __image_malloc(tempSize);
 		if(tempDisplay->buffer == NULL) {
 			display_delete(tempDisplay);
@@ -318,7 +409,9 @@ display* display_create_fastest() {
 void display_delete(display* inDisplay) {
 	if(inDisplay == NULL)
 		return;
-	_display_bands_forget();
+	_display_black_forget();
+	if(_display_lines.owner == inDisplay)
+		_display_lines.owner = NULL;
 	if((inDisplay->flags & DISPLAY_PALETTE_STATIC) == 0)
 		free(inDisplay->palette);
 	if((inDisplay->flags & DISPLAY_BUFFER_STATIC) == 0)
@@ -331,6 +424,8 @@ void display_delete(display* inDisplay) {
 	if(--_display_work_count == 0) {
 		free(_display_work);
 		_display_work = NULL;
+		free(_display_lines.colors);
+		_display_lines.colors = NULL;
 	}
 	free(inDisplay);
 }
@@ -340,7 +435,12 @@ void display_delete(display* inDisplay) {
 void display_clear(display* inDisplay) {
 	if(inDisplay == NULL)
 		return;
-	memset(inDisplay->buffer, 0x00, _display_buffer_size(inDisplay));
+	if((inDisplay->flags & DISPLAY_LINES) == 0)
+		memset(inDisplay->buffer, 0x00, _display_buffer_size(inDisplay));
+	else if(inDisplay->buffer != NULL)
+		memset(inDisplay->buffer, 0x00, (inDisplay->width * inDisplay->height * 2));
+	else
+		memset(_lcd_get_frame(), 0x00, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
 }
 
 
@@ -533,7 +633,7 @@ extern void _display_mxu_widen(uint16_t* outLine, const uint8_t* inSrc, const ui
 // How many pixels an image of 8 bits needs for its colors to be worth making.
 #define _DISPLAY_MXU_COLORS 1024
 
-// Chooses it. ioColors is some memory for the colors, that display_flip() keeps until the image is shown.
+// Chooses it. ioColors is some memory for the colors, _DISPLAY_COLORS_SIZE bytes to be kept until the image is shown, or NULL.
 static void _display_mxu_start(const display* inDisplay, uint32_t* ioColors) {
 	uint32_t        tempFormat  = (inDisplay->flags & 0xF);
 	const uint16_t* tempPalette = (inDisplay->palette == NULL ? _display_lut[tempFormat] : (const uint16_t*)inDisplay->palette);
@@ -557,7 +657,7 @@ static void _display_mxu_start(const display* inDisplay, uint32_t* ioColors) {
 			_display_mxu.convert = _mxu_convert_rgb32;
 			break;
 		default:
-			if((inDisplay->width * inDisplay->height) < _DISPLAY_MXU_COLORS)
+			if((ioColors == NULL) || ((inDisplay->width * inDisplay->height) < _DISPLAY_MXU_COLORS))
 				break;
 			ioColors = (uint32_t*)(((uintptr_t)ioColors + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
 			_mxu_convert_colors(ioColors, tempPalette);
@@ -713,12 +813,11 @@ static void _display_line_expand(uint16_t* outLine, display* inDisplay, uint32_t
 
 
 
-// How the width or the height of the image is spread over the screen.
+// How the width or the height of the image is spread over the area of the screen it covers.
 typedef struct {
-	uint32_t offset; // First pixel of the screen.
-	uint32_t count;  // Number of pixels of the screen.
-	uint32_t pos;    // Position in the image of the first of these pixels, as 16.16 fixed point.
-	uint32_t step;   // Distance between two positions: 0x10000 when each pixel of the image makes one of the screen.
+	uint32_t count; // Number of pixels of the screen.
+	uint32_t pos;   // Position in the image of the first of these pixels, as 16.16 fixed point.
+	uint32_t step;  // Distance between two positions: 0x10000 when each pixel of the image makes one of the screen.
 } _display_axis_t;
 
 static void _display_axis_set(_display_axis_t* outAxis, uint32_t inSize, uint32_t inScreen, uint32_t inFlags, bool inReverse) {
@@ -739,7 +838,6 @@ static void _display_axis_set(_display_axis_t* outAxis, uint32_t inSize, uint32_
 			}
 		}
 	}
-	outAxis->offset = ((inScreen - outAxis->count) >> 1);
 	if(inReverse) {
 		outAxis->pos  += ((outAxis->count - 1) * outAxis->step);
 		outAxis->step  = -outAxis->step;
@@ -1043,310 +1141,130 @@ static void _display_columns_write(uint16_t* outLine, const uint16_t* inColumn, 
 	}
 }
 
-// Images of 256 pixels per line, as many emulators draw them, on the 320 pixels of the screen: see scale.h for what each
-// pixel is. This is part of display.c because display_flip() needs it.
-//
-// Each group of 4 pixels makes 5. Pixels are read 8 at a time, as 16-bit values, so that an image may start anywhere: the
-// two groups are then computed together, one in each half of a word. A line is 4 blocks of 64 pixels, each of which makes
-// 80 pixels: 5 lines of the cache. The first pixel of a word is its low half, as on both consoles.
+#define _DISPLAY_SCALE_MAX 384 // Widest image that scale_lines() makes narrower or wider.
 
-#define _SCALE_BLOCK_SRC  (SCALE_256_SRC / 4)  // Pixels of a block of the image,
-#define _SCALE_BLOCK_DEST (SCALE_256_DEST / 4) // and of the destination.
-#define _SCALE_LINE_SIZE  (SCALE_256_DEST * 2) // Bytes of a line of the destination.
-
-// Colors of two pixels, one in each half of a word.
-#define _SCALE_HALF_MASK    0xF7DEF7DE // What a shift by 1 bit has to keep of each of red, green and blue,
-#define _SCALE_QUARTER_MASK 0x39E739E7 // and what a shift by 2 bits leaves of them.
-// Average of two colors, rounded up.
-#define _scale_half(inA, inB)    (((inA) | (inB)) - ((((inA) ^ (inB)) & _SCALE_HALF_MASK) >> 1))
-// A quarter of inA, rounded down, and three quarters of inB, rounded up. Each of red, green and blue of inB is first reduced
-// by its own quarter, which leaves room for the quarter of inA.
-#define _scale_quarter(inA, inB) (((inB) - (((inB) >> 2) & _SCALE_QUARTER_MASK)) + (((inA) >> 2) & _SCALE_QUARTER_MASK))
-
-// Same as __dcache_line_prepare() and __dcache_line_fetch() for a line at a constant distance from a pointer: no register
-// has to hold its address.
-#if defined(MPU_JZ4740) && !defined(NO_PREF30)
-	#define _scale_prepare(inPtr, inOffset) __asm__ __volatile__("pref 30, %0" : : "m"(((const uint8_t*)(inPtr))[inOffset]) : "memory")
-#else
-	#define _scale_prepare(inPtr, inOffset) ((void)(inPtr))
-#endif
-#if defined(MPU_JZ4740) && !defined(NO_PREF4)
-	#define _scale_fetch(inPtr, inOffset) __asm__ __volatile__("pref 4, %0" : : "m"(((const uint8_t*)(inPtr))[inOffset]))
-#else
-	#define _scale_fetch(inPtr, inOffset) ((void)(inPtr))
-#endif
-
-// Reads 8 pixels, s0 to s7, into a to h. A value read from memory can only be used 4 cycles later: none is used before the
-// last one is read, and the last ones are used last.
-#define _scale_read(inSrc) \
-	a = (inSrc)[0]; \
-	e = (inSrc)[4]; \
-	b = (inSrc)[1]; \
-	f = (inSrc)[5]; \
-	d = (inSrc)[3]; \
-	h = (inSrc)[7]; \
-	c = (inSrc)[2]; \
-	g = (inSrc)[6]; \
-	_display_loaded(a, e, b, f); \
-	_display_loaded(d, h, c, g)
-
-// Nearest pixels: s0 s1 s1 s2 s3, twice. inBefore and inMiddle are what to ask to the cache meanwhile.
-#define _scale_nearest_8(inSrc, outDest, inBefore, inMiddle) \
-	do { \
-		uint32_t a, b, c, d, e, f, g, h; \
-		inBefore; \
-		_scale_read(inSrc); \
-		inMiddle; \
-		(outDest)[0] = a; \
-		(outDest)[1] = b; \
-		(outDest)[2] = b; \
-		(outDest)[3] = c; \
-		(outDest)[4] = d; \
-		(outDest)[5] = e; \
-		(outDest)[6] = f; \
-		(outDest)[7] = f; \
-		(outDest)[8] = g; \
-		(outDest)[9] = h; \
-	} while(0)
-
-// Smoothed pixels. The second group is in the low half of each word and the first one in its high half:
-// x = (s4, s0), y = (s5, s1), p = (s7, s3) and q = (s6, s2) make u = (d6, d1), m = (d7, d2) and v = (d8, d3).
-#define _scale_linear_mix() \
-	x = (e | (a << 16)); \
-	y = (f | (b << 16)); \
-	__asm__ __volatile__("" : "+r"(x), "+r"(y)); /* s2 and s6, read last, come after these. */ \
-	p = (h | (d << 16)); \
-	q = (g | (c << 16)); \
-	u = _scale_quarter(x, y); \
-	m = _scale_half(y, q); \
-	v = _scale_quarter(p, q)
-
-// For a destination at a multiple of 4 bytes. A word is written for the pixel in its high half, then the right pixel takes
-// the place of its low half: this saves a shift.
-#define _scale_linear_8(inSrc, outDest, inBefore, inMiddle) \
-	do { \
-		uint32_t a, b, c, d, e, f, g, h, m, p, q, u, v, x, y; \
-		inBefore; \
-		_scale_read(inSrc); \
-		_scale_linear_mix(); \
-		inMiddle; \
-		__word_at(outDest, 0) = u; \
-		(outDest)[0] = a; \
-		__word_at(outDest, 1) = v; \
-		(outDest)[2] = (m >> 16); \
-		(outDest)[4] = d; \
-		(outDest)[5] = e; \
-		(outDest)[6] = u; \
-		(outDest)[7] = m; \
-		(outDest)[8] = v; \
-		(outDest)[9] = h; \
-	} while(0)
-
-// For any destination.
-#define _scale_linear_8_anywhere(inSrc, outDest) \
-	do { \
-		uint32_t a, b, c, d, e, f, g, h, m, p, q, u, v, x, y; \
-		_scale_read(inSrc); \
-		_scale_linear_mix(); \
-		(outDest)[0] = a; \
-		(outDest)[1] = (u >> 16); \
-		(outDest)[2] = (m >> 16); \
-		(outDest)[3] = (v >> 16); \
-		(outDest)[4] = d; \
-		(outDest)[5] = e; \
-		(outDest)[6] = u; \
-		(outDest)[7] = m; \
-		(outDest)[8] = v; \
-		(outDest)[9] = h; \
-	} while(0)
-
-// A function that makes inLines lines that follow each other in the image, 64 pixels at a time. inAfter is the distance, in
-// bytes, from the last of them to the line of the image that will be read next, or 0 if there is none.
-//
-// The lines of the cache that a block fills are reserved rather than read from memory, each one before its first pixel is
-// written: all of those that are entirely in the line, which are 20 if the line starts with one, else 19. The image is
-// asked for one block in advance, the start of the next line with the last block of a line, and never further than the last
-// pixel to read. The memory does one thing at a time: these requests are as far from each other as a block allows, and those
-// for the image come right after one for the destination, which is the one that makes the processor wait.
-#define _SCALE_LINES(inName, inEight) \
-	static void inName(fastmem_half_t* outDest, int32_t inDestPitch, const fastmem_half_t* inSrc, int32_t inSrcPitch, uint32_t inLines, int32_t inAfter) { \
-		int32_t tempNext = (inSrcPitch - ((SCALE_256_SRC - _SCALE_BLOCK_SRC) * 2)); /* From the last block of a line to the next line. */ \
-		do { \
-			const fastmem_half_t* tempEnd  = (inSrc + SCALE_256_SRC); \
-			uint8_t*              tempLine = (uint8_t*)(((uintptr_t)outDest + (DCACHE_LINE_SIZE - 1)) & ~(uintptr_t)(DCACHE_LINE_SIZE - 1)); \
-			/* Where tempLine is for the last block, if the fifth line of that block is not entirely in the line. */ \
-			uint8_t*              tempLast = (tempLine == (uint8_t*)outDest ? NULL : (tempLine + (_SCALE_LINE_SIZE - (_SCALE_BLOCK_DEST * 2)))); \
-			if(--inLines == 0) /* With nothing to read after it, the last block asks for itself. */ \
-				tempNext = (inAfter == 0 ? 0 : (inAfter - ((SCALE_256_SRC - _SCALE_BLOCK_SRC) * 2))); \
-			do { \
-				const uint8_t* tempAhead = ((const uint8_t*)inSrc + ((inSrc + _SCALE_BLOCK_SRC) == tempEnd ? tempNext : (_SCALE_BLOCK_SRC * 2))); \
-				inEight(inSrc, outDest, _scale_prepare(tempLine, 0); _scale_fetch(tempAhead, 31), (void)0); \
-				inEight(inSrc + 8, outDest + 10, (void)0, _scale_prepare(tempLine, 32); _scale_fetch(tempAhead, 63)); \
-				inEight(inSrc + 16, outDest + 20, (void)0, _scale_fetch(tempAhead, 0)); \
-				inEight(inSrc + 24, outDest + 30, (void)0, _scale_prepare(tempLine, 64)); \
-				inEight(inSrc + 32, outDest + 40, (void)0, _scale_prepare(tempLine, 96); _scale_fetch(tempAhead, 95)); \
-				inEight(inSrc + 40, outDest + 50, (void)0, (void)0); \
-				inEight(inSrc + 48, outDest + 60, (void)0, if(tempLine != tempLast) _scale_prepare(tempLine, 128); _scale_fetch(tempAhead, 127)); \
-				inEight(inSrc + 56, outDest + 70, (void)0, (void)0); \
-				inSrc    += _SCALE_BLOCK_SRC; \
-				outDest  += _SCALE_BLOCK_DEST; \
-				tempLine += (_SCALE_BLOCK_DEST * 2); \
-			} while(inSrc != tempEnd); \
-			inSrc   = (const fastmem_half_t*)((const uint8_t*)inSrc + (inSrcPitch - (SCALE_256_SRC * 2))); \
-			outDest = (fastmem_half_t*)((uint8_t*)outDest + (inDestPitch - _SCALE_LINE_SIZE)); \
-		} while(inLines != 0); \
-	}
-
-_SCALE_LINES(_scale_nearest_lines, _scale_nearest_8)
-_SCALE_LINES(_scale_linear_lines_aligned, _scale_linear_8)
-
-static void _scale_linear_lines(fastmem_half_t* outDest, int32_t inDestPitch, const fastmem_half_t* inSrc, int32_t inSrcPitch, uint32_t inLines, int32_t inAfter) {
-	if((((uintptr_t)outDest | (uintptr_t)inDestPitch) & 3) == 0) {
-		_scale_linear_lines_aligned(outDest, inDestPitch, inSrc, inSrcPitch, inLines, inAfter);
-		return;
-	}
-	// Seldom: lines that start in the middle of a word are written one pixel at a time, after the cache has read them.
-	for(; inLines != 0; inLines--) {
-		uint32_t i;
-		for(i = 0; i < (SCALE_256_SRC / 8); i++)
-			_scale_linear_8_anywhere(inSrc + (8 * i), outDest + (10 * i));
-		inSrc   = (const fastmem_half_t*)((const uint8_t*)inSrc + inSrcPitch);
-		outDest = (fastmem_half_t*)((uint8_t*)outDest + inDestPitch);
-	}
-}
-
-// 4 words of the average of two lines.
-#define _scale_average_4(inIndex) \
-	a = __word_at(inA, inIndex); \
-	b = __word_at(inB, inIndex); \
-	c = __word_at(inA, (inIndex) + 1); \
-	d = __word_at(inB, (inIndex) + 1); \
-	e = __word_at(inA, (inIndex) + 2); \
-	f = __word_at(inB, (inIndex) + 2); \
-	g = __word_at(inA, (inIndex) + 3); \
-	h = __word_at(inB, (inIndex) + 3); \
-	_display_loaded(a, b, c, d); \
-	_display_loaded(e, f, g, h); \
-	__word_at(outLine, inIndex)       = _scale_half(a, b); \
-	__word_at(outLine, (inIndex) + 1) = _scale_half(c, d); \
-	__word_at(outLine, (inIndex) + 2) = _scale_half(e, f); \
-	__word_at(outLine, (inIndex) + 3) = _scale_half(g, h)
-
-// outLine becomes the average of two lines of the destination, rounded up. Both were just made: they are in the cache.
-static void _scale_average(fastmem_half_t* outLine, const fastmem_half_t* inA, const fastmem_half_t* inB) {
-	uint32_t i, a, b, c, d, e, f, g, h;
-	if((((uintptr_t)outLine | (uintptr_t)inA | (uintptr_t)inB) & 3) != 0) {
-		for(i = 0; i < SCALE_256_DEST; i += 2) {
-			a = inA[i];
-			b = inB[i];
-			c = inA[i + 1];
-			d = inB[i + 1];
-			_display_loaded(a, b, c, d);
-			outLine[i]     = _scale_half(a, b);
-			outLine[i + 1] = _scale_half(c, d);
-		}
-		return;
-	}
-	bool tempWhole = (((uintptr_t)outLine & (DCACHE_LINE_SIZE - 1)) == 0);
-	for(i = 0; i < (SCALE_256_DEST / 2); i += 8) {
-		if(tempWhole)
-			__dcache_line_prepare(&__word_at(outLine, i));
-		_scale_average_4(i);
-		_scale_average_4(i + 4);
-	}
-}
-
-// Makes inDestLines lines of 320 pixels with inSrcLines lines of 256 pixels: the ones of inDisplay if it is not NULL, which may
-// have any format, or else the ones of inSrc, whose format is RGB565.
-static void _scale_256(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLines, display* inDisplay, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcLines, bool inLinear) {
-	if((inDestLines == 0) || (inSrcLines == 0) || (inDestLines > 0xFFFF) || (inSrcLines > 0xFFFF))
-		return;
-	uint16_t  tempSpace[SCALE_256_SRC + _DISPLAY_BLOCK];
-	uint16_t* tempLine = (uint16_t*)(((uintptr_t)tempSpace + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
-
-	// Line of the image that each line of the destination shows, as _display_axis_set() chooses it.
-	uint32_t tempStep = 0x10000, tempPos = 0;
-	if(inDestLines != inSrcLines) {
-		tempStep = ((inSrcLines << 16) / inDestLines);
-		tempPos  = (tempStep >> 1);
-	}
-
-	uint8_t* tempDest  = (uint8_t*)outDest;
-	uint8_t* tempEnd   = (tempDest + ((int32_t)inDestLines * inDestPitch));
-	bool     tempBlend = false; // Is the line before tempDest still to be made, with the lines around it?
-	while(tempDest != tempEnd) {
-		// Lines of the destination that show lines that follow each other in the image.
-		uint32_t tempFirst = (tempPos >> 16);
-		uint32_t tempCount = 0;
-		do {
-			tempCount++;
-			tempPos += tempStep;
-		} while((inDisplay == NULL) && ((tempDest + ((int32_t)tempCount * inDestPitch)) != tempEnd) && ((tempPos >> 16) == (tempFirst + tempCount)));
-		const uint8_t* tempSrc = ((const uint8_t*)inSrc + ((int32_t)tempFirst * inSrcPitch));
-		// The line of the image that will be read after these ones, for them to ask the cache for it: the one that the next
-		// line of the destination shows, or the one after it if that is the last of these lines again.
-		int32_t tempAfter = 0;
-		if((tempDest + ((int32_t)tempCount * inDestPitch)) != tempEnd) {
-			uint32_t tempLast = (tempFirst + tempCount - 1);
-			uint32_t tempNext = (tempPos >> 16);
-			if(tempNext == tempLast)
-				tempNext++;
-			if(tempNext < inSrcLines)
-				tempAfter = ((int32_t)(tempNext - tempLast) * inSrcPitch);
-		}
-		if(inDisplay != NULL) { // A single line.
+// The first inCount pixels of line inY of an image, as RGB565 ones.
+static void _display_line_convert(uint16_t* outLine, display* inDisplay, uint32_t inY, uint32_t inCount) {
 #ifdef _DISPLAY_MXU
-			if(!inLinear && (_display_mxu.convert == _mxu_convert_clut8) && (((uintptr_t)tempDest & (DCACHE_LINE_SIZE - 1)) == 0)) {
-				_display_mxu_widen((uint16_t*)tempDest, tempSrc, (tempSrc + tempAfter), _display_mxu.colors);
-				tempCount = 0;
-				tempDest += inDestPitch;
-			} else
+	if(_display_mxu.convert != NULL) {
+		uint32_t       tempPitch = ((inDisplay->stride * _display_format_size[inDisplay->flags & 0xF]) >> 3);
+		const uint8_t* tempSrc   = &((const uint8_t*)inDisplay->buffer)[inY * tempPitch];
+		if((((uintptr_t)tempSrc & _display_mxu.align) | ((uintptr_t)outLine & (DCACHE_LINE_SIZE - 1)) | (inCount % _DISPLAY_BLOCK)) == 0) {
+			_display_mxu.convert(outLine, tempSrc, (inCount / _DISPLAY_BLOCK), ((inY + 1) < inDisplay->height ? (int32_t)tempPitch : 0), _display_mxu.colors);
+			return;
+		}
+	}
 #endif
-			{
-				// It is first converted.
-				_display_line_read(tempLine, inDisplay, tempFirst, 0, 0x10000, SCALE_256_SRC);
-				tempSrc   = (const uint8_t*)tempLine;
-				tempAfter = 0;
-			}
-		}
-		if(tempBlend) {
-			// The first one, then the line that was left: the average of the lines around it, while they are in the cache.
-			_scale_linear_lines((fastmem_half_t*)tempDest, inDestPitch, (const fastmem_half_t*)tempSrc, inSrcPitch, 1, (tempCount > 1 ? inSrcPitch : tempAfter));
-			_scale_average((fastmem_half_t*)(tempDest - inDestPitch), (const fastmem_half_t*)(tempDest - (2 * inDestPitch)), (const fastmem_half_t*)tempDest);
-			tempBlend = false;
-			tempDest += inDestPitch;
-			tempSrc  += inSrcPitch;
-			tempCount--;
-		}
-		if(tempCount != 0) {
-			if(inLinear)
-				_scale_linear_lines((fastmem_half_t*)tempDest, inDestPitch, (const fastmem_half_t*)tempSrc, inSrcPitch, tempCount, tempAfter);
-			else
-				_scale_nearest_lines((fastmem_half_t*)tempDest, inDestPitch, (const fastmem_half_t*)tempSrc, inSrcPitch, tempCount, tempAfter);
-			tempDest += ((int32_t)tempCount * inDestPitch);
-		}
+	_display_line_read(outLine, inDisplay, inY, 0, 0x10000, inCount);
+}
 
-		// Then the last of these lines of the image, as many times as it is shown again.
-		while((tempDest != tempEnd) && ((tempPos >> 16) == ((tempPos - tempStep) >> 16))) {
-			tempPos += tempStep;
-			// Smoothed: the last time, it is mixed with the next line of the image, once that one is made.
-			if(inLinear && ((tempDest + inDestPitch) != tempEnd) && ((tempPos >> 16) == (((tempPos - tempStep) >> 16) + 1))) {
-				tempBlend = true;
-				tempDest += inDestPitch;
-				break;
-			}
-			memcpy(tempDest, (tempDest - inDestPitch), _SCALE_LINE_SIZE);
-			tempDest += inDestPitch;
+// Gives the next line of an image to scale_lines(), once its pixels are RGB565 ones: it is line inY of inDisplay.
+static void _display_scale_line(scale_image* ioScale, display* inDisplay, uint32_t inY) {
+	uint16_t* tempPlace = scale_place(ioScale);
+	if(tempPlace == NULL) {
+		if(!ioScale->linear) {
+			scale_lines(ioScale, NULL, 0, 1); // It is not shown.
+			return;
+		}
+	} else if(ioScale->srcWidth == ioScale->destWidth) {
+		_display_line_convert(tempPlace, inDisplay, inY, ioScale->destWidth);
+		scale_lines(ioScale, NULL, 0, 1);
+		return;
+#ifdef _DISPLAY_MXU
+	} else if(!ioScale->linear && (_display_mxu.convert == _mxu_convert_clut8) && (((uintptr_t)tempPlace & (DCACHE_LINE_SIZE - 1)) == 0)) {
+		const uint8_t* tempSrc  = &((const uint8_t*)inDisplay->buffer)[inY * inDisplay->stride];
+		const uint8_t* tempNext = ((inY + 1) < inDisplay->height ? (tempSrc + inDisplay->stride) : tempSrc);
+		_display_mxu_widen(tempPlace, tempSrc, tempNext, _display_mxu.colors);
+		scale_lines(ioScale, NULL, 0, 1);
+		return;
+#endif
+	}
+	uint16_t  tempSpace[_DISPLAY_SCALE_MAX + _DISPLAY_BLOCK];
+	uint16_t* tempLine = (uint16_t*)(((uintptr_t)tempSpace + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
+	_display_line_convert(tempLine, inDisplay, inY, ioScale->srcWidth);
+	scale_lines(ioScale, tempLine, 0, 1);
+}
+
+
+
+// Starts the image whose lines display_lines() is given.
+static void _display_lines_start(display* inDisplay) {
+	uint32_t tempFlags = inDisplay->flags;
+	_display_lines.owner = inDisplay;
+#ifdef _DISPLAY_MXU
+	_display_mxu_start(inDisplay, _display_lines.colors);
+#endif
+	if(inDisplay->buffer != NULL)
+		return; // display_flip() will show it.
+
+	uint16_t*       tempScreen = (uint16_t*)_lcd_get_frame();
+	_display_area_t tempArea;
+	_display_area_set(&tempArea, inDisplay->width, inDisplay->height, tempFlags);
+	_display_black_draw(tempScreen, &tempArea, true);
+	bool     tempLinear = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_FILTER_LINEAR));
+	uint32_t tempWidth  = inDisplay->width;
+	_display_lines.step = 0;
+	if(!tempLinear && (tempWidth != tempArea.width) && !_display_scaled(tempWidth, inDisplay->height, tempFlags, &tempArea)) {
+		// scale_lines() then only repeats lines that are already as wide as the area.
+		_display_axis_t tempAxis;
+		_display_axis_set(&tempAxis, tempWidth, tempArea.width, tempFlags, false);
+		_display_lines.pos  = tempAxis.pos;
+		_display_lines.step = tempAxis.step;
+		tempWidth = tempArea.width;
+	}
+	(void)scale_begin(&_display_lines.scale, _display_area_start(tempScreen, &tempArea), (SCREEN_WIDTH * 2), tempArea.width, tempArea.height, tempWidth, inDisplay->height, tempLinear);
+}
+
+void display_lines(display* inDisplay, uint32_t inLine, uint32_t inCount, const void* inPixels) {
+	if((inDisplay == NULL) || (inPixels == NULL) || ((inDisplay->flags & DISPLAY_LINES) == 0))
+		return;
+	if((inLine >= inDisplay->height) || (inCount > (inDisplay->height - inLine)))
+		return;
+	if((_display_lines.owner != inDisplay) || (inLine == 0))
+		_display_lines_start(inDisplay);
+
+	scale_image* tempScale  = &_display_lines.scale;
+	uint32_t     tempFormat = (inDisplay->flags & 0xF);
+	if(inDisplay->buffer == NULL) {
+		if(tempScale->line != inLine)
+			scale_seek(tempScale, inLine);
+		if((tempFormat == DISPLAY_FORMAT_RGB565) && (_display_lines.step == 0)) {
+			scale_lines(tempScale, (const uint16_t*)inPixels, (inDisplay->stride * 2), inCount);
+			return;
+		}
+	}
+
+	// An image which only has these lines.
+	display  tempImage;
+	uint32_t i;
+	tempImage.width   = inDisplay->width;
+	tempImage.height  = inCount;
+	tempImage.stride  = inDisplay->stride;
+	tempImage.flags   = tempFormat;
+	tempImage.buffer  = (void*)inPixels;
+	tempImage.palette = inDisplay->palette;
+	for(i = 0; i < inCount; i++) {
+		if(inDisplay->buffer != NULL) {
+			_display_line_convert(&((uint16_t*)inDisplay->buffer)[(inLine + i) * inDisplay->width], &tempImage, i, inDisplay->width);
+		} else if(_display_lines.step != 0) {
+			uint16_t* tempPlace = scale_place(tempScale);
+			if(tempPlace != NULL)
+				_display_line_read(tempPlace, &tempImage, i, _display_lines.pos, _display_lines.step, tempScale->destWidth);
+			scale_lines(tempScale, NULL, 0, 1);
+		} else {
+			_display_scale_line(tempScale, &tempImage, i);
 		}
 	}
 }
 
-void scale_256_nearest(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLines, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcLines) {
-	_scale_256(outDest, inDestPitch, inDestLines, NULL, inSrc, inSrcPitch, inSrcLines, false);
-}
-
-void scale_256_linear(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLines, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcLines) {
-	_scale_256(outDest, inDestPitch, inDestLines, NULL, inSrc, inSrcPitch, inSrcLines, true);
+void display_palette_update(display* inDisplay) {
+#ifdef _DISPLAY_MXU
+	// The other functions read the palette each time.
+	if((inDisplay != NULL) && (_display_lines.owner == inDisplay) && (_display_mxu.convert == _mxu_convert_clut8) && (inDisplay->palette != NULL))
+		_mxu_convert_colors((uint32_t*)_display_mxu.colors, (const uint16_t*)inDisplay->palette);
+#else
+	(void)inDisplay;
+#endif
 }
 
 
@@ -1363,8 +1281,8 @@ void* display_flip(display* inDisplay) {
 		return NULL;
 
 	if(tempFlags & DISPLAY_DIRECT) {
-		if(_display_bands_some)
-			_display_bands_of(inDisplay->buffer)->lines = 0; // The application has drawn there.
+		if(_display_black_some)
+			_display_black_of(inDisplay->buffer)->area = 0; // The application has drawn there.
 		__dcache_writeback_all();
 		_lcd_set_frame();
 		inDisplay->buffer = _lcd_get_frame();
@@ -1372,34 +1290,49 @@ void* display_flip(display* inDisplay) {
 	}
 
 	uint16_t* tempScreen = (uint16_t*)_lcd_get_frame();
-	// Black bands that this memory of the screen already has: they are forgotten, unless this image leaves them there.
-	_display_bands_t* tempBands = NULL;
-	uint32_t          tempBlack = 0;
-	if(_display_bands_some || (tempFlags & DISPLAY_KEEP_HEIGHT)) {
-		tempBands = _display_bands_of(tempScreen);
-		tempBlack = tempBands->lines;
-		tempBands->lines = 0;
+	display   tempImage;
+	_display_lines.owner = NULL; // The next line will be the one of a new image, whatever is shown now.
+	if(tempFlags & DISPLAY_LINES) {
+		if(inDisplay->buffer == NULL) {
+			__dcache_writeback_all();
+			_lcd_set_frame();
+			return tempScreen;
+		}
+		// The image that display_lines() has made.
+		tempFormat        = DISPLAY_FORMAT_RGB565;
+		tempFlags         = ((tempFlags & ~(uint32_t)0xF) | DISPLAY_FORMAT_RGB565);
+		tempImage         = *inDisplay;
+		tempImage.stride  = inDisplay->width;
+		tempImage.flags   = tempFlags;
+		tempImage.palette = NULL;
+		inDisplay         = &tempImage;
 	}
 
+	_display_area_t tempArea;
+	_display_area_set(&tempArea, inDisplay->width, inDisplay->height, tempFlags);
+	_display_black_draw(tempScreen, &tempArea, _display_black_once(tempFlags));
+	uint16_t* tempDest   = _display_area_start(tempScreen, &tempArea);
+	bool      tempFull   = ((tempArea.width == SCREEN_WIDTH) && (tempArea.height == SCREEN_HEIGHT));
 	bool      tempSimple = ((tempFormat == DISPLAY_FORMAT_RGB565) && ((tempFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) == 0));
 	bool      tempLinear = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_FILTER_LINEAR));
 #ifdef _DISPLAY_MXU
-	uint32_t  tempColors[256 + (DCACHE_LINE_SIZE / 4)];
+	uint32_t  tempColors[_DISPLAY_COLORS_SIZE / 4];
 	_display_mxu_start(inDisplay, tempColors);
 #endif
-	if(tempSimple && (inDisplay->width == SCREEN_WIDTH) && (inDisplay->height == SCREEN_HEIGHT) && (inDisplay->stride == SCREEN_WIDTH)) {
+	if(tempSimple && tempFull && (inDisplay->width == SCREEN_WIDTH) && (inDisplay->height == SCREEN_HEIGHT) && (inDisplay->stride == SCREEN_WIDTH)) {
 		memcpy(tempScreen, inDisplay->buffer, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
-	} else if(tempSimple && tempLinear && ((tempFlags & DISPLAY_KEEP_HEIGHT) == 0) && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
+	} else if(tempSimple && tempFull && tempLinear && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
 		_display_half_rgb565(tempScreen, inDisplay);
-	} else if(_display_wide(inDisplay->width, inDisplay->height, tempFlags)) {
-		uint32_t tempLines = SCREEN_HEIGHT, tempTop = 0;
-		if(tempFlags & DISPLAY_KEEP_HEIGHT) {
-			tempLines = inDisplay->height;
-			tempTop   = ((SCREEN_HEIGHT - tempLines) >> 1);
-			tempBands->lines = _display_bands_draw(tempScreen, tempTop, (tempTop + tempLines), tempBlack);
-			_display_bands_some = true;
+	} else if(_display_scaled(inDisplay->width, inDisplay->height, tempFlags, &tempArea)) {
+		scale_image tempScale;
+		(void)scale_begin(&tempScale, tempDest, (SCREEN_WIDTH * 2), tempArea.width, tempArea.height, inDisplay->width, inDisplay->height, tempLinear);
+		if(tempFormat == DISPLAY_FORMAT_RGB565) {
+			scale_lines(&tempScale, (const uint16_t*)inDisplay->buffer, (inDisplay->stride * 2), inDisplay->height);
+		} else {
+			uint32_t i;
+			for(i = 0; i < inDisplay->height; i++)
+				_display_scale_line(&tempScale, inDisplay, i);
 		}
-		_scale_256(&tempScreen[tempTop * SCREEN_WIDTH], (SCREEN_WIDTH * 2), tempLines, (tempFormat == DISPLAY_FORMAT_RGB565 ? NULL : inDisplay), (const uint16_t*)inDisplay->buffer, ((inDisplay->stride * _display_format_size[tempFormat]) >> 3), inDisplay->height, tempLinear);
 	} else {
 		bool     tempRotate = ((tempFlags & DISPLAY_ROTATE) != 0);
 		bool     tempHFlip  = ((tempFlags & DISPLAY_HFLIP) != 0);
@@ -1419,19 +1352,13 @@ void* display_flip(display* inDisplay) {
 		}
 
 		_display_axis_t tempAxisX, tempAxisY; // Width and height of the image.
-		_display_axis_t *tempScreenX = &tempAxisX, *tempScreenY = &tempAxisY;
-		// With DISPLAY_KEEP_HEIGHT, the height of the image is not stretched.
-		bool     tempKeep   = ((tempFlags & DISPLAY_STRETCH) && (tempFlags & DISPLAY_KEEP_HEIGHT));
-		uint32_t tempFlagsY = (tempKeep ? (tempFlags & ~DISPLAY_STRETCH) : tempFlags);
 		if(tempRotate) {
 			// The top of the image goes to the right of the screen, and its left to the top.
-			_display_axis_set(&tempAxisX, inDisplay->width, SCREEN_HEIGHT, tempFlags, tempVFlip);
-			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_WIDTH, tempFlagsY, !tempHFlip);
-			tempScreenX = &tempAxisY;
-			tempScreenY = &tempAxisX;
+			_display_axis_set(&tempAxisX, inDisplay->width, tempArea.height, tempFlags, tempVFlip);
+			_display_axis_set(&tempAxisY, inDisplay->height, tempArea.width, tempFlags, !tempHFlip);
 		} else {
-			_display_axis_set(&tempAxisX, inDisplay->width, SCREEN_WIDTH, tempFlags, tempHFlip);
-			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_HEIGHT, tempFlagsY, tempVFlip);
+			_display_axis_set(&tempAxisX, inDisplay->width, tempArea.width, tempFlags, tempHFlip);
+			_display_axis_set(&tempAxisY, inDisplay->height, tempArea.height, tempFlags, tempVFlip);
 		}
 #ifdef _DISPLAY_MXU
 		if(tempWork != NULL)
@@ -1440,27 +1367,7 @@ void* display_flip(display* inDisplay) {
 			_display_mxu.next = ((int32_t)tempAxisY.step >> 16);
 #endif
 
-		// Around an image smaller than the screen, everything is black. With DISPLAY_KEEP_HEIGHT, the bands above and below an
-		// image that is not rotated are only drawn if they are not there yet.
-		uint32_t tempTop    = tempScreenY->offset;
-		uint32_t tempBottom = (tempTop + tempScreenY->count);
-		uint32_t tempLeft   = tempScreenX->offset;
-		uint32_t tempRight  = (tempLeft + tempScreenX->count);
-		tempKeep  = (tempKeep && !tempRotate);
-		tempBlack = _display_bands_draw(tempScreen, tempTop, tempBottom, (tempKeep ? tempBlack : 0));
-		if(tempKeep) {
-			tempBands->lines = tempBlack;
-			_display_bands_some = true;
-		}
-		if(tempScreenX->count != SCREEN_WIDTH) {
-			for(j = tempTop; j < tempBottom; j++) {
-				memset(&tempScreen[j * SCREEN_WIDTH], 0x00, (tempLeft * 2));
-				memset(&tempScreen[(j * SCREEN_WIDTH) + tempRight], 0x00, ((SCREEN_WIDTH - tempRight) * 2));
-			}
-		}
-
-		uint16_t* tempDest = &tempScreen[(tempTop * SCREEN_WIDTH) + tempLeft];
-		uint32_t  tempPos  = tempAxisY.pos;
+		uint32_t tempPos = tempAxisY.pos;
 		if(!tempRotate) {
 			// Most lines can be made at once, without looking for the way to do it each time: whole lines of the cache, that are not
 			// filtered.

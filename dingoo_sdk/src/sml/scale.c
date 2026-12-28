@@ -1,0 +1,676 @@
+#include <stddef.h>
+#include <string.h>
+#include <dingoo/cache.h>
+#include <dingoo/fastmem.h>
+#include <sml/scale.h>
+
+// See scale.h for what each pixel is. display_flip() and display_lines() use these functions too.
+//
+// The pixels of a line are made by groups, each from a few pixels of the image that no other group needs. Two groups are
+// computed together, one in each half of a word: this is how two RGB565 pixels are filtered at once. The first pixel of a word
+// is its low half, as on both consoles.
+
+// Colors of two pixels, one in each half of a word.
+#define _SCALE_HALF_MASK    0xF7DEF7DE // What a shift by 1 bit has to keep of each of red, green and blue,
+#define _SCALE_QUARTER_MASK 0x39E739E7 // and what a shift by 2 bits leaves of them.
+// Average of two colors, rounded up.
+#define _scale_half(inA, inB)    (((inA) | (inB)) - ((((inA) ^ (inB)) & _SCALE_HALF_MASK) >> 1))
+// A quarter of a color, rounded down, and what is left when it is taken away: three quarters, rounded up. A quarter of one
+// color and what another one is left with always fit together.
+#define _scale_quarter(inA)      (((inA) >> 2) & _SCALE_QUARTER_MASK)
+
+// Tells GCC that these values are read before anything is done with one of them: a value read from memory can only be used 4
+// cycles later.
+#define _scale_loaded(inA, inB, inC, inD) __asm__ __volatile__("" : "+r"(inA), "+r"(inB), "+r"(inC), "+r"(inD))
+
+// Same as __dcache_line_prepare() and __dcache_line_fetch() for a line at a constant distance from a pointer: no register
+// has to hold its address.
+#if defined(MPU_JZ4740) && !defined(NO_PREF30)
+	#define _scale_prepare(inPtr, inOffset) __asm__ __volatile__("pref 30, %0" : : "m"(((const uint8_t*)(inPtr))[inOffset]) : "memory")
+#else
+	#define _scale_prepare(inPtr, inOffset) ((void)(inPtr))
+#endif
+#if defined(MPU_JZ4740) && !defined(NO_PREF4)
+	#define _scale_fetch(inPtr, inOffset) __asm__ __volatile__("pref 4, %0" : : "m"(((const uint8_t*)(inPtr))[inOffset]))
+#else
+	#define _scale_fetch(inPtr, inOffset) ((void)(inPtr))
+#endif
+
+// A function that makes inLines lines that follow each other in the image, inSrcBlock pixels at a time. inAfter is the distance,
+// in bytes, from the last of them to the line of the image that will be read next, or 0 if there is none. The image and the
+// destination are at multiples of 4 bytes, and so are the distances from a line to the next one.
+//
+// The lines of the cache that a block fills are reserved rather than read from memory, each one before its first pixel is
+// written: all of those that are entirely in the line of the destination, which are one less when it does not start with one.
+// The image is asked for one block in advance, the start of the next line with the last block of a line, and never further than
+// the last pixel to read. The memory does one thing at a time: these requests are as far from each other as a block allows, and
+// those for the image come right after one for the destination, which is the one that makes the processor wait.
+#define _SCALE_LINES(inName, inSrcBlock, inDestBlock, inStart, inSteps) \
+	static void inName(fastmem_half_t* outDest, int32_t inDestPitch, const fastmem_half_t* inSrc, int32_t inSrcPitch, uint32_t inWidth, uint32_t inLines, int32_t inAfter) { \
+		int32_t tempSize = ((inWidth / (inSrcBlock)) * ((inDestBlock) * 2)); /* Bytes of a line of the destination. */ \
+		int32_t tempLeft = ((inWidth - (inSrcBlock)) * 2);                   /* From the first block of a line to the last one. */ \
+		int32_t tempNext = (inSrcPitch - tempLeft);                          /* From the last block of a line to the next line. */ \
+		do { \
+			const fastmem_half_t* tempEnd  = (inSrc + inWidth); \
+			uint8_t*              tempLine = (uint8_t*)(((uintptr_t)outDest + (DCACHE_LINE_SIZE - 1)) & ~(uintptr_t)(DCACHE_LINE_SIZE - 1)); \
+			/* Where tempLine is for the last block, if the last line of that block is not entirely in the destination. */ \
+			uint8_t*              tempLast = (tempLine == (uint8_t*)outDest ? NULL : (tempLine + (tempSize - ((inDestBlock) * 2)))); \
+			inStart; \
+			if(--inLines == 0) /* With nothing to read after it, the last block asks for itself. */ \
+				tempNext = (inAfter == 0 ? 0 : (inAfter - tempLeft)); \
+			do { \
+				const uint8_t* tempAhead = ((const uint8_t*)inSrc + ((inSrc + (inSrcBlock)) == tempEnd ? tempNext : ((inSrcBlock) * 2))); \
+				inSteps; \
+				inSrc    += (inSrcBlock); \
+				outDest  += (inDestBlock); \
+				tempLine += ((inDestBlock) * 2); \
+			} while(inSrc != tempEnd); \
+			inSrc   = (const fastmem_half_t*)((const uint8_t*)inSrc + (inSrcPitch - (int32_t)(inWidth * 2))); \
+			outDest = (fastmem_half_t*)((uint8_t*)outDest + (inDestPitch - tempSize)); \
+		} while(inLines != 0); \
+	}
+
+// Requests to the cache, for the steps below. The last one of a block may be for a line which goes on after the destination.
+#define _prepare(inOffset)      _scale_prepare(tempLine, inOffset)
+#define _prepare_last(inOffset) if(tempLine != tempLast) _scale_prepare(tempLine, inOffset)
+#define _fetch(inOffset)        _scale_fetch(tempAhead, inOffset)
+
+
+
+// 2 pixels make 4: s0, 1/2 of s0 and s1, s1, 1/2 of s1 and s2. The next pixel is needed: w is the word which was read last, and the
+// last pixel of a line is its own next one.
+#define _scale_double_2(inIndex, inNext, inWord, inFollow, inRequest) \
+	do { \
+		uint32_t h, n, m; \
+		inFollow = (inNext); \
+		inRequest; \
+		h = (inWord >> 16); \
+		n = (h | (inFollow << 16)); \
+		m = _scale_half(inWord, n); \
+		__word_at(outDest, ((inIndex) * 2) + 1) = m; \
+		outDest[(inIndex) * 4]       = inWord; \
+		outDest[((inIndex) * 4) + 1] = m; \
+		outDest[((inIndex) * 4) + 2] = h; \
+	} while(0)
+#define _scale_double_4(inIndex, inBefore, inMiddle) \
+	_scale_double_2((inIndex) * 2, __word_at(inSrc, ((inIndex) * 2) + 1), tempWord, tempOther, inBefore); \
+	_scale_double_2(((inIndex) * 2) + 1, __word_at(inSrc, ((inIndex) * 2) + 2), tempOther, tempWord, inMiddle)
+
+_SCALE_LINES(_scale_lines_1_2, 32, 64, uint32_t tempWord = __word_at(inSrc, 0); uint32_t tempOther,
+	_scale_double_4(0, _prepare(0), _fetch(0));
+	_scale_double_4(1, (void)0, (void)0);
+	_scale_double_4(2, _prepare(32), (void)0);
+	_scale_double_4(3, (void)0, (void)0);
+	_scale_double_4(4, _prepare(64), _fetch(32));
+	_scale_double_4(5, (void)0, (void)0);
+	_scale_double_4(6, _prepare_last(96), (void)0);
+	_scale_double_2(14, __word_at(inSrc, 15), tempWord, tempOther, (void)0);
+	_scale_double_2(15, ((inSrc + 32) == tempEnd ? (tempOther >> 16) : __word_at(inSrc, 16)), tempOther, tempWord, (void)0))
+
+
+
+// 4 pixels make 6: s0, 1/2 of s0 and s1, s1, then the same with s2 and s3.
+#define _scale_2_3_4(inSrc, outDest, inBefore, inMiddle) \
+	do { \
+		uint32_t a, b, c, d, m, x, y; \
+		inBefore; \
+		a = (inSrc)[0]; \
+		c = (inSrc)[2]; \
+		b = (inSrc)[1]; \
+		d = (inSrc)[3]; \
+		_scale_loaded(a, b, c, d); \
+		inMiddle; \
+		x = (a | (c << 16)); \
+		y = (b | (d << 16)); \
+		m = _scale_half(x, y); \
+		(outDest)[0] = a; \
+		(outDest)[1] = m; \
+		(outDest)[2] = b; \
+		(outDest)[3] = c; \
+		(outDest)[4] = (m >> 16); \
+		(outDest)[5] = d; \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_2_3, 32, 48, (void)0,
+	_scale_2_3_4(inSrc, outDest, _prepare(0), _fetch(0));
+	_scale_2_3_4(inSrc + 4, outDest + 6, (void)0, (void)0);
+	_scale_2_3_4(inSrc + 8, outDest + 12, _prepare(32), (void)0);
+	_scale_2_3_4(inSrc + 12, outDest + 18, (void)0, (void)0);
+	_scale_2_3_4(inSrc + 16, outDest + 24, (void)0, _fetch(32));
+	_scale_2_3_4(inSrc + 20, outDest + 30, _prepare_last(64), (void)0);
+	_scale_2_3_4(inSrc + 24, outDest + 36, (void)0, (void)0);
+	_scale_2_3_4(inSrc + 28, outDest + 42, (void)0, (void)0))
+
+
+
+// 6 pixels make 8: s0, 1/4 of s0 and 3/4 of s1, 3/4 of s1 and 1/4 of s2, s2, then the same with s3, s4 and s5.
+#define _scale_3_4_6(inSrc, outDest, inBefore, inMiddle) \
+	do { \
+		uint32_t a, b, c, d, e, f, u, v, x, y, z; \
+		inBefore; \
+		a = (inSrc)[0]; \
+		d = (inSrc)[3]; \
+		b = (inSrc)[1]; \
+		e = (inSrc)[4]; \
+		c = (inSrc)[2]; \
+		f = (inSrc)[5]; \
+		_scale_loaded(a, d, b, e); \
+		__asm__ __volatile__("" : "+r"(c), "+r"(f)); \
+		x = (a | (d << 16)); \
+		y = (b | (e << 16)); \
+		z = (c | (f << 16)); \
+		inMiddle; \
+		y -= _scale_quarter(y); \
+		u = (y + _scale_quarter(x)); \
+		v = (y + _scale_quarter(z)); \
+		(outDest)[0] = a; \
+		(outDest)[1] = u; \
+		(outDest)[2] = v; \
+		(outDest)[3] = c; \
+		__word_at(outDest, 2) = u; \
+		(outDest)[4] = d; \
+		(outDest)[6] = (v >> 16); \
+		(outDest)[7] = f; \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_3_4, 48, 64, (void)0,
+	_scale_3_4_6(inSrc, outDest, _prepare(0), _fetch(0));
+	_scale_3_4_6(inSrc + 6, outDest + 8, (void)0, (void)0);
+	_scale_3_4_6(inSrc + 12, outDest + 16, _prepare(32), _fetch(32));
+	_scale_3_4_6(inSrc + 18, outDest + 24, (void)0, (void)0);
+	_scale_3_4_6(inSrc + 24, outDest + 32, _prepare(64), _fetch(64));
+	_scale_3_4_6(inSrc + 30, outDest + 40, (void)0, (void)0);
+	_scale_3_4_6(inSrc + 36, outDest + 48, _prepare_last(96), (void)0);
+	_scale_3_4_6(inSrc + 42, outDest + 56, (void)0, (void)0))
+
+
+
+// 8 pixels make 10: s0, 1/4 of s0 and 3/4 of s1, 1/2 of s1 and s2, 3/4 of s2 and 1/4 of s3, s3, then the same with s4 to s7. The second
+// group is in the low half of each word and the first one in its high half: x = (s4, s0), y = (s5, s1), p = (s7, s3) and
+// q = (s6, s2) make u = (d6, d1), m = (d7, d2) and v = (d8, d3). A word is written for the pixel in its high half, then the right
+// pixel takes the place of its low half: this saves a shift.
+#define _scale_4_5_8(inSrc, outDest, inBefore, inMiddle) \
+	do { \
+		uint32_t a, b, c, d, e, f, g, h, m, p, q, u, v, x, y; \
+		inBefore; \
+		a = (inSrc)[0]; \
+		e = (inSrc)[4]; \
+		b = (inSrc)[1]; \
+		f = (inSrc)[5]; \
+		d = (inSrc)[3]; \
+		h = (inSrc)[7]; \
+		c = (inSrc)[2]; \
+		g = (inSrc)[6]; \
+		_scale_loaded(a, e, b, f); \
+		_scale_loaded(d, h, c, g); \
+		x = (e | (a << 16)); \
+		y = (f | (b << 16)); \
+		__asm__ __volatile__("" : "+r"(x), "+r"(y)); /* s2 and s6, read last, come after these. */ \
+		p = (h | (d << 16)); \
+		q = (g | (c << 16)); \
+		u = ((y - _scale_quarter(y)) + _scale_quarter(x)); \
+		m = _scale_half(y, q); \
+		v = ((q - _scale_quarter(q)) + _scale_quarter(p)); \
+		inMiddle; \
+		__word_at(outDest, 0) = u; \
+		(outDest)[0] = a; \
+		__word_at(outDest, 1) = v; \
+		(outDest)[2] = (m >> 16); \
+		(outDest)[4] = d; \
+		(outDest)[5] = e; \
+		(outDest)[6] = u; \
+		(outDest)[7] = m; \
+		(outDest)[8] = v; \
+		(outDest)[9] = h; \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_4_5, 64, 80, (void)0,
+	_scale_4_5_8(inSrc, outDest, _prepare(0); _fetch(31), (void)0);
+	_scale_4_5_8(inSrc + 8, outDest + 10, (void)0, _prepare(32); _fetch(63));
+	_scale_4_5_8(inSrc + 16, outDest + 20, (void)0, _fetch(0));
+	_scale_4_5_8(inSrc + 24, outDest + 30, (void)0, _prepare(64));
+	_scale_4_5_8(inSrc + 32, outDest + 40, (void)0, _prepare(96); _fetch(95));
+	_scale_4_5_8(inSrc + 40, outDest + 50, (void)0, (void)0);
+	_scale_4_5_8(inSrc + 48, outDest + 60, (void)0, _prepare_last(128); _fetch(127));
+	_scale_4_5_8(inSrc + 56, outDest + 70, (void)0, (void)0))
+
+// The same with the nearest pixels: s0, s1, s1, s2, s3.
+#define _scale_4_5_8_nearest(inSrc, outDest, inBefore, inMiddle) \
+	do { \
+		uint32_t a, b, c, d, e, f, g, h; \
+		inBefore; \
+		a = (inSrc)[0]; \
+		e = (inSrc)[4]; \
+		b = (inSrc)[1]; \
+		f = (inSrc)[5]; \
+		d = (inSrc)[3]; \
+		h = (inSrc)[7]; \
+		c = (inSrc)[2]; \
+		g = (inSrc)[6]; \
+		_scale_loaded(a, e, b, f); \
+		_scale_loaded(d, h, c, g); \
+		inMiddle; \
+		(outDest)[0] = a; \
+		(outDest)[1] = b; \
+		(outDest)[2] = b; \
+		(outDest)[3] = c; \
+		(outDest)[4] = d; \
+		(outDest)[5] = e; \
+		(outDest)[6] = f; \
+		(outDest)[7] = f; \
+		(outDest)[8] = g; \
+		(outDest)[9] = h; \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_4_5_nearest, 64, 80, (void)0,
+	_scale_4_5_8_nearest(inSrc, outDest, _prepare(0); _fetch(31), (void)0);
+	_scale_4_5_8_nearest(inSrc + 8, outDest + 10, (void)0, _prepare(32); _fetch(63));
+	_scale_4_5_8_nearest(inSrc + 16, outDest + 20, (void)0, _fetch(0));
+	_scale_4_5_8_nearest(inSrc + 24, outDest + 30, (void)0, _prepare(64));
+	_scale_4_5_8_nearest(inSrc + 32, outDest + 40, (void)0, _prepare(96); _fetch(95));
+	_scale_4_5_8_nearest(inSrc + 40, outDest + 50, (void)0, (void)0);
+	_scale_4_5_8_nearest(inSrc + 48, outDest + 60, (void)0, _prepare_last(128); _fetch(127));
+	_scale_4_5_8_nearest(inSrc + 56, outDest + 70, (void)0, (void)0))
+
+
+
+// 12 pixels make 10: 3/4 of s0 and 1/4 of s1, 3/4 of s1 and 1/4 of s2, 1/2 of s2 and s3, 1/4 of s3 and 3/4 of s4, 1/4 of s4 and 3/4 of s5, then
+// the same with s6 to s11.
+#define _scale_6_5_12(inSrc, outDest, inBefore, inMiddle) \
+	do { \
+		uint32_t a, b, c, d, e, f, g, h, i, j, k, l, m; \
+		inBefore; \
+		a = (inSrc)[0]; \
+		g = (inSrc)[6]; \
+		b = (inSrc)[1]; \
+		h = (inSrc)[7]; \
+		c = (inSrc)[2]; \
+		i = (inSrc)[8]; \
+		_scale_loaded(a, g, b, h); \
+		a |= (g << 16); \
+		b |= (h << 16); \
+		c |= (i << 16); \
+		g = _scale_quarter(a); \
+		h = _scale_quarter(b); \
+		i = _scale_quarter(c); \
+		a = ((a - g) + h); \
+		b = ((b - h) + i); \
+		inMiddle; \
+		(outDest)[0] = a; \
+		(outDest)[1] = b; \
+		__word_at(outDest, 2) = a; \
+		d = (inSrc)[3]; \
+		j = (inSrc)[9]; \
+		e = (inSrc)[4]; \
+		k = (inSrc)[10]; \
+		f = (inSrc)[5]; \
+		l = (inSrc)[11]; \
+		_scale_loaded(d, j, e, k); \
+		d |= (j << 16); \
+		e |= (k << 16); \
+		f |= (l << 16); \
+		m = _scale_half(c, d); \
+		k = _scale_quarter(e); \
+		l = _scale_quarter(f); \
+		j = _scale_quarter(d); \
+		e = ((e - k) + j); \
+		f = ((f - l) + k); \
+		(outDest)[2] = m; \
+		__word_at(outDest, 3) = m; \
+		(outDest)[3] = e; \
+		(outDest)[4] = f; \
+		(outDest)[6] = (b >> 16); \
+		__word_at(outDest, 4) = f; \
+		(outDest)[8] = (e >> 16); \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_6_5, 96, 80, (void)0,
+	_scale_6_5_12(inSrc, outDest, _prepare(0), _fetch(0));
+	_scale_6_5_12(inSrc + 12, outDest + 10, _prepare(32), _fetch(32));
+	_scale_6_5_12(inSrc + 24, outDest + 20, (void)0, _fetch(64));
+	_scale_6_5_12(inSrc + 36, outDest + 30, _prepare(64), _fetch(96));
+	_scale_6_5_12(inSrc + 48, outDest + 40, _prepare(96), (void)0);
+	_scale_6_5_12(inSrc + 60, outDest + 50, (void)0, _fetch(128));
+	_scale_6_5_12(inSrc + 72, outDest + 60, _prepare_last(128), _fetch(160));
+	_scale_6_5_12(inSrc + 84, outDest + 70, (void)0, (void)0))
+
+
+
+// 16 pixels, as they are.
+#define _scale_copy_16(inBefore) \
+	do { \
+		uint32_t a, b, c, d, e, f, g, h; \
+		inBefore; \
+		a = __word_at(inSrc, 0); \
+		b = __word_at(inSrc, 1); \
+		c = __word_at(inSrc, 2); \
+		d = __word_at(inSrc, 3); \
+		e = __word_at(inSrc, 4); \
+		f = __word_at(inSrc, 5); \
+		g = __word_at(inSrc, 6); \
+		h = __word_at(inSrc, 7); \
+		_scale_loaded(a, b, c, d); \
+		_scale_loaded(e, f, g, h); \
+		__word_at(outDest, 0) = a; \
+		__word_at(outDest, 1) = b; \
+		__word_at(outDest, 2) = c; \
+		__word_at(outDest, 3) = d; \
+		__word_at(outDest, 4) = e; \
+		__word_at(outDest, 5) = f; \
+		__word_at(outDest, 6) = g; \
+		__word_at(outDest, 7) = h; \
+	} while(0)
+
+_SCALE_LINES(_scale_lines_1_1, 16, 16, (void)0, _scale_copy_16(_prepare_last(0); _fetch(0)))
+
+
+
+// 4 words of the average of two lines.
+#define _scale_average_4(inIndex) \
+	a = __word_at(inA, inIndex); \
+	b = __word_at(inB, inIndex); \
+	c = __word_at(inA, (inIndex) + 1); \
+	d = __word_at(inB, (inIndex) + 1); \
+	e = __word_at(inA, (inIndex) + 2); \
+	f = __word_at(inB, (inIndex) + 2); \
+	g = __word_at(inA, (inIndex) + 3); \
+	h = __word_at(inB, (inIndex) + 3); \
+	_scale_loaded(a, b, c, d); \
+	_scale_loaded(e, f, g, h); \
+	__word_at(outLine, inIndex)       = _scale_half(a, b); \
+	__word_at(outLine, (inIndex) + 1) = _scale_half(c, d); \
+	__word_at(outLine, (inIndex) + 2) = _scale_half(e, f); \
+	__word_at(outLine, (inIndex) + 3) = _scale_half(g, h)
+
+// outLine becomes the average of two lines of inWidth pixels, a multiple of 8, rounded up. Both were just made: they are in the
+// cache.
+static void _scale_average(fastmem_half_t* outLine, const fastmem_half_t* inA, const fastmem_half_t* inB, uint32_t inWidth) {
+	uint32_t       a, b, c, d, e, f, g, h;
+	const uint8_t* tempEnd = (const uint8_t*)(outLine + inWidth);
+	do {
+		// The lines of the cache which are entirely in the destination are not read from memory, unless it is one of both lines.
+		if((((uintptr_t)outLine & (DCACHE_LINE_SIZE - 1)) == 0) && ((tempEnd - (const uint8_t*)outLine) >= DCACHE_LINE_SIZE) && (outLine != inA))
+			__dcache_line_prepare(outLine);
+		_scale_average_4(0);
+		outLine += 8;
+		inA     += 8;
+		inB     += 8;
+	} while((const uint8_t*)outLine != tempEnd);
+}
+
+
+
+// Widths which have a loop: the ones that are in this ratio, when the one of the image is a multiple of block. Lines that keep
+// their width are only copied: they may have any one.
+struct _scale_loop_t {
+	uint8_t src;
+	uint8_t dest;
+	uint8_t block;
+	uint8_t linear; // Is it a smoothed image? 2 when the loop suits both.
+	uint8_t align;  // The bits that have to be 0 in the address of the image.
+	void  (*lines)(fastmem_half_t* outDest, int32_t inDestPitch, const fastmem_half_t* inSrc, int32_t inSrcPitch, uint32_t inWidth, uint32_t inLines, int32_t inAfter);
+};
+
+static const struct _scale_loop_t _scale_loop[] = {
+	{ 1, 1,  1, 2, 3, _scale_lines_1_1 },
+	{ 1, 2, 32, 1, 3, _scale_lines_1_2 },
+	{ 2, 3, 32, 1, 1, _scale_lines_2_3 },
+	{ 3, 4, 48, 1, 1, _scale_lines_3_4 },
+	{ 4, 5, 64, 1, 1, _scale_lines_4_5 },
+	{ 4, 5, 64, 0, 1, _scale_lines_4_5_nearest },
+	{ 6, 5, 96, 1, 1, _scale_lines_6_5 }
+};
+
+#define _SCALE_DEST_MAX 320 // Widest destination,
+#define _SCALE_SRC_MAX  384 // and widest image.
+#define _SCALE_COPY     16  // Pixels that _scale_lines_1_1() copies at a time.
+
+// Line of the destination before the next one to write.
+#define _SCALE_BLEND 1 // It is still to be made, with the line before it and the next one.
+#define _SCALE_MIX   2 // It is to be mixed with the next line of the image, which is not shown by itself.
+
+// Position of the first line of the destination, when the height changes: each one shows the line of the image that is under its
+// middle. Between two lines, a smoothed image takes the first one, which is then mixed with the other one.
+static inline uint32_t _scale_first(const scale_image* inImage) {
+	return ((inImage->step - inImage->linear) >> 1);
+}
+
+bool scale_begin(scale_image* outImage, uint16_t* outDest, int32_t inDestPitch, uint32_t inDestWidth, uint32_t inDestLines, uint32_t inSrcWidth, uint32_t inSrcLines, bool inLinear) {
+	const struct _scale_loop_t* tempLoop = _scale_loop;
+	const struct _scale_loop_t* tempEnd  = (_scale_loop + (sizeof(_scale_loop) / sizeof(_scale_loop[0])));
+	if((inDestWidth == 0) || (inDestWidth > _SCALE_DEST_MAX) || (inSrcWidth > _SCALE_SRC_MAX) || (inDestLines == 0) || (inDestLines > 0xFFFF) || (inSrcLines == 0) || (inSrcLines > 0xFFFF))
+		return false;
+	while(((inSrcWidth * tempLoop->dest) != (inDestWidth * tempLoop->src)) || ((inSrcWidth % tempLoop->block) != 0) || (tempLoop->linear == !inLinear)) {
+		if(++tempLoop == tempEnd)
+			return false;
+	}
+	outImage->dest      = (uint8_t*)outDest;
+	outImage->destPitch = inDestPitch;
+	outImage->destWidth = inDestWidth;
+	outImage->destLines = inDestLines;
+	outImage->srcWidth  = inSrcWidth;
+	outImage->srcLines  = inSrcLines;
+	outImage->line      = 0;
+	outImage->pos       = 0;
+	outImage->step      = 0x10000;
+	outImage->state     = 0;
+	outImage->linear    = inLinear;
+	outImage->loop      = tempLoop;
+	// Can the loop write each line where it goes?
+	outImage->aligned   = (((((uintptr_t)outDest | (uintptr_t)inDestPitch) & 3) == 0) && ((tempLoop->src != tempLoop->dest) || ((inSrcWidth % _SCALE_COPY) == 0)));
+	if(inDestLines != inSrcLines) {
+		outImage->step = ((inSrcLines << 16) / inDestLines);
+		outImage->pos  = _scale_first(outImage);
+	}
+	return true;
+}
+
+// Seldom: lines that do not start with a word are moved, before or after.
+static void _scale_make_moved(const scale_image* inImage, uint8_t* outDest, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inCount) __attribute__((noinline));
+static void _scale_make_moved(const scale_image* inImage, uint8_t* outDest, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inCount) {
+	const struct _scale_loop_t* tempLoop = inImage->loop;
+	uint32_t tempSrc[_SCALE_SRC_MAX / 2], tempDest[_SCALE_DEST_MAX / 2];
+	for(; inCount != 0; inCount--, inSrc += inSrcPitch, outDest += inImage->destPitch) {
+		if(tempLoop->src == tempLoop->dest) {
+			memcpy(outDest, inSrc, (inImage->srcWidth * 2));
+			continue;
+		}
+		const uint8_t* tempLine = inSrc;
+		if((uintptr_t)inSrc & tempLoop->align) {
+			memcpy(tempSrc, inSrc, (inImage->srcWidth * 2));
+			tempLine = (const uint8_t*)tempSrc;
+		}
+		if(((uintptr_t)outDest & 3) == 0) {
+			tempLoop->lines((fastmem_half_t*)outDest, 0, (const fastmem_half_t*)tempLine, 0, inImage->srcWidth, 1, 0);
+		} else {
+			tempLoop->lines((fastmem_half_t*)tempDest, 0, (const fastmem_half_t*)tempLine, 0, inImage->srcWidth, 1, 0);
+			memcpy(outDest, tempDest, (inImage->destWidth * 2));
+		}
+	}
+}
+
+// Makes inCount lines that follow each other in the image, in the destination or at the start of a line of the cache. inAfter is
+// the distance in bytes from the last of them to the line of the image that will be read next, or 0.
+static inline void _scale_make(const scale_image* inImage, uint8_t* outDest, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inCount, int32_t inAfter) {
+	const struct _scale_loop_t* tempLoop = inImage->loop;
+	if(inImage->aligned && ((((uintptr_t)inSrc | (uintptr_t)inSrcPitch) & tempLoop->align) == 0))
+		tempLoop->lines((fastmem_half_t*)outDest, inImage->destPitch, (const fastmem_half_t*)inSrc, inSrcPitch, inImage->srcWidth, inCount, inAfter);
+	else
+		_scale_make_moved(inImage, outDest, inSrc, inSrcPitch, inCount);
+}
+
+// The average of two lines of the destination, at even addresses. outDest may be inA.
+static void _scale_mix(uint8_t* outDest, const uint8_t* inA, const uint8_t* inB, uint32_t inWidth) {
+	if(((((uintptr_t)outDest | (uintptr_t)inA | (uintptr_t)inB) & 3) | (inWidth & 7)) == 0) {
+		_scale_average((fastmem_half_t*)outDest, (const fastmem_half_t*)inA, (const fastmem_half_t*)inB, inWidth);
+		return;
+	}
+	uint32_t i;
+	for(i = 0; i < inWidth; i++) {
+		uint32_t a = ((const fastmem_half_t*)inA)[i];
+		uint32_t b = ((const fastmem_half_t*)inB)[i];
+		((fastmem_half_t*)outDest)[i] = _scale_half(a, b);
+	}
+}
+
+// This line is not shown by itself: the one that was written last becomes the average of both.
+static void _scale_mix_last(const scale_image* inImage, const uint8_t* inSrc) {
+	uint32_t    tempSpace[(_SCALE_DEST_MAX / 2) + (DCACHE_LINE_SIZE / 4)];
+	uint8_t*    tempMade  = (uint8_t*)(((uintptr_t)tempSpace + (DCACHE_LINE_SIZE - 1)) & ~(uintptr_t)(DCACHE_LINE_SIZE - 1));
+	uint8_t*    tempLast  = (inImage->dest - inImage->destPitch);
+	_scale_make(inImage, tempMade, inSrc, 0, 1, 0);
+	_scale_mix(tempLast, tempLast, tempMade, inImage->destWidth);
+}
+
+void scale_seek(scale_image* ioImage, uint32_t inLine) {
+	uint32_t tempStep  = ioImage->step;
+	uint32_t tempFirst = (tempStep == 0x10000 ? 0 : _scale_first(ioImage));
+	uint32_t tempLine  = ((ioImage->pos - tempFirst) / tempStep);     // The line at dest, and
+	uint32_t tempLast  = (tempLine + ioImage->destLines);             // the one after the last one.
+	// The first line of the destination that shows this one, or one after it.
+	uint32_t tempPos  = (inLine << 16);
+	uint32_t tempNext = 0;
+	if(tempPos > tempFirst) {
+		tempNext = ((tempPos - tempFirst) / tempStep);
+		if((tempFirst + (tempNext * tempStep)) < tempPos)
+			tempNext++;
+	}
+	if(tempNext > tempLast)
+		tempNext = tempLast;
+	tempPos = (tempFirst + (tempNext * tempStep));
+	ioImage->dest      += ((int32_t)(tempNext - tempLine) * ioImage->destPitch);
+	ioImage->destLines  = (tempLast - tempNext);
+	ioImage->pos        = tempPos;
+	ioImage->line       = inLine;
+	ioImage->state      = 0;
+	if(!ioImage->linear || (inLine == 0) || (tempNext == 0) || (((tempPos - tempStep) >> 16) != (inLine - 1)))
+		return;
+	// The line of the image before this one is shown: is it followed by one that needs both?
+	if((ioImage->destLines != 0) && ((tempPos >> 16) == inLine)) {
+		if((tempNext != 1) && (((tempPos - (2 * tempStep)) >> 16) == (inLine - 1)))
+			ioImage->state = _SCALE_BLEND;
+	} else if((tempStep > 0x10000) && (inLine < ioImage->srcLines)) {
+		ioImage->state = _SCALE_MIX;
+	}
+}
+
+uint16_t* scale_place(const scale_image* inImage) {
+	if((inImage->state == _SCALE_MIX) || (inImage->destLines == 0) || ((inImage->pos >> 16) != inImage->line))
+		return NULL;
+	return (uint16_t*)inImage->dest;
+}
+
+// Same as scale_lines(), for any lines.
+static void _scale_lines_any(scale_image* ioImage, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inCount) __attribute__((noinline));
+static void _scale_lines_any(scale_image* ioImage, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inCount) {
+	const uint8_t* tempSrc   = (const uint8_t*)inSrc;
+	uint32_t       tempLine  = ioImage->line; // Line of the image at tempSrc.
+	uint32_t       tempEnd   = (tempLine + inCount);
+	uint8_t*       tempDest  = ioImage->dest;
+	int32_t        tempPitch = ioImage->destPitch;
+	uint32_t       tempPos   = ioImage->pos;
+	uint32_t       tempStep  = ioImage->step;
+	uint32_t       tempLeft  = ioImage->destLines;
+	ioImage->line = tempEnd;
+	while(tempLine != tempEnd) {
+		if(ioImage->state == _SCALE_MIX) {
+			ioImage->dest = tempDest;
+			if(inSrc != NULL)
+				_scale_mix_last(ioImage, tempSrc);
+			ioImage->state = 0;
+			tempLine++;
+			tempSrc += inSrcPitch;
+			continue;
+		}
+		if(tempLeft == 0)
+			break;
+		if((tempPos >> 16) != tempLine) {
+			// Seldom: lines that are not shown.
+			uint32_t tempSkip = ((tempPos >> 16) - tempLine);
+			if(tempSkip > (tempEnd - tempLine))
+				break;
+			tempLine += tempSkip;
+			tempSrc  += ((int32_t)tempSkip * inSrcPitch);
+			continue;
+		}
+
+		// The lines of the destination that show lines that follow each other in the image.
+		uint32_t tempCount = 0;
+		do {
+			tempCount++;
+			tempPos += tempStep;
+		} while(((tempLine + tempCount) != tempEnd) && (tempCount != tempLeft) && ((tempPos >> 16) == (tempLine + tempCount)));
+		tempLeft -= tempCount;
+		uint32_t tempLast  = (tempLine + tempCount - 1);
+		// What is read after them, for them to ask the cache for it.
+		uint32_t tempNext  = ((tempPos >> 16) == tempLast ? (tempLast + 1) : (tempPos >> 16));
+		int32_t  tempAfter = (((tempNext < tempEnd) && (tempLeft != 0)) ? ((int32_t)(tempNext - tempLast) * inSrcPitch) : 0);
+		uint32_t tempMade  = 0;
+		if(ioImage->state != 0) {
+			// The first one, then the line that was left: the average of the lines around it, while they are in the cache.
+			if(inSrc != NULL)
+				_scale_make(ioImage, tempDest, tempSrc, 0, 1, (tempCount > 1 ? inSrcPitch : tempAfter));
+			_scale_mix((tempDest - tempPitch), (tempDest - (2 * tempPitch)), tempDest, ioImage->destWidth);
+			ioImage->state = 0;
+			tempMade = 1;
+		}
+		if((inSrc != NULL) && (tempCount != tempMade))
+			_scale_make(ioImage, (tempDest + ((int32_t)tempMade * tempPitch)), (tempSrc + ((int32_t)tempMade * inSrcPitch)), inSrcPitch, (tempCount - tempMade), tempAfter);
+		tempDest += ((int32_t)tempCount * tempPitch);
+		tempSrc  += ((int32_t)tempCount * inSrcPitch);
+		tempLine += tempCount;
+
+		// The last of these lines again, as many times as it is shown.
+		while((tempLeft != 0) && ((tempPos >> 16) == tempLast)) {
+			tempPos += tempStep;
+			tempLeft--;
+			if(ioImage->linear && (tempLeft != 0) && ((tempPos >> 16) == (tempLast + 1))) {
+				ioImage->state = _SCALE_BLEND; // The last time, it is mixed with the next line of the image.
+			} else {
+				memcpy(tempDest, (tempDest - tempPitch), (ioImage->destWidth * 2));
+			}
+			tempDest += tempPitch;
+		}
+		if(ioImage->linear && (tempStep > 0x10000) && ((tempLast + 1) < ioImage->srcLines) && ((tempLeft == 0) || ((tempPos >> 16) > (tempLast + 1))))
+			ioImage->state = _SCALE_MIX;
+	}
+	ioImage->dest      = tempDest;
+	ioImage->pos       = tempPos;
+	ioImage->destLines = tempLeft;
+}
+
+void scale_lines(scale_image* ioImage, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inCount) {
+	uint32_t tempLine = ioImage->line;
+	uint32_t tempPos  = ioImage->pos;
+	uint32_t tempNext = (tempPos + ioImage->step);
+	if((inCount != 1) || (ioImage->state != 0) || (ioImage->destLines <= 1) || ((tempPos >> 16) != tempLine) || ((tempNext >> 16) != (tempLine + 1))) {
+		_scale_lines_any(ioImage, inSrc, inSrcPitch, inCount);
+		return;
+	}
+	// Most lines, for a program that gives them one by one: this one is shown once.
+	uint8_t* tempDest = ioImage->dest;
+	ioImage->line = (tempLine + 1);
+	ioImage->pos  = tempNext;
+	ioImage->destLines--;
+	ioImage->dest = (tempDest + ioImage->destPitch);
+	if(inSrc != NULL)
+		_scale_make(ioImage, tempDest, (const uint8_t*)inSrc, 0, 1, 0);
+}
+
+bool scale_linear(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestWidth, uint32_t inDestLines, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcWidth, uint32_t inSrcLines) {
+	scale_image tempImage;
+	if(!scale_begin(&tempImage, outDest, inDestPitch, inDestWidth, inDestLines, inSrcWidth, inSrcLines, true))
+		return false;
+	scale_lines(&tempImage, inSrc, inSrcPitch, inSrcLines);
+	return true;
+}
+
+void scale_256_nearest(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLines, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcLines) {
+	scale_image tempImage;
+	if(scale_begin(&tempImage, outDest, inDestPitch, SCALE_256_DEST, inDestLines, SCALE_256_SRC, inSrcLines, false))
+		scale_lines(&tempImage, inSrc, inSrcPitch, inSrcLines);
+}
+
+void scale_256_linear(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLines, const uint16_t* inSrc, int32_t inSrcPitch, uint32_t inSrcLines) {
+	scale_linear(outDest, inDestPitch, SCALE_256_DEST, inDestLines, inSrc, inSrcPitch, SCALE_256_SRC, inSrcLines);
+}
