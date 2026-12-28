@@ -148,7 +148,7 @@ finally call <code>lcd_set_frame()</code> to copy the temporary framebuffer to t
 
 <div class="sdknote">
 <p><strong>SDK note.</strong> Read in the firmware: <code>lcd_get_frame()</code> always returns the same address, 153600 bytes taken with <code>malloc()</code> when the console starts. <code>lcd_set_frame()</code> writes the whole data cache back to memory, which empties it, then starts the DMA and returns. If the transfer before is not over, it first waits for it, keeping the processor. A transfer takes 5 to 10&nbsp;ms: this is computed from the clock of the pixels, not measured. Nothing tells when the screen begins a new picture: an image may be shown torn, whatever the method.</p>
-<p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>.</p>
+<p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>. With <code>DISPLAY_LINES</code>, <code>display_lines()</code> enlarges an image a few lines at a time, as an emulator draws them.</p>
 </div>
 
 <h3>FIFO</h3>
@@ -229,7 +229,7 @@ for(int x=0;x&lt;320;x++)
 <li><code>waveout_can_write()</code> returns 1 when a buffer is free: it is not a number of bytes.</li>
 <li>The first <code>waveout_open()</code> takes 0.3&nbsp;s or more, and <code>waveout_close_at_once()</code> 0.2&nbsp;s: open the output once.</li>
 </ul>
-<p>In this SDK, <code>sml/sound.h</code> mixes sounds, and SDL and SDL_mixer play through these functions.</p>
+<p>In this SDK, <code>sml/sound.h</code> mixes sounds, and SDL and SDL_mixer play through these functions. For a program which computes its sound as it runs, such as an emulator, <code>mtaudio_stream_write()</code>, in <code>sml/mtaudio.h</code>, takes samples of any rate and gives the program its speed.</p>
 </div>
 
 
@@ -328,12 +328,12 @@ for(int x=0;x&lt;320;x++)
 <p><strong>SDK note.</strong> The page has no section about these. Read in the firmware:</p>
 <ul>
 <li>An application of this SDK is loaded at 0x80A00000, and must end below 0x81000000: 6&nbsp;MB for its code, its data and its variables.</li>
-<li><code>malloc()</code> takes its memory from 0x81000000 to 0x82000000: 16&nbsp;MB, shared with the firmware, of which 12.5 to 15&nbsp;MB are thought to be free when an application starts (estimated). The blocks are aligned on 4 bytes only, the firmware reads the table of all the blocks at each call, and <code>realloc()</code> always moves the block. After the first 32 small blocks, the SDK cuts those of up to 252 bytes out of larger ones by itself: these calls take the same time however many blocks there are.</li>
+<li><code>malloc()</code> takes its memory from 0x81000000 to 0x82000000: 16&nbsp;MB, shared with the firmware, of which 12.5 to 15&nbsp;MB are thought to be free when an application starts (estimated). The blocks are aligned on 4 bytes only, the firmware reads the table of all the blocks at each call, and <code>realloc()</code> always moves the block. After the first 32 small blocks, the SDK cuts those of up to 252 bytes out of larger ones by itself: these calls take the same time however many blocks there are. When the firmware has no memory left, the SDK also uses what is free between the end of the application and 0x81000000.</li>
 <li><code>__dcache_writeback_all()</code> empties the data cache: everything has to be read from memory again afterwards. The firmware calls it at each <code>lcd_set_frame()</code> and at each buffer of sound. For a part of the memory only, see <code>__dcache_writeback_range()</code> and <code>__icache_invalidate_range()</code> in <code>dingoo/cache.h</code>.</li>
 <li><code>jz_pm_pllconvert(hz, 3)</code> is the function with which the firmware changes the frequency of the processor: it accepts 25 to 420&nbsp;MHz, and always gives a third of it to the memory. <code>cpu_clock_set()</code>, in <code>jz4740/cpu.h</code>, also sets the timings of the memory and the clocks of the screen and of the memory card.</li>
 <li>The firmware uses neither the register gp nor the TLB, and it saves the registers of the MXU instructions at each interrupt: an application may use them. These instructions work on several pixels or samples at once (SIMD). GCC does not know them: <code>dingoo/mxu.h</code> has a macro for each one, and <code>mxu_usable()</code>, which checks that the firmware allows them. SML, SDL, SDL_mixer and MikMod use them.</li>
 </ul>
-<p><a href="../../ANALYSE_PERFORMANCES.md">ANALYSE_PERFORMANCES.md</a>, at the root of the repository and in French, tells more in its parts 3.17 and 3.19, and lists in its part 10 what is still to be tried on a console.</p>
+<p><a href="../../ANALYSE_PERFORMANCES.md">ANALYSE_PERFORMANCES.md</a>, at the root of the repository and in French, tells more in its parts 3.17 and 3.19 to 3.23, and lists in its part 10 what is still to be tried on a console.</p>
 </div>
 
 

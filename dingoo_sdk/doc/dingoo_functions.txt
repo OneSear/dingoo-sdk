@@ -178,8 +178,8 @@ _waveout_open(waveout_args*)
 	30). It never fails and always returns 1: the console has a single output, and the other functions ignore this
 	value.
 	Nine rates exist: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 and 48000 Hz. With any other value the
-	sound is played at 8000 Hz, without an error: see waveout_nearest_rate() in audio.h. The format 8 is almost
-	mute: use 16 bits only.
+	sound is played at 8000 Hz, without an error: see waveout_nearest_rate() in audio.h, and mtaudio_stream_init()
+	in sml/mtaudio.h, which plays any rate. The format 8 is almost mute: use 16 bits only.
 	The first call takes 0.3 s or more, and the speaker may stay off during the first half second.
 	_waveout_open() only calls waveout_open().
 
@@ -324,7 +324,10 @@ void* realloc(void*, size_t);  [stdlib.h of the SDK]
 	- malloc() returns NULL when nothing is large enough. free() ignores NULL and an address which is not a block.
 	- realloc() always takes a new block, copies and frees the old one, even to make a block smaller.
 	- The three take a semaphore: not from a function given to StartSwTimer().
-	In the SDK, malloc(), realloc() and free() are functions of its C library, which call these.
+	In the SDK, malloc(), realloc() and free() are functions of its C library, which call these. When nothing is left
+	here, they also use the memory between the end of the application and 0x81000000. While an application runs, the
+	firmware does nothing with it. When the console starts, it only writes a table of 32 bytes there, at 0x80E80000:
+	the SDK puts it back when the application ends. malloc_add(), in malloc.h, gives it another piece of memory.
 
 void *memcpy(void *outDest, const void *inSrc, size_t inLength);  [string.h of the SDK]
 void *memset(void *outDest, int inValue, size_t inLength);  [string.h of the SDK]

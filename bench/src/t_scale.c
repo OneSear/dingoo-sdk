@@ -1,6 +1,6 @@
 /* sml/scale.h : images de 160 à 384 points de large, comparées point par point au modèle de modele_scale.h, à toutes sortes
  * d'adresses, d'un seul coup, par paquets de lignes, ligne par ligne, avec des lignes que le programme écrit lui-même et avec des
- * lignes données deux fois ou en avance. Puis la durée d'une image, caches vides (partie 3.17). */
+ * lignes données deux fois ou en avance. Puis la durée d'une image, caches vides (partie 3.22). */
 #include "modele_scale.h"
 #include <string.h>
 #include <sml/scale.h>
