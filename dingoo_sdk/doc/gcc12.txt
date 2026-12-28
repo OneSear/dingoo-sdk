@@ -15,7 +15,9 @@ packages, with the same version of GCC. The results:
 	  GCC 4.1.2;
 	- so were nine cores of emulators whose source code is public, in C and in C++: they gave the same pictures and sounds
 	  as when they are compiled for Linux.
-Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the two compilers.
+GCC 13.3 and 14.2, the packages gcc-13-mipsel-linux-gnu and gcc-14-mipsel-linux-gnu of Ubuntu 24.04, do the same with
+these nine cores. They are neither better nor worse: from 2% quicker to 4% slower, depending on the core.
+Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the compilers.
 
 
 
@@ -67,7 +69,65 @@ A newer compiler calls functions that GCC 4.1.2 never calls. The libraries of th
 
 
 
-3 - LIMITS
+3 - LETTING THE COMPILER LEARN FROM THE GAMES
+
+An emulator spends its time in a few paths of a large code that the compiler can't guess. GCC can count them while the
+application runs, then compile it again for these paths. The SDK has what it takes to do so without Linux on the console:
+the functions that count (libc.a), and the tool gcda, which "make tools" compiles in $(DINGOO_SDK)/tools/gcda.
+
+	1. Compile everything with these options in addition to the usual ones, and with -G0 instead of another value:
+
+		-fprofile-generate -fno-profile-values
+
+	   Don't move or delete the .o files: the application keeps their paths, and gcda writes next to them.
+	2. Run the application on the console, play the slowest parts of several games, and quit normally. It writes
+	   GCOV00.DAT in its own directory, then GCOV01.DAT the next time, up to GCOV99.DAT. This version is slower, and
+	   1.4 to 2.4 times as large. If elf2app says that it does not fit in 6 MB, link it with lib/dingoo-large.xn instead
+	   of lib/dingoo.xn, even if the final version does not need it.
+	3. Copy these files to the computer which compiled the application, and give them all to gcda:
+
+		$(DINGOO_SDK)/tools/gcda/gcda GCOV00.DAT GCOV01.DAT
+
+	   It adds them up and creates one .gcda file next to each .o file.
+	4. Delete the .o files, not the .gcda files, and compile again with the usual options, the usual -G, and:
+
+		-fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile
+
+What it gives, in cycles per picture on the simulator of the bench, against "-O2 -mtune=r4000" alone:
+
+	Master System (SMS Plus)        -15%        Pac-Man (MAME 2000)         -5%
+	Game Boy Advance (gpSP)         -12%        Super Nintendo (Snes9x)     -2%
+	Neo Geo Pocket (RACE)            -8%        NES (QuickNES)              -2%
+	Game Boy (gnuboy)                -7%        Mega Drive (PicoDrive)       0%
+	Neo Geo (FB Alpha)               -5%
+
+These are averages, over games it has learned from and over other ones, which gain about as much. A program that does
+little more than wait can lose 3%. The pictures and the sounds stay the same. A few things to know:
+
+	- Learn from several games. "-fprofile-partial-training" makes the compiler treat what never ran as usual: without
+	  it, it makes these paths small and slow, and a game which was not played can lose 10%.
+	- The sources, their paths in the commands and the other options must stay the same from the step 1 to the step 4.
+	  Otherwise GCC stops with the error "coverage-mismatch": count again or, for a small change, add
+	  "-Wno-error=coverage-mismatch", and the functions which changed are compiled as usual.
+	- To count only the game, and not the menus, declare "void __gcov_reset(void); void __gcov_dump(void);": the first one
+	  clears the counters when the game begins, and the second one writes them when it ends.
+	- GCC 12, 13 and 14 are supported. GCC 4.1.2 writes other files, which gcda doesn't read.
+
+Two other options are worth trying on each emulator, with a measure, since they help some of them and not the others:
+
+	- "-fprefetch-loop-arrays --param l1-cache-line-size=32 --param l1-cache-size=16 --param simultaneous-prefetches=2
+	  --param prefetch-latency=40": the loops ask for the memory ahead, as memcpy() does. Added to the profile: NES
+	  -6.5%, Master System -5%, Neo Geo -2%; nothing changes for MAME and the Super Nintendo, the others lose 1 or 2%.
+	- "-flto" for all the files: the compiler sees them all at once. Join them, then link all.o alone as usual:
+
+		mipsel-linux-gnu-gcc -flto -r -flinker-output=nolto-rel -nostdlib (the usual options) -o all.o *.o
+
+	  Added to the profile: Game Boy and Master System -3%, NES and Neo Geo Pocket +2%. It brings nothing more with the
+	  previous option.
+
+
+
+4 - LIMITS
 
 The newer compilers store the addresses of the functions to call before main() and at the end in the sections
 .init_array and .fini_array, where GCC 4.1.2 uses .ctors and .dtors. The script of the linker (lib/dingoo.xn) keeps

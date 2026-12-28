@@ -221,6 +221,8 @@ tools:
 	cc $(DINGOO_SDK)/tools/bin2h/src/bin2h.c -o $(DINGOO_SDK)/tools/bin2h/bin2h
 	rm -f $(DINGOO_SDK)/tools/tga2sprite/tga2sprite
 	cc $(DINGOO_SDK)/tools/tga2sprite/src/tga2sprite.c -o $(DINGOO_SDK)/tools/tga2sprite/tga2sprite
+	rm -f $(DINGOO_SDK)/tools/gcda/gcda
+	cc $(DINGOO_SDK)/tools/gcda/src/gcda.c -o $(DINGOO_SDK)/tools/gcda/gcda
 
 .PHONY: documentation
 documentation:
