@@ -25,6 +25,7 @@
 #include "SDL_endian.h"
 #include "SDL_cpuinfo.h"
 #include "SDL_blit.h"
+#include <dingoo/mxu.h>
 
 /* Functions to blit from N-bit surfaces to other surfaces */
 
@@ -1770,6 +1771,92 @@ static void Blit2to2PixelAlpha(SDL_BlitInfo *info)
 	}
 }
 
+#ifdef MPU_JZ4740
+/*
+ * The conversions of 15, 24 or 32-bit pixels to RGB 5-6-5 again, with the MXU:
+ * see <dingoo/mxu.h>.  It makes whole cache lines, and 'aux_data' is the function
+ * for what is around them.
+ */
+
+/* In each row there are 'head' pixels before the first whole cache line */
+static __attribute__((noinline)) void ConvertWithMXU(SDL_BlitInfo *info, int head)
+{
+	SDL_loblit others = (SDL_loblit)info->aux_data;
+	int srcbpp = info->src->BytesPerPixel;
+	int red_first = info->src->Rmask & 1;	/* or blue is in the lowest bits */
+	int width = info->d_width;
+	int height = info->d_height;
+	int srcpitch = width*srcbpp + info->s_skip;
+	int dstpitch = width*2 + info->d_skip;
+	int lines = (width - head) / 16;
+	int tail = (width - head) % 16;
+	Uint8 *src = info->s_pixels + head*srcbpp;
+	Uint8 *dst = info->d_pixels + head*2;
+	mxu_convert_t *convert;
+	SDL_BlitInfo ends = *info;
+
+	if ( srcbpp == 2 )
+		convert = red_first ? _mxu_convert_bgr555 : _mxu_convert_rgb555;
+	else if ( srcbpp == 3 )
+		convert = red_first ? _mxu_convert_rgb24 : _mxu_convert_bgr24;
+	else
+		convert = red_first ? _mxu_convert_rgb32 : _mxu_convert_bgr32;
+
+	if ( head ) {
+		ends.d_width = head;
+		ends.s_skip = srcpitch - head*srcbpp;
+		ends.d_skip = dstpitch - head*2;
+		others(&ends);
+	}
+	if ( tail ) {
+		ends.s_pixels = src + 16*lines*srcbpp;
+		ends.d_pixels = dst + 16*lines*2;
+		ends.d_width = tail;
+		ends.s_skip = srcpitch - tail*srcbpp;
+		ends.d_skip = dstpitch - tail*2;
+		others(&ends);
+	}
+	while ( height-- ) {
+		/* The next row is read from memory while one is converted, if there is one */
+		convert((Uint16 *)dst, src, lines, height ? srcpitch : 0, NULL);
+		src += srcpitch;
+		dst += dstpitch;
+	}
+}
+
+static void BlitMXUto565(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int srcbpp = info->src->BytesPerPixel;
+	int head = (-(uintptr_t)info->d_pixels & (DCACHE_LINE_SIZE-1)) / 2;
+
+	/* The rows must have whole lines, all at the same place, and aligned words */
+	if ( width - head < 16 || ((2*width + info->d_skip) & (DCACHE_LINE_SIZE-1)) ||
+	     (((uintptr_t)info->s_pixels + head*srcbpp) & 3) ||
+	     ((width*srcbpp + info->s_skip) & 3) || !PixelsApart(info) ) {
+		((SDL_loblit)info->aux_data)(info);
+	} else {
+		ConvertWithMXU(info, head);
+	}
+}
+
+/* Can it be used for these formats? */
+static int CanConvertWithMXU(const SDL_PixelFormat *srcfmt, const SDL_PixelFormat *dstfmt)
+{
+	if ( !IS_RGB565(dstfmt) || dstfmt->Amask )
+		return 0;
+	if ( srcfmt->BytesPerPixel == 2 ) {
+		if ( srcfmt->Gmask != 0x03e0 ||
+		     (srcfmt->Rmask != 0x001f && srcfmt->Bmask != 0x001f) ||
+		     (srcfmt->Rmask != 0x7c00 && srcfmt->Bmask != 0x7c00) )
+			return 0;
+	} else if ( !Find565Blit(srcfmt, dstfmt) ) {
+		return 0;
+	}
+	return mxu_usable();
+}
+#endif
+
 struct blit_table {
 	Uint32 srcR, srcG, srcB;
 	int dstbpp;
@@ -1957,6 +2044,12 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 				    FindMoves(&moves, srcfmt, dstfmt, 0) ) {
 				blitfun = Blit2to2;
 			}
+#ifdef MPU_JZ4740
+			if ( CanConvertWithMXU(srcfmt, dstfmt) ) {
+				sdata->aux_data = (void *)blitfun;
+				blitfun = BlitMXUto565;
+			}
+#endif
 		}
 	}
 

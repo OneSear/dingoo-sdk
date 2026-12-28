@@ -7,8 +7,8 @@
 //	S32LDD	xr1, $5, 0			// xr1 = the word at $5
 //	Q16ADD	xr1, xr1, xr2, xr0, AA, WW	// adds the halves of xr2 to its own
 //
-// Names and operands are the ones of the programming manual of the processor, which tells what each instruction does. The
-// macros are all of those that the JZ4740 has: documents about later processors have more of them.
+// Names and operands are the ones of the manufacturer, see dingoo/jz_mxu.h, and bench/mipsim.c tells what each instruction does.
+// These are the instructions that the JZ4740 has: documents about later processors describe more of them.
 //
 // - The registers are xr1 to xr15. xr0 is always 0, and what is written to it is lost. xr16 holds the settings.
 // - An instruction waits for the results that it needs. The one of a product (D16MUL, Q8MAC, S16MAD...) comes after 3 cycles,
@@ -20,8 +20,9 @@
 //   must not leave a value in them while it calls something else. The other tasks don't matter, see mxu_usable().
 // - Bit 0 of xr16 has to stay at 1: it turns the unit on, and the firmware reads the registers at each interrupt.
 //
-// They are worth it for a computation on pixels or on sounds which are in the cache. Copying, filling, or converting a whole
-// image with a few instructions per pixel already goes as fast as the memory does.
+// They are worth it for a computation on pixels or on sounds. Copying or filling already goes as fast as the memory does. With a
+// whole image, the order of what is asked to the cache matters as much as the instructions: first reserve the line that is going
+// to be written (pref 30), and only then ask for the ones to read in advance (pref 4), each one far from the other ones.
 
 #ifndef __ASSEMBLER__
 
@@ -35,7 +36,8 @@ extern "C"
 
 // Can this program use the MXU? The firmware has to give each task a unit which is turned on, and to keep its registers while
 // other tasks and interrupts run: the versions 1.20 and 1.22 do. The first call checks it with a small task, in about 10 ms;
-// the next ones only return the answer. Compile the library c with -DNO_MXU, and it is always false.
+// the next ones only return the answer. Compile the library c with -DNO_MXU, and it is always false. Compile all the libraries
+// with it, and an application which draws takes 7 to 11 KB less.
 #if defined(MPU_JZ4740) && !defined(NO_MXU)
 extern bool mxu_usable();
 #else
@@ -54,6 +56,20 @@ extern void _mxu_mix_s16(int16_t* ioDest, const int16_t* inSrc, uint32_t inLines
 // (32 - inLevel))) / 32, rounded down. inLevel goes from 0 to 32, and inSrc is any even address. The pixels which are inDestNext
 // and inSrcNext bytes further are read from memory meanwhile.
 extern void _mxu_blend_rgb565(uint16_t* ioDest, const uint16_t* inSrc, uint32_t inCount, uint32_t inLevel, int32_t inDestNext, int32_t inSrcNext);
+
+// Makes 16 * inBlocks RGB565 pixels. outDest is a multiple of 32: these pixels fill lines of the cache. The ones which are inNext
+// bytes further in the image are read from memory meanwhile: the next line, or 0 if there is none.
+typedef void mxu_convert_t(uint16_t* outDest, const void* inSrc, uint32_t inBlocks, int32_t inNext, const uint32_t* inColors);
+// - rgb24, rgb32: the first byte of a pixel is red, and the third one is blue. bgr24, bgr32: the opposite.
+extern mxu_convert_t _mxu_convert_rgb24, _mxu_convert_bgr24, _mxu_convert_rgb32, _mxu_convert_bgr32;
+// - rgba5551: red is in the high bits. The highest bit of green becomes the lowest one too.
+// - rgb555, bgr555: blue or red is in the low bits, and the highest one is not used. The lowest bit of green becomes 0.
+extern mxu_convert_t _mxu_convert_rgba5551, _mxu_convert_rgb555, _mxu_convert_bgr555;
+// - clut8: each byte is the number of a color, of any format of 16 bits, and inSrc is any address. inColors comes from
+//   _mxu_convert_colors(). The other functions don't use it.
+extern mxu_convert_t _mxu_convert_clut8;
+// Makes 256 words, each of them with a color of the palette twice. outColors is a multiple of 32.
+extern void _mxu_convert_colors(uint32_t* outColors, const uint16_t* inPalette);
 
 #ifdef __cplusplus
 }

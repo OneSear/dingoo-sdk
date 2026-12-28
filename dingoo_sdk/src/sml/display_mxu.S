@@ -1,16 +1,17 @@
 /*
- * Linear filter of display_flip(), for the MXU of the JZ4740: see display.c, which has the same thing for the other processors and
- * the firmwares without MXU, and dingoo/mxu.h for the macros. Both give the same pixels.
+ * Images that display_flip() stretches, for the MXU of the JZ4740: see display.c, which has the same thing for the other
+ * processors and the firmwares without MXU, and dingoo/mxu.h for the macros. Both give the same pixels.
  *
- * A color that lies between two others is ((a * (32 - f)) + (b * f) + 16) / 32, for each of its components. Q8MUL and Q8MAC
- * multiply four bytes at once. Red and blue are first multiplied by 8, plus 4, and green by 4, plus 2: this makes the 16 above,
- * and the results are where a shift, or the choice of some bytes, finds them.
+ * First the linear filter. A color that lies between two others is ((a * (32 - f)) + (b * f) + 16) / 32, for each of its
+ * components. Q8MUL and Q8MAC multiply four bytes at once. Red and blue are first multiplied by 8, plus 4, and green by 4, plus
+ * 2: this makes the 16 above, and the results are where a shift, or the choice of some bytes, finds them.
  */
-#if defined(MPU_JZ4740) && !defined(NO_MXU)
+#ifdef MPU_JZ4740
 
 #include <dingoo/mxu.h>
 
 #define zero	$0
+#define v0	$2
 #define a0	$4
 #define a1	$5
 #define a2	$6
@@ -568,5 +569,267 @@
 	jr	ra
 	nop
 	end	_display_mxu_mix_rgb565
+
+/* void _display_mxu_double(uint16_t* outLine, const uint8_t* inSrc, uint32_t inLines, const uint8_t* inNext,
+                            const uint32_t* inColors)
+   Each pixel of an image of 8 bits makes two. outLine is a multiple of 32, and inLines a number of lines of the cache. inColors
+   comes from _mxu_convert_colors(): a word has the same color twice. */
+	function	_display_mxu_double
+	lw	t0, 16(sp)
+1:
+	lbu	t1, 0(a1)
+	lbu	t2, 1(a1)
+	lbu	t3, 2(a1)
+	lbu	t4, 3(a1)
+	lbu	t5, 4(a1)
+	lbu	t6, 5(a1)
+	lbu	t7, 6(a1)
+	lbu	v0, 7(a1)
+	S32LDDV	xr1, t0, t1, 2
+	S32LDDV	xr2, t0, t2, 2
+	S32LDDV	xr3, t0, t3, 2
+	S32LDDV	xr4, t0, t4, 2
+	S32LDDV	xr5, t0, t5, 2
+	S32LDDV	xr6, t0, t6, 2
+	S32LDDV	xr7, t0, t7, 2
+	S32LDDV	xr8, t0, v0, 2
+	prepare	0(a0)
+	fetch	0(a3)
+	addiu	a3, a3, 8
+	S32STD	xr1, a0, 0
+	S32STD	xr2, a0, 4
+	S32STD	xr3, a0, 8
+	S32STD	xr4, a0, 12
+	S32STD	xr5, a0, 16
+	S32STD	xr6, a0, 20
+	S32STD	xr7, a0, 24
+	S32STD	xr8, a0, 28
+	addiu	a2, a2, -1
+	addiu	a1, a1, 8
+	bnez	a2, 1b
+	addiu	a0, a0, 32
+	jr	ra
+	nop
+	end	_display_mxu_double
+
+/* void _display_mxu_widen(uint16_t* outLine, const uint8_t* inSrc, const uint8_t* inNext, const uint32_t* inColors)
+   256 pixels of 8 bits make 320, as scale_256_nearest() does: a b c d makes a b b c d. outLine is a multiple of 32. */
+	function	_display_mxu_widen
+	addiu	t0, a0, 640
+1:
+	lbu	t1, 0(a1)
+	lbu	t2, 1(a1)
+	lbu	t3, 2(a1)
+	lbu	t4, 3(a1)
+	lbu	t5, 4(a1)
+	lbu	t7, 6(a1)
+	lbu	v0, 7(a1)
+	lbu	t6, 5(a1)
+	S32LDDV	xr1, a3, t1, 2
+	S32LDDV	xr2, a3, t2, 2
+	S32LDDV	xr3, a3, t3, 2
+	S32LDDV	xr4, a3, t4, 2
+	S32LDDV	xr5, a3, t5, 2
+	S32LDDV	xr7, a3, t7, 2
+	S32LDDV	xr8, a3, v0, 2
+	lbu	t1, 8(a1)
+	lbu	t2, 9(a1)
+	S32LDDV	xr6, a3, t6, 2
+	lbu	t3, 10(a1)
+	lbu	t4, 11(a1)
+	lbu	t5, 12(a1)
+	lbu	t7, 14(a1)
+	lbu	v0, 15(a1)
+	lbu	t6, 13(a1)
+	S32SFL	xr1, xr2, xr1, xr0, ptn3
+	prepare	0(a0)
+	fetch	0(a2)
+	S32STD	xr1, a0, 0
+	S32LDDV	xr9, a3, t1, 2
+	S32LDDV	xr10, a3, t2, 2
+	S32LDDV	xr11, a3, t3, 2
+	S32LDDV	xr12, a3, t4, 2
+	S32LDDV	xr13, a3, t5, 2
+	S32LDDV	xr15, a3, t7, 2
+	S32LDDV	xr1, a3, v0, 2
+	lbu	t1, 16(a1)
+	lbu	t2, 17(a1)
+	S32LDDV	xr14, a3, t6, 2
+	lbu	t3, 18(a1)
+	lbu	t4, 19(a1)
+	lbu	t5, 20(a1)
+	lbu	t7, 22(a1)
+	lbu	v0, 23(a1)
+	S32SFL	xr2, xr3, xr2, xr0, ptn3
+	lbu	t6, 21(a1)
+	S32SFL	xr4, xr5, xr4, xr0, ptn3
+	S32STD	xr2, a0, 4
+	S32SFL	xr9, xr10, xr9, xr0, ptn3
+	S32SFL	xr7, xr8, xr7, xr0, ptn3
+	S32STD	xr4, a0, 8
+	S32STD	xr6, a0, 12
+	S32STD	xr9, a0, 20
+	S32LDDV	xr2, a3, t1, 2
+	S32LDDV	xr3, a3, t2, 2
+	S32STD	xr7, a0, 16
+	S32LDDV	xr4, a3, t3, 2
+	S32LDDV	xr5, a3, t4, 2
+	S32LDDV	xr6, a3, t5, 2
+	S32LDDV	xr8, a3, t7, 2
+	S32LDDV	xr9, a3, v0, 2
+	lbu	t1, 24(a1)
+	lbu	t2, 25(a1)
+	S32LDDV	xr7, a3, t6, 2
+	lbu	t3, 26(a1)
+	lbu	t4, 27(a1)
+	lbu	t5, 28(a1)
+	lbu	t7, 30(a1)
+	lbu	v0, 31(a1)
+	S32SFL	xr10, xr11, xr10, xr0, ptn3
+	lbu	t6, 29(a1)
+	S32SFL	xr12, xr13, xr12, xr0, ptn3
+	S32STD	xr10, a0, 24
+	S32SFL	xr2, xr3, xr2, xr0, ptn3
+	S32SFL	xr15, xr1, xr15, xr0, ptn3
+	S32STD	xr12, a0, 28
+	prepare	32(a0)
+	S32STD	xr14, a0, 32
+	S32STD	xr2, a0, 40
+	S32LDDV	xr10, a3, t1, 2
+	S32LDDV	xr11, a3, t2, 2
+	S32STD	xr15, a0, 36
+	S32LDDV	xr12, a3, t3, 2
+	S32LDDV	xr13, a3, t4, 2
+	S32LDDV	xr14, a3, t5, 2
+	S32LDDV	xr1, a3, t7, 2
+	S32LDDV	xr2, a3, v0, 2
+	lbu	t1, 32(a1)
+	lbu	t2, 33(a1)
+	S32LDDV	xr15, a3, t6, 2
+	lbu	t3, 34(a1)
+	lbu	t4, 35(a1)
+	lbu	t5, 36(a1)
+	lbu	t7, 38(a1)
+	lbu	v0, 39(a1)
+	S32SFL	xr3, xr4, xr3, xr0, ptn3
+	lbu	t6, 37(a1)
+	S32SFL	xr5, xr6, xr5, xr0, ptn3
+	S32STD	xr3, a0, 44
+	S32SFL	xr10, xr11, xr10, xr0, ptn3
+	S32SFL	xr8, xr9, xr8, xr0, ptn3
+	S32STD	xr5, a0, 48
+	S32STD	xr7, a0, 52
+	S32STD	xr10, a0, 60
+	S32LDDV	xr3, a3, t1, 2
+	S32LDDV	xr4, a3, t2, 2
+	S32STD	xr8, a0, 56
+	S32LDDV	xr5, a3, t3, 2
+	S32LDDV	xr6, a3, t4, 2
+	S32LDDV	xr7, a3, t5, 2
+	S32LDDV	xr9, a3, t7, 2
+	S32LDDV	xr10, a3, v0, 2
+	lbu	t1, 40(a1)
+	lbu	t2, 41(a1)
+	S32LDDV	xr8, a3, t6, 2
+	lbu	t3, 42(a1)
+	lbu	t4, 43(a1)
+	lbu	t5, 44(a1)
+	lbu	t7, 46(a1)
+	lbu	v0, 47(a1)
+	S32SFL	xr11, xr12, xr11, xr0, ptn3
+	lbu	t6, 45(a1)
+	S32SFL	xr13, xr14, xr13, xr0, ptn3
+	prepare	64(a0)
+	fetch	32(a2)
+	addiu	a2, a2, 64
+	S32STD	xr11, a0, 64
+	S32SFL	xr3, xr4, xr3, xr0, ptn3
+	S32SFL	xr1, xr2, xr1, xr0, ptn3
+	S32STD	xr13, a0, 68
+	S32STD	xr15, a0, 72
+	S32STD	xr3, a0, 80
+	S32LDDV	xr11, a3, t1, 2
+	S32LDDV	xr12, a3, t2, 2
+	S32STD	xr1, a0, 76
+	S32LDDV	xr13, a3, t3, 2
+	S32LDDV	xr14, a3, t4, 2
+	S32LDDV	xr15, a3, t5, 2
+	S32LDDV	xr2, a3, t7, 2
+	S32LDDV	xr3, a3, v0, 2
+	lbu	t1, 48(a1)
+	lbu	t2, 49(a1)
+	S32LDDV	xr1, a3, t6, 2
+	lbu	t3, 50(a1)
+	lbu	t4, 51(a1)
+	lbu	t5, 52(a1)
+	lbu	t7, 54(a1)
+	lbu	v0, 55(a1)
+	S32SFL	xr4, xr5, xr4, xr0, ptn3
+	lbu	t6, 53(a1)
+	S32SFL	xr6, xr7, xr6, xr0, ptn3
+	S32STD	xr4, a0, 84
+	S32SFL	xr11, xr12, xr11, xr0, ptn3
+	S32SFL	xr9, xr10, xr9, xr0, ptn3
+	S32STD	xr6, a0, 88
+	S32STD	xr8, a0, 92
+	prepare	96(a0)
+	S32STD	xr11, a0, 100
+	S32LDDV	xr4, a3, t1, 2
+	S32LDDV	xr5, a3, t2, 2
+	S32STD	xr9, a0, 96
+	S32LDDV	xr6, a3, t3, 2
+	S32LDDV	xr7, a3, t4, 2
+	S32LDDV	xr8, a3, t5, 2
+	S32LDDV	xr10, a3, t7, 2
+	S32LDDV	xr11, a3, v0, 2
+	lbu	t1, 56(a1)
+	lbu	t2, 57(a1)
+	S32LDDV	xr9, a3, t6, 2
+	lbu	t3, 58(a1)
+	lbu	t4, 59(a1)
+	lbu	t5, 60(a1)
+	lbu	t7, 62(a1)
+	lbu	v0, 63(a1)
+	S32SFL	xr12, xr13, xr12, xr0, ptn3
+	lbu	t6, 61(a1)
+	S32SFL	xr14, xr15, xr14, xr0, ptn3
+	S32STD	xr12, a0, 104
+	S32SFL	xr4, xr5, xr4, xr0, ptn3
+	S32SFL	xr2, xr3, xr2, xr0, ptn3
+	S32STD	xr14, a0, 108
+	S32STD	xr1, a0, 112
+	S32STD	xr4, a0, 120
+	S32LDDV	xr12, a3, t1, 2
+	S32LDDV	xr13, a3, t2, 2
+	S32STD	xr2, a0, 116
+	S32LDDV	xr14, a3, t3, 2
+	S32LDDV	xr15, a3, t4, 2
+	S32LDDV	xr1, a3, t5, 2
+	S32LDDV	xr3, a3, t7, 2
+	S32LDDV	xr4, a3, v0, 2
+	S32LDDV	xr2, a3, t6, 2
+	S32SFL	xr12, xr13, xr12, xr0, ptn3
+	S32SFL	xr5, xr6, xr5, xr0, ptn3
+	S32SFL	xr7, xr8, xr7, xr0, ptn3
+	S32SFL	xr10, xr11, xr10, xr0, ptn3
+	S32SFL	xr13, xr14, xr13, xr0, ptn3
+	S32SFL	xr15, xr1, xr15, xr0, ptn3
+	S32SFL	xr3, xr4, xr3, xr0, ptn3
+	S32STD	xr5, a0, 124
+	prepare	128(a0)
+	S32STD	xr7, a0, 128
+	S32STD	xr9, a0, 132
+	S32STD	xr10, a0, 136
+	S32STD	xr12, a0, 140
+	S32STD	xr13, a0, 144
+	S32STD	xr15, a0, 148
+	S32STD	xr2, a0, 152
+	S32STD	xr3, a0, 156
+	addiu	a0, a0, 160
+	bne	a0, t0, 1b
+	addiu	a1, a1, 64
+	jr	ra
+	nop
+	end	_display_mxu_widen
 
 #endif

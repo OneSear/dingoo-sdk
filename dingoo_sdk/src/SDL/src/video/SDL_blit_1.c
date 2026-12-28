@@ -25,6 +25,7 @@
 #include "SDL_blit.h"
 #include "SDL_sysvideo.h"
 #include "SDL_endian.h"
+#include <dingoo/mxu.h>
 
 /* Functions to blit from 8-bit surfaces to other surfaces */
 
@@ -117,8 +118,8 @@ static void Blit1to2(SDL_BlitInfo *info)
 			for ( ; head > 0; --head )
 				*dst++ = map[*src++];
 			for ( ; n >= 16; n -= 16, src += 16, dst += 16 ) {
-				__dcache_line_fetch(src + srcnext);
 				__dcache_line_prepare(dst);
+				__dcache_line_fetch(src + srcnext);
 				BLIT_1TO2_FOUR(dst, src, map);
 				BLIT_1TO2_FOUR(dst + 4, src + 4, map);
 				BLIT_1TO2_FOUR(dst + 8, src + 8, map);
@@ -145,6 +146,64 @@ static void Blit1to2(SDL_BlitInfo *info)
 		dst += dstskip;
 	}
 }
+
+#ifdef MPU_JZ4740
+/*
+ * The same with the MXU, see <dingoo/mxu.h>.  It needs the colors in another
+ * table, which is not worth making for a small surface.
+ */
+static __attribute__((noinline)) void Convert1to2WithMXU(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+	Uint8 *src = info->s_pixels;
+	int srcskip = info->s_skip;
+	Uint16 *dst = (Uint16 *)info->d_pixels;
+	int dstskip = info->d_skip / 2;
+	const Uint16 *map = (Uint16 *)info->table;
+	Uint32 space[256 + DCACHE_LINE_SIZE/4];
+	Uint32 *colors = (Uint32 *)(((uintptr_t)space + DCACHE_LINE_SIZE-1) & ~(DCACHE_LINE_SIZE-1));
+
+	_mxu_convert_colors(colors, map);
+	while ( height-- ) {
+		/* The pixels before the first whole cache line, then these lines, and
+		   the pixels after them */
+		int n = (-(uintptr_t)dst & (DCACHE_LINE_SIZE-1)) / 2;
+		int rest = width - n;
+		for ( ;; ) {
+			for ( ; n >= 4; n -= 4, src += 4, dst += 4 )
+				BLIT_1TO2_FOUR(dst, src, map);
+			for ( ; n > 0; --n )
+				*dst++ = map[*src++];
+			if ( !rest )
+				break;
+			/* The next row is read from memory while one is converted */
+			_mxu_convert_clut8(dst, src, rest / 16, height ? width + srcskip : 0, colors);
+			src += rest & ~15;
+			dst += rest & ~15;
+			n = rest & 15;
+			rest = 0;
+		}
+		src += srcskip;
+		dst += dstskip;
+	}
+}
+
+static void Blit1to2MXU(SDL_BlitInfo *info)
+{
+	int width = info->d_width;
+	int height = info->d_height;
+
+	if ( width < 32 || width * height < 4096 ||
+	     !__blocks_apart(info->s_pixels, height * (width + info->s_skip),
+			     info->d_pixels, height * (width*2 + info->d_skip)) ) {
+		Blit1to2(info);
+	} else {
+		Convert1to2WithMXU(info);
+	}
+}
+#endif
+
 static void Blit1to3(SDL_BlitInfo *info)
 {
 #ifndef USE_DUFFS_LOOP
@@ -468,6 +527,11 @@ SDL_loblit SDL_CalculateBlit1(SDL_Surface *surface, int blit_index)
 	}
 	switch(blit_index) {
 	case 0:			/* copy */
+#ifdef MPU_JZ4740
+	    if ( which == 2 && mxu_usable() ) {
+		return Blit1to2MXU;
+	    }
+#endif
 	    return one_blit[which];
 
 	case 1:			/* colorkey */

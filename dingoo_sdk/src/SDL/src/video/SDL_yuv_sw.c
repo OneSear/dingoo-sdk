@@ -307,6 +307,17 @@ static __inline__ void YUV_PrepareRow(void *row, int bytes)
 	}
 }
 
+/* The same for the next 'bytes' of a row only, with 'left' bytes to write in all:
+   preparing all the lines at once waits for the ones that they replace to be
+   written, one after the other. */
+static __inline__ void YUV_PrepareLine(void *row, int bytes, int left)
+{
+	int head = (int)(-(uintptr_t)row & (DCACHE_LINE_SIZE - 1));
+
+	if ( head < bytes && left - head >= DCACHE_LINE_SIZE )
+		__dcache_line_prepare((Uint8 *)row + head);
+}
+
 #ifdef MPU_JZ4740
 /* See SDL_yuv_mxu.S */
 extern void SDL_ConvertYUVRowsMXU(Uint16 *row1, Uint16 *row2,
@@ -337,14 +348,12 @@ static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
 		row2[2*(n)] = c;					\
 		row2[2*(n)+1] = d
 
-		YUV_PrepareRow(row1, 4*cols);
-		YUV_PrepareRow(row2, 4*cols);
 		x = cols;
 #ifdef MPU_JZ4740
-		if ( (x >= 4) && src->mxu &&
+		if ( (x >= 8) && src->mxu &&
 		     ((((uintptr_t)lum | (uintptr_t)lum2 | (uintptr_t)row1 | (uintptr_t)row2) & 3) == 0) ) {
-			SDL_ConvertYUVRowsMXU(row1, row2, lum, lum2, cr, cb, x/4, src->mxu);
-			x &= ~3;
+			SDL_ConvertYUVRowsMXU(row1, row2, lum, lum2, cr, cb, x/8, src->mxu);
+			x &= ~7;
 			lum += 2*x;
 			lum2 += 2*x;
 			cr += x;
@@ -354,6 +363,8 @@ static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
 			x = cols - x;
 		}
 #endif
+		YUV_PrepareRow(row1, 4*x);
+		YUV_PrepareRow(row2, 4*x);
 		for ( ; x >= 4; x -= 4 ) {
 			__dcache_line_fetch(lum + YUV_AHEAD);
 			YUV_BLOCK(0);
@@ -422,11 +433,11 @@ static void Color16DitherYV12Mod2X(const yuv_chroma *chroma,
 		row4[4*(n)+2] = d;					\
 		row4[4*(n)+3] = d
 
-		YUV_PrepareRow(row1, 8*cols);
-		YUV_PrepareRow(row2, 8*cols);
-		YUV_PrepareRow(row3, 8*cols);
-		YUV_PrepareRow(row4, 8*cols);
 		for ( x = cols; x >= 4; x -= 4 ) {
+			YUV_PrepareLine(row1, 32, 8*x);
+			YUV_PrepareLine(row2, 32, 8*x);
+			YUV_PrepareLine(row3, 32, 8*x);
+			YUV_PrepareLine(row4, 32, 8*x);
 			__dcache_line_fetch(lum + YUV_AHEAD);
 			YUV_BLOCK(0);
 			__dcache_line_fetch(lum2 + YUV_AHEAD);
@@ -534,9 +545,9 @@ static void Color16DitherYUY2Mod2X(const yuv_chroma *chroma,
 		row2[4*(n)+2] = b;					\
 		row2[4*(n)+3] = b
 
-		YUV_PrepareRow(row1, 8*cols);
-		YUV_PrepareRow(row2, 8*cols);
 		for ( x = cols; x >= 4; x -= 4 ) {
+			YUV_PrepareLine(row1, 32, 8*x);
+			YUV_PrepareLine(row2, 32, 8*x);
 			__dcache_line_fetch(lum + YUV_AHEAD);
 			YUV_BLOCK(0);
 			YUV_BLOCK(1);

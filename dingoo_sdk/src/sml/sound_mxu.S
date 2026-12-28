@@ -6,7 +6,7 @@
  * sample is a + (b - a) * f / 0x8000, where f is the fraction from 0 to 0x7FFF: it is computed as (b * f) - (a * (f - 0x8000)),
  * for 0x8000 doesn't fit in the halves of a register, but -0x8000 does. The sample of the buffer is added to it in the same way.
  */
-#if defined(MPU_JZ4740) && !defined(NO_MXU)
+#ifdef MPU_JZ4740
 
 #include <dingoo/mxu.h>
 

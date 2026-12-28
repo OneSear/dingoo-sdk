@@ -6,7 +6,7 @@
  * instruction ever waits for a result. The two lines of the cache that are read in advance meanwhile are asked for far from each
  * other: the second one would have to wait for the first.
  */
-#if defined(MPU_JZ4740) && !defined(NO_MXU)
+#ifdef MPU_JZ4740
 
 #include <dingoo/mxu.h>
 

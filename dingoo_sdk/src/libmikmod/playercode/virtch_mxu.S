@@ -9,7 +9,7 @@
 	fraction are the highest ones, and go forward together. A sample is
 	(b * f) - (a * (f - 2048)), divided by 2048.
 */
-#if defined(MPU_JZ4740) && !defined(NO_MXU)
+#ifdef MPU_JZ4740
 
 #include <dingoo/mxu.h>
 
