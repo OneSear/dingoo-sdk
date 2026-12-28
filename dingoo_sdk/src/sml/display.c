@@ -3,6 +3,7 @@
 #include <dingoo/slcd.h>
 #include <dingoo/cache.h>
 #include <dingoo/fastblit.h>
+#include <dingoo/mxu.h>
 #include <sml/display.h>
 #include <sml/scale.h>
 
@@ -44,6 +45,14 @@ typedef struct {
 	uint16_t right[SCREEN_WIDTH];
 	uint16_t column[_DISPLAY_BLOCK][SCREEN_HEIGHT];
 	uint32_t y[2]; // Which lines of the image are in line[].
+#ifdef MPU_JZ4740
+	// For the MXU, see _display_mxu_set().
+	uint32_t  weight[SCREEN_WIDTH]; // Of the second of the two pixels that make each one of the screen: right[] tells the first one.
+	uint32_t* pixels; // A line of the image, for _display_mxu_stretch().
+	uint16_t* colors; // The same one before that, when it can't be used where it is.
+	int32_t   next;   // From a line of the image to the one which is needed after it: 1 or -1.
+	bool      mxu;    // Does the MXU filter this image?
+#endif
 } _display_work_t;
 
 static bool _display_work_needed(uint32_t inFlags) {
@@ -240,6 +249,8 @@ display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, 
 			display_delete(tempDisplay);
 			return NULL;
 		}
+		if(inFlags & DISPLAY_FILTER_LINEAR)
+			(void)mxu_usable(); // The answer takes a while: better now than when the first image is shown.
 	}
 
 	if((((inFlags & 0xF) == DISPLAY_FORMAT_CLUT4) || ((inFlags & 0xF) == DISPLAY_FORMAT_CLUT8)) && (inPalette != NULL)) {
@@ -732,12 +743,122 @@ static const uint32_t* _display_linear_read(_display_work_t* ioWork, display* in
 	return tempLine;
 }
 
+#ifdef MPU_JZ4740
+// The same filter, with the MXU: see display_mxu.S. It gives the same pixels.
+extern void _display_mxu_spread(uint32_t* outPixels, const uint16_t* inSrc, uint32_t inCount, const uint16_t* inNext);
+extern void _display_mxu_stretch(uint32_t* outLine, const uint32_t* inPixels, const uint16_t* inIndex, const uint32_t* inWeight, uint32_t inCount);
+extern void _display_mxu_mix(uint16_t* outLine, const uint32_t* inLine0, const uint32_t* inLine1, uint32_t inCount, uint32_t inFract);
+extern void _display_mxu_mix_rgb565(uint16_t* outLine, const uint16_t* inLine0, const uint16_t* inLine1, uint32_t inCount, uint32_t inFract, const uint16_t* inNext);
+
+// Prepares ioWork for an image: its mxu member tells if the MXU filters it.
+static void _display_mxu_set(_display_work_t* ioWork, display* inDisplay, const _display_axis_t* inAxisX, const _display_axis_t* inAxisY, const uint16_t* inScreen) {
+	// A line of the image, with one more pixel, is spread over source[], or over the columns when the image is not rotated:
+	// images of up to twice the width of the screen are then possible.
+	uint32_t tempWidth = SCREEN_WIDTH;
+	ioWork->pixels = ioWork->source;
+	ioWork->colors = ioWork->left;
+	if((inDisplay->flags & DISPLAY_ROTATE) == 0) {
+		tempWidth      = (SCREEN_WIDTH * 2);
+		ioWork->pixels = (uint32_t*)ioWork->column;
+		ioWork->colors = (uint16_t*)&ioWork->pixels[tempWidth + 8];
+	}
+	ioWork->mxu = ((inDisplay->flags & DISPLAY_STRETCH) && (inDisplay->flags & DISPLAY_FILTER_LINEAR) && (inDisplay->width <= tempWidth) && (((uintptr_t)inScreen & 3) == 0) && mxu_usable());
+	if(!ioWork->mxu)
+		return;
+
+	// The line of the image which is needed after another one.
+	ioWork->next = ((int32_t)inAxisY->step < 0 ? -1 : 1);
+	if(inDisplay->width == inAxisX->count)
+		return;
+	// Each pixel of the screen comes from the one of the image that right[] tells and from the next one, which has this weight.
+	uint32_t i;
+	uint32_t tempPos  = (inAxisX->pos + _DISPLAY_FRACT_ROUND);
+	uint32_t tempStep = inAxisX->step;
+	for(i = 0; i < inAxisX->count; i++, tempPos += tempStep) {
+		ioWork->right[i]  = (tempPos >> 16);
+		ioWork->weight[i] = (((tempPos >> 11) & 31) * 0x00010201);
+	}
+}
+
+// Where a line of the image is, or NULL if it must first be converted, or moved: the MXU reads words, of 8 pixels at once.
+static const uint16_t* _display_mxu_place(display* inDisplay, uint32_t inY) {
+	const uint16_t* tempLine = &((const uint16_t*)inDisplay->buffer)[inY * inDisplay->stride];
+	if(((inDisplay->flags & 0xF) != DISPLAY_FORMAT_RGB565) || ((((uintptr_t)tempLine & 3) | (inDisplay->width & 7)) != 0))
+		return NULL;
+	return tempLine;
+}
+
+// A line of the image, as wide as the screen, for _display_mxu_mix().
+static const uint32_t* _display_mxu_read(_display_work_t* ioWork, display* inDisplay, const _display_axis_t* inAxis, uint32_t inY) {
+	uint32_t* tempLine = ioWork->line[inY & 1];
+	if(ioWork->y[inY & 1] == inY)
+		return tempLine;
+	ioWork->y[inY & 1] = inY;
+
+	const uint16_t* tempSrc  = _display_mxu_place(inDisplay, inY);
+	const uint16_t* tempNext = tempSrc;
+	if(tempSrc == NULL) {
+		_display_line_read(ioWork->colors, inDisplay, inY, 0, 0x10000, inDisplay->width);
+		tempSrc = tempNext = ioWork->colors;
+	} else if((inY + ioWork->next) < inDisplay->height)
+		tempNext += (ioWork->next * inDisplay->stride);
+	_display_mxu_spread(ioWork->pixels, tempSrc, inDisplay->width, tempNext);
+	_display_mxu_stretch(tempLine, ioWork->pixels, ioWork->right, ioWork->weight, inAxis->count);
+	return tempLine;
+}
+
+// RGB565 pixels of a line of the image, for one which is as wide as the screen and which _display_mxu_place() does not give.
+static const uint16_t* _display_mxu_line(_display_work_t* ioWork, display* inDisplay, const _display_axis_t* inAxis, uint32_t inY) {
+	uint16_t* tempLine = ((inY & 1) ? ioWork->right : ioWork->left);
+	if(ioWork->y[inY & 1] != inY) {
+		ioWork->y[inY & 1] = inY;
+		_display_line_read(tempLine, inDisplay, inY, inAxis->pos, inAxis->step, inAxis->count);
+	}
+	return tempLine;
+}
+
+static void _display_mxu_make(uint16_t* outLine, _display_work_t* ioWork, display* inDisplay, const _display_axis_t* inAxis, uint32_t inPos) {
+	uint32_t tempY     = ((inPos + _DISPLAY_FRACT_ROUND) >> 16);
+	uint32_t tempFract = (((inPos + _DISPLAY_FRACT_ROUND) >> 11) & 31);
+	if(inDisplay->width != inAxis->count) {
+		const uint32_t* tempLine0 = _display_mxu_read(ioWork, inDisplay, inAxis, tempY);
+		const uint32_t* tempLine1 = NULL;
+		if(tempFract != 0)
+			tempLine1 = _display_mxu_read(ioWork, inDisplay, inAxis, (tempY + 1));
+		_display_mxu_mix(outLine, tempLine0, tempLine1, inAxis->count, tempFract);
+	} else if(tempFract == 0) {
+		_display_line_read(outLine, inDisplay, tempY, inAxis->pos, inAxis->step, inAxis->count);
+	} else {
+		const uint16_t* tempLine0 = _display_mxu_place(inDisplay, tempY);
+		const uint16_t* tempLine1 = _display_mxu_place(inDisplay, (tempY + 1));
+		const uint16_t* tempNext  = tempLine1;
+		if((tempLine0 == NULL) || (tempLine1 == NULL) || (inAxis->step != 0x10000)) {
+			tempLine0 = _display_mxu_line(ioWork, inDisplay, inAxis, tempY);
+			tempLine1 = _display_mxu_line(ioWork, inDisplay, inAxis, (tempY + 1));
+			tempNext  = tempLine1;
+		} else {
+			// The line of the image which comes after both of them.
+			uint32_t tempAfter = (ioWork->next < 0 ? (tempY - 1) : (tempY + 2));
+			if(tempAfter < inDisplay->height)
+				tempNext = &((const uint16_t*)inDisplay->buffer)[tempAfter * inDisplay->stride];
+		}
+		_display_mxu_mix_rgb565(outLine, tempLine0, tempLine1, inAxis->count, tempFract, tempNext);
+	}
+}
+#endif
+
 // Makes one line of pixels for the screen, from position inPos in the height of the image.
 static void _display_line_make(uint16_t* outLine, _display_work_t* ioWork, display* inDisplay, const _display_axis_t* inAxis, uint32_t inPos) {
 	if((~inDisplay->flags & (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR)) != 0) {
 		_display_line_read(outLine, inDisplay, (inPos >> 16), inAxis->pos, inAxis->step, inAxis->count);
 		return;
 	}
+#ifdef MPU_JZ4740
+	if(ioWork->mxu) {
+		_display_mxu_make(outLine, ioWork, inDisplay, inAxis, inPos);
+		return;
+	}
+#endif
 
 	// The whole width of the screen, always a multiple of 16 pixels.
 	uint32_t        a, b, c, d, e, f, g, h;
@@ -1201,6 +1322,10 @@ void* display_flip(display* inDisplay) {
 			_display_axis_set(&tempAxisX, inDisplay->width, SCREEN_WIDTH, tempFlags, tempHFlip);
 			_display_axis_set(&tempAxisY, inDisplay->height, SCREEN_HEIGHT, tempFlagsY, tempVFlip);
 		}
+#ifdef MPU_JZ4740
+		if(tempWork != NULL)
+			_display_mxu_set(tempWork, inDisplay, &tempAxisX, &tempAxisY, tempScreen);
+#endif
 
 		// Around an image smaller than the screen, everything is black. With DISPLAY_KEEP_HEIGHT, the bands above and below an
 		// image that is not rotated are only drawn if they are not there yet.
