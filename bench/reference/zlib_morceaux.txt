@@ -3,19 +3,19 @@ inflateMark() : positions fausses  ok
 inflateBack(), fenetres de 512 octets a 32 Ko  ok
 crc32() et adler32() sur 300 plages  ok
 crc32() : tables de 1 Ko  ok
-ROW|inflate de 60 Ko d'un coup|668142
+ROW|inflate de 60 Ko d'un coup|668165
 inflate de 60 Ko d'un coup : assez rapide  ok
-ROW|inflate de 60 Ko par 4 Ko|698361
+ROW|inflate de 60 Ko par 4 Ko|698087
 inflate de 60 Ko par 4 Ko : assez rapide  ok
-ROW|inflate de 60 Ko par 100 octets|1207117
+ROW|inflate de 60 Ko par 100 octets|1207224
 inflate de 60 Ko par 100 octets : assez rapide  ok
 ROW|crc32 de 60 Ko|351742
 ROW|adler32 de 60 Ko|169789
 adler32 de 60 Ko : assez rapide  ok
 deflate() : somme de controle, 9 niveaux  ok
-ROW|deflate de 60 Ko, niveau 1, fenetre de 2 Ko|11658287
+ROW|deflate de 60 Ko, niveau 1, fenetre de 2 Ko|11658284
 deflate de 60 Ko, niveau 1, fenetre de 2 Ko : assez rapide  ok
-ROW|deflate de 60 Ko, niveau 6|9600699
+ROW|deflate de 60 Ko, niveau 6|9604808
 Niveau 0 avec Z_RLE : octets ecrits hors de la memoire demandee  ok
 Niveau 0 avec Z_RLE : octets justes  ok
 deflateParams() en route, 200 essais : octets justes  ok

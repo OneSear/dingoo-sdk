@@ -23,8 +23,8 @@ ROW|cos()|342
 ROW|tan()|601
 ROW|atan()|442
 ROW|atan2()|517
-ROW|asin()|709
-ROW|acos()|724
+ROW|asin()|705
+ROW|acos()|718
 ROW|sqrt()|133
 ROW|hypot()|201
 ROW|floor()|26

@@ -1,22 +1,22 @@
-ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1045654
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1045820
 modplay, 4 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2666759
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2664592
 modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4066308
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4066483
 modplay, 16 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9198303
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9188421
 modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4365998
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4365624
 modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9703924
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9696476
 modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
 ROW|1500 echantillons de 16 bits, mono vers stereo|7367
 1500 echantillons de 16 bits, mono vers stereo : ok
 ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|27638
 1500 echantillons de 16 bits, mono vers stereo et 2 fois plus : ok
-ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16164
+ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16174
 1500 echantillons de 16 bits, stereo vers 2 fois plus : ok
-ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|91595
+ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|91715
 1500 echantillons de 8 bits, mono vers stereo et 4 fois plus : ok
   0 images 00000000, 0 fichiers lus, 0 taches
   memoire : 256224 octets de code et de variables, 26217 reserves au plus, 0 a la fin en 0 blocs

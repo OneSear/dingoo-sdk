@@ -1,19 +1,19 @@
 FT_MulFix(), FT_MulDiv() et FT_DivFix() : resultats faux  ok
-ROW|FreeType : FT_Init_FreeType()|40676
-ROW|FreeType : FT_New_Memory_Face()|59497
+ROW|FreeType : FT_Init_FreeType()|40773
+ROW|FreeType : FT_New_Memory_Face()|59567
 Police simple
 Dessin normal  ok
-ROW|FreeType, 76 lettres : Dessin normal|8510445
+ROW|FreeType, 76 lettres : Dessin normal|8511315
 Dessin sans ajustement  ok
-ROW|FreeType, 76 lettres : Dessin sans ajustement|4610549
+ROW|FreeType, 76 lettres : Dessin sans ajustement|4605907
 Dessin avec l'ajustement automatique  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|8143611
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|8144473
 Dessin avec l'ajustement leger  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7460109
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7458280
 Dessin en noir et blanc  ok
-ROW|FreeType, 76 lettres : Dessin en noir et blanc|7936898
+ROW|FreeType, 76 lettres : Dessin en noir et blanc|7929770
 Dessin pour ecran LCD  ok
-ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8468368
+ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8468076
 Erreurs  ok
 Police variable (style par defaut)
 Dessin normal  ok

@@ -163,6 +163,40 @@ static void test(const char* name, u32 mode) {
 	outx(1, sum);
 	out(1, "\n");
 }
+/* Les images des émulateurs dans chaque format : l'écran doit être celui que donne la même image en RGB565, que vérifient les essais
+ * qui précèdent et, pour 256 pixels de large, l'application sml_256 */
+static void same(void) {
+	static const u16 sizes[7][2] = {{256, 224}, {256, 240}, {256, 192}, {160, 144}, {240, 160}, {320, 224}, {320, 240}};
+	static const u8 bits[DISPLAY_FORMAT_LAST + 1] = {0, 4, 8, 4, 8, 8, 16, 24, 8, 16, 16, 32};
+	u32 format, i, k, images = 0, wrong = 0;
+	for(format = 1; format <= DISPLAY_FORMAT_LAST; format++)
+		for(k = 0; k < 7; k++) {
+			int w = sizes[k][0], h = sizes[k][1], stride = w + rnd() % 3 * 8;
+			u32 mode = rnd() % 4 ? DISPLAY_STRETCH | (rnd() & (DISPLAY_FILTER_LINEAR | DISPLAY_KEEP_HEIGHT)) : 0, sum[2] = {0, 0}, side;
+			display *d = display_create(w, h, stride, format | mode, 0, 0), *same = display_create(w, h, stride, DISPLAY_FORMAT_RGB565 | mode, 0, 0);
+			for(i = 0; i < stride * h * bits[format] / 8; i++)
+				((u8*)d->buffer)[i] = rnd() >> 9;
+			for(i = 0; d->palette && i < (format == DISPLAY_FORMAT_CLUT4 ? 16 : 256); i++)
+				((u16*)d->palette)[i] = rnd();
+			for(i = 0; i < stride * h; i++)
+				((u16*)same->buffer)[i] = color(d, i % stride, i / stride);
+			for(side = 0; side < 2; side++) {
+				display_flip(side ? same : d);
+				for(i = 0; i < W * H; i++)
+					sum[side] = sum[side] * 31 + mem[0][G + i];
+			}
+			images++;
+			wrong += sum[0] != sum[1];
+			display_delete(d);
+			display_delete(same);
+			heap_reset();
+		}
+	out(1, "images d'emulateurs dans chaque format : ");
+	outu(1, wrong, 0);
+	out(1, " differentes de l'image RGB565 sur ");
+	outu(1, images, 0);
+	out(1, "\n");
+}
 /* DISPLAY_DIRECT : l'application dessine dans la mémoire de l'écran, dont l'adresse change à chaque image */
 static void direct(void) {
 	display* d = display_create(W, H, 0, DISPLAY_FORMAT_RGB565 | DISPLAY_DIRECT, 0, 0);
@@ -207,6 +241,7 @@ int main(void) {
 	test("etirement simple   : ", DISPLAY_STRETCH);
 	for(i = 0; i < 4; i++)
 		test("etirement lineaire : ", DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	same();
 	direct();
 #endif
 	last("agrandissement, derniere ligne de l'image   : ", false);
@@ -234,6 +269,17 @@ int main(void) {
 	cost("RGBA5551 320x240", W, H, DISPLAY_FORMAT_RGBA5551);
 	cost("RGB888 320x240", W, H, DISPLAY_FORMAT_RGB888);
 	cost("RGBA8888 320x240", W, H, DISPLAY_FORMAT_RGBA8888);
+	/* Les autres tailles des émulateurs */
+	cost("RGB565 256x224 agrandi", 256, 224, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH);
+	cost("CLUT8 256x224 agrandi", 256, 224, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH);
+	cost("RGBA5551 256x224 agrandi", 256, 224, DISPLAY_FORMAT_RGBA5551 | DISPLAY_STRETCH);
+	cost("RGB565 256x224 agrandi, filtre lineaire", 256, 224, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("CLUT8 256x224 agrandi, filtre lineaire", 256, 224, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGBA5551 256x224 agrandi, filtre lineaire", 256, 224, DISPLAY_FORMAT_RGBA5551 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGB565 240x160 agrandi", 240, 160, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH);
+	cost("CLUT8 240x160 agrandi", 240, 160, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH);
+	cost("RGB565 160x144 agrandi", 160, 144, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH);
+	cost("CLUT8 160x144 agrandi", 160, 144, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH);
 #endif
 	return 0;
 }

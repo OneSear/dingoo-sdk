@@ -12,12 +12,12 @@ ROW|gfx_font_print 13 car. 8x8|7914
 ROW|gfx_line_draw (10,10)-(200,100)|2541
 ROW|gfx_tri_fill_draw, triangle de 100x100|26333
 ROW|gfx_render_target_clear|334396
-ROW|display_flip par copie|367048
-ROW|display_flip direct|2976
+ROW|display_flip par copie|367441
+ROW|display_flip direct|2936
 ROW|gfx_tex_draw_flip 32x32|8485
 ROW|sprite_draw_flip 32x32|7519
-ROW|gfx_tex_draw_scaled 32x32 en 64x64|62021
-ROW|sprite_draw_scaled 32x32 en 64x64|34599
+ROW|gfx_tex_draw_scaled 32x32 en 64x64|61637
+ROW|sprite_draw_scaled 32x32 en 64x64|34303
 ROW|gfx_tex_draw_alpha 32x32, moitie|16320
 ROW|gfx_tex_draw_alpha 32x32, quart|29769
 ROW|sprite_draw_alpha 32x32, moitie|22637

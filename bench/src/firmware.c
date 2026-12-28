@@ -291,15 +291,17 @@ static void wait(u32 us) {
 }
 /* Comme OSTimeDly() : jusqu'au énième pas d'horloge à venir, donc moins de n pas entiers */
 static void wait_ticks(u32 ticks) { wait((now / TICK + ticks) * TICK - now); }
-/* L'application attend sans doute un résultat d'une autre tâche : le temps passe jusqu'au prochain réveil de l'une d'elles. */
+/* L'application attend sans doute un résultat d'une autre tâche : le temps passe jusqu'au prochain réveil de l'une d'elles. S'il
+ * n'y en a pas, elle calcule peut-être : elle a encore droit à 500 millions d'instructions, avec peu d'interruptions, car elles
+ * comptent dans les durées. */
 void interrupted(void) {
 	u32 i, first = NEVER;
 	for(i = 0; i < TASKS; i++)
 		if(i != current && task[i].sp && task[i].wake > now && task[i].wake < first)
 			first = task[i].wake;
-	if(first == NEVER && ++alone > 20)
+	if(first == NEVER && ++alone > 5)
 		finish("l'application attend sans fin");
-	sc(9010, (long)interrupt, 1000000, 0);
+	sc(9010, (long)interrupt, first == NEVER ? 100000000 : 1000000, 0);
 	if(first != NEVER)
 		now = first;
 	schedule();

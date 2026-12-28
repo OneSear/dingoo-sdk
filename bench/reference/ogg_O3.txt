@@ -1,1 +1,1 @@
-ret=0 octets PCM=352800 cycles/echantillon stereo=473 crc=85928334
+ret=0 octets PCM=352800 cycles/echantillon stereo=468 crc=85928334

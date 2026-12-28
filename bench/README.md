@@ -52,7 +52,9 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `gfx`, `gfx_nopref30`, `gfx_32bit` | Fonctions de dessin | 3.2 |
 | `edges`, `edges_32bit`, `clip`, `bugs3` | Fonctions de dessin : bords exacts de l'image et débordements | 2.1 et 6.1 |
 | `effects`, `effects_32bit` | Miroir, zoom, transparence, cercles et disques | 3.10 |
-| `display` | `display_flip()` : formats, tailles, retournements et filtres | 4, 6.1 et A.7 |
+| `display` | `display_flip()` : formats, tailles, retournements et filtres, puis des images d'émulateurs | 3.19, 4, 6.1 et A.7 |
+| `mxu_codes` | Les instructions SIMD de `dingoo/mxu.h`, une par une, sur des valeurs au hasard | 2.1 et 3.19 |
+| `blend` | Transparence de `dingoo/fastblit.h` : tous les niveaux et toutes les longueurs de ligne | 2.1 et 3.19 |
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
 | `opt_*` | Image type avec d'autres options de compilation (`opt_O2_r4000` est le réglage du SDK) ou GCC 12 | 5 et A.5 |
 | `float`, `float2`, `float_ieee` | Nombres flottants, comparés à la norme IEEE 754 | 3.3 |
@@ -63,9 +65,9 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `mad`, `mad_*`, `ogg`, `ogg_*` | Décodage MP3 et OGG | 3.5, 3.14, 4, 6.1 et A.3 |
 | `fixmath`, `fixmath2`, `trig` | Virgule fixe | 3.7, 6.1 et A.4 |
 | `fix_all` | Virgule fixe : toutes les racines carrées possibles, tous les angles d'un tour | 2.1 et 3.7 |
-| `sound`, `play`, `wav`, `adpcm`, `bugs_mixer` | Mixeur, sortie audio, fichiers WAV et sons ADPCM | 3.14, 3.16, 4, 6.1 et A.3 |
+| `sound`, `play`, `wav`, `adpcm`, `bugs_mixer` | Mixeur, sortie audio, fichiers WAV et sons ADPCM | 3.14, 3.16, 3.19, 4, 6.1 et A.3 |
 | `sdl`, `slcd` | SDL : copies, remplissage, horloge et pilote vidéo | 3.1, 3.15, 4, 6.1 et A.6 |
-| `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | 3.8 et A.6 |
+| `sdlblit`, `sdlrle`, `sdlmix` | SDL : pixels de chaque sorte de copie, surfaces RLE et mélange des sons, comparés au résultat exact | 3.8, 3.19 et A.6 |
 | `sdlgame`, `sdlgame_rle` | Image de jeu dessinée avec SDL, sans et avec l'option `SDL_RLEACCEL` | 3.8 et A.6 |
 | `printf`, `printf_linux`, `fprintf` | Textes de `sprintf`, comparés à ceux de Linux, et longs textes de `fprintf` | 6.1 |
 | `misc`, `malloc` | `malloc` et `sprintf` | 4, 6.1 et A.6 |
@@ -75,9 +77,9 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
 | `outils` | `elf2app`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 6.3 |
 | `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
-| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli` et `libc_manques_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.18, 6.3, 6.4, 6.6 et 6.7 |
+| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli`, `mxu_perdu` et `libc_manques_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.19, 6.3, 6.4, 6.6 et 6.7 |
 
-Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits.
+Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits. `_nomxu` désigne le même programme, lancé comme si le firmware n'avait pas mis en marche les instructions SIMD du processeur (option `-x 1` du simulateur). Ses calculs doivent donner les mêmes images et les mêmes sons. Le son de `mix_voies` change pourtant : le SDK n'essaie alors pas ces instructions, et l'application commence 10 ms plus tôt.
 
 ## Petites applications
 
@@ -95,6 +97,7 @@ Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le l
 | `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices, avec des durées. `png_rares`, `zlib_rares` et `zlib_gz` appellent les fonctions peu courantes, y compris quand la mémoire manque |
 | `sml_`, `clavier_` | SML, registres du processeur, en-têtes et clavier à l'écran. `sml_256` chronomètre l'agrandissement des images de 256 points de large, `sml_touches` lit les touches sur les broches du processeur, et `sml_tlb` place de la mémoire à des adresses choisies |
 | `libc_`, `libm_`, `cpp_`, `pthread_` | Bibliothèque C, fonctions mathématiques, C++ et threads. `libc_petits_blocs` chronomètre `malloc()` avec 0 à 4 000 autres blocs. `libc_code` réécrit du code et vide les caches pour cette zone seulement, `libc_pile` choisit la taille de sa pile, `libc_gp` atteint ses petites variables par le registre `gp` (`libc_gp_256` aussi, avec `-G256`), et `libc_manques` et `cpp_manques` appellent les fonctions qu'attend un programme porté. `libc_manques_gcc12` est `libc_manques`, compilée avec GCC 12 |
+| `mxu` | Ce que répond `mxu_usable()`, en combien de temps, et quand elle ne peut pas essayer les instructions SIMD. `mxu_perdu` est la même application, avec un firmware qui ne garde pas leurs registres pour chaque tâche |
 | `exemple_` | Un exemple du SDK, rejoué avec d'autres touches ou d'autres fichiers |
 
 Pour en ajouter une, il suffit de créer un dossier avec un `main.c` ou un `main.cpp`. Elle est compilée comme une vraie application, avec toutes les bibliothèques du SDK. Les autres fichiers du dossier lui sont accessibles, comme s'ils étaient sur la carte de la console.
@@ -118,7 +121,7 @@ Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20
 | Sujet | Comportement repris |
 |---|---|
 | Temps | Un pas du système dure 328 périodes du quartz de 32 768 Hz, soit 10,01 ms. Aucun compteur du TCU ne tourne tant que l'application n'en lance pas un |
-| Tâches | La pile d'une tâche commence 4 octets au-dessus de l'adresse reçue, et le registre `gp` contient une valeur sans rapport avec l'application |
+| Tâches | La pile d'une tâche commence 4 octets au-dessus de l'adresse reçue, et le registre `gp` contient une valeur sans rapport avec l'application. Les registres des instructions SIMD sont gardés pour chaque tâche |
 | Mémoire | 15 Mo. `malloc()` et `free()` parcourent la liste des blocs depuis le début, et un bloc rendu est réutilisé par le premier appel auquel il suffit. `realloc()` prend toujours un nouveau bloc |
 | Caches | Le cache de données est vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu : du code réécrit n'est vu qu'après un vidage |
 | Écran | Un seul buffer, envoyé par DMA : l'image part telle qu'elle est en mémoire vive |
@@ -135,6 +138,7 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/` : les programmes de test (`t_*.c`) et ce qui remplace le firmware (`stubs*.c`, `fsys.h`).
 - `src/firmware.c` : un petit firmware, qui lance les vrais fichiers `.app` et `.sim` des exemples et des petites applications. Il joue toujours la même partie, vérifie que la mémoire est rendue à la fin et résume les images et les sons. Pour révéler les oublis d'initialisation, la mémoire libre est remplie de valeurs quelconques, une seule fois, avant le lancement : ce remplissage ne compte donc pas dans les durées. La dernière image de chaque exemple va dans `build/out/apps/`, au format PPM. La partie suivante dit en quoi il suit le firmware de la console.
 - `src/bench.h` : de quoi écrire un test. `BENCH_NOW` y donne l'heure exacte du petit firmware, en microsecondes, pour juger les horloges du SDK.
+- `src/mxu_usable.c` : la réponse du simulateur à la place de celle du SDK, pour les tests qui tournent sans firmware.
 - `src/model.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `src/memoire.h` : la mémoire qu'une petite application a réservée, pour vérifier que rien n'est perdu.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.

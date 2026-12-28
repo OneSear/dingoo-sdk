@@ -5,8 +5,8 @@ fix16_sqrt : 0 resultats faux sur 1024
 avant : fix16_sin  : erreur maximale 408/65536
 apres : fix16_sin  : erreur maximale 1/65536
 ROW|fix16_mul x1024|23699|23700|1.00
-ROW|fix16_div x1024|206485|68120|3.03
-ROW|fix16_sin x1024, angles nouveaux|304275|48475|6.28
+ROW|fix16_div x1024|194439|68120|2.85
+ROW|fix16_sin x1024, angles nouveaux|304275|48515|6.27
 ROW|fix16_sin x1024, 32 angles repetes|70802|37995|1.86
 ROW|fix16_sqrt x1024, valeurs nouvelles|1007113|87902|11.46
 ROW|fix16_atan2 x1024|-|185410|-

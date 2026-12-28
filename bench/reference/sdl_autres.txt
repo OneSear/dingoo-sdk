@@ -86,5 +86,5 @@ SDL_Error(SDL_ENOMEM) : ok
 SDL_ClearError() : ok
 SDL_WasInit() apres SDL_Quit() : ok
   7 images 77869715, 0 fichiers lus, 0 taches
-  memoire : 212496 octets de code et de variables, 169969 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 220084 octets de code et de variables, 169969 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -1,0 +1,9 @@
+3300 lignes, fausses : 0, empreinte 3cb1daf9
+ROW|image 320x240|699490
+ROW|image 320x240 decalee d'un pixel|782344
+ROW|ligne de   8 pixels en cache|235
+ROW|ligne de  16 pixels en cache|334
+ROW|ligne de  32 pixels en cache|473
+ROW|ligne de  64 pixels en cache|750
+ROW|ligne de 128 pixels en cache|1310
+ROW|ligne de 256 pixels en cache|2430

@@ -1,8 +1,8 @@
 /* Conversions de SDL entre deux formats de points : tous les formats de 15 à 32 bits et 8 bits avec une palette, avec ou sans
  * couleur transparente, puis les mêmes copies avec de la transparence (celle de l'image entière ou celle de chaque point), puis les
- * images dont les points sont des numéros de couleurs (8 bits et 1 bit) vers tous les formats et vers d'autres palettes. Chaque
- * point est comparé à un modèle, puis les copies courantes sont chronométrées sur une image de la taille de l'écran, et sur une
- * petite image. */
+ * images dont les points sont des numéros de couleurs (8 bits et 1 bit) vers tous les formats et vers d'autres palettes, et de
+ * grandes images vers le format de l'écran. Chaque point est comparé à un modèle, puis les copies courantes sont chronométrées sur
+ * une image de la taille de l'écran, et sur une petite image. */
 #include "bench.h"
 #include <SDL.h>
 #include <stdlib.h>
@@ -13,7 +13,7 @@ typedef struct {
 	int bits;
 	u32 mask[4]; /* rouge, vert, bleu, alpha */
 } Format;
-enum { RGB565 = 1, RGB555 = 0, RGB24 = 6, BGR24, XRGB, XBGR, ARGB, ABGR, INDEX = 16, FORMATS, ARGB1555 = 4, ARGB4444 = 5 };
+enum { RGB565 = 1, RGB555 = 0, BGR555 = 3, RGB24 = 6, BGR24, XRGB, XBGR, ARGB, ABGR, INDEX = 16, FORMATS, ARGB1555 = 4, ARGB4444 = 5 };
 static const Format formats[FORMATS] = {
 	{"RGB 555", 15, {0x7c00, 0x3e0, 0x1f, 0}}, {"RGB 565", 16, {0xf800, 0x7e0, 0x1f, 0}},
 	{"BGR 565", 16, {0x1f, 0x7e0, 0xf800, 0}}, {"BGR 555", 15, {0x1f, 0x3e0, 0x7c00, 0}},
@@ -180,6 +180,49 @@ static void indexed(void) {
 					}
 	outu(2, total, 0);
 	out(2, " points de 8 bits et de 1 bit, vers 16 formats et deux palettes : ");
+	if(bad) {
+		out(2, "FAUX, ");
+		outu(2, bad, 0);
+		out(2, " points\n");
+	} else out(2, "ok\n");
+	out(2, around ? "points autour des images : FAUX\n" : "points autour des images : ok\n");
+}
+/* De grandes images vers une surface de la largeur de l'écran, à une place au hasard : leurs rangées contiennent des lignes de cache
+ * entières, que le MXU convertit. Les points qui les entourent ne doivent pas changer. */
+static void wide(void) {
+	static const u8 from[] = {RGB555, BGR555, RGB24, BGR24, XRGB, XBGR, ARGB, ABGR, INDEX, INDEX};
+	SDL_Color colors[256];
+	int n, x, y, i, total = 0;
+	u32 bad = 0, around = 0;
+	for(n = 0; n < 60; n++) {
+		int f = from[n % 10], w = 1 + rnd() % 320, h = 1 + rnd() % 50, dx = rnd() % (321 - w), dy = rnd() % 4, sx = rnd() % 5;
+		SDL_Surface *s = create(f, w + sx + rnd() % 9, h), *d = create(RGB565, 320, 54);
+		SDL_Rect r = {sx, 0, w, h}, r2 = {dx, dy, 0, 0};
+		int bytes = s->format->BytesPerPixel;
+		if(n % 3) r2.x = dx &= n & 1 ? ~1 : ~15;
+		for(i = 0; i < 256; i++) colors[i].r = rnd() >> 8, colors[i].g = rnd() >> 8, colors[i].b = rnd() >> 8;
+		if(f == INDEX) SDL_SetColors(s, colors, 0, 256);
+		for(i = 0; i < s->pitch * h; i++) ((u8*)s->pixels)[i] = rnd() >> 8;
+		for(i = 0; i < 320 * 54; i++) ((u16*)d->pixels)[i] = i * 77;
+		SDL_SetAlpha(s, 0, SDL_ALPHA_OPAQUE);
+		SDL_BlitSurface(s, &r, d, &r2);
+		for(y = i = 0; y < 54; y++)
+			for(x = 0; x < 320; x++, i++) {
+				u32 got = ((u16*)d->pixels)[i], p;
+				if(x < dx || x >= dx + w || y < dy || y >= dy + h) {
+					around += got != (u16)(i * 77);
+					continue;
+				}
+				p = get((u8*)s->pixels + (y - dy) * s->pitch + (x - dx + sx) * bytes, bytes);
+				total++;
+				bad += got != (f == INDEX ? SDL_MapRGB(d->format, colors[p].r, colors[p].g, colors[p].b) : model(p, &formats[f], &formats[RGB565], 0, 0));
+			}
+		SDL_FreeSurface(s);
+		SDL_FreeSurface(d);
+		SDL_Delay(1);
+	}
+	outu(2, total, 0);
+	out(2, " points de grandes images vers le format de l'ecran : ");
 	if(bad) {
 		out(2, "FAUX, ");
 		outu(2, bad, 0);
@@ -457,6 +500,7 @@ int main(int argc, char** argv) {
 	to_palette();
 	overlap();
 	indexed();
+	wide();
 	measure(BGR24, RGB565, 320, 240, 0, 0);
 	measure(RGB24, RGB565, 320, 240, 0, 0);
 	measure(XRGB, RGB565, 320, 240, 0, 0);
@@ -499,6 +543,9 @@ int main(int argc, char** argv) {
 	measure(INDEX, BGR24, 320, 240, 0, 0);
 	measure(INDEX, XRGB, 320, 240, 0, 0);
 	measure(INDEX, XRGB, 320, 240, 1, 0);
+	measure(BGR555, RGB565, 320, 240, 0, 0);
+	measure(BGR555, RGB565, 256, 224, 0, 0);
+	measure(INDEX, RGB565, 256, 224, 0, 0);
 	SDL_Quit();
 	return 0;
 }

@@ -1,8 +1,8 @@
-ROW|malloc() + free() de 40 octets, 0 autres blocs|398
+ROW|malloc() + free() de 40 octets, 0 autres blocs|401
 ROW|malloc() + free() de 40 octets, 100 autres blocs|262
 ROW|malloc() + free() de 40 octets, 1000 autres blocs|262
 ROW|malloc() + free() de 40 octets, 4000 autres blocs|262
-ROW|1000 objets remplaces parmi 200|334553
+ROW|1000 objets remplaces parmi 200|334583
 ROW|memoire de 2000 blocs de 8 octets, par bloc|14
    tout est rendu au firmware, a 32 Ko pres : ok
 ROW|memoire de 2000 blocs de 16 octets, par bloc|25

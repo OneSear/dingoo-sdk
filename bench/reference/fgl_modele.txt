@@ -2,7 +2,7 @@
 modele MD2 : charge : ok
 modele construit par l'application : dessine : ok
 modele MD2 : meme dessin, entre les images 1 et 2 : ok
-ROW|fgl : modele de 128 triangles|1290481
+ROW|fgl : modele de 128 triangles|1290392
 cinq tours d'animation plus loin : ok
 fichier absent : refuse : ok
   fichier cree : abime.md2 40 octets 4f732f2d

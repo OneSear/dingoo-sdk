@@ -101,7 +101,7 @@ $B/o/$1/media_%.o: src/media.S media/t.%
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
 # Dans le SDK d'origine, tout est dans string.c, et il n'y a ni décodeur ADPCM ni boucles pour le MXU
-$(foreach o,mips32_string adpcm mxu_loops blend display_mxu sound_mxu,$B/o/avant/$o.o): Makefile
+$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu,$B/o/avant/$o.o): Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -162,7 +162,7 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 
 # Fonctions mémoire, dessin, image type
 MEM   := string mips32_string
-MXU   := mxu_usable mxu_loops blend display_mxu sound_mxu
+MXU   := mxu_usable mxu_loops mxu_convert blend display_mxu sound_mxu
 LIBC  := $(MEM) uclibc_memcmp $(MXU)
 DRAW  := graphics sprite display fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
@@ -541,7 +541,7 @@ $B/out/$1_nomxu.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $(FIRMWARE) $B/mips
 	$$(call run_app,$1_nomxu,$$<,$(SHOWN_$(firstword $(subst _, ,$1))) $$(call shown,apps/$1),-x 1)
 	@echo "  $1_nomxu"
 endef
-NOMXU := mxu sdl_video mix_voies mod_mikmod sml_son
+NOMXU := mxu sdl_formats sdl_video mix_voies mod_mikmod sml_son
 $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 # mxu avec un firmware qui ne garde pas les registres du MXU quand il passe d'une tâche à l'autre
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim

@@ -1,0 +1,37 @@
+sans etirement     : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte 185f0367
+etirement simple   : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte f8c66c26
+etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte 73a348ad
+etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte e9a9c416
+etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte 0b09d267
+etirement lineaire : 0 images fausses sur 88, 0 pixels ecrits hors de l'ecran, empreinte 71223d29
+images d'emulateurs dans chaque format : 0 differentes de l'image RGB565 sur 77
+affichage direct : adresses justes
+affichage direct impossible : refuse
+agrandissement, derniere ligne de l'image   : 640 pixels de l'ecran
+agrandissement, derniere colonne de l'image : 480 pixels de l'ecran
+ROW|RGB565 320x240|367722
+ROW|RGB565 160x120 agrandi|315679
+ROW|RGB565 256x240 agrandi|336749
+ROW|RGB565 160x120 agrandi, filtre lineaire|2039970
+ROW|RGB565 640x480 reduit, filtre lineaire|1919867
+ROW|RGB565 160x144 agrandi, filtre lineaire|2221578
+ROW|RGB565 320x224 agrandi, filtre lineaire|1891821
+ROW|RGB565 368x240 reduit, filtre lineaire|3621203
+ROW|RGB565 512x240 reduit, filtre lineaire|3709282
+ROW|RGB565 320x240 HFLIP|707741
+ROW|RGB565 240x320 ROTATE|682600
+ROW|CLUT8 320x240|635685
+ROW|CLUT8 160x120 agrandi|475077
+ROW|RGBA5551 320x240|752143
+ROW|RGB888 320x240|1227000
+ROW|RGBA8888 320x240|1102310
+ROW|RGB565 256x224 agrandi|335339
+ROW|CLUT8 256x224 agrandi|694724
+ROW|RGBA5551 256x224 agrandi|782078
+ROW|RGB565 256x224 agrandi, filtre lineaire|411829
+ROW|CLUT8 256x224 agrandi, filtre lineaire|875764
+ROW|RGBA5551 256x224 agrandi, filtre lineaire|972515
+ROW|RGB565 240x160 agrandi|371733
+ROW|CLUT8 240x160 agrandi|675750
+ROW|RGB565 160x144 agrandi|323555
+ROW|CLUT8 160x144 agrandi|527475

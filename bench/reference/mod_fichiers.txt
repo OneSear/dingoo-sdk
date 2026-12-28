@@ -1,7 +1,7 @@
-ROW|modplay, chargement de test.mod|2763835
+ROW|modplay, chargement de test.mod|2763579
 ROW|modplay, octets reserves pour test.mod, sans compter ses sons|53068
   19 motifs de 4 voies, 31 instruments
-ROW|modplay, 200 ticks de test.mod|3794014
+ROW|modplay, 200 ticks de test.mod|3796947
 test.mod, meme son qu'avant : ok
 MOD, periode inhabituelle : la note la plus proche : ok
 MOD, etiquette M!K! : ok

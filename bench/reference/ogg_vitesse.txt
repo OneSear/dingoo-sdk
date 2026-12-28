@@ -8,8 +8,8 @@ Courbe a un seul coefficient  ok
 t.ogg par morceaux au hasard  ok
 t.ogg par blocs de 4096 octets  ok
 ROW|transformee de 256 valeurs|9778
-ROW|transformee de 2048 valeurs|95151
-ROW|ouverture de t.ogg|1582111
+ROW|transformee de 2048 valeurs|95042
+ROW|ouverture de t.ogg|1582206
 ROW|t.ogg, un echantillon stereo|476
   0 images 00000000, 8 fichiers lus, 0 taches
   memoire : 181184 octets de code et de variables, 134584 reserves au plus, 0 a la fin en 0 blocs

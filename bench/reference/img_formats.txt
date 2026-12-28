@@ -17,7 +17,7 @@ PNG gris de 4 bits, un gris transparent : ok
 PNG gris avec transparence : ok
 PNG RVB avec transparence : ok
 PNG a palette transparente, largeurs de 1 a 70 : pixels faux : ok
-ROW|PNG a palette transparente 64x64, sans compression|310825
+ROW|PNG a palette transparente 64x64, sans compression|347198
 TGA 8 bits : points faux : ok
 TGA 8 bits, compresse : points faux : ok
 TGA 16 bits : points faux : ok
@@ -26,13 +26,13 @@ TGA 24 bits : points faux : ok
 TGA 24 bits, compresse : points faux : ok
 TGA 32 bits : points faux : ok
 TGA 32 bits, compresse : points faux : ok
-ROW|TGA 24 bits 160x100|213436
-ROW|TGA 24 bits 160x100, compresse|564835
+ROW|TGA 24 bits 160x100|212977
+ROW|TGA 24 bits 160x100, compresse|565542
 PNG transparent : masques : ok
   pixels faux, lus avec SDL_GetRGBA() : ok
   pixels faux apres SDL_DisplayFormatAlpha() : ok
-ROW|PNG transparent 32x32 dessine tel quel|36612
-ROW|PNG transparent 32x32 converti puis dessine|36149
+ROW|PNG transparent 32x32 dessine tel quel|36623
+ROW|PNG transparent 32x32 converti puis dessine|36153
   meme dessin avec et sans SDL_DisplayFormatAlpha() : ok
 PNG coupe : ok
 PNG coupe avant un grand bloc : image : ok
@@ -49,11 +49,11 @@ icones de 32 bits, largeurs de 1 a 40 : points faux : ok
 icones de 32 bits, avec leur transparence, largeurs de 1 a 40 : points faux : ok
 pointeur de souris de 4 bits : points faux : ok
 icone au milieu d'un fichier : points faux : ok
-ROW|icone 32x32 de 8 bits|78835
-ROW|icone 32x32 de 32 bits|41523
+ROW|icone 32x32 de 8 bits|78411
+ROW|icone 32x32 de 32 bits|41670
 icone coupee, tous les 7 octets : images rendues : ok
 icone de 1000 couleurs : refusee : ok
 IMG_LoadGIF_RW() et 8 autres formats absents : messages d'erreur : ok
-  2 images c658e418, 0 fichiers lus, 0 taches
-  memoire : 390924 octets de code et de variables, 233350 reserves au plus, 0 a la fin en 0 blocs
+  2 images c658e418, 0 fichiers lus, 1 taches
+  memoire : 398544 octets de code et de variables, 233350 reserves au plus, 0 a la fin en 0 blocs
   fin normale

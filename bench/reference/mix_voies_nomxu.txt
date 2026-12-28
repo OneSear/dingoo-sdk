@@ -1,0 +1,87 @@
+son repete 50 fois, Mix_HaltChannel() : Mix_Playing() : ok
+  nouveau son : appels de Mix_ChannelFinished() : ok
+son repete 50 fois, Mix_FadeOutChannel() : Mix_Playing() : ok
+son repete 50 fois, Mix_PlayChannelTimed() : Mix_Playing() : ok
+son repete 50 fois, Mix_FreeChunk() : Mix_Playing() : ok
+son de 10 ms joue deux fois : appels de Mix_ChannelFinished() : ok
+volume 60, fondu de fin termine : ok
+volume 60, autre son pendant un fondu de fin : ok
+volume 60, autre son pendant un fondu de debut : ok
+volume 60, deux fondus de debut de suite : ok
+volume 60, son arrete pendant son fondu de debut : ok
+volume 60, son lance avec un fondu par la fonction de fin, apres un fondu de fin : ok
+  Mix_Playing() : ok
+Mix_Paused(8) avec 8 voies : ok
+Mix_GroupChannel(8, 1) avec 8 voies : ok
+Mix_GroupChannels(0, 8, 1) avec 8 voies : ok
+Mix_Volume(8, 20), puis Mix_Volume(8, -1) : ok
+Mix_PlayChannel(8) : ok
+  puis Mix_Playing(8) : ok
+Mix_FadeOutChannel(8) : ok
+  puis Mix_FadingChannel(8) : ok
+Mix_FadeInChannel(8) : ok
+  puis Mix_FadingChannel(8) : ok
+Mix_ReserveChannels(-1), puis Mix_PlayChannel(-1) : ok
+Mix_RegisterEffect(NULL), 100 fois : octets perdus : ok
+voie de 400 ms, Mix_Resume() sans pause : Mix_Playing() apres 600 ms : ok
+Mix_Pause() deux fois : Mix_Paused(-1) : ok
+  Mix_Playing() : ok
+  200 ms apres Mix_Resume(), sur les 300 qui restent : Mix_Playing() : ok
+  450 ms apres : ok
+fondu de fin d'une seconde, volume apres 300 ms : ok
+  pause de 2 s, volume 200 ms apres : ok
+  Mix_Playing() : ok
+  Mix_Playing() 700 ms plus tard : ok
+fondu de 400 ms demande pendant une pause, volume 200 ms apres sa fin : ok
+Mix_ExpireChannel(1, 400) pendant une pause, 200 ms apres : Mix_Playing() : ok
+  300 ms plus tard : voies qui jouent : ok
+Mix_ExpireChannel(1, 200) : ok
+  Mix_Playing() : ok
+Mix_ExpireChannel(-1, 0) : ok
+Mix_GroupCount(1), (2), (-1) : ok
+Mix_GroupAvailable(2) : ok
+Mix_GroupAvailable(2), tout joue : ok
+Mix_GroupOldest(1), Mix_GroupNewer(1) : ok
+Mix_GroupOldest(-1), Mix_GroupNewer(-1) : ok
+Mix_GroupOldest(3), vide : ok
+Mix_HaltGroup(1) : voies qui jouent : ok
+Mix_FadeOutGroup(2, 100) : ok
+  voies qui jouent : ok
+Mix_ReserveChannels(3) : ok
+  premiere voie libre : ok
+Mix_ReserveChannels(20) avec 8 voies : ok
+  plus de voie libre : ok
+Mix_AllocateChannels(12) : ok
+  premiere voie libre du groupe -1 : ok
+  voie 11 : ok
+Mix_AllocateChannels(8) : ok
+  voies qui jouent : ok
+  appels de Mix_ChannelFinished() pour la voie 11 : ok
+sans effet : gauche : ok
+sans effet : droite : ok
+Mix_SetPanning(200, 55) : gauche : ok
+Mix_SetPanning(200, 55) : droite : ok
+Mix_SetPosition(270), son a gauche : gauche : ok
+Mix_SetPosition(270), son a gauche : droite : ok
+Mix_SetPosition(-90), pareil : gauche : ok
+Mix_SetPosition(-90), pareil : droite : ok
+Mix_QuickLoad_WAV() : longueur : ok
+  debut du son : ok
+Mix_VolumeChunk() : ok
+  gauche : ok
+  droite : ok
+Mix_GetChunk(0) : ok
+Mix_SetReverseStereo(0, 1) : ok
+  gauche : ok
+  droite : ok
+Mix_SetReverseStereo(0, 0) : ok
+  gauche : ok
+Mix_UnregisterEffect(), effet absent : ok
+ROW|4 voies, 1024 echantillons|73262
+ROW|4 voies avec panoramique, 1024 echantillons|147325
+mono, 1001 echantillons, Mix_SetDistance() : ecritures apres le son : ok
+Mix_AllocateChannels(0) : ok
+Mix_Volume(-1, 64) sans voie : ok
+  1 images 784ffd1f, son : 1185792 octets 16ddcbff, 0 fichiers lus, 4 taches
+  memoire : 459484 octets de code et de variables, 100990 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

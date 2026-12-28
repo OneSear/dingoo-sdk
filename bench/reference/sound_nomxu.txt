@@ -1,0 +1,12 @@
+mixages faux : 0 sur 120
+mixages avec des sons ADPCM faux : 0 sur 6060
+ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|11551
+ROW|mixeur 8 voies stereo|287629
+ROW|mixeur 8 voies mono|279741
+ROW|mixeur 8 voies mono, 8 bits, 22 050 Hz|470494
+ROW|mixeur 8 voies mono, 16 bits, 22 050 Hz|448228
+ROW|mixeur 8 voies stereo, 8 bits, 44 100 Hz|639764
+ROW|mixeur 8 voies stereo, 16 bits, 44 100 Hz|581382
+ROW|mixeur 1 voie mono, ADPCM, 22 050 Hz|76259
+ROW|mixeur 8 voies mono, ADPCM, 22 050 Hz|557014
+ROW|mixeur 1 voie stereo, ADPCM, 44 100 Hz|149447
