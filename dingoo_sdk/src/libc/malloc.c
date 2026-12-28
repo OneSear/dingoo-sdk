@@ -4,6 +4,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <dingoo/ucos2.h>
+#ifdef MPU_JZ4740
+#include <dingoo/slcd.h>
+#endif
 
 #define _VALLOC_PAGE_BOUNDRY 4096
 
@@ -30,6 +33,228 @@ extern void  _free(void* ptr);
 
 
 
+// Nothing uses the memory between the end of the application and the heap of the firmware while the application runs: 3 to 5 MB
+// for most of them. malloc() takes it when the firmware has none left, and so it does with what malloc_add() is given.
+// As in the firmware, what is known of the blocks is in a table, apart from them: a program that writes after the end of one of
+// them does no more harm. This table is read from its beginning, which is quick: these blocks are few, since the small ones come
+// from the arenas below.
+typedef struct {
+	uintptr_t start;
+	uintptr_t size; // Up to the next block, a multiple of 32. Its lowest bit is set when the block is taken.
+} _spare_block;
+
+#define _SPARE_COUNT 256        // The most there can be, free ones included. They are in the order of their addresses.
+#define _SPARE_AFTER 16         // Bytes left after each block: as many as the firmware leaves.
+#define _HEAP_START  0x81000000 // Heap of the firmware of the A320. Its first block is the image of the screen.
+#define _HEAP_END    0x82000000
+#define _BOOT_TABLE  0x80E80000 // The firmware writes these few addresses when it starts: they are given back as they were.
+
+static _spare_block* _spare_list  = NULL; // In the first part of this memory that is added.
+static uintptr_t     _spare_count = 0;
+static bool          _spare_known = false; // Has the memory after the application been added, if there is any?
+#ifdef MPU_JZ4740
+extern uint8_t _end[]; // End of the application, from dingoo.xn.
+static uint32_t _boot_table[8];
+static bool     _boot_saved = false;
+#endif
+
+static void _spare_insert(uintptr_t inIndex, uintptr_t inStart, uintptr_t inSize) {
+	uintptr_t i;
+	for(i = _spare_count++; i != inIndex; i--)
+		_spare_list[i] = _spare_list[i - 1];
+	_spare_list[inIndex].start = inStart;
+	_spare_list[inIndex].size  = inSize;
+}
+
+// Joins a free block with the next one, when it is free too and follows it.
+static void _spare_join(uintptr_t inIndex) {
+	_spare_block* tempBlock = &_spare_list[inIndex];
+	if(((inIndex + 1) >= _spare_count) || ((tempBlock[0].size | tempBlock[1].size) & 1))
+		return;
+	if((tempBlock[0].start + tempBlock[0].size) != tempBlock[1].start)
+		return;
+	tempBlock[0].size += tempBlock[1].size;
+	_spare_count--;
+	for(inIndex++; inIndex != _spare_count; inIndex++)
+		_spare_list[inIndex] = _spare_list[inIndex + 1];
+}
+
+// Keeps the beginning of a free block, and makes another one with the rest. They stay together when the table is full.
+static void _spare_cut(uintptr_t inIndex, uintptr_t inSize) {
+	uintptr_t tempRest = (_spare_list[inIndex].size - inSize);
+	if((tempRest == 0) || (_spare_count == _SPARE_COUNT))
+		return;
+	_spare_insert((inIndex + 1), (_spare_list[inIndex].start + inSize), tempRest);
+	_spare_list[inIndex].size = inSize;
+}
+
+int malloc_add(void* inStart, size_t inSize) {
+	uintptr_t tempStart = (((uintptr_t)inStart + 31) & ~(uintptr_t)31);
+	uintptr_t tempEnd   = (((uintptr_t)inStart + inSize) & ~(uintptr_t)31);
+	if((tempEnd <= tempStart) || ((tempEnd - tempStart) > inSize))
+		return 0;
+
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t tempTable  = (_spare_list == NULL ? (_SPARE_COUNT * sizeof(_spare_block)) : 0);
+	uintptr_t i;
+	for(i = 0; (i < _spare_count) && (_spare_list[i].start < tempStart); i++);
+	// Not twice the same memory.
+	bool tempRoom = (((tempEnd - tempStart) > tempTable) && (_spare_count != _SPARE_COUNT));
+	if((i != 0) && ((_spare_list[i - 1].start + (_spare_list[i - 1].size & ~(uintptr_t)1)) > tempStart))
+		tempRoom = false;
+	if((i != _spare_count) && (_spare_list[i].start < tempEnd))
+		tempRoom = false;
+	if(tempRoom) {
+		if(_spare_list == NULL)
+			_spare_list = (_spare_block*)tempStart;
+		tempStart += tempTable;
+		_spare_insert(i, tempStart, (tempEnd - tempStart));
+		_spare_join(i);
+		if(i != 0)
+			_spare_join(i - 1);
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempRoom;
+}
+
+static void _spare_start(void) {
+	uint32_t tempStatus = OSCPUSaveSR();
+	bool     tempFirst  = !_spare_known;
+	_spare_known = true;
+#ifdef MPU_JZ4740
+	// On a console whose screen is somewhere else, the heap may not be where it is on the A320.
+	if(tempFirst && (((uintptr_t)_lcd_get_frame() & 0xFFFF0000) == _HEAP_START) && ((uintptr_t)_end < _HEAP_START)) {
+		if((uintptr_t)_end <= _BOOT_TABLE) {
+			memcpy(_boot_table, (const void*)_BOOT_TABLE, sizeof(_boot_table));
+			_boot_saved = true;
+		}
+		malloc_add(_end, (_HEAP_START - (uintptr_t)_end));
+	}
+#else
+	(void)tempFirst;
+#endif
+	OSCPURestoreSR(tempStatus);
+}
+
+// At the end of the application.
+static void _spare_stop(void) {
+#ifdef MPU_JZ4740
+	if(_boot_saved)
+		memcpy((void*)_BOOT_TABLE, _boot_table, sizeof(_boot_table));
+	_boot_saved = false;
+#endif
+	_spare_count = 0;
+	_spare_list  = NULL;
+	_spare_known = false;
+}
+
+// What the table says of a block of this size.
+static inline uintptr_t _spare_round(size_t inSize) {
+	return ((inSize + _SPARE_AFTER + 31) & ~(uintptr_t)31);
+}
+
+static void* _spare_malloc(size_t inSize) {
+	_spare_start();
+	if(inSize > (SIZE_MAX >> 1))
+		return NULL;
+	void*     tempOut    = NULL;
+	uintptr_t tempSize   = _spare_round(inSize);
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t i;
+	for(i = 0; (i < _spare_count) && ((_spare_list[i].size < tempSize) || (_spare_list[i].size & 1)); i++);
+	if(i != _spare_count) {
+		_spare_cut(i, tempSize);
+		_spare_list[i].size |= 1;
+		tempOut = (void*)_spare_list[i].start;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempOut;
+}
+
+// Number of the block at this address, or _spare_count if there is none which is taken.
+static uintptr_t _spare_find(const void* inPtr) {
+	uintptr_t i = 0;
+	if((_spare_count != 0) && ((uintptr_t)inPtr <= _spare_list[_spare_count - 1].start))
+		for(; (i < _spare_count) && ((_spare_list[i].start != (uintptr_t)inPtr) || !(_spare_list[i].size & 1)); i++);
+	else
+		i = _spare_count;
+	return i;
+}
+
+// Returns false if the block is not one of these.
+static bool _spare_free(void* inPtr) {
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t tempIndex  = _spare_find(inPtr);
+	bool      tempFound  = (tempIndex != _spare_count);
+	if(tempFound) {
+		_spare_list[tempIndex].size &= ~(uintptr_t)1;
+		_spare_join(tempIndex);
+		if(tempIndex != 0)
+			_spare_join(tempIndex - 1);
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempFound;
+}
+
+// Bytes in a block, or 0 if it is not one of these.
+static size_t _spare_size(const void* inPtr) {
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t tempIndex  = _spare_find(inPtr);
+	size_t    tempSize   = (tempIndex != _spare_count ? ((_spare_list[tempIndex].size & ~(uintptr_t)1) - _SPARE_AFTER) : 0);
+	OSCPURestoreSR(tempStatus);
+	return tempSize;
+}
+
+// Changes the size of a block where it is, which may need the next one to be free. Tells whether it is done.
+static bool _spare_resize(void* inPtr, size_t inSize) {
+	if(inSize > (SIZE_MAX >> 1))
+		return false;
+	uintptr_t tempSize   = _spare_round(inSize);
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t tempIndex  = _spare_find(inPtr);
+	bool      tempDone   = false;
+	if(tempIndex != _spare_count) {
+		_spare_block* tempBlock = &_spare_list[tempIndex];
+		uintptr_t     tempOld   = (tempBlock->size &= ~(uintptr_t)1);
+		_spare_join(tempIndex);
+		tempDone = (tempBlock->size >= tempSize);
+		_spare_cut(tempIndex, (tempDone ? tempSize : tempOld));
+		tempBlock->size |= 1;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempDone;
+}
+
+// Bytes that can still be taken in these blocks: in the largest one, or in all those which have 4 KB or more.
+static size_t _spare_left(bool inAll) {
+	_spare_start();
+	size_t    tempLeft   = 0;
+	uint32_t  tempStatus = OSCPUSaveSR();
+	uintptr_t i;
+	for(i = 0; i < _spare_count; i++) {
+		size_t tempSize = (_spare_list[i].size & 1 ? 0 : (_spare_list[i].size - _SPARE_AFTER));
+		if(inAll)
+			tempLeft += (tempSize >= 4096 ? tempSize : 0);
+		else if(tempSize > tempLeft)
+			tempLeft = tempSize;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempLeft;
+}
+
+// The blocks that the SDK takes for itself: from the firmware first.
+static void* _large_malloc(size_t inSize) {
+	void* tempBlock = __malloc(inSize);
+	return (tempBlock != NULL ? tempBlock : _spare_malloc(inSize));
+}
+
+static void _large_free(void* inPtr) {
+	if(!_spare_free(inPtr))
+		__free(inPtr);
+}
+
+
+
 typedef struct {
 	void* ptr[256];
 	void* next;
@@ -46,7 +271,7 @@ static inline uint8_t _alloc_block_hash(void* inPtr) {
 }
 
 _alloc_block* _alloc_block_create() {
-	_alloc_block* tempBlock = (_alloc_block*)__malloc(sizeof(_alloc_block));
+	_alloc_block* tempBlock = (_alloc_block*)_large_malloc(sizeof(_alloc_block));
 	if(tempBlock == NULL)
 		return NULL;
 	uintptr_t i;
@@ -74,7 +299,7 @@ static inline bool _alloc_block_add(_alloc_block* inBlock, void* inPtr) {
 		if(inBlock->next == NULL) {
 			_alloc_block* tempNext = _alloc_block_create();
 			if((tempNext != NULL) && !_alloc_swap(&inBlock->next, NULL, tempNext))
-				__free(tempNext);
+				_large_free(tempNext);
 		}
 	}
 	return false;
@@ -96,7 +321,7 @@ void _alloc_block_cleanup(_alloc_block* inBlock) {
 	uintptr_t i;
 	for(i = 0; i < 256; i++)
 		__free(inBlock->ptr[i]);
-	__free(inBlock);
+	_large_free(inBlock);
 }
 
 
@@ -104,7 +329,7 @@ void _alloc_block_cleanup(_alloc_block* inBlock) {
 // This is written just before each block given by memalign(). The blocks are found by their address, in one of a few lists.
 typedef struct _align_block {
 	struct _align_block* next;
-	void*                real; // What to give back to the firmware.
+	void*                real; // What _large_malloc() gave.
 	size_t               bound;
 	size_t               size;
 } _align_block;
@@ -126,7 +351,7 @@ static void _align_block_cleanup() {
 		while(_align_list[i] != NULL) {
 			_align_block* tempBlock = _align_list[i];
 			_align_list[i] = tempBlock->next;
-			__free(tempBlock->real);
+			_large_free(tempBlock->real);
 		}
 	}
 }
@@ -171,7 +396,7 @@ typedef struct {
 	_pool_page* page;   // What is known of them, in the same order.
 	_pool_page* empty;  // Those without any block.
 	uintptr_t   left;   // How many there are.
-	void*       block;  // What the firmware gave.
+	void*       block;  // What _large_malloc() gave.
 } _pool_arena;
 
 static _pool_arena _pool_list[_POOL_ARENAS];
@@ -192,10 +417,10 @@ static bool _pool_grow(void) {
 
 	void* tempBlock = NULL;
 	if(_pool_count < _POOL_ARENAS)
-		tempBlock = __malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
+		tempBlock = _large_malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
 	if((tempBlock == NULL) && (tempPages > 8) && (_pool_count < _POOL_ARENAS)) {
 		tempPages = 8;
-		tempBlock = __malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
+		tempBlock = _large_malloc((tempPages * (_POOL_PAGE + sizeof(_pool_page))) + 31);
 	}
 	if(tempBlock == NULL)
 		return false;
@@ -223,7 +448,7 @@ static bool _pool_grow(void) {
 		_pool_list[_pool_count++] = tempArena;
 	OSCPURestoreSR(tempStatus);
 	if(!tempRoom)
-		__free(tempBlock);
+		_large_free(tempBlock);
 	return tempRoom;
 }
 
@@ -351,7 +576,7 @@ static bool _pool_free(void* inPtr) {
 	}
 	OSCPURestoreSR(tempStatus);
 	if(tempBlock != NULL)
-		__free(tempBlock);
+		_large_free(tempBlock);
 	return true;
 }
 
@@ -392,7 +617,7 @@ void *_malloc(size_t size) {
 
 	void* tempAlloc = __malloc(size);
 	if(tempAlloc == NULL)
-		return NULL;
+		return _spare_malloc(size);
 	if(_alloc_block_add(_alloc_list, tempAlloc))
 		return tempAlloc;
 	__free(tempAlloc);
@@ -431,7 +656,30 @@ void* _realloc(void* ptr, size_t size) {
 		return tempAlloc;
 	}
 
+	size_t tempSpare = _spare_size(ptr);
+	if(tempSpare != 0) {
+		if(_spare_resize(ptr, size))
+			return ptr;
+		tempAlloc = _malloc(size);
+		if(tempAlloc == NULL)
+			return NULL;
+		memcpy(tempAlloc, ptr, (size < tempSpare ? size : tempSpare));
+		_free(ptr);
+		return tempAlloc;
+	}
+
 	tempAlloc = __realloc(ptr, size);
+#ifdef MPU_JZ4740
+	if((tempAlloc == NULL) && ((tempAlloc = _spare_malloc(size)) != NULL)) {
+		// The firmware always moves the block, and has no room for another one. How large it was is not known: what follows it is
+		// copied too when it was smaller.
+		size_t tempRead = (_HEAP_END - (uintptr_t)ptr);
+		memcpy(tempAlloc, ptr, (size < tempRead ? size : tempRead));
+		_alloc_block_delete(_alloc_list, ptr);
+		__free(ptr);
+		return tempAlloc;
+	}
+#endif
 	if(tempAlloc == NULL)
 		return NULL;
 	if(tempAlloc == ptr)
@@ -456,7 +704,7 @@ void _free(void* ptr) {
 		}
 		OSCPURestoreSR(tempStatus);
 	}
-	__free(ptr);
+	_large_free(ptr);
 }
 
 
@@ -484,7 +732,7 @@ void* memalign(size_t align, size_t size) {
 		return tempOut;
 	_free(tempOut);
 
-	void* tempAlloc = __malloc(sizeof(_align_block) + (align - 1) + size);
+	void* tempAlloc = _large_malloc(sizeof(_align_block) + (align - 1) + size);
 	if(tempAlloc == NULL)
 		return NULL;
 	tempOut = (void*)(((uintptr_t)tempAlloc + sizeof(_align_block) + (align - 1)) & ~(align - 1));
@@ -507,7 +755,7 @@ void* valloc(size_t size) {
 
 // The firmware has no function which tells how much of its memory is free: this one asks it for blocks of various sizes,
 // and gives them back at once. A dozen of calls: the firmware looks for a block in a list, which is quick.
-size_t malloc_largest(void) {
+static size_t _firmware_largest(void) {
 	size_t tempFits = 0;          // The largest size which is known to fit.
 	size_t tempFails = (32 << 20); // The console has 32 MB in all.
 	while((tempFails - tempFits) > 4096) {
@@ -523,12 +771,18 @@ size_t malloc_largest(void) {
 	return tempFits;
 }
 
+size_t malloc_largest(void) {
+	size_t tempFirmware = _firmware_largest();
+	size_t tempSpare    = _spare_left(false);
+	return (tempFirmware > tempSpare ? tempFirmware : tempSpare);
+}
+
 size_t malloc_available(void) {
 	// Takes the largest block left, again and again, then gives them all back. Each one holds the address of the previous one.
 	void*  tempList  = NULL;
 	size_t tempTotal = 0;
 	for(;;) {
-		size_t tempSize = malloc_largest();
+		size_t tempSize = _firmware_largest();
 		if(tempSize < 4096)
 			break;
 		void** tempBlock = (void**)__malloc(tempSize);
@@ -543,7 +797,7 @@ size_t malloc_available(void) {
 		__free(tempList);
 		tempList = tempNext;
 	}
-	return tempTotal;
+	return (tempTotal + _spare_left(true));
 }
 
 
@@ -555,7 +809,8 @@ bool _memsys_init() {
 
 void _memsys_cleanup() {
 	while(_pool_count != 0)
-		__free(_pool_list[--_pool_count].block);
+		_large_free(_pool_list[--_pool_count].block);
 	_alloc_block_cleanup(_alloc_list);
 	_align_block_cleanup();
+	_spare_stop();
 }
