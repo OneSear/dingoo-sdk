@@ -1771,7 +1771,7 @@ static void Blit2to2PixelAlpha(SDL_BlitInfo *info)
 	}
 }
 
-#ifdef MPU_JZ4740
+#if defined(MPU_JZ4740) && !defined(NO_MXU)
 /*
  * The conversions of 15, 24 or 32-bit pixels to RGB 5-6-5 again, with the MXU:
  * see <dingoo/mxu.h>.  It makes whole cache lines, and 'aux_data' is the function
@@ -2044,7 +2044,7 @@ SDL_loblit SDL_CalculateBlitN(SDL_Surface *surface, int blit_index)
 				    FindMoves(&moves, srcfmt, dstfmt, 0) ) {
 				blitfun = Blit2to2;
 			}
-#ifdef MPU_JZ4740
+#if defined(MPU_JZ4740) && !defined(NO_MXU)
 			if ( CanConvertWithMXU(srcfmt, dstfmt) ) {
 				sdata->aux_data = (void *)blitfun;
 				blitfun = BlitMXUto565;

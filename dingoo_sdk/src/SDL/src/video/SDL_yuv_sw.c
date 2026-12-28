@@ -318,7 +318,7 @@ static __inline__ void YUV_PrepareLine(void *row, int bytes, int left)
 		__dcache_line_prepare((Uint8 *)row + head);
 }
 
-#ifdef MPU_JZ4740
+#if defined(MPU_JZ4740) && !defined(NO_MXU)
 /* See SDL_yuv_mxu.S */
 extern void SDL_ConvertYUVRowsMXU(Uint16 *row1, Uint16 *row2,
                                   const Uint8 *lum, const Uint8 *lum2,
@@ -349,7 +349,7 @@ static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
 		row2[2*(n)+1] = d
 
 		x = cols;
-#ifdef MPU_JZ4740
+#if defined(MPU_JZ4740) && !defined(NO_MXU)
 		if ( (x >= 8) && src->mxu &&
 		     ((((uintptr_t)lum | (uintptr_t)lum2 | (uintptr_t)row1 | (uintptr_t)row2) & 3) == 0) ) {
 			SDL_ConvertYUVRowsMXU(row1, row2, lum, lum2, cr, cb, x/8, src->mxu);
