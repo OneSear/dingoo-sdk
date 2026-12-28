@@ -13,6 +13,8 @@
  *   -p     affiche à la fin le temps passé dans les 25 fonctions les plus longues
  *   -P N   pareil, pour N fonctions
  *   -s F   ajoute à ce profil les fonctions d'un second programme : l'application que le premier lance
+ *   -z N   vide le cache de données toutes les N instructions en moyenne, au hasard et sans compter de temps, comme quand une
+ *          interruption ou une autre tâche prend toute la place : ce que fait le programme ne doit pas en dépendre
  *   -x 1   comme avec un firmware qui n'aurait pas mis en marche l'unité MXU
  *   -x 2   comme avec un firmware qui ne garderait pas les registres de MXU quand il passe d'une tâche à l'autre
  *
@@ -37,8 +39,8 @@
  *         la main si le troisième paramètre n'est pas nul. $27 contient l'adresse où reprendre
  *   9011  à chaque écriture à une adresse, recopie ce que d'autres contiennent à ce moment-là. Reçoit cette adresse, et une
  *         liste de paires : adresse à lire, copie
- *   9012  renvoie le nombre de cycles passés dans l'application, c'est-à-dire à partir de 0x80a00000 et non dans le programme
- *         du banc
+ *   9012  renvoie le nombre de cycles passés dans l'application, c'est-à-dire entre 0x806c0000 et 0x82000000 : le programme du
+ *         banc est ailleurs
  *   9013  compte aussi ce que fait le programme du banc comme du temps de l'application (1), ou non (0)
  *   9014  comme les interruptions et les changements de tâche du firmware, sans compter de temps : garde les registres de MXU,
  *         de xr1 à xr16, dans 16 mots (1), ou leur redonne ces valeurs (0)
@@ -63,17 +65,18 @@ static u32 bad_width;
 static int no_prefetch; /* option -d */
 static int lcd;         /* option -l */
 static int old_mxu;     /* option -x */
+static u32 emptied;     /* option -z */
 static struct {
 	u32 a, v;
 	u64 when;
 } later; /* appel 9009 */
 static u32 handler;       /* appel 9010 */
 static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
-static u32 alarm_from;    /* et adresse à partir de laquelle on l'appelle */
+static int alarm_in_app;  /* attend-on pour cela que l'application ait la main ? */
 static u32 watched, watch_list, watch_count; /* appel 9011 */
-#define APPLICATION 0x80a00000u
-static u64 in_app;                 /* appel 9012 */
-static u32 app_from = APPLICATION; /* appel 9013 */
+#define IN_APPLICATION(p) ((p) - 0x806c0000u < 0x82000000u - 0x806c0000u)
+static u64 in_app;    /* appel 9012 */
+static int count_all; /* appel 9013 */
 static int profile;
 static u64 budget = 3000000000ull;
 
@@ -215,6 +218,17 @@ static void write_back(u32 set, int w) {
 			cyc = bus_free;
 		bus_free = cyc + T_WB;
 	}
+}
+/* Option -z : une ligne qui revient dans le cache doit être lue de nouveau, ou bien réservée avant d'y écrire quoi que ce soit */
+static u64 empty_cache(void) {
+	static u32 seed = 1;
+	for(int s = 0; s < 128; s++)
+		for(int w = 0; w < 4; w++) {
+			leave(s, w);
+			D.valid[s][w] = D.dirty[s][w] = 0;
+		}
+	seed = seed * 1103515245 + 12345;
+	return 1 + (seed >> 8) % (2 * emptied);
 }
 /* __dcache_writeback_all() : 512 opérations sur le cache, plus la réécriture des lignes modifiées */
 static void wb_all(void) {
@@ -755,11 +769,12 @@ int main(int ac, char** av) {
 		case 's': second = av[++i]; break;
 		case 'c': ram = calloc(1, MASK + 1 + 64); break;
 		case 'x': old_mxu = atoi(av[++i]); break;
+		case 'z': emptied = atoi(av[++i]); break;
 		case 'n': budget = strtoull(av[++i], 0, 10); break;
 		}
 	}
 	if(i >= ac) {
-		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-x N] [-c] [-l] [-p | -P N] [-s programme] programme\n");
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-x N] [-z N] [-c] [-l] [-p | -P N] [-s programme] programme\n");
 		return 2;
 	}
 	mem = calloc(1, MASK + 1 + 64);
@@ -774,15 +789,19 @@ int main(int ac, char** av) {
 		*(u32*)(mem + 0x03050000) = 1u << 31;       /* LCD_CFG : écran de la console, et non sortie TV */
 		*(u32*)(mem + 0x03020010) = 1u << 31 | 8 | 1; /* DCCSR(0) : le firmware a déjà envoyé une image */
 	}
+	u64 when = emptied ? 0 : ~0ull;
 	for(;;) {
 		u32 p = pc;
+		if(icount >= when)
+			when = icount + empty_cache();
 		if((p & 3) || p < 0x1000) {
 			fprintf(stderr, "jump to %08x, ra=%08x\n", p, R[31]);
 			die("bad pc (unresolved symbol?)", p);
 		}
 		if(icount > budget)
 			die("instruction budget exceeded", 0);
-		if(icount >= alarm && npc == p + 4 && p >= alarm_from) { /* pas entre un branchement et l'instruction qui le suit */
+		/* pas entre un branchement et l'instruction qui le suit */
+		if(icount >= alarm && npc == p + 4 && (!alarm_in_app || IN_APPLICATION(p))) {
 			alarm = ~0ull;
 			R[27] = p;
 			p = pc = handler;
@@ -908,13 +927,13 @@ int main(int ac, char** av) {
 				} else if(n == 9010) {
 					handler = R[4];
 					alarm = icount + R[5];
-					alarm_from = R[6] ? APPLICATION : 0;
+					alarm_in_app = R[6] != 0;
 					R[2] = 0;
 				} else if(n == 9012) {
 					R[2] = (u32)in_app;
 					R[3] = (u32)(in_app >> 32);
 				} else if(n == 9013) {
-					app_from = R[4] ? 0 : APPLICATION;
+					count_all = R[4] != 0;
 					R[2] = 0;
 				} else if(n == 9014) {
 					if(!old_mxu)
@@ -1507,7 +1526,7 @@ int main(int ac, char** av) {
 				npc = nn;
 		} else
 			npc = nn;
-		if(p >= app_from)
+		if(count_all || IN_APPLICATION(p))
 			in_app += cyc - c0;
 	}
 }

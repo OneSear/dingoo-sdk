@@ -1,7 +1,7 @@
-ROW|modplay, chargement de test.mod|2756707
+ROW|modplay, chargement de test.mod|2757043
 ROW|modplay, octets reserves pour test.mod, sans compter ses sons|53068
   19 motifs de 4 voies, 31 instruments
-ROW|modplay, 200 ticks de test.mod|3800293
+ROW|modplay, 200 ticks de test.mod|3786546
 test.mod, meme son qu'avant : ok
 MOD, periode inhabituelle : la note la plus proche : ok
 MOD, etiquette M!K! : ok
@@ -16,5 +16,5 @@ XM coupe avant, resultats qui dependent de la suite de la memoire : ok
 S3M coupe avant, resultats qui dependent de la suite de la memoire : ok
 Fichiers abimes au hasard, charges et joues : ok
   0 images 00000000, 2 fichiers lus, 0 taches
-  memoire : 205728 octets de code et de variables, 1166553 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 206024 octets de code et de variables, 1166553 reserves au plus, 0 a la fin en 0 blocs
   fin normale

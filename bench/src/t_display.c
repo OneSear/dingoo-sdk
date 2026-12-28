@@ -1,6 +1,7 @@
 /* display_flip() : formats, tailles, retournements et filtres comparés à un modèle, puis durées (parties 4 et 6).
  * L'ancien SDK ne sait pas faire la plupart de ces images : seules les durées sont comparées.
- * Avec -DZONES : images affichées sur une partie de l'écran (DISPLAY_SIZE) ou données par paquets de lignes (display_lines). */
+ * Avec -DZONES : images affichées sur une partie de l'écran (DISPLAY_SIZE) ou données par paquets de lignes (display_lines).
+ * Avec -DCACHE en plus : moins d'images, pour l'option -z de mipsim. */
 #include "modele_scale.h"
 #include <string.h>
 #include <sml/display.h>
@@ -20,11 +21,13 @@ static u32 widen(u32 v, int bits) {
 		r |= v >> n;
 	return r;
 }
+static const u16* rows; /* palette de chaque ligne de l'image, quand elle change en cours de route */
+static bool no_tables;  /* display_create() n'a pas eu de mémoire pour les tables de scale.c */
 /* Couleur RGB565 d'un pixel de l'image */
 static u32 color(const display* d, int x, int y) {
 	u32 i = y * d->stride + x, r, g, b;
 	const u8* p = d->buffer;
-	const u16* pal = d->palette;
+	const u16* pal = rows ? rows + 256 * y : d->palette;
 	u32 v4 = i & 1 ? p[i / 2] & 15 : p[i / 2] >> 4, v16 = p[2 * i] | p[2 * i + 1] << 8;
 	switch(d->flags & 15) {
 	case DISPLAY_FORMAT_CLUT4:
@@ -84,6 +87,7 @@ static bool scaled(const display* d, int nu, int nv) {
 	           (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR) &&
 	       scale_known(d->width, nu) && nv <= d->height * 2 && d->height <= nv * 2;
 }
+static const u8 bits[DISPLAY_FORMAT_LAST + 1] = {0, 4, 8, 4, 8, 8, 16, 24, 8, 16, 16, 32};
 /* Le pixel (x, y) de l'écran est-il juste ? */
 static bool good(const display* d, int x, int y) {
 	u32 got = mem[0][G + shift + y * W + x], f = d->flags, c[4];
@@ -115,6 +119,8 @@ static bool good(const display* d, int x, int y) {
 	if(scaled(d, nu, nv)) {
 		u32 xa, xb, ya, yb;
 		int across = scale_point(w, nu, u, true, &xa, &xb), down = scale_row(h, nv, v, true, &ya, &yb);
+		if(across == HALF && bits[d->flags & 15] == 8 && !no_tables)
+			across = HALVES;
 		c[0] = blend(across, color(d, xa, ya), color(d, xb, ya));
 		return got == (down == ONE ? c[0] : blend(down, c[0], blend(across, color(d, xa, yb), color(d, xb, yb))));
 	}
@@ -138,7 +144,6 @@ static bool good(const display* d, int x, int y) {
 	}
 	return true;
 }
-static const u8 bits[DISPLAY_FORMAT_LAST + 1] = {0, 4, 8, 4, 8, 8, 16, 24, 8, 16, 16, 32};
 /* Octets d'un pixel de l'image de d, à l'écart de n pixels de son début, recopiés à l'adresse to : ligne donnée à display_lines() */
 static void line_copy(const display* d, int y, u8* to) {
 	u32 b = bits[d->flags & 15], start = y * d->stride, x;
@@ -254,11 +259,12 @@ static void test(const char* name, u32 mode, bool zone) {
  * qui précèdent. L'écran a parfois une taille choisie. */
 static void same(void) {
 	static const u16 sizes[7][2] = {{256, 224}, {256, 240}, {256, 192}, {160, 144}, {240, 160}, {320, 224}, {320, 240}};
+	static u16 first[W * H];
 	u32 format, i, k, images = 0, wrong = 0;
 	for(format = 1; format <= DISPLAY_FORMAT_LAST; format++)
 		for(k = 0; k < 7; k++) {
 			int w = sizes[k][0], h = sizes[k][1], stride = w + rnd() % 3 * 8;
-			u32 mode = rnd() % 4 ? DISPLAY_STRETCH | (rnd() & (DISPLAY_FILTER_LINEAR | DISPLAY_KEEP_HEIGHT)) : 0, sum[2] = {0, 0}, side;
+			u32 mode = rnd() % 4 ? DISPLAY_STRETCH | (rnd() & (DISPLAY_FILTER_LINEAR | DISPLAY_KEEP_HEIGHT)) : 0, side, far = 0, allowed;
 			if((mode & DISPLAY_STRETCH) && rnd() % 3 == 0)
 				mode |= DISPLAY_SIZE(rnd() & 1 ? 240 : 320, 144 + rnd() % 97);
 			display *d = display_create(w, h, stride, format | mode, 0, 0), *same = display_create(w, h, stride, DISPLAY_FORMAT_RGB565 | mode, 0, 0);
@@ -270,11 +276,17 @@ static void same(void) {
 				((u16*)same->buffer)[i] = color(d, i % stride, i / stride);
 			for(side = 0; side < 2; side++) {
 				display_flip(side ? same : d);
-				for(i = 0; i < W * H; i++)
-					sum[side] = sum[side] * 31 + mem[0][G + i];
+				if(!side)
+					memcpy(first, mem[0] + G, sizeof first);
+			}
+			/* Les moitiés de couleurs ne sont pas arrondies pareil quand scale.c part de points de 8 bits */
+			allowed = (mode & DISPLAY_FILTER_LINEAR) && bits[format] == 8 ? 1 : 0;
+			for(i = 0; i < W * H; i++) {
+				u32 a = first[i], b = mem[0][G + i], r = (a >> 11) - (b >> 11), g = (a >> 5 & 63) - (b >> 5 & 63), l = (a & 31) - (b & 31);
+				far += r + allowed > 2 * allowed || g + allowed > 2 * allowed || l + allowed > 2 * allowed;
 			}
 			images++;
-			wrong += sum[0] != sum[1];
+			wrong += far != 0;
 			display_delete(d);
 			display_delete(same);
 			heap_reset();
@@ -282,6 +294,35 @@ static void same(void) {
 	out(1, "images d'emulateurs dans chaque format : ");
 	outu(1, wrong, 0);
 	out(1, " differentes de l'image RGB565 sur ");
+	outu(1, images, 0);
+	out(1, "\n");
+}
+/* Écrans verticaux de l'arcade, tournés sans changer de taille : chaque point de l'écran. Largeurs de ligne au hasard, dont celles qui
+ * mettent beaucoup de lignes au même endroit du cache. */
+static void rotated(void) {
+	static const u16 sizes[6][2] = {{224, 288}, {224, 256}, {240, 320}, {240, 240}, {208, 300}, {100, 77}};
+	u32 i, k, way, images = 0, wrong = 0;
+	for(k = 0; k < 12; k++)
+		for(way = 0; way < 4; way++) {
+			int w = sizes[k / 2][0], h = sizes[k / 2][1], stride = rnd() % 3 ? w + rnd() % 9 * 2 : 512 << rnd() % 2;
+			u32 format = k & 1 ? DISPLAY_FORMAT_CLUT8 : DISPLAY_FORMAT_RGB565;
+			display* d = display_create(w, h, stride, format | DISPLAY_ROTATE | way << 4, 0, 0);
+			bool ok = true;
+			for(i = 0; i < stride * h * bits[format] / 32; i++)
+				((u32*)d->buffer)[i] = rnd();
+			for(i = 0; d->palette && i < 256; i++)
+				((u16*)d->palette)[i] = rnd();
+			display_flip(d);
+			for(i = 0; i < W * H; i++)
+				ok = ok && good(d, i % W, i / W);
+			images++;
+			wrong += !ok;
+			display_delete(d);
+			heap_reset();
+		}
+	out(1, "images tournees sans changer de taille : ");
+	outu(1, wrong, 0);
+	out(1, " fausses sur ");
 	outu(1, images, 0);
 	out(1, "\n");
 }
@@ -464,6 +505,9 @@ static void cost(const char* name, u32 w, u32 h, u32 flags) {
 	display* d = display_create(w, h, 0, flags, 0, 0);
 	u32 a;
 	display_clear(d);
+#ifdef ZONES
+	display_flip(d); /* les bords noirs et les tables des couleurs ne sont faits que cette fois */
+#endif
 	COLDRUN(a, display_flip(d));
 	row(name, a);
 	display_delete(d);
@@ -492,24 +536,147 @@ static void cost_lines(const char* name, u32 w, u32 h, u32 flags) {
 }
 #endif
 #ifdef ZONES
+/* Les images de 8 bits lissées, que scale.c fait directement à partir de leurs couleurs : chaque largeur, entières ou données par
+ * paquets de lignes, avec une palette qui change en cours d'image, une mémoire parfois trop pleine pour les tables, et autour de
+ * l'image un dessin de l'application qui doit rester. Tous les points sont vérifiés. */
+static void smooth(void) {
+	extern bool heap_may_fail;
+	static const u16 widths[8][2] = {{160, 320}, {160, 240}, {240, 320}, {256, 320}, {384, 320}, {224, 192}, {240, 192}, {320, 256}};
+	static const u8 formats[8] = {DISPLAY_FORMAT_CLUT8, DISPLAY_FORMAT_CLUT8, DISPLAY_FORMAT_CLUT8, DISPLAY_FORMAT_CLUT8,
+	                              DISPLAY_FORMAT_CLUT8, DISPLAY_FORMAT_GRAY8, DISPLAY_FORMAT_RGB332, DISPLAY_FORMAT_RGBA2222};
+	static u16 noise[W * H], palettes[480][256], palette[256] __attribute__((aligned(4)));
+	static u8 image[480 * 400 + 8] __attribute__((aligned(4)));
+	u32 k, images = 0, wrong = 0, edges = 0, packets = 0, changes = 0, full = 0, sum = 0;
+	for(k = 0; k < 8 * 12; k++) {
+		int w = widths[k % 8][0], zw = widths[k % 8][1], zh = 100 + rnd() % 141, low = (zh + 1) / 2, h = low + rnd() % (2 * zh - low + 1);
+		u32 format = formats[rnd() % 8], mode = DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_SIZE(zw, zh), i, x, y, n, bad = 0, side = 0;
+		int left = (W - zw) / 2, top = (H - zh) / 2, stride = w + rnd() % 17;
+		bool sliced = rnd() & 1, clut = format == DISPLAY_FORMAT_CLUT8;
+		display model, *d;
+		u8* pixels = image + rnd() % 8;
+		h = h > 480 ? 480 : h;
+		stride = stride > 400 ? 400 : stride;
+		if(!sliced)
+			pixels = image;
+		no_tables = rnd() % 4 == 0;
+		if(no_tables) { /* il ne reste que de quoi créer l'écran */
+			malloc((6 << 20) - (sliced ? 1200 : 100) - (clut ? 0 : 520));
+			heap_may_fail = true;
+			full++;
+		}
+		for(i = 0; i < 256; i++)
+			palette[i] = rnd();
+		for(i = 0; i < sizeof image; i++)
+			image[i] = rnd() >> 7;
+		d = display_create(w, h, stride, format | mode | (sliced ? DISPLAY_LINES : 0), sliced ? 0 : image, clut ? palette : 0);
+		heap_may_fail = false;
+		if(!d) {
+			wrong++;
+			heap_reset();
+			continue;
+		}
+		shift = rnd() % 4 ? 0 : rnd() % 16;
+		model = *d;
+		model.buffer = pixels;
+		for(n = 0; n < 2; n++) { /* deux images : à la seconde, les bords ne sont plus refaits */
+			for(i = 0; n == 1 && i < W * H; i++)
+				mem[0][G + shift + i] = noise[i] = rnd();
+			for(y = 0; sliced && y < h; y += side) {
+				u32 j;
+				if(clut && rnd() % 6 == 0) {
+					for(j = rnd() % 40; j; j--)
+						palette[rnd() & 255] = rnd();
+					display_palette_update(d);
+					changes++;
+				}
+				side = 1 + rnd() % 9;
+				side = side > h - y ? h - y : side;
+				for(j = 0; j < side; j++)
+					memcpy(palettes[y + j], palette, sizeof palette);
+				display_lines(d, y, side, pixels + y * stride);
+				packets++;
+			}
+			display_flip(d);
+		}
+		rows = sliced && clut ? palettes[0] : 0;
+		for(y = 0; y < H; y++)
+			for(x = 0; x < W; x++) {
+				u32 got = mem[0][G + shift + y * W + x];
+				sum = sum * 31 + got;
+				if(x >= left && x < left + zw && y >= top && y < top + zh)
+					bad += !good(&model, x, y);
+				else
+					edges += got != noise[y * W + x];
+			}
+		rows = 0;
+		shift = 0;
+		no_tables = false;
+		images++;
+		wrong += bad != 0;
+		display_delete(d);
+		heap_reset();
+	}
+	outu(1, wrong, 0);
+	out(1, " images de 8 bits lissees fausses sur ");
+	outu(1, images, 0);
+	out(1, " (");
+	outu(1, packets, 0);
+	out(1, " paquets, ");
+	outu(1, changes, 0);
+	out(1, " changements de palette, ");
+	outu(1, full, 0);
+	out(1, " fois sans memoire), ");
+	outu(1, edges, 0);
+	out(1, " points changes autour, empreinte ");
+	outx(1, sum);
+	out(1, "\n");
+}
 int main(void) {
 	int i;
+#ifdef CACHE
+	test("sans etirement     : ", 0, false);
+	test("etirement simple   : ", DISPLAY_STRETCH, true);
+	test("etirement lineaire : ", DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, true);
+	rotated();
+	smooth();
+	lines();
+	return 0;
+#endif
 	for(i = 0; i < 2; i++)
 		test("taille choisie           : ", DISPLAY_STRETCH, true);
 	for(i = 0; i < 4; i++)
 		test("lineaire, taille choisie : ", DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, true);
+	smooth();
 	lines();
-	/* Lissées, image entière puis ligne par ligne */
+	/* Ce que les émulateurs affichent, lissé : en plein écran, à une taille choisie, écrans verticaux de l'arcade compris, puis par
+	 * paquets de lignes. Les largeurs de 288 et de 304 points n'ont pas de boucle pour remplir l'écran. */
 #define SMOOTH (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR)
-	cost("CLUT8 160x144 agrandi, filtre lineaire", 160, 144, DISPLAY_FORMAT_CLUT8 | SMOOTH);
-	cost("RGB565 160x144 sur 240x216, filtre lineaire", 160, 144, DISPLAY_FORMAT_RGB565 | SMOOTH | DISPLAY_SIZE(240, 216));
-	cost("RGB565 240x160 agrandi, filtre lineaire", 240, 160, DISPLAY_FORMAT_RGB565 | SMOOTH);
-	cost("RGB565 240x160 sur 320x213, filtre lineaire", 240, 160, DISPLAY_FORMAT_RGB565 | SMOOTH | DISPLAY_SIZE(320, 213));
-	cost("RGB565 240x224 agrandi, filtre lineaire", 240, 224, DISPLAY_FORMAT_RGB565 | SMOOTH);
-	cost("CLUT8 240x224 agrandi, filtre lineaire", 240, 224, DISPLAY_FORMAT_CLUT8 | SMOOTH);
-	cost("RGB565 256x192 agrandi, filtre lineaire", 256, 192, DISPLAY_FORMAT_RGB565 | SMOOTH);
-	cost("CLUT8 320x224 agrandi, filtre lineaire", W, 224, DISPLAY_FORMAT_CLUT8 | SMOOTH);
-	cost("RGB565 384x224 reduit, filtre lineaire", 384, 224, DISPLAY_FORMAT_RGB565 | SMOOTH);
+#define FULL(w, h) \
+	cost("RGB565 " #w "x" #h " plein ecran, filtre lineaire", w, h, DISPLAY_FORMAT_RGB565 | SMOOTH); \
+	cost("CLUT8 " #w "x" #h " plein ecran, filtre lineaire", w, h, DISPLAY_FORMAT_CLUT8 | SMOOTH)
+#define SIZED(w, h, zw, zh) \
+	cost("RGB565 " #w "x" #h " sur " #zw "x" #zh ", filtre lineaire", w, h, DISPLAY_FORMAT_RGB565 | SMOOTH | DISPLAY_SIZE(zw, zh)); \
+	cost("CLUT8 " #w "x" #h " sur " #zw "x" #zh ", filtre lineaire", w, h, DISPLAY_FORMAT_CLUT8 | SMOOTH | DISPLAY_SIZE(zw, zh))
+	FULL(160, 144);
+	FULL(160, 152);
+	FULL(240, 160);
+	FULL(240, 224);
+	FULL(256, 192);
+	FULL(256, 224);
+	FULL(288, 224);
+	FULL(304, 224);
+	FULL(320, 200);
+	FULL(320, 224);
+	FULL(384, 224);
+	SIZED(160, 144, 240, 216);
+	SIZED(160, 152, 240, 228);
+	SIZED(240, 160, 320, 213);
+	SIZED(288, 224, 288, 240);
+	SIZED(304, 224, 304, 240);
+	SIZED(224, 288, 192, 240);
+	SIZED(240, 320, 192, 240);
+	cost("RGB565 224x288 tourne", 224, 288, DISPLAY_FORMAT_RGB565 | DISPLAY_ROTATE);
+	cost("CLUT8 224x288 tourne", 224, 288, DISPLAY_FORMAT_CLUT8 | DISPLAY_ROTATE);
 	cost_lines("par 8 lignes, RGB565 160x144 sur 240x216, filtre lineaire", 160, 144, DISPLAY_FORMAT_RGB565 | SMOOTH | DISPLAY_SIZE(240, 216));
 	cost_lines("par 8 lignes, CLUT8 160x144 sur 240x216, filtre lineaire", 160, 144, DISPLAY_FORMAT_CLUT8 | SMOOTH | DISPLAY_SIZE(240, 216));
 	cost_lines("par 8 lignes, RGB565 240x160 sur 320x213, filtre lineaire", 240, 160, DISPLAY_FORMAT_RGB565 | SMOOTH | DISPLAY_SIZE(320, 213));
@@ -533,6 +700,7 @@ int main(void) {
 	for(i = 0; i < 4; i++)
 		test("etirement lineaire : ", DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR, false);
 	same();
+	rotated();
 	direct();
 #endif
 	last("agrandissement, derniere ligne de l'image   : ", false);

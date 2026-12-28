@@ -1,0 +1,278 @@
+/* Contrôle, sur la console, de la mémoire que le SDK emploie en plus de celle du firmware : le banc ne l'a vue que dans un
+ * simulateur, d'après la lecture des firmwares. Ce programme :
+ * 1. emplit la mémoire qui va du firmware au début de l'application, et celle qui suit l'application. Il fait alors travailler le
+ *    firmware pendant quelques secondes : écran, son, fichiers, dossier, touches, blocs de mémoire. Puis il regarde si une valeur
+ *    a changé. Il recommence avec les valeurs contraires ;
+ * 2. mesure ce que coûte la mémoire vive, que le simulateur ne fait que supposer : lire et écrire une ligne du cache, la demander
+ *    en avance, la lire pendant qu'une image part vers l'écran, et les modes du cache que le manuel du processeur décrit, choisis
+ *    par la table des adresses (TLB). Il note aussi les réglages laissés par le firmware, dont la mise en veille de la mémoire :
+ *    sur batterie, le firmware la met en marche dès que l'application attend, et ne l'arrête plus. Lire avec et sans elle dit ce
+ *    qu'elle coûte.
+ * Il dure une minute environ. Le Makefile en fait deux programmes : essai_memoire.app est chargé à l'adresse habituelle, et
+ * essai_grande.app juste après le firmware, comme une application liée avec dingoo-large.xn.
+ * Dans le simulateur, SECONDS et TURNS raccourcissent les essais. */
+#include "rapport.h"
+#include "../../dingoo_sdk/src/jz4740/tlb.c" /* pour _tlb_write() : tlb_map() ne donne pas le choix du mode */
+#include <dirent.h>
+#include <malloc.h>
+#include <dingoo/cache.h>
+#include <dingoo/jz4740.h>
+#include <dingoo/slcd.h>
+#include <jz4740/cpu.h>
+#include <sml/sound.h>
+
+#ifndef SECONDS
+#define SECONDS 20 /* durée de chacun des deux contrôles */
+#define TURNS   32 /* tours de chaque mesure */
+#endif
+extern uint8_t _ftext[], _end[];
+extern uintptr_t _start_stack;
+#define LOW   0x806C0000u /* fin du firmware */
+#define TABLE 0x80E80000u /* 32 octets que le firmware écrit quand la console s'allume : ce programme n'y touche pas */
+#define HEAP  0x81000000u /* mémoire de malloc() */
+#define SIZE  (1u << 20)  /* ce que parcourt chaque mesure */
+#define PAGE  (1u << 18)  /* pages de la table des adresses */
+
+/* ---- Contrôle ---- */
+static uint32_t flip;
+static void fill(uint32_t from, uint32_t to) {
+	for(; from != to; from += 4)
+		if(from - TABLE >= 32)
+			*(volatile uint32_t*)from = from * 0x9E3779B1u ^ flip;
+}
+static uint32_t changed(uint32_t from, uint32_t to) {
+	uint32_t count = 0;
+	for(; from != to; from += 4) {
+		uint32_t v = *(volatile uint32_t*)from;
+		if(from - TABLE >= 32 && v != (from * 0x9E3779B1u ^ flip) && ++count <= 4)
+			say("  %08lx : %08lx au lieu de %08lx", (unsigned long)from, (unsigned long)v,
+			    (unsigned long)(from * 0x9E3779B1u ^ flip));
+	}
+	return count;
+}
+
+static int16_t tone[2 * 441];
+static uint8_t block[20000], again[20000];
+static uint32_t files, wrong_files;
+static void write_and_read(uint32_t n) {
+	uint32_t i;
+	FILE* f = fopen("essai_memoire.tmp", "wb");
+	for(i = 0; i < sizeof block; i++)
+		block[i] = i * 7 + n;
+	memset(again, 0, sizeof again);
+	if(f) {
+		fwrite(block, 1, sizeof block, f);
+		fclose(f);
+	}
+	f = fopen("essai_memoire.tmp", "rb");
+	if(f) {
+		fread(again, 1, sizeof again, f);
+		fclose(f);
+	}
+	remove("essai_memoire.tmp");
+	files++;
+	wrong_files += memcmp(block, again, sizeof block) != 0;
+}
+/* Fait travailler le firmware */
+static void work(uint32_t seconds) {
+	uint32_t n, since = clock_us();
+	for(n = 0; clock_us() - since < seconds * 1000000; n++) {
+		void* p = malloc(1000 + n % 64 * 5000);
+		DIR* dir;
+		gfx_rect_fill_draw(0, 236, n % WIDTH, 3, n & 256 ? COLOR_BLACK : COLOR_WHITE);
+		display_flip(screen);
+		sound_volume_set(10 + n % 20);
+		if(n % 16 == 0)
+			write_and_read(n);
+		if(n % 16 == 8 && (dir = opendir(".")) != NULL) {
+			while(readdir(dir)) { /* rien */
+			}
+			closedir(dir);
+		}
+		free(p);
+		if(stopped())
+			break;
+		OSTimeDly(1);
+	}
+}
+
+/* ---- Mesures : des boucles qui vont de l'adresse from à l'adresse to ---- */
+static uint32_t zone; /* 1 Mo que rien n'emploie */
+#define LINES(p) for(volatile uint32_t* p = (uint32_t*)from; p != (uint32_t*)to; p += 8)
+#define COMPUTE asm volatile(".rept 64\n	addiu	$8, $8, 1\n.endr" : : : "$8") /* 64 cycles qui ne lisent rien */
+static void read_line(uint32_t from, uint32_t to) {
+	LINES(p)
+		(void)*p;
+}
+static void write_line(uint32_t from, uint32_t to) {
+	LINES(p)
+		*p = 1;
+}
+static void read_words(uint32_t from, uint32_t to) {
+	LINES(p)
+		(void)p[0], (void)p[1], (void)p[2], (void)p[3], (void)p[4], (void)p[5], (void)p[6], (void)p[7];
+}
+static void write_words(uint32_t from, uint32_t to) {
+	LINES(p)
+		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = 1;
+	asm volatile("sync");
+}
+static void prepare_words(uint32_t from, uint32_t to) {
+	LINES(p) {
+		__dcache_line_prepare((uint32_t*)p);
+		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = 1;
+	}
+}
+static void compute(uint32_t from, uint32_t to) {
+	LINES(p)
+		COMPUTE;
+}
+static void compute_read(uint32_t from, uint32_t to) {
+	LINES(p) {
+		COMPUTE;
+		(void)*p;
+	}
+}
+static void compute_fetch(uint32_t from, uint32_t to) {
+	LINES(p) {
+		__dcache_line_fetch((uint32_t*)p + 32);
+		COMPUTE;
+		(void)*p;
+	}
+}
+static uint32_t megahertz(void) {
+	uintptr_t core, memory;
+	cpu_clock_get(&core, &memory);
+	return core / 1000000;
+}
+static bool awake; /* arrête la mise en veille de la mémoire avant de mesurer */
+/* Durée d'une boucle, en dixièmes de cycle du processeur par ligne de 32 octets. Une petite taille, recommencée, tient dans le
+ * cache : c'est alors la durée de la boucle elle-même. */
+static uint32_t cost(void (*loop)(uint32_t, uint32_t), uint32_t from, uint32_t size) {
+	uint32_t i, since;
+	__dcache_writeback_all();
+	loop(from, from + size);
+	OSTimeDly(2);
+	if(awake)
+		REG_EMC_DMCR &= ~EMC_DMCR_PDM;
+	since = clock_us();
+	for(i = 0; i < TURNS * (SIZE / size); i++)
+		loop(from, from + size);
+	since = clock_us() - since;
+	return (uint64_t)since * megahertz() * 10 / (TURNS * (SIZE / 32));
+}
+static void tell(const char* name, void (*loop)(uint32_t, uint32_t)) {
+	uint32_t far = cost(loop, zone, SIZE), near = cost(loop, zone, 8192);
+	say("%-26s %4lu,%lu  dans le cache %3lu,%lu", name, (unsigned long)(far / 10), (unsigned long)(far % 10),
+	    (unsigned long)(near / 10), (unsigned long)(near % 10));
+}
+/* Une image part vers l'écran par le DMA, qui lit la mémoire en même temps que le processeur */
+static void sending(void) {
+	const uint32_t part = SIZE / 8; /* lue bien avant la fin de l'envoi */
+	uint32_t i, since, total = 0;
+	for(i = 0; i < 4 * TURNS; i++) {
+		OSTimeDly(2);
+		_lcd_set_frame();
+		since = clock_us();
+		read_line(zone + i % 8 * part, zone + i % 8 * part + part);
+		total += clock_us() - since;
+	}
+	total = (uint64_t)total * megahertz() * 10 / (4 * TURNS * (part / 32));
+	say("%-26s %4lu,%lu", "  pendant l'envoi d'image", (unsigned long)(total / 10), (unsigned long)(total % 10));
+}
+static void settings(void) {
+	uint32_t id, config, config1;
+	asm volatile(".set push\n.set mips32\nmfc0 %0, $15\nmfc0 %1, $16\nmfc0 %2, $16, 1\n.set pop" : "=r"(id), "=r"(config), "=r"(config1));
+	say("Processeur %08lx %08lx %08lx", (unsigned long)id, (unsigned long)config, (unsigned long)config1);
+	say("Horloges %08lx %08lx, memoire %08lx %04x", (unsigned long)REG_CPM_CPCCR, (unsigned long)REG_CPM_CPPCR,
+	    (unsigned long)REG_EMC_DMCR, REG_EMC_RTCOR);
+	say("DMA de l'ecran %08lx, %08lx", (unsigned long)REG_DMAC_DCMD(0), (unsigned long)REG_DMAC_DMACR);
+}
+static void modes(void) {
+	static const struct {
+		uint32_t mode;
+		const char* name;
+	} list[] = {{3, "normal"}, {0, "ecriture directe"}, {2, "sans cache"}, {1, "sans, accelere"}, {6, "au fil de l'eau"}};
+	const uint32_t place = 0x10000000;
+	uint32_t i, k;
+	for(i = 0; i < sizeof list / sizeof list[0]; i++) {
+		uint32_t w, r, bad = 0;
+		char name[48];
+		sprintf(name, "mode %lu, %s", (unsigned long)list[i].mode, list[i].name);
+		doing(name);
+		__dcache_writeback_all();
+		tlb_reset();
+		if(!tlb_map((void*)place, (void*)zone, SIZE, PAGE, true)) {
+			say("tlb_map() refuse");
+			return;
+		}
+		for(k = 0; k < SIZE / (2 * PAGE); k++) { /* les mêmes entrées, avec un autre mode */
+			uint32_t lo = ((zone & 0x1FFFFFFF) + 2 * k * PAGE) >> 12 << 6 | list[i].mode << 3 | _TLB_WRITE | _TLB_VALID | _TLB_GLOBAL;
+			_tlb_write(k, place + 2 * k * PAGE, lo, lo + (PAGE >> 12 << 6), (PAGE - 4096) << 1);
+		}
+		w = cost(write_words, place, SIZE);
+		r = cost(read_words, place, SIZE);
+		for(k = 0; k < SIZE; k += 4)
+			*(volatile uint32_t*)(place + k) = k ^ i;
+		asm volatile("sync");
+		__dcache_writeback_all(); /* lit ensuite la mémoire elle-même, par son adresse ordinaire */
+		for(k = 0; k < SIZE; k += 4)
+			bad += *(volatile uint32_t*)(zone + k) != (k ^ i);
+		say("%-26s ecrire %3lu,%lu lire %3lu,%lu%s", name, (unsigned long)(w / 10), (unsigned long)(w % 10), (unsigned long)(r / 10),
+		    (unsigned long)(r % 10), bad ? " FAUX" : "");
+	}
+	__dcache_writeback_all();
+	tlb_reset();
+}
+
+int main(void) {
+	uint32_t i, k, before = (uint32_t)_ftext, after = ((uint32_t)_end + 31) & ~31u, count = 0;
+	sound_t s = {tone, 441, 44100, 16, 2};
+	if(!report_begin())
+		return EXIT_FAILURE;
+	say("Memoire : application de %08lx a %08lx", (unsigned long)before, (unsigned long)after);
+	say("Pile du firmware : %08lx, image : %08lx", (unsigned long)_start_stack, (unsigned long)_lcd_get_frame());
+	say("Libre : %lu Ko, plus grand bloc %lu Ko", (unsigned long)(malloc_available() / 1024),
+	    (unsigned long)(malloc_largest() / 1024));
+	settings();
+	for(i = 0; i < 441; i++)
+		tone[2 * i] = tone[2 * i + 1] = (i % 147 < 74 ? i % 147 : 147 - i % 147) * 30 - 1100;
+	if(!sound_init() || !sound_play(s, true))
+		say("Pas de son");
+	for(i = 0; i < 2 && !stopped(); i++) {
+		doing(i ? "second controle" : "premier controle");
+		flip = i ? 0xFFFFFFFFu : 0;
+		fill(LOW, before);
+		fill(after, HEAP);
+		work(SECONDS);
+		k = changed(LOW, before);
+		say("%lu Ko avant l'application : %lu valeurs changees", (unsigned long)((before - LOW) / 1024), (unsigned long)k);
+		count += k;
+		k = changed(after, HEAP);
+		say("%lu Ko apres : %lu valeurs changees", (unsigned long)((HEAP - after) / 1024), (unsigned long)k);
+		count += k;
+	}
+	sound_term();
+	say("%lu fichiers relus, %lu faux", (unsigned long)files, (unsigned long)wrong_files);
+	say(count || wrong_files ? "Cette memoire SERT au firmware" : "Cette memoire est bien libre");
+
+	zone = before - LOW >= SIZE ? LOW : (after + PAGE - 1) & ~(PAGE - 1);
+	say("Cycles par ligne de 32 octets, a %lu MHz", (unsigned long)megahertz());
+	tell("lire un mot", read_line);
+	OSTimeDly(2);
+	say("Mise en veille de la memoire : %s", REG_EMC_DMCR & EMC_DMCR_PDM ? "oui" : "non");
+	awake = true;
+	tell("  sans mise en veille", read_line);
+	awake = false;
+	sending();
+	tell("ecrire un mot", write_line);
+	tell("lire 8 mots", read_words);
+	tell("ecrire 8 mots", write_words);
+	tell("reserver, ecrire 8 mots", prepare_words);
+	tell("calculer", compute);
+	tell("calculer, lire", compute_read);
+	tell("demander, calculer, lire", compute_fetch);
+	modes();
+	report_end();
+	return EXIT_SUCCESS;
+}

@@ -1,10 +1,10 @@
   fichier cree : essai.gz 0 octets 811c9dc5
   fichier cree : essai.gz 6345 octets 8f66a595
-ROW|ecriture de 100 000 octets par 3000|14840065
+ROW|ecriture de 100 000 octets par 3000|14838874
 relu par 1 : ok
 relu par 700 : ok
 relu d'un coup : ok
-ROW|lecture de 100 000 octets d'un coup|1916741
+ROW|lecture de 100 000 octets d'un coup|1918392
 positions dans le fichier compresse :
    40 positions au hasard : ok
    retour au debut, puis octet par octet : ok
@@ -123,6 +123,8 @@ fichier coupe : octets rendus : ok
   fichier cree : memoire.gz 86 octets 1570e2e1
   fichier cree : memoire.gz 172 octets 9a7562fd
   fichier cree : memoire.gz 86 octets 1570e2e1
+  fichier cree : memoire.gz 172 octets 9a7562fd
+  fichier cree : memoire.gz 86 octets 1570e2e1
 memoire presque pleine : ecritures reussies : ok
    gzclose() d'accord avec gzwrite() : ok
 fichier absent : ok
@@ -132,32 +134,32 @@ fichier coupe : le debut est bon : ok
   fichier cree : abime.gz 6345 octets b6361fcd
 fichier abime : erreur : ok
 memoire rendue : ok
-ROW|gzgetc(), 100 000 octets|3602686
-ROW|compress2(), niveau 1|4700148
+ROW|gzgetc(), 100 000 octets|3599692
+ROW|compress2(), niveau 1|4703301
 8386 octets
-ROW|   uncompress()|1410962
+ROW|   uncompress()|1430996
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 6|14079259
+ROW|compress2(), niveau 6|14071647
 6333 octets
-ROW|   uncompress()|1347055
+ROW|   uncompress()|1370192
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 9|18058085
+ROW|compress2(), niveau 9|18048925
 6181 octets
-ROW|   uncompress()|1343262
+ROW|   uncompress()|1368311
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 0|1982126
+ROW|compress2(), niveau 0|1981882
 100021 octets
-ROW|   uncompress()|925733
+ROW|   uncompress()|948644
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
 memoire rendue : ok
   0 images 00000000, 121 fichiers lus, 0 taches
-  memoire : 415064 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 415328 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
   fin normale

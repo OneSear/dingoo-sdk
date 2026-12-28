@@ -3,7 +3,8 @@ taille choisie           : 0 images fausses sur 88, 0 differentes par paquets de
 lineaire, taille choisie : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 7f9561e7
 lineaire, taille choisie : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 5cca156c
 lineaire, taille choisie : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 554fe564
-lineaire, taille choisie : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 0e18dde6
+lineaire, taille choisie : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte a0b64d79
+0 images de 8 bits lissees fausses sur 96 (3670 paquets, 323 changements de palette, 24 fois sans memoire), 0 points changes autour, empreinte bcd7918b
 lignes : image entiere, bords noirs : ok
 lignes : celles qui manquent restent comme elles etaient : ok
 lignes : une ligne remplace celle que l'on a deja donnee : ok
@@ -12,24 +13,53 @@ lignes : appels sans effet : ok
 lignes : deux memoires d'ecran, bords noirs dessines une fois dans chacune : ok
 lignes : palette changee au milieu d'une image, puis entre deux images : ok
 taille ou options impossibles : refusees : ok
-ROW|CLUT8 160x144 agrandi, filtre lineaire|521105
-ROW|RGB565 160x144 sur 240x216, filtre lineaire|466683
-ROW|RGB565 240x160 agrandi, filtre lineaire|461620
-ROW|RGB565 240x160 sur 320x213, filtre lineaire|419569
-ROW|RGB565 240x224 agrandi, filtre lineaire|406679
-ROW|CLUT8 240x224 agrandi, filtre lineaire|608147
-ROW|RGB565 256x192 agrandi, filtre lineaire|443921
-ROW|CLUT8 320x224 agrandi, filtre lineaire|407853
-ROW|RGB565 384x224 reduit, filtre lineaire|557808
-ROW|par 8 lignes, RGB565 160x144 sur 240x216, filtre lineaire|315799
-ROW|par 8 lignes, CLUT8 160x144 sur 240x216, filtre lineaire|436170
-ROW|par 8 lignes, RGB565 240x160 sur 320x213, filtre lineaire|365104
-ROW|par 8 lignes, CLUT8 240x224 agrandi, filtre lineaire|620704
-ROW|par 8 lignes, RGB565 256x224 agrandi|235490
-ROW|par 8 lignes, CLUT8 256x224 agrandi|275566
-ROW|par 8 lignes, RGB565 256x224 agrandi, filtre lineaire|412285
-ROW|par 8 lignes, CLUT8 256x192 agrandi, filtre lineaire|652285
-ROW|par 8 lignes, RGB565 320x224 agrandi, filtre lineaire|233341
-ROW|par 8 lignes, CLUT8 320x224 agrandi, filtre lineaire|356522
-ROW|par 8 lignes, RGB565 320x224, hauteur gardee|197995
-ROW|par 8 lignes, CLUT8 320x224, hauteur gardee|321124
+ROW|RGB565 160x144 plein ecran, filtre lineaire|400635
+ROW|CLUT8 160x144 plein ecran, filtre lineaire|344925
+ROW|RGB565 160x152 plein ecran, filtre lineaire|394485
+ROW|CLUT8 160x152 plein ecran, filtre lineaire|340569
+ROW|RGB565 240x160 plein ecran, filtre lineaire|432873
+ROW|CLUT8 240x160 plein ecran, filtre lineaire|384375
+ROW|RGB565 240x224 plein ecran, filtre lineaire|400827
+ROW|CLUT8 240x224 plein ecran, filtre lineaire|359287
+ROW|RGB565 256x192 plein ecran, filtre lineaire|426682
+ROW|CLUT8 256x192 plein ecran, filtre lineaire|360606
+ROW|RGB565 256x224 plein ecran, filtre lineaire|412864
+ROW|CLUT8 256x224 plein ecran, filtre lineaire|355277
+ROW|RGB565 288x224 plein ecran, filtre lineaire|1766613
+ROW|CLUT8 288x224 plein ecran, filtre lineaire|2011260
+ROW|RGB565 304x224 plein ecran, filtre lineaire|1747064
+ROW|CLUT8 304x224 plein ecran, filtre lineaire|2017703
+ROW|RGB565 320x200 plein ecran, filtre lineaire|394662
+ROW|CLUT8 320x200 plein ecran, filtre lineaire|406049
+ROW|RGB565 320x224 plein ecran, filtre lineaire|387184
+ROW|CLUT8 320x224 plein ecran, filtre lineaire|402642
+ROW|RGB565 384x224 plein ecran, filtre lineaire|552044
+ROW|CLUT8 384x224 plein ecran, filtre lineaire|440846
+ROW|RGB565 160x144 sur 240x216, filtre lineaire|333481
+ROW|CLUT8 160x144 sur 240x216, filtre lineaire|281127
+ROW|RGB565 160x152 sur 240x228, filtre lineaire|352032
+ROW|CLUT8 160x152 sur 240x228, filtre lineaire|294808
+ROW|RGB565 240x160 sur 320x213, filtre lineaire|384551
+ROW|CLUT8 240x160 sur 320x213, filtre lineaire|333837
+ROW|RGB565 288x224 sur 288x240, filtre lineaire|348873
+ROW|CLUT8 288x224 sur 288x240, filtre lineaire|366660
+ROW|RGB565 304x224 sur 304x240, filtre lineaire|400379
+ROW|CLUT8 304x224 sur 304x240, filtre lineaire|506342
+ROW|RGB565 224x288 sur 192x240, filtre lineaire|470539
+ROW|CLUT8 224x288 sur 192x240, filtre lineaire|380796
+ROW|RGB565 240x320 sur 192x240, filtre lineaire|576834
+ROW|CLUT8 240x320 sur 192x240, filtre lineaire|454098
+ROW|RGB565 224x288 tourne|372980
+ROW|CLUT8 224x288 tourne|331313
+ROW|par 8 lignes, RGB565 160x144 sur 240x216, filtre lineaire|298384
+ROW|par 8 lignes, CLUT8 160x144 sur 240x216, filtre lineaire|278867
+ROW|par 8 lignes, RGB565 240x160 sur 320x213, filtre lineaire|343711
+ROW|par 8 lignes, CLUT8 240x224 agrandi, filtre lineaire|324396
+ROW|par 8 lignes, RGB565 256x224 agrandi|236220
+ROW|par 8 lignes, CLUT8 256x224 agrandi|275751
+ROW|par 8 lignes, RGB565 256x224 agrandi, filtre lineaire|407344
+ROW|par 8 lignes, CLUT8 256x192 agrandi, filtre lineaire|361340
+ROW|par 8 lignes, RGB565 320x224 agrandi, filtre lineaire|226192
+ROW|par 8 lignes, CLUT8 320x224 agrandi, filtre lineaire|349168
+ROW|par 8 lignes, RGB565 320x224, hauteur gardee|195741
+ROW|par 8 lignes, CLUT8 320x224, hauteur gardee|319487

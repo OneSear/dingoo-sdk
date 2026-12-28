@@ -6,13 +6,15 @@
  *   l'horloge temps réel et non par un compteur, pile et registre gp d'une nouvelle tâche, application dans la tâche de
  *   priorité 23 sur une pile de 64 Ko, modes de fsys_fopen(), son sur deux buffers, touches relues toutes les 20 ms,
  *   cache de données vidé à chaque image et à chaque buffer de son, registres de MXU gardés pour chaque tâche, image de
- *   l'écran au début du tas, et rien d'autre que huit adresses entre la fin de l'application et ce tas.
+ *   l'écran au début du tas, et rien d'autre que huit adresses entre la fin de la pile de l'application et ce tas.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
  * Avec TIMES, il note les cycles passés dans l'application à chaque image. Ses malloc(), realloc() et free() en font partie, car
  * les deux SDK ne les appellent pas aussi souvent.
  * Avec REAL_TIME, l'horloge suit au contraire les cycles de l'application, à 336 MHz, et les fichiers qu'elle a écrits sont
  * affichés à la fin : c'est pour les applications qui se chronomètrent elles-mêmes.
+ * Avec KEEP_FILES, les fichiers que l'application a écrits suivent l'image sur la sortie standard : une ligne donne le nom et la
+ * taille de chacun, puis vient son contenu.
  * Avec PREEMPT, les tâches prennent aussi le processeur pendant que l'application calcule : à l'heure, si REAL_TIME est là, et
  * sinon à des moments quelconques, ce qui fait apparaître les fautes entre deux tâches.
  * Sortie 1 : dernière image affichée, au format PPM. Sortie 2 : résumé. */
@@ -65,6 +67,9 @@ void* _memset(void* d, int v, size_t n) {
 #endif
 #ifndef SHIFT /* de combien d'octets chaque bloc est décalé par rapport aux lignes du cache */
 #define SHIFT 0
+#endif
+#ifndef STACK_TOP
+#define STACK_TOP 0x806BBEA0 /* la pile de l'application est ce que le firmware 1.22 a de plus haut avant le tas */
 #endif
 #define SCREEN    ((u16*)0x81000000) /* l'image de l'écran est le premier bloc du tas de la console */
 #define HEAP      ((u8*)0x81025820)
@@ -689,8 +694,10 @@ static int fw_wave_write(void* inst, const u8* data, int bytes) {
 /* ---- Fichiers : ceux du dossier de l'application, et ceux qu'elle crée. Tous les dossiers se confondent, mais ceux que crée
  * fsys_mkdir() existent, et sont vides. ---- */
 #define CARD      ((u8*)0x82C00000)
+#ifndef CARD_SIZE
 #define CARD_SIZE (1u << 20) /* place pour chaque fichier créé : au-delà, la carte est pleine */
-#define NEW_FILES 16
+#endif
+#define NEW_FILES ((16u << 20) / CARD_SIZE)
 static struct {
 	char name[64]; /* vide si la place est libre */
 	u32 size;
@@ -1175,6 +1182,17 @@ static void finish(const char* why) {
 	}
 	out(1, "P6 320 240 255\n");
 	sc(4004, 1, (long)rgb, sizeof rgb);
+#ifdef KEEP_FILES
+	for(i = 0; i < NEW_FILES; i++)
+		if(new_file[i].name[0]) {
+			out(1, "FICHIER ");
+			out(1, new_file[i].name);
+			out(1, " ");
+			outu(1, new_file[i].size, 0);
+			out(1, "\n");
+			sc(4004, 1, (long)(CARD + i * CARD_SIZE), new_file[i].size);
+		}
+#endif
 	sc(4001, why || problem, 0, 0);
 }
 int main(void) {
@@ -1185,8 +1203,8 @@ int main(void) {
 	void* run = exported("AppMain");
 	void* extension = exported("getext");
 	/* pile de la tâche principale : 64 Ko, au-dessus des tables du système, figurées ici par 1 Ko à ne pas toucher */
-	static u32 stack[(1024 + 65536) / 4] __attribute__((aligned(8)));
-	u32* const top = stack + sizeof stack / 4;
+	u32 *const top = (u32*)STACK_TOP, *const stack = top - (1024 + 65536) / 4;
+	extern u8 _end[]; /* de ce programme, avec l'application et ses fichiers */
 	bool viewer = exported("GetFileType") != 0;
 	static char path[64] = "A:\\GAME\\", text[4] = "???";
 	static u32 dummy;
@@ -1194,8 +1212,9 @@ int main(void) {
 
 	for(i = 0; i < 256; i++)
 		stack[i] = FILL * 0x01010101u;
-	check((u32)base + total <= (u32)SCREEN, "l'application depasse les 6 Mo entre 0x80A00000 et le tas");
-	fill(base, SCREEN, FILL * 0x01010101u);
+	check((u32)_end <= ((u32)CARD & 0x1FFFFFFF), "trop de fichiers pour la memoire du simulateur");
+	check((u32)base >= (u32)top && (u32)base + total <= (u32)SCREEN, "l'application depasse la place entre la pile et le tas");
+	fill(top, SCREEN, FILL * 0x01010101u);
 	fill(SCREEN, HEAP, 0);
 	fill(HEAP, HEAP + HEAP_SIZE, FILL * 0x01010101u);
 	table = (u32*)(base + total) <= TABLE; /* sinon, l'application l'a remplacée en se chargeant */
@@ -1207,6 +1226,10 @@ int main(void) {
 	sc(9002, 0, 0, 0); /* comme dl_load() : le nouveau code quitte le cache de données, et les deux caches sont vidés */
 	task[PLAYER].sp = &dummy;
 	counters();
+	REG_CPM_CPCCR = 0x40222220; /* mêmes réglages que dans t_hw.c : 336 MHz, et 112 MHz pour la mémoire et les bus */
+	REG_CPM_CPPCR = 0x1B000520;
+	REG_CPM_LPCDR = 19;
+	REG_CPM_MSCCDR = 13;
 	if(find("touches.txt"))
 		read_keys((const char*)find("touches.txt")->start);
 

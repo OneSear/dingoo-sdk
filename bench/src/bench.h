@@ -68,7 +68,7 @@ static inline u32 rnd(void) {
 
 /* Somme de contrôle (FNV-1a) */
 static inline u32 crc(const void* p, u32 n) {
-	const u8* b = p;
+	const u8* b = (const u8*)p;
 	u32 h = 2166136261u;
 	while(n--)
 		h = (h ^ *b++) * 16777619u;

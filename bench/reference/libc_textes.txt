@@ -42,10 +42,10 @@ isatty() : non : ok
 fcntl() d'un fichier ferme : ok
 setlocale() : ok
 localeconv() : ok
-ROW|sscanf(), quatre entiers|1267
-ROW|sscanf(), un nom et un nombre|876
+ROW|sscanf(), quatre entiers|1270
+ROW|sscanf(), un nom et un nombre|879
 ROW|sscanf(), une couleur en hexadecimal|487
-ROW|sscanf(), deux nombres a virgule|1253
+ROW|sscanf(), deux nombres a virgule|1238
   0 images 00000000, 3 fichiers lus, 0 taches
-  memoire : 59880 octets de code et de variables, 5801 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 60180 octets de code et de variables, 5801 reserves au plus, 0 a la fin en 0 blocs
   fin normale

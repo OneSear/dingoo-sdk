@@ -4,7 +4,7 @@ ROW|cosf()|91
 ROW|tanf()|190
 ROW|atanf()|147
 ROW|atan2f()|146
-ROW|asinf()|176
+ROW|asinf()|182
 ROW|acosf()|178
 ROW|sqrtf()|66
 ROW|floorf()|28
@@ -17,14 +17,14 @@ ROW|powf()|239
 ROW|fmodf()|57
 ROW|modff()|32
 ROW|ldexpf()|22
-ROW|longueur d'un vecteur, avec sqrtf()|175
+ROW|longueur d'un vecteur, avec sqrtf()|178
 ROW|sin()|338
 ROW|cos()|342
 ROW|tan()|601
 ROW|atan()|442
 ROW|atan2()|517
-ROW|asin()|705
-ROW|acos()|718
+ROW|asin()|709
+ROW|acos()|723
 ROW|sqrt()|133
 ROW|hypot()|201
 ROW|floor()|26

@@ -40,23 +40,33 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 `./run.sh origine` et `./run.sh vitesse` opposent le SDK d'origine, compilé en entier lui aussi, et celui du dépôt sur des programmes complets. À deux, elles prennent environ une minute avec quatre cœurs. `./run.sh` seul ne les lance pas. L'annexe A.9 de l'analyse présente leurs résultats.
 
 - **`origine`** compile les 20 exemples du SDK d'origine avec leurs propres Makefiles, sans rien y changer. Elle donne pour chacun les cycles d'une image et ceux du lancement, la mémoire et la taille du `.app`. Les cycles sont ceux de l'application et du SDK : le firmware et les attentes n'y sont pas.
-- **`vitesse`** compile `vitesse/main.c`, qui chronomètre trente opérations avec la seule horloge du système, celle dont dispose aussi une vraie console. Dans le simulateur, les essais sont raccourcis. Les versions complètes, à copier sur la console, sont `build/vitesse/vitesse_master.app` et `build/vitesse/vitesse_v2.app`. La partie 10 de l'analyse dit comment s'en servir.
+- **`vitesse`** compile `vitesse/main.c`, qui chronomètre trente opérations avec la seule horloge du système, celle dont dispose aussi une vraie console. Dans le simulateur, les essais sont raccourcis. Les versions complètes, à copier sur la console, sont `build/vitesse/vitesse_master.app` et `build/vitesse/vitesse_v2.app`.
 
-`./run.sh vitesse` prépare aussi `build/vitesse/essai_simd.app`, compilé depuis `vitesse/simd.c`, qui contrôle sur la console les instructions SIMD du processeur. Il reprend le test `mxu_codes`, instruction par instruction, puis compare les images et les sons que font SML et SDL avec elles et sans elles. Une version plus courte tourne dans le simulateur : son résultat est `reference/simd.txt`. Le programme sait voir une erreur : avec un simulateur où une instruction a été rendue fausse exprès, il donne son nom et les images qu'elle abîme (mesuré).
+`./run.sh vitesse` prépare aussi trois programmes de contrôle pour la console, dans `build/vitesse/`. Chacun affiche son rapport et l'écrit dans un fichier du même nom, en `.txt`. Une version plus courte de chacun tourne dans le simulateur :
+
+| Programme | Ce qu'il contrôle | Source | Référence |
+|---|---|---|---|
+| `essai_simd.app` | Les instructions SIMD du processeur. Il reprend le test `mxu_codes`, instruction par instruction, puis compare les images et les sons que font SML et SDL avec elles et sans elles | `vitesse/simd.c` | `simd.txt` |
+| `essai_memoire.app` | La mémoire que `malloc()` prend avant et après l'application : le firmware ne doit rien y écrire. Il mesure ensuite ce que coûte la mémoire vive, avec et sans sa mise en veille | `vitesse/memoire.c` | `memoire.txt` |
+| `essai_grande.app` | La même chose, pour une application chargée plus bas en mémoire (`lib/dingoo-large.xn`) | `vitesse/memoire.c` | `grande.txt` |
+
+Ces programmes savent voir une erreur (mesuré). Avec un simulateur où une instruction a été rendue fausse exprès, le premier donne son nom et les images qu'elle abîme. Avec un petit firmware qui écrit exprès une valeur dans cette mémoire, les deux autres donnent son adresse.
+
+La partie 10 de l'analyse dit comment se servir de ces cinq programmes.
 
 ## Tests
 
 | Tests | Contenu | Parties de l'analyse |
 |---|---|---|
 | `string`, `string_nopref30` | Fonctions mémoire | 3.1, 3.17 et A.1 |
-| `string_all` | Fonctions de mémoire et de texte, comparées à des versions simples sur des données au hasard | 2.1, 3.1 et 3.14 |
+| `string_all`, `string_cache` | Fonctions de mémoire et de texte, comparées à des versions simples sur des données au hasard | 2.1, 3.1 et 3.14 |
 | `sizes` | Fonctions mémoire : petites tailles et alignements | 2.1 et 3.1 |
 | `gfx`, `gfx_nopref30`, `gfx_32bit` | Fonctions de dessin | 3.2 |
 | `edges`, `edges_32bit`, `clip`, `bugs3` | Fonctions de dessin : bords exacts de l'image et débordements | 2.1 et 6.1 |
 | `effects`, `effects_32bit` | Miroir, zoom, transparence, cercles et disques | 3.10 |
-| `display` | `display_flip()` : formats, tailles, retournements et filtres, puis des images d'émulateurs. Chaque image est donnée entière, puis par paquets de lignes | 3.19, 3.22, 4, 6.1 et A.7 |
-| `zones` | La même chose avec `DISPLAY_SIZE()` : une image qui n'occupe qu'une partie de l'écran | 3.22 |
-| `scale` | Agrandissements de `sml/scale.h` : images de 160 à 384 points de large, d'un coup, par paquets de lignes et ligne par ligne | 3.22 |
+| `display` | `display_flip()` : formats, tailles, retournements et filtres, puis des images d'émulateurs. Chaque image est donnée entière, puis par paquets de lignes | 3.19, 3.22, 3.26, 4, 6.1 et A.7 |
+| `zones`, `display_cache` | La même chose avec `DISPLAY_SIZE()` : une image qui n'occupe qu'une partie de l'écran. Puis les images de 8 bits lissées, dont la palette change en cours de route, et les images tournées. `zones` donne aussi la durée de chaque taille d'image des émulateurs | 3.22 et 3.26 |
+| `scale` | Agrandissements et réductions de `sml/scale.h` : images de 160 à 384 points de large, d'un coup, par paquets de lignes et ligne par ligne | 3.22 et 3.26 |
 | `mxu_codes` | Les instructions SIMD de `dingoo/mxu.h`, une par une, sur des valeurs au hasard | 2.1 et 3.19 |
 | `blend` | Transparence de `dingoo/fastblit.h` : tous les niveaux et toutes les longueurs de ligne | 2.1 et 3.19 |
 | `frame`, `frame_*` | Image type, profil, effet de la vitesse de la mémoire | 3.2 et A.2 |
@@ -81,11 +91,14 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 | `clock` | Horloge plus fine : le compteur que lance le SDK, lu pendant qu'il tourne, puis arrêté ou repris par l'application, et les attentes | 3.15 |
 | `hw` | Fréquences du processeur, de la mémoire, des pixels et de la carte SD, retour au réglage du firmware, et DMA | 3.17, 6.1, 6.6 et 8 |
 | `bugs`, `bugs2`, `bugs_sqrt`, `assert`, `exit`, `old_memcpy` | Autres bugs | 6.1 et 7 |
-| `outils` | `elf2app`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 6.3 |
+| `outils` | `elf2app`, `gcda`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 3.24, 3.25 et 6.3 |
+| `profil` | Profil d'un programme : les fichiers que donnent le SDK et son outil `gcda`, comparés octet par octet à ceux de GCC sous Linux | 3.25 |
 | `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
-| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli`, `mxu_perdu`, `sml_flux_interrompu` et les noms qui finissent par `_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.22, 6.3, 6.4 et 6.6 à 6.8 |
+| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli`, `mxu_perdu`, `sml_flux_interrompu`, `libc_memoire_large`, `libc_memoire_ailleurs`, `cpp_profil_appris` et les noms qui finissent par `_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.26, 6.3, 6.4 et 6.6 à 6.9 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits. `_nomxu` désigne le même programme, lancé comme si le firmware n'avait pas mis en marche les instructions SIMD du processeur (option `-x 1` du simulateur). Ses calculs doivent donner les mêmes images et les mêmes sons. Le son de `mix_voies` change pourtant : le SDK n'essaie alors pas ces instructions, et l'application commence 10 ms plus tôt.
+
+Le suffixe `_cache` désigne un test pendant lequel le simulateur vide le cache de données à des moments quelconques (option `-z`), comme le ferait une interruption. Il ne donne aucune durée, mais ses résultats doivent rester justes. Pour essayer ainsi un autre test, il suffit d'ajouter cette option à sa ligne du `Makefile`.
 
 ## Petites applications
 
@@ -102,8 +115,9 @@ Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le l
 | `mp3_`, `mad_vitesse`, `ogg_` | Fichiers MP3 et OGG abîmés ou inhabituels, et durée de chaque étape du décodage. `ogg_deplace` compare le son après chaque déplacement à celui d'une lecture complète |
 | `png_`, `zlib_`, `freetype_` | Images PNG, compression et polices, avec des durées. `png_rares`, `zlib_rares` et `zlib_gz` appellent les fonctions peu courantes, y compris quand la mémoire manque |
 | `sml_`, `clavier_` | SML, registres du processeur, en-têtes et clavier à l'écran. `sml_256` chronomètre l'agrandissement des images de 256 points de large, `sml_touches` lit les touches sur les broches du processeur, et `sml_tlb` place de la mémoire à des adresses choisies. `sml_flux` joue un son en flux comme le ferait un émulateur, avec des images trop longues. `sml_flux_interrompu` est la même application, avec un firmware qui interrompt les tâches à des moments quelconques |
-| `libc_`, `libm_`, `cpp_`, `pthread_` | Bibliothèque C, fonctions mathématiques, C++ et threads. `libc_petits_blocs` chronomètre `malloc()` avec 0 à 4 000 autres blocs. `libc_code` réécrit du code et vide les caches pour cette zone seulement, `libc_pile` choisit la taille de sa pile, `libc_gp` atteint ses petites variables par le registre `gp` (`libc_gp_256` aussi, avec `-G256`), et `libc_manques` et `cpp_manques` appellent les fonctions qu'attend un programme porté. `libc_portage` essaie celles qu'il a fallu ajouter pour compiler des émulateurs : `fscanf()`, `mmap()`, `<wchar.h>`… `libc_memoire` prend toute la mémoire, y compris celle qui suit l'application |
-| Un nom suivi de `_gcc12` | La même application, compilée avec GCC 12 : `libc_manques`, `libc_portage`, `cpp_std`, `cpp_demarrage`, `cpp_exit` et `cpp_manques` |
+| `libc_`, `libm_`, `cpp_`, `pthread_` | Bibliothèque C, fonctions mathématiques, C++ et threads. `libc_petits_blocs` chronomètre `malloc()` avec 0 à 4 000 autres blocs. `libc_code` réécrit du code et vide les caches pour cette zone seulement, `libc_pile` choisit la taille de sa pile, `libc_gp` atteint ses petites variables par le registre `gp` (`libc_gp_256` aussi, avec `-G256`), et `libc_manques` et `cpp_manques` appellent les fonctions qu'attend un programme porté. `libc_portage` essaie celles qu'il a fallu ajouter pour compiler des émulateurs : `fscanf()`, `mmap()`, `<wchar.h>`… `libc_memoire` prend toute la mémoire, y compris celle qui suit et celle qui précède l'application. `libc_memoire_large` est la même, chargée plus bas en mémoire, et `libc_memoire_ailleurs` la même, avec un firmware qui n'est pas rangé comme ceux que le SDK connaît |
+| `cpp_profil` | Un très petit émulateur, pour essayer la compilation d'après un profil. `cpp_profil_appris` est la même application, que GCC 12 compile d'après les comptes qu'elle a elle-même écrits en faisant tourner une autre cartouche |
+| Un nom suivi de `_gcc12` | La même application, compilée avec GCC 12 : `libc_manques`, `libc_portage`, `cpp_std`, `cpp_demarrage`, `cpp_exit`, `cpp_manques` et `cpp_profil` |
 | `mxu` | Ce que répond `mxu_usable()`, en combien de temps, et quand elle ne peut pas essayer les instructions SIMD. `mxu_perdu` est la même application, avec un firmware qui ne garde pas leurs registres pour chaque tâche |
 | `exemple_` | Un exemple du SDK, rejoué avec d'autres touches ou d'autres fichiers |
 
@@ -123,13 +137,14 @@ Le fichier peut contenir 32 touches au plus. Sans `F`, le système demande la fe
 
 ## Ce que le petit firmware reprend du vrai
 
-Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20 et 1.22. Une application qui ne marche qu'avec un firmware plus tolérant échoue donc ici aussi.
+Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20 et 1.22, et dans huit autres pour la mémoire et le lancement des applications. Une application qui ne marche qu'avec un firmware plus tolérant échoue donc ici aussi.
 
 | Sujet | Comportement repris |
 |---|---|
 | Temps | Un pas du système dure 328 périodes du quartz de 32 768 Hz, soit 10,01 ms. Aucun compteur du TCU ne tourne tant que l'application n'en lance pas un |
 | Tâches | La pile d'une tâche commence 4 octets au-dessus de l'adresse reçue, et le registre `gp` contient une valeur sans rapport avec l'application. Les registres des instructions SIMD sont gardés pour chaque tâche |
-| Mémoire | 15 Mo. `malloc()` et `free()` parcourent la liste des blocs depuis le début, et un bloc rendu est réutilisé par le premier appel auquel il suffit. `realloc()` prend toujours un nouveau bloc. L'image de l'écran est juste avant le premier. Entre l'application et elle, il n'y a rien, sauf une table de 32 octets que l'application doit rendre intacte |
+| Mémoire | 15 Mo. `malloc()` et `free()` parcourent la liste des blocs depuis le début, et un bloc rendu est réutilisé par le premier appel auquel il suffit. `realloc()` prend toujours un nouveau bloc. L'image de l'écran est juste avant le premier. Entre l'application et elle, il n'y a rien, sauf une table de 32 octets que l'application doit rendre intacte. Il n'y a rien non plus de 0x806C0000 à l'application, qui est chargée à l'adresse écrite dans son fichier |
+| Registres d'horloge | Ceux que laisse le vrai firmware : 336 MHz pour le processeur, 112 pour la mémoire |
 | Caches | Le cache de données est vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu : du code réécrit n'est vu qu'après un vidage |
 | Écran | Un seul buffer, envoyé par DMA : l'image part telle qu'elle est en mémoire vive |
 | Touches | Lues toutes les 20 ms, la première fois 20 ms après l'appui. Les broches du processeur, elles, changent tout de suite |
@@ -149,8 +164,8 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/model.h`, `src/modele_scale.h`, `src/edges.h` et `src/exact.h` : des versions simples et lentes des fonctions du SDK, qui servent de modèle, et de quoi les comparer.
 - `src/memoire.h` : la mémoire qu'une petite application a réservée, pour vérifier que rien n'est perdu.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.
-- `vitesse/` : les programmes pour la console. `main.c` est l'essai de vitesse, qui ne se sert que de ce que les deux SDK ont en commun, et `simd.c` le contrôle des instructions SIMD.
-- `outils.sh` : les essais des outils du SDK, qui tournent sur l'ordinateur.
+- `vitesse/` : les programmes pour la console. `main.c` est l'essai de vitesse, qui ne se sert que de ce que les deux SDK ont en commun, `simd.c` le contrôle des instructions SIMD et `memoire.c` celui de la mémoire. `rapport.h` écrit le rapport des deux derniers, à l'écran et dans un fichier.
+- `outils.sh` et `profil.sh` : les essais des outils du SDK et du profil, qui tournent sur l'ordinateur.
 - `merge.awk`, `origine.awk`, `vitesse.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
 - `pcmdiff.c`, `ieee.c`, `fixall.c`, `floatall.c` et `doubleall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` et `double` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.
 - `media/` : deux secondes de son synthétique, sans droits d'auteur, en MP3 et en OGG, et leur début en ADPCM (`ffmpeg.wav` et `sox.wav`).

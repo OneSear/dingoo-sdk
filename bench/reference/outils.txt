@@ -18,6 +18,8 @@ make tools, elf2app : compilé
 make tools, bin2h : compilé
 avant : make tools, tga2sprite : absent
 apres : make tools, tga2sprite : compilé
+avant : make tools, gcda : absent
+apres : make tools, gcda : compilé
 --- elf2app
 lancé par son chemin : réussi
 avant : trouvé dans PATH : réussi, application fausse
@@ -29,6 +31,21 @@ apres : nom de 116 caractères : réussi, même application
 fichier .elf absent, avec un ancien .bin : refusé, pas d'application
 avant : liste des fonctions du firmware absente : réussi, application fausse
 apres : liste des fonctions du firmware absente : refusé, pas d'application
+basse, chargée en 0x806C0000, avec 0 octets de variables de plus : réussi
+avant :   adresse écrite dans l'application : 80a00000
+apres :   adresse écrite dans l'application : 806c0000
+grosse, chargée en 0x80A00000, avec 7000000 octets de variables de plus : réussi
+apres :   Warning: "grosse" needs 7004128 bytes of memory, and has 6291456 on the A320.
+apres :   Use malloc() for its largest arrays, or link it with dingoo-large.xn instead of dingoo.xn.
+  adresse écrite dans l'application : 80a00000
+grosse_et_basse, chargée en 0x806C0000, avec 7000000 octets de variables de plus : réussi
+avant :   adresse écrite dans l'application : 80a00000
+apres :   adresse écrite dans l'application : 806c0000
+enorme, chargée en 0x806C0000, avec 10000000 octets de variables de plus : réussi
+apres :   Warning: "enorme" needs 10004128 bytes of memory, and has 9699328 on the A320.
+apres :   Use malloc() for its largest arrays.
+avant :   adresse écrite dans l'application : 80a00000
+apres :   adresse écrite dans l'application : 806c0000
 --- mipstools_fix
 avant : INFO: Changing bad drive letters to 'c'.
 apres : INFO: Changing bad drive letters to 'g'.
@@ -56,3 +73,25 @@ avant :   coupée : sprite faux
 sprite :  0004 0002 0001 0000 0007 0000 0003 8005 f800 f800 07e0 001f ffff 
 avant : deux images, accès à la mémoire contrôlés : PLANTAGE
 apres : deux images, accès à la mémoire contrôlés : réussi
+apres : --- gcda
+apres : un relevé : réussi
+apres :  67636461 4232322a 00000005 0000004d
+apres :  a1000000 00000008 00000001 00000007
+apres :  01000000 0000000c 00000001 0000000b
+apres :  0000000c 01a10000 00000010 00000007
+apres :  00000000 00000003 00000000 01000000
+apres :  0000000c 00000002 00000015 00000016
+apres :  01a10000 fffffff8 00000000
+apres : deux relevés, additionnés : réussi
+apres :  67636461 4232322a 00000005 0000004d
+apres :  a1000000 00000008 00000002 00000006
+apres :  01000000 0000000c 00000001 0000000b
+apres :  0000000c 01a10000 00000010 00000006
+apres :  00000001 00000067 00000002 01000000
+apres :  0000000c 00000002 00000015 00000016
+apres :  01a10000 fffffff8 00000000
+apres : relevé d'une autre compilation : refusé
+apres : relevé coupé : refusé
+apres : autre chose qu'un relevé : refusé
+apres : relevé absent : refusé
+apres : aucun relevé : refusé

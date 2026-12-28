@@ -4,9 +4,9 @@ ROW|mixeur 1 voie stereo (un buffer = 42,7 ms)|67917|11551|5.88
 ROW|mixeur 8 voies stereo|731554|174127|4.20
 ROW|mixeur 8 voies mono|722461|279741|2.58
 ROW|mixeur 8 voies mono, 8 bits, 22 050 Hz|-|470494|-
-ROW|mixeur 8 voies mono, 16 bits, 22 050 Hz|-|365994|-
+ROW|mixeur 8 voies mono, 16 bits, 22 050 Hz|-|365952|-
 ROW|mixeur 8 voies stereo, 8 bits, 44 100 Hz|-|639764|-
-ROW|mixeur 8 voies stereo, 16 bits, 44 100 Hz|-|316621|-
+ROW|mixeur 8 voies stereo, 16 bits, 44 100 Hz|-|316822|-
 ROW|mixeur 1 voie mono, ADPCM, 22 050 Hz|-|68593|-
 ROW|mixeur 8 voies mono, ADPCM, 22 050 Hz|-|490261|-
-ROW|mixeur 1 voie stereo, ADPCM, 44 100 Hz|-|120671|-
+ROW|mixeur 1 voie stereo, ADPCM, 44 100 Hz|-|120713|-

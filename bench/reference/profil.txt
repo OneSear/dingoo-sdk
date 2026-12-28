@@ -1,0 +1,8 @@
+gcda: 3 files written
+un lancement, main.gcda : identique
+un lancement, processeur.gcda : identique
+un lancement, ecran.gcda : identique
+gcda: 3 files written
+deux lancements, main.gcda : identique
+deux lancements, processeur.gcda : identique
+deux lancements, ecran.gcda : identique

@@ -31,7 +31,7 @@ essaie "install, sans le compilateur" sh -c 'cd mini && MIPSTOOLS=/absent bash .
 echo "make install_full : $(make -C mini -n install_full 2>&1 | grep -v directory | tail -n 1)"
 printf '#!/bin/sh\necho "doxygen ${1##*/}"\n' > mini/bin/doxygen && chmod +x mini/bin/doxygen
 echo "make documentation : $(PATH=$w/mini/bin:$PATH make -s -C mini documentation 2>&1 | head -n 1 | sed 's,.*/,,')"
-for outil in elf2app bin2h tga2sprite; do
+for outil in elf2app bin2h tga2sprite gcda; do
 	echo "make tools, $outil : $([ -x mini/tools/$outil/$outil ] && echo compilé || echo absent)"
 done
 
@@ -73,6 +73,18 @@ application "fichier .elf absent, avec un ancien .bin" vieux.app "$elf2app" vieu
 mv mini/tools/elf2app/import mini/tools/elf2app/import_ && rm -f essai.app
 application "liste des fonctions du firmware absente" essai.app "$elf2app" essai
 mv mini/tools/elf2app/import_ mini/tools/elf2app/import
+# grande <nom> <adresse> <octets de variables> : une application qui commence à cette adresse, et ce que dit elf2app
+grande() {
+	sed "s/0x80A00000/$2/; s/\*(.bss)/*(.bss) . = . + $3;/" essai.ld > $1.ld
+	mipsel-linux-ld -T $1.ld essai.o -o $1.elf
+	essaie "$1, chargée en $2, avec $3 octets de variables de plus" "$elf2app" $1
+	sed 's/^/  /' sortie.txt
+	echo "  adresse écrite dans l'application :$(od -An -tx4 -j120 -N4 $1.app)"
+}
+grande basse 0x806C0000 0
+grande grosse 0x80A00000 7000000
+grande grosse_et_basse 0x806C0000 7000000
+grande enorme 0x806C0000 10000000
 
 echo "--- mipstools_fix"
 gcc -w mini/tools/mipstools_fix/src/mipstools_fix.c -o mipstools_fix
@@ -103,3 +115,29 @@ for nom in 24_bits 24_bits_avec_commentaire 24_bits_compressés 32_bits 16_bits 
 done
 echo "sprite : $(od -An -v -tx2 -j 8 24_bits.spt | tr -s ' \n' ' ')"
 essaie "deux images, accès à la mémoire contrôlés" ./tga2sprite_controle deux.spt 24_bits.tga 24_bits.tga
+
+[ -d mini/tools/gcda ] || exit 0
+echo "--- gcda"
+gcc -w -g -fsanitize=address,undefined mini/tools/gcda/src/gcda.c -o gcda
+mots() { for o; do octets $((o & 255)) $((o >> 8 & 255)) $((o >> 16 & 255)) $((o >> 24 & 255)); done; }
+# releve <fichier> <compilation> <compteurs, en mots de 32 bits> : ce qu'écrit une application qui a un seul source, a.c, avec
+# deux fonctions : deux compteurs dans la première, un seul, resté à 0, dans la seconde
+releve() {
+	fichier=$1 compilation=$2; shift 2
+	{
+		mots 8; printf 'a.gcda\0\0'; printf 'adcg*22B'; mots $compilation 77 0xA1000000 8 1 $1
+		mots 0x01000000 12 1 11 12 0x01A10000 16 "$@" 0x01000000 12 2 21 22 0x01A10000 -8 0
+	} > $fichier
+}
+releve un.dat 5 7 0 3 0
+releve deux.dat 5 0xFFFFFFFF 0 100 2
+releve autre.dat 6 7 0 3 0
+head -c 90 un.dat > coupe.dat
+montre() { [ -f a.gcda ] && od -An -v -tx4 -w16 a.gcda; rm -f a.gcda; }
+essaie "un relevé" ./gcda un.dat; montre
+essaie "deux relevés, additionnés" ./gcda un.dat deux.dat; montre
+essaie "relevé d'une autre compilation" ./gcda un.dat autre.dat; montre
+essaie "relevé coupé" ./gcda un.dat coupe.dat; montre
+essaie "autre chose qu'un relevé" ./gcda essai.elf; montre
+essaie "relevé absent" ./gcda rien.dat; montre
+essaie "aucun relevé" ./gcda; montre

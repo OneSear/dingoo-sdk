@@ -8,7 +8,8 @@
 #include <zlib.h>
 
 #define N 60000
-static u8 plain[N], packed[N + 1000], back[N + 64], in_copy[N + 1000];
+#define LINE __attribute__((aligned(32))) /* comme les blocs que donne malloc() : une variable de plus ailleurs ne change pas les durées */
+static u8 plain[N] LINE, packed[N + 1000] LINE, back[N + 64] LINE, in_copy[N + 1000] LINE;
 static long marks[N / 100 + 1];
 static u32 packed_size;
 
@@ -45,7 +46,7 @@ static void fill(void) {
 }
 /* Mémoire du compresseur : cinq blocs, chacun suivi de GUARD octets qui ne doivent pas changer */
 #define GUARD 40000
-static u32 reserve[160000], reserved, overwritten;
+static u32 reserve[160000] LINE, reserved, overwritten;
 static voidpf guarded_alloc(voidpf o, uInt n, uInt size) {
 	u32* p = reserve + reserved;
 	reserved += (n * size + GUARD + 15) / 8 * 2;

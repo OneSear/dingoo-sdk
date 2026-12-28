@@ -1,10 +1,10 @@
 image de 100x80 : ok
-ROW|fgl : image de 100x80|7576185
+ROW|fgl : image de 100x80|7570431
 image de 1000x8 : ok
-ROW|fgl : image de 1000x8|5046522
+ROW|fgl : image de 1000x8|5054112
 image de 7x500 : ok
-ROW|fgl : image de 7x500|6085156
+ROW|fgl : image de 7x500|6086724
 recherche du premier pixel visible : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 722280 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 722576 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

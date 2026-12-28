@@ -8,61 +8,61 @@ vers 8 bits, points transparents : ok
 vers 8 bits, points opaques : ok
 69120 points avec transparence vers une palette : ok
 1200 images copiees sur elles-memes : ok
-ROW|image de 320x240 decalee de 0, 8|347651
-ROW|image de 320x240 decalee de 0, -8|347141
-ROW|image de 320x240 decalee de 8, 0|351019
-ROW|image de 320x240 decalee de -8, 0|350439
-ROW|image de 320x240 decalee de -1, 0|382432
-ROW|image de 320x240 decalee de 1, 1|355377
+ROW|image de 320x240 decalee de 0, 8|346250
+ROW|image de 320x240 decalee de 0, -8|345579
+ROW|image de 320x240 decalee de 8, 0|349348
+ROW|image de 320x240 decalee de -8, 0|348885
+ROW|image de 320x240 decalee de -1, 0|383118
+ROW|image de 320x240 decalee de 1, 1|355849
 20628 points de 8 bits et de 1 bit, vers 16 formats et deux palettes : ok
 points autour des images : ok
 271913 points de grandes images vers le format de l'ecran : ok
 points autour des images : ok
-ROW|320 x 240, BGR 24 bits -> RGB 565|512478
-ROW|320 x 240, RGB 24 bits -> RGB 565|511944
-ROW|320 x 240, XRGB 32 bits -> RGB 565|573416
-ROW|320 x 240, ABGR 32 bits -> RGB 565|572405
-ROW|320 x 240, RGB 555 -> RGB 565|375486
-ROW|320 x 240, RGB 565 -> RGB 555|672432
-ROW|320 x 240, RGB 24 bits -> ARGB 32 bits|1454380
-ROW|320 x 240, ABGR 32 bits -> ARGB 32 bits|1391449
-ROW|320 x 240, XRGB 32 bits -> ARGB 32 bits|742247
-ROW|320 x 240, RGB 565 -> ARGB 32 bits|1623005
-ROW|320 x 240, RGB 565 -> XRGB 32 bits|1366795
-ROW|320 x 240, BGR 24 bits -> 8 bits|2926514
-ROW|320 x 240, BGR 24 bits -> RGB 565, avec une couleur transparente|1437757
-ROW|320 x 240, XRGB 32 bits -> RGB 565, avec une couleur transparente|1353464
+ROW|320 x 240, BGR 24 bits -> RGB 565|512394
+ROW|320 x 240, RGB 24 bits -> RGB 565|512079
+ROW|320 x 240, XRGB 32 bits -> RGB 565|573161
+ROW|320 x 240, ABGR 32 bits -> RGB 565|572374
+ROW|320 x 240, RGB 555 -> RGB 565|375305
+ROW|320 x 240, RGB 565 -> RGB 555|672313
+ROW|320 x 240, RGB 24 bits -> ARGB 32 bits|1454325
+ROW|320 x 240, ABGR 32 bits -> ARGB 32 bits|1391348
+ROW|320 x 240, XRGB 32 bits -> ARGB 32 bits|742507
+ROW|320 x 240, RGB 565 -> ARGB 32 bits|1622500
+ROW|320 x 240, RGB 565 -> XRGB 32 bits|1366773
+ROW|320 x 240, BGR 24 bits -> 8 bits|2926603
+ROW|320 x 240, BGR 24 bits -> RGB 565, avec une couleur transparente|1437925
+ROW|320 x 240, XRGB 32 bits -> RGB 565, avec une couleur transparente|1353502
 ROW|32 x 32, BGR 24 bits -> RGB 565|7680
-ROW|32 x 32, BGR 24 bits -> RGB 565, avec une couleur transparente|21610
-ROW|320 x 240, BGR 24 bits -> RGB 565, alpha|4130002
-ROW|320 x 240, BGR 24 bits -> RGB 565, alpha, avec une couleur transparente|4130002
-ROW|320 x 240, XRGB 32 bits -> RGB 565, alpha|3799177
-ROW|320 x 240, ABGR 32 bits -> RGB 565, alpha par point|3135178
-ROW|320 x 240, ARGB 4444 -> RGB 565, alpha par point|1874752
-ROW|320 x 240, ARGB 1555 -> RGB 565, alpha par point|1166149
-ROW|32 x 32, ARGB 4444 -> RGB 565, alpha par point|27047
-ROW|32 x 32, ARGB 1555 -> RGB 565, alpha par point|17262
-ROW|320 x 240, ARGB 32 bits -> RGB 565, alpha par point|1735600
-ROW|32 x 32, ARGB 32 bits -> RGB 565, alpha par point|24489
-ROW|disque de 64 x 64, ARGB 32 bits -> RGB 565|65360
-ROW|disque de 64 x 64, ARGB 4444 -> RGB 565|68444
-ROW|disque de 64 x 64, ARGB 1555 -> RGB 565|61762
-ROW|disque de 16 x 16, ARGB 32 bits -> RGB 565|6884
-ROW|disque de 16 x 16, ARGB 4444 -> RGB 565|8186
-ROW|disque de 16 x 16, ARGB 1555 -> RGB 565|5824
-ROW|320 x 240, ARGB 4444 -> ARGB 32 bits|5195014
-ROW|320 x 240, ARGB 1555 -> ARGB 32 bits|5194857
-ROW|320 x 240, 8 bits -> RGB 565, alpha|3571365
-ROW|320 x 240, BGR 24 bits -> XRGB 32 bits, alpha|9382560
-ROW|32 x 32, BGR 24 bits -> RGB 565, alpha|49192
-ROW|320 x 240, 8 bits -> RGB 565|351480
-ROW|320 x 240, 8 bits -> RGB 565, avec une couleur transparente|643144
-ROW|320 x 240, 8 bits -> BGR 24 bits|2107507
-ROW|320 x 240, 8 bits -> XRGB 32 bits|1479018
-ROW|320 x 240, 8 bits -> XRGB 32 bits, avec une couleur transparente|1647197
-ROW|320 x 240, BGR 555 -> RGB 565|376108
-ROW|256 x 224, BGR 555 -> RGB 565|283632
-ROW|256 x 224, 8 bits -> RGB 565|261765
+ROW|32 x 32, BGR 24 bits -> RGB 565, avec une couleur transparente|21561
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha|4130040
+ROW|320 x 240, BGR 24 bits -> RGB 565, alpha, avec une couleur transparente|4130040
+ROW|320 x 240, XRGB 32 bits -> RGB 565, alpha|3799168
+ROW|320 x 240, ABGR 32 bits -> RGB 565, alpha par point|3135266
+ROW|320 x 240, ARGB 4444 -> RGB 565, alpha par point|1874719
+ROW|320 x 240, ARGB 1555 -> RGB 565, alpha par point|1166191
+ROW|32 x 32, ARGB 4444 -> RGB 565, alpha par point|27284
+ROW|32 x 32, ARGB 1555 -> RGB 565, alpha par point|17376
+ROW|320 x 240, ARGB 32 bits -> RGB 565, alpha par point|1735741
+ROW|32 x 32, ARGB 32 bits -> RGB 565, alpha par point|24531
+ROW|disque de 64 x 64, ARGB 32 bits -> RGB 565|65430
+ROW|disque de 64 x 64, ARGB 4444 -> RGB 565|68527
+ROW|disque de 64 x 64, ARGB 1555 -> RGB 565|61954
+ROW|disque de 16 x 16, ARGB 32 bits -> RGB 565|7044
+ROW|disque de 16 x 16, ARGB 4444 -> RGB 565|8141
+ROW|disque de 16 x 16, ARGB 1555 -> RGB 565|5975
+ROW|320 x 240, ARGB 4444 -> ARGB 32 bits|5195005
+ROW|320 x 240, ARGB 1555 -> ARGB 32 bits|5194890
+ROW|320 x 240, 8 bits -> RGB 565, alpha|3571563
+ROW|320 x 240, BGR 24 bits -> XRGB 32 bits, alpha|9382842
+ROW|32 x 32, BGR 24 bits -> RGB 565, alpha|49194
+ROW|320 x 240, 8 bits -> RGB 565|349059
+ROW|320 x 240, 8 bits -> RGB 565, avec une couleur transparente|643267
+ROW|320 x 240, 8 bits -> BGR 24 bits|2107345
+ROW|320 x 240, 8 bits -> XRGB 32 bits|1479576
+ROW|320 x 240, 8 bits -> XRGB 32 bits, avec une couleur transparente|1647488
+ROW|320 x 240, BGR 555 -> RGB 565|376076
+ROW|256 x 224, BGR 555 -> RGB 565|283524
+ROW|256 x 224, 8 bits -> RGB 565|262578
   1 images 784ffd1f, 0 fichiers lus, 1 taches
-  memoire : 191912 octets de code et de variables, 782034 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 192180 octets de code et de variables, 782034 reserves au plus, 0 a la fin en 0 blocs
   fin normale

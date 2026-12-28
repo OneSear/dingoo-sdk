@@ -4,23 +4,15 @@
  * 2. que chacune donne ce que croit le simulateur : mêmes calculs que src/t_mxu.c, même référence ;
  * 3. que les bibliothèques font les mêmes images et le même son avec elles qu'avec leurs boucles ordinaires, et en combien de temps ;
  * 4. que tout reste juste pendant que des sons jouent : le firmware doit garder les registres de chaque tâche.
- * Il dure une minute environ. Il montre ses résultats et les écrit dans essai_simd.txt, à côté de lui. Ce fichier est écrit avant
- * chaque essai : si la console se fige, sa dernière ligne dit sur lequel. START : quitter.
+ * Il dure une minute environ. Il montre ses résultats et les écrit dans essai_simd.txt.
  * Dans le simulateur, REPEATS, IMAGES et SPARE raccourcissent les essais. */
 
 /* La réponse de la bibliothèque s'appelle ici firmware_allows(). Toutes reçoivent à la place celle que ce programme choisit. */
 #define mxu_usable firmware_allows
 #include "../../dingoo_sdk/src/libc/mxu.c"
 #undef mxu_usable
-#include <stdarg.h>
-#include <stdio.h>
-#include <string.h>
-#include <dingoo/entry.h>
+#include "rapport.h"
 #include <dingoo/slcd.h>
-#include <dingoo/time.h>
-#include <sml/control.h>
-#include <sml/display.h>
-#include <sml/graphics.h>
 #include <sml/sound.h>
 #include <SDL.h>
 static volatile bool simd;
@@ -39,7 +31,6 @@ static char codes[4096];
 static void out(int fd, const char* s) { strcat(codes, s); }
 static void outu(int fd, u32 v, int w) { sprintf(codes + strlen(codes), "%lu", (unsigned long)v); }
 static void outx(int fd, u32 v) { sprintf(codes + strlen(codes), "%08lx", (unsigned long)v); }
-static void doing(const char* what);
 static void next_code(const char* text, bool first) {
 	(void)OSTimeGet(); /* le petit firmware du banc arrête un programme qui calcule trop longtemps sans rien lui demander */
 	if(first)
@@ -49,9 +40,7 @@ static void next_code(const char* text, bool first) {
 #define main test_codes
 #include "../src/t_mxu.c"
 #undef main
-asm("	.section .rodata\n	.align 5\nfont_tga:\n	.incbin \"font.tga\"\nfont_tga_end:\n"
-    "codes_good:\n	.incbin \"mxu_codes.txt\"\n	.byte 0\n	.text\n");
-extern uint8_t font_tga[], font_tga_end[];
+asm("	.section .rodata\ncodes_good:\n	.incbin \"mxu_codes.txt\"\n	.byte 0\n	.text\n");
 extern const char codes_good[];
 
 #ifndef REPEATS
@@ -59,61 +48,15 @@ extern const char codes_good[];
 #define IMAGES  40  /* images comparées, de chaque sorte, pendant que les sons jouent */
 #define SPARE   200 /* durée de la mesure du son, en pas d'horloge */
 #endif
-#define WIDTH  320
-#define HEIGHT 240
 #define SIZE   (WIDTH * HEIGHT * 2) /* ce que fait chaque essai, en octets */
 #define SOUNDS 16
 
-static display* screen;
-static gfx_font* font;
-static char report[4096];
 static union {
 	uint8_t bytes[WIDTH * HEIGHT * 4];
 	uint16_t halves[WIDTH * HEIGHT * 2];
 	uint32_t words[WIDTH * HEIGHT];
 } source __attribute__((aligned(32)));
 static uint16_t palette[256] __attribute__((aligned(4))), good[WIDTH * HEIGHT] __attribute__((aligned(32)));
-
-/* Écrit le rapport dans le fichier, et ses 26 dernières lignes à l'écran, qui en montre 45 lettres */
-static void show(void) {
-	char line[64], *s, *next;
-	int32_t y = 0;
-	FILE* file = fopen("essai_simd.txt", "wb");
-	if(file) {
-		fwrite(report, 1, strlen(report), file);
-		fclose(file);
-	}
-	gfx_render_target_clear(COLOR_BLACK);
-	for(s = report; *s; s++)
-		y -= *s == '\n' ? 9 : 0;
-	for(s = report, y = y < -234 ? y + 234 : 0; (next = strchr(s, '\n')); s = next + 1, y += 9) {
-		snprintf(line, sizeof line, "%.*s", (int)(next - s), s);
-		if(y >= 0)
-			gfx_font_print(2, y, font, line);
-	}
-	display_flip(screen);
-}
-/* Ajoute une ligne au rapport */
-static size_t kept; /* sa longueur, sans la ligne de doing() */
-static void say(const char* format, ...) {
-	va_list list;
-	va_start(list, format);
-	vsnprintf(report + kept, sizeof report - kept - 1, format, list);
-	va_end(list);
-	strcat(report, "\n");
-	kept = strlen(report);
-	show();
-}
-/* Ce que le programme va faire, sur une dernière ligne que la prochaine remplace */
-static void doing(const char* what) {
-	snprintf(report + kept, sizeof report - kept, "En cours : %s\n", what);
-	show();
-}
-
-static uint32_t clock_us(void) { /* en microsecondes */
-	(void)OSTimeGet(); /* le petit firmware du banc ne fait avancer l'heure que lorsqu'on l'appelle */
-	return GetTickCount();
-}
 
 /* ---- Essais ---- */
 enum { SML, BLIT, VEIL, VIDEO, MIX };
@@ -293,11 +236,6 @@ static uint32_t spare(void) { /* ce que les autres tâches laissent à celle-ci 
 	return n;
 }
 
-static bool stopped(void) { /* la console s'éteint, ou START est appuyé */
-	control_poll();
-	return _sys_judge_event(NULL) < 0 || control_check(CONTROL_BUTTON_START).pressed;
-}
-
 static void check(void) {
 	uint32_t i, n, same = 0, lines = 0, bad = 0, settings, since, first, alone, wrong;
 	const char *a = codes, *b = codes_good;
@@ -399,27 +337,16 @@ static void check(void) {
 }
 
 int main(void) {
-	uint32_t i, since = clock_us();
-	control_init();
-	screen = display_create(WIDTH, HEIGHT, WIDTH, DISPLAY_FORMAT_RGB565, NULL, NULL);
+	uint32_t i;
+	if(!report_begin())
+		return EXIT_FAILURE;
 	target = SDL_CreateRGBSurface(SDL_SWSURFACE, WIDTH, HEIGHT, 16, 0xF800, 0x7E0, 0x1F, 0);
-	if(!screen || !target || !gfx_init(screen))
+	if(!target)
 		return EXIT_FAILURE;
-	font = gfx_font_load_from_buffer(font_tga, font_tga_end - font_tga, COLOR_BLACK);
-	if(!font)
-		return EXIT_FAILURE;
-	gfx_font_color_set(font, COLOR_WHITE);
 	for(i = 0; i < 256; i++)
 		palette[i] = gfx_color_rgb(i * 17 & 255, i, 255 - i);
 	check();
-	say("Fini en %lu s. START : quitter", (unsigned long)((clock_us() - since) / 1000000));
-	do
-		OSTimeDly(2);
-	while(!stopped());
 	SDL_FreeSurface(target);
-	gfx_font_delete(font);
-	gfx_term();
-	display_delete(screen);
-	control_term();
+	report_end();
 	return EXIT_SUCCESS;
 }

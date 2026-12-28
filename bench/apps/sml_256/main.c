@@ -266,13 +266,14 @@ static void working_memory(void) {
 	                     : "display_create(), 252x224 lisse : memoire de travail : FAUX (moins de 12,5 Ko reserves)\n");
 	display_delete(e);
 	display_delete(d);
-	/* ni image, avec DISPLAY_LINES : 143 Ko de moins pour un écran de 320x224 */
+	/* ni image, avec DISPLAY_LINES : 143 Ko de moins pour un écran de 320x224. Le second garde sa palette et les tables de ses
+	 * couleurs lissées, 2,1 Ko */
 	a = memory();
 	d = display_create(DW, 224, DW, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_LINES, NULL, NULL);
 	b = memory();
 	e = display_create(160, 144, 160, DISPLAY_FORMAT_CLUT8 | DISPLAY_SIZE(240, 216) | DISPLAY_FILTER_LINEAR | DISPLAY_LINES, NULL, NULL);
 	c = memory();
-	out(2, d && e && b - a < 1024 && c - b < 2048 ? "display_create(), DISPLAY_LINES : pas d'image en memoire : ok\n"
+	out(2, d && e && b - a < 1024 && c - b < 2560 ? "display_create(), DISPLAY_LINES : pas d'image en memoire : ok\n"
 	                                             : "display_create(), DISPLAY_LINES : pas d'image en memoire : FAUX (trop de memoire reservee)\n");
 	display_delete(e);
 	display_delete(d);

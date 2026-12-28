@@ -101,7 +101,7 @@ $B/o/$1/media_%.o: src/media.S media/t.%
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
 # Dans le SDK d'origine, tout est dans string.c, et il n'y a ni décodeur ADPCM ni boucles pour le MXU
-$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu scale,$B/o/avant/$o.o): Makefile
+$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu scale scale_mxu,$B/o/avant/$o.o): Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -162,7 +162,7 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 
 # Fonctions mémoire, dessin, image type
 MEM   := string mips32_string
-MXU   := mxu_usable mxu_loops mxu_convert blend display_mxu sound_mxu
+MXU   := mxu_usable mxu_loops mxu_convert blend display_mxu sound_mxu scale_mxu
 LIBC  := $(MEM) uclibc_memcmp $(MXU)
 DRAW  := graphics sprite display scale fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
@@ -177,6 +177,10 @@ $(call test,zones,start t_zones display scale stubs_nolcd $(LIBC),-n 9000000000,
 $(eval $(call variant_rules,apres,t_zones,src/t_display.c,-DZONES))
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,scale,start t_scale scale stubs $(LIBC),-n 6000000000,,apres)
+# Le cache vidé au hasard : une interruption peut prendre la place de n'importe quelle ligne à n'importe quel moment
+$(call test,string_cache,start t_string_all strings $(LIBC),-c -z 300,,apres)
+$(call test,display_cache,start t_cache display scale stubs_nolcd $(LIBC),-n 9000000000 -z 300,,apres)
+$(eval $(call variant_rules,apres,t_cache,src/t_display.c,-DZONES -DCACHE))
 $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
 $(call variant,t_profile,src/t_frame.c,-DPROFILE)
@@ -452,7 +456,8 @@ $(FULL)/.stamp: $(shell find $(SDK_apres) -type f ! -name '* *' ! -path '*/doc/*
 	@touch $@
 
 # $(call run_app,nom,application,fichiers,options de mipsim) : lance une application avec firmware.c, qui la contient ainsi que
-# les fichiers qu'elle peut lire. Sa dernière image va dans build/out/apps/.
+# les fichiers qu'elle peut lire. Sa dernière image va dans build/out/apps/. Ce programme est au-dessus des 32 Mo de la console :
+# l'application peut se servir de toute la mémoire que le vrai firmware laisse libre.
 FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware.o
 define run_app
 	@mkdir -p $B/o/apps $B/bin/apps $B/out/apps
@@ -464,7 +469,7 @@ define run_app
 		printf '.align 5\napp: .incbin "%s"\n' $2; \
 		echo '.section .data.files'; echo '.word 0, 0, 0'; } > $B/o/apps/$1.S
 	@$(CC412) $(ARCH) -c $B/o/apps/$1.S -o $B/o/apps/$1.o
-	@$(LD412) $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$1 $(FIRMWARE) $B/o/apps/$1.o
+	@$(LD412) --defsym _origin=0x02000000 $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$1 $(FIRMWARE) $B/o/apps/$1.o
 	@timeout 300 $B/mipsim -c $4 $B/bin/apps/$1 > $B/out/apps/$1.ppm 2> $@ || echo "rc=$$?" >> $@
 endef
 # $(call shown,dossiers) : leurs fichiers, sans les sources ni ce que donne la compilation
@@ -486,7 +491,7 @@ $B/out/apps.txt: $(SAMPLES:%=$B/out/apps/%.txt)
 
 # Petites applications de test : une par dossier de apps/, avec les options des exemples du SDK et toutes ses bibliothèques
 APPS     := $(notdir $(wildcard apps/*))
-APP_OPT  := $(ARCH) -O2 -fno-builtin -ffunction-sections -fdata-sections -D_DINGOO -w -Isrc \
+APP_OPT  := $(ARCH) -O2 -fno-builtin -ffunction-sections -fdata-sections -w -Isrc \
             $(addprefix -I$(FULL)/include,/ /SDL /mikmod /png /zlib /freetype2 /stlport)
 APP_LIBS := $(addprefix -l,SDL tremor mikmod freetype png z modplay mad smlgui fgl pthread m sml c jz4740 gcc stdc++)
 TESTS    += $(APPS)
@@ -505,6 +510,9 @@ APP_OPT_libc_gp     := -G8 -specs=$(FULL)/lib/small-data.specs
 APP_OPT_libc_gp_256 := -G256 -specs=$(FULL)/lib/small-data.specs
 APP_LD_libc_gp_256  := -G 256
 $B/apps/libc_gp_256/main.c.o: apps/libc_gp/main.c
+# libc_memoire_large : comme libc_memoire, à l'adresse des applications de plus de 6 Mo
+APP_SCRIPT_libc_memoire_large := dingoo-large
+$B/apps/libc_memoire_large/main.c.o: apps/libc_memoire/main.c
 APP_LD_sml_flux     := --wrap=waveout_write
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
@@ -518,8 +526,8 @@ $B/apps/%.S.o: apps/%.S $(FULL)/.stamp Makefile
 # $(call app_rules,nom,fichiers montrés en plus,options de mipsim)
 define app_rules
 $B/apps/$1/$1.app: $(patsubst %,$B/%.o,$(wildcard apps/$1/*.c apps/$1/*.cpp apps/$1/*.S))
-	@$(LD412) $$^ $(APP_LD_$1) --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) \
-		-o $$(@:.app=.elf)
+	@$(LD412) $$^ $(APP_LD_$1) --gc-sections --script $(FULL)/lib/$(or $(APP_SCRIPT_$1),dingoo).xn -L$(FULL)/lib \
+		$(APP_LIBS) $(APP_LIBS) -o $$(@:.app=.elf)
 	@cd $$(@D) && $(FULL)/tools/elf2app/elf2app $1
 $B/out/$1.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $2 $(FIRMWARE) $B/mipsim
 	$$(call run_app,$1,$$<,$2 $$(call shown,apps/$1),$3)
@@ -541,6 +549,15 @@ $B/out/deux_decale.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_decal
 $B/out/deux_decale.txt: $B/apps/deux_vitesse/deux_vitesse.app $B/o/apres/start.o $B/o/apres/firmware_decale.o $B/mipsim
 	$(call run_app,deux_decale,$<,$(call shown,apps/deux_vitesse),)
 	@echo "  deux_decale"
+
+# libc_memoire avec un firmware inconnu, dont la pile est juste avant l'application : malloc() ne doit rien prendre là
+TESTS += libc_memoire_ailleurs
+$(eval $(call variant_rules,apres,firmware_ailleurs,src/firmware.c,-DSTACK_TOP=0x80A00000))
+$B/out/libc_memoire_ailleurs.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_ailleurs.o
+$B/out/libc_memoire_ailleurs.txt: $B/apps/libc_memoire/libc_memoire.app $B/o/apres/start.o $B/o/apres/firmware_ailleurs.o \
+		$B/mipsim
+	$(call run_app,libc_memoire_ailleurs,$<,,)
+	@echo "  libc_memoire_ailleurs"
 
 # sdl_attente avec un firmware où le SDK ne trouve pas le compteur qui fait les ticks
 TESTS += sdl_attente_repli
@@ -570,7 +587,7 @@ $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
 	$(call run_app,mxu_perdu,$<,,-x 2)
 	@echo "  mxu_perdu"
-VARIED := deux_decale sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
+VARIED := deux_decale libc_memoire_ailleurs sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
 TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
 
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK
@@ -647,26 +664,36 @@ $(foreach p,$(SPEED_PARTS),$(eval $(call speed_part,apres,avant,$(firstword $(su
 $B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(firstword $(subst -, ,$p)).txt)) vitesse.awk
 	@awk -f vitesse.awk $(filter %.txt,$^) > $@
 	@echo "  vitesse"
-# essai_simd.app : vitesse/simd.c, qui contrôle sur la console les instructions SIMD du processeur. Il est plus court, lui aussi,
-# dans le simulateur.
-# $(call simd_rules,dossier,options)
-define simd_rules
-$1/essai_simd.app: vitesse/simd.c src/t_mxu.c src/bench.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
+# Trois contrôles à faire sur la console, plus courts, eux aussi, dans le simulateur : les instructions SIMD du processeur
+# (essai_simd.app) et la mémoire que le SDK emploie en plus de celle du firmware, par une application chargée à l'adresse
+# habituelle (essai_memoire.app), puis juste après le firmware (essai_grande.app).
+TRIALS := simd memoire grande
+# $(call trial_rules,nom,source,script du linker,dossier,options)
+define trial_rules
+$4/essai_$1.app: vitesse/$2.c vitesse/rapport.h src/t_mxu.c src/bench.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(WHOLE_apres)/include \
-		-I$(WHOLE_apres)/include/SDL $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference $2 -c vitesse/simd.c -o $1/essai_simd.o
-	@$(LD412) $1/essai_simd.o --gc-sections --script $(WHOLE_apres)/lib/dingoo.xn -L$(WHOLE_apres)/lib $(SPEED_LIBS) \
+		-I$(WHOLE_apres)/include/SDL $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference -DREPORT='"essai_$1.txt"' $5 \
+		-c vitesse/$2.c -o $4/essai_$1.o
+	@$(LD412) $4/essai_$1.o --gc-sections --script $(WHOLE_apres)/lib/$3 -L$(WHOLE_apres)/lib $(SPEED_LIBS) \
 		-o $$(@:.app=.elf)
-	@cd $$(@D) && $(WHOLE_apres)/tools/elf2app/elf2app essai_simd
+	@cd $$(@D) && $(WHOLE_apres)/tools/elf2app/elf2app essai_$1
 endef
-$(eval $(call simd_rules,$B/vitesse,))
-$(eval $(call simd_rules,$B/vitesse/simd,-DREPEATS=2 -DIMAGES=2 -DSPARE=100))
-$B/out/simd.txt: FIRMWARE := $(CLOCKED)
-$B/out/simd.txt: $B/vitesse/simd/essai_simd.app $(CLOCKED) $B/mipsim
-	@printf '60000S\n99999F\n' > $(<D)/touches.txt
-	$(call run_app,simd,$<,$(<D)/touches.txt,)
+define trials
+$(call trial_rules,simd,simd,dingoo.xn,$1,$2)
+$(call trial_rules,memoire,memoire,dingoo.xn,$1,$2)
+$(call trial_rules,grande,memoire,dingoo-large.xn,$1,$2)
+endef
+$(eval $(call trials,$B/vitesse,))
+$(eval $(call trials,$B/vitesse/court,-DREPEATS=2 -DIMAGES=2 -DSPARE=100 -DSECONDS=2 -DTURNS=1))
+$(TRIALS:%=$B/out/%.txt): FIRMWARE := $(CLOCKED)
+$B/vitesse/court/touches.txt: Makefile
+	@mkdir -p $(@D)
+	@printf '60000S\n99999F\n' > $@
+$(TRIALS:%=$B/out/%.txt): $B/out/%.txt: $B/vitesse/court/essai_%.app $B/vitesse/court/touches.txt $(CLOCKED) $B/mipsim
+	$(call run_app,$*,$<,$(<D)/touches.txt,)
 	@sed -i '/^  fichier cree/d' $@
-	@echo "  simd"
+	@echo "  $*"
 
 # ---------------------------------------------------------------- Commandes
 
@@ -709,10 +736,10 @@ $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S s
 		$(FULL)/test/main.o -L$(FULL)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
 
 # Les deux SDK face à face. ./run.sh seul n'y passe pas : il faut aussi compiler tout le SDK d'origine.
-vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app) $B/vitesse/essai_simd.app $B/out/simd.txt
+vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app) $(TRIALS:%=$B/vitesse/essai_%.app) $(TRIALS:%=$B/out/%.txt)
 origine vitesse: %: $B/out/%.txt
-	@cat $B/out/$@.txt $(if $(filter vitesse,$@),$B/out/simd.txt)
-	@./compare.sh $@ $(if $(filter vitesse,$@),simd)
+	@cat $B/out/$@.txt $(if $(filter vitesse,$@),$(TRIALS:%=$B/out/%.txt))
+	@./compare.sh $@ $(if $(filter vitesse,$@),$(TRIALS))
 
 # Compile les bibliothèques C du SDK avec GCC 12, sur une copie, avec les seules options de leurs Makefiles.
 # Les en-têtes que le SDK ne fournit pas, comme pwd.h, viennent de la toolchain officielle, comme d'habitude.
@@ -759,7 +786,7 @@ $B/apps/cpp_manques/statiques.cpp.o $B/apps/cpp_manques/main.cpp.o: apps/cpp_man
 # <nom>_gcc12 : les mêmes petites applications, compilées avec GCC 12 et liées par son ld aux bibliothèques du SDK, qui restent
 # celles de GCC 4.1.2. Les réglages sont ceux de dingoo_sdk/doc/gcc12.txt. GCC 12 appelle alors de lui-même les fonctions
 # ajoutées à libgcc, et range autrement l'adresse des constructeurs. Le résultat doit être celui de GCC 4.1.2.
-GCC12     := libc_manques libc_portage cpp_std cpp_demarrage cpp_exit cpp_manques
+GCC12     := libc_manques libc_portage cpp_std cpp_demarrage cpp_exit cpp_manques cpp_profil
 GCC12_OPT := $(filter-out -I$(FULL)/include/stlport,$(APP_OPT)) -fno-stack-protector
 GCC12_CPP := -nostdinc++ -I$(FULL)/include/stlport -fno-rtti -fno-exceptions
 $B/gcc12/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
@@ -789,3 +816,45 @@ $(foreach a,$(GCC12),$(eval $(call gcc12_rules,$a)))
 # ./run.sh et ./run.sh sdk les lancent, puis les comparent à leurs références avec les autres petites applications
 test sdk: $(GCC12:%=$B/out/%_gcc12.txt)
 APPS += $(GCC12:%=%_gcc12)
+
+# cpp_profil_appris : cpp_profil, compilée par GCC 12 d'après un profil d'exécution (dingoo_sdk/doc/gcc12.txt)
+#  - $B/profil/compte/ : avec des compteurs. Elle fait tourner une autre cartouche, puis écrit GCOV00.DAT, que le petit firmware
+#    fait suivre à son image de 320×240 points ; gcda en tire les fichiers .gcda.
+#  - $B/profil/appris/ : la même application, compilée d'après ces fichiers.
+PROFIL      := main processeur ecran
+PROFIL_CXX  := $(CC12:gcc=g++) $(GCC12_OPT) $(GCC12_CPP) -fno-threadsafe-statics
+PROFIL_MAKE := -fprofile-generate -fno-profile-values
+PROFIL_USE  := -fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile -Werror=coverage-mismatch
+PROFIL_LINK := mipsel-linux-gnu-ld --no-warn-rwx-segments --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib
+$(eval $(call variant_rules,apres,firmware_fichiers,src/firmware.c,-DKEEP_FILES -DCARD_SIZE=0x100000))
+$B/profil/compte/cpp_profil.app: $(PROFIL:%=apps/cpp_profil/%.cpp) apps/cpp_profil/machine.h $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@for f in $(PROFIL); do $(PROFIL_CXX) $(PROFIL_MAKE) -c apps/cpp_profil/$$f.cpp -o $(@D)/$$f.o || exit 1; done
+	@$(PROFIL_LINK) $(PROFIL:%=$(@D)/%.o) $(APP_LIBS) $(APP_LIBS) -o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app cpp_profil
+$B/profil/compte/GCOV00.DAT: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_fichiers.o
+$B/profil/compte/GCOV00.DAT: $B/profil/compte/cpp_profil.app $B/o/apres/start.o $B/o/apres/firmware_fichiers.o $B/mipsim
+	@echo > $(@D)/autre.txt
+	$(call run_app,cpp_profil_compte,$<,$(@D)/autre.txt,)
+	@tail -c +230416 $B/out/apps/cpp_profil_compte.ppm | tail -n +2 > $@.tmp && test -s $@.tmp && mv $@.tmp $@
+$B/profil/appris/cpp_profil_appris.app: $B/profil/compte/GCOV00.DAT
+	@mkdir -p $(@D) && rm -f $B/profil/compte/*.gcda
+	@$(FULL)/tools/gcda/gcda $< > $B/log/gcda.txt && mv $B/profil/compte/*.gcda $(@D)
+	@for f in $(PROFIL); do $(PROFIL_CXX) $(PROFIL_USE) -c apps/cpp_profil/$$f.cpp -o $(@D)/$$f.o || exit 1; done
+	@$(PROFIL_LINK) $(PROFIL:%=$(@D)/%.o) $(APP_LIBS) $(APP_LIBS) -o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app cpp_profil_appris
+$B/out/cpp_profil_appris.txt: $B/profil/appris/cpp_profil_appris.app $(FIRMWARE) $B/mipsim
+	$(call run_app,cpp_profil_appris,$<,,)
+	@echo "  cpp_profil_appris"
+
+# profil : le même programme sous Linux, dans QEMU. Les fichiers .gcda faits par le SDK (gcov.c, puis gcda) doivent être ceux du
+# libgcov de GCC, octet par octet, après un lancement comme après deux, dont le second avec l'autre cartouche.
+$B/out/profil.txt: profil.sh $(PROFIL:%=apps/cpp_profil/%.cpp) apps/cpp_profil/machine.h $(FULL)/.stamp Makefile
+	@mkdir -p $(@D) $B/log && ./profil.sh $B/profil/linux $(FULL) "$(CC12:gcc=g++)" "$(PROFIL_MAKE)" > $@ 2> $B/log/profil.txt \
+		|| { cat $@ $B/log/profil.txt; false; }
+	@echo "  profil"
+.PHONY: cpp_profil_appris profil
+cpp_profil_appris profil: %: $B/out/%.txt
+	@cat $<
+test sdk: $B/out/cpp_profil_appris.txt $B/out/profil.txt
+APPS += cpp_profil_appris profil

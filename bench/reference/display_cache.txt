@@ -1,0 +1,13 @@
+sans etirement     : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 8dbd1cfe
+etirement simple   : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 4b6f1eac
+etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 554ed8e5
+images tournees sans changer de taille : 0 fausses sur 48
+0 images de 8 bits lissees fausses sur 96 (4259 paquets, 336 changements de palette, 18 fois sans memoire), 0 points changes autour, empreinte a93206e6
+lignes : image entiere, bords noirs : ok
+lignes : celles qui manquent restent comme elles etaient : ok
+lignes : une ligne remplace celle que l'on a deja donnee : ok
+lignes : apres un autre ecran, nouvelle image et bords noirs : ok
+lignes : appels sans effet : ok
+lignes : deux memoires d'ecran, bords noirs dessines une fois dans chacune : ok
+lignes : palette changee au milieu d'une image, puis entre deux images : ok
+taille ou options impossibles : refusees : ok

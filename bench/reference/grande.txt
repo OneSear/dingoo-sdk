@@ -1,0 +1,33 @@
+  1979 images 0c148245, son : 819200 octets 9c86f025, 122 fichiers lus, 3 taches
+  memoire : 229544 octets de code et de variables, 15726213 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+Memoire : application de 806c0000 a 806f80c0
+Pile du firmware : 806bbe70, image : 81000000
+Libre : 24421 Ko, plus grand bloc 15176 Ko
+Processeur 00000000 00000000 00000000
+Horloges 40222220 1b000520, memoire 00000000 0000
+DMA de l'ecran 00000000, 00000000
+0 Ko avant l'application : 0 valeurs changees
+9247 Ko apres : 0 valeurs changees
+0 Ko avant l'application : 0 valeurs changees
+9247 Ko apres : 0 valeurs changees
+122 fichiers relus, 0 faux
+Cette memoire est bien libre
+Cycles par ligne de 32 octets, a 336 MHz
+lire un mot                  44,1  dans le cache   4,1
+Mise en veille de la memoire : non
+  sans mise en veille        43,9  dans le cache   4,1
+  pendant l'envoi d'image    44,6
+ecrire un mot                75,9  dans le cache   4,1
+lire 8 mots                  51,1  dans le cache  11,1
+ecrire 8 mots                78,9  dans le cache  38,9
+reserver, ecrire 8 mots      40,0  dans le cache  40,2
+calculer                     66,9  dans le cache  66,9
+calculer, lire              108,0  dans le cache  68,0
+demander, calculer, lire     68,9  dans le cache  69,1
+mode 3, normal             ecrire  78,9 lire  51,1
+mode 0, ecriture directe   ecrire  78,9 lire  50,9
+mode 2, sans cache         ecrire  79,1 lire  50,9
+mode 1, sans, accelere     ecrire  79,1 lire  51,1
+mode 6, au fil de l'eau    ecrire  79,1 lire  51,1
+Fini en 12 s. START : quitter

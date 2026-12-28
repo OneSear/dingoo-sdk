@@ -44,25 +44,25 @@ VOC stereo, bloc 8 : ok
 VOC mono, bloc 8 : ok
   source refermee : ok
 son de 22 kHz, stereo, 16 bits, deja au format du melange :
-ROW|   duree du chargement|95268
+ROW|   duree du chargement|95212
 ROW|   memoire (octets)|32776
    octets a jouer : ok
    somme : 6287a5c5
 son de 44 kHz, stereo, 16 bits :
-ROW|   duree du chargement|216020
+ROW|   duree du chargement|215647
 ROW|   memoire (octets)|16392
    octets a jouer : ok
    somme : a6cfbdc5
 son de 44 kHz, mono, 16 bits :
-ROW|   duree du chargement|260795
+ROW|   duree du chargement|260900
 ROW|   memoire (octets)|32776
    octets a jouer : ok
    somme : a3ff4dc5
 son de 11 kHz, mono, 8 bits :
-ROW|   duree du chargement|1882146
+ROW|   duree du chargement|1881970
 ROW|   memoire (octets)|262152
    octets a jouer : ok
    somme : 9a381dc5
   1 images 784ffd1f, son : 360448 octets 387c6285, 90 fichiers lus, 3 taches
-  memoire : 479616 octets de code et de variables, 391774 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 479908 octets de code et de variables, 391774 reserves au plus, 0 a la fin en 0 blocs
   fin normale

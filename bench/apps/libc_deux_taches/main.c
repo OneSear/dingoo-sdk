@@ -35,7 +35,7 @@ asm(".text\n.set noreorder\n.set noat\ninterrupt:\naddiu $29,$29,-144\n"
     "jr $27\naddiu $29,$29,144\n.set at\n.set reorder\n");
 static void interrupt_after(int instructions) { sc(9010, (long)interrupt, instructions, 0); }
 void interrupted(u32 place) {
-	if(masked || place < 0x80A00000) /* interruptions coupées, ou dans le mini-firmware : un peu plus tard */
+	if(masked || place - 0x80A00000u >= 0x600000) /* interruptions coupées, ou hors de l'application : un peu plus tard */
 		interrupt_after(100);
 	else if(idle) {
 		idle = false;

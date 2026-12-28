@@ -21,7 +21,7 @@ apres : memset(p, 0x100, 8) : renvoie p, premier octet = 0 (attendu 0)
 avant : memset(p, -200, 8)  : renvoie NULL, premier octet = 7 (attendu 56)
 apres : memset(p, -200, 8)  : renvoie p, premier octet = 56 (attendu 56)
 avant : memalign(32,100) = 0x0000001f ; free() de ce bloc : 1 adresse jamais allouee transmise au firmware, situee dans la table interne, 0 bloc rendu
-apres : memalign(32,100) = 0x00835140 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, 1 bloc rendu
+apres : memalign(32,100) = 0x00839920 ; free() de ce bloc : 0 adresse jamais allouee transmise au firmware, 1 bloc rendu
 avant : police : 2 blocs alloues au chargement, 1 encore occupe(s) apres gfx_font_delete
 apres : police : 2 blocs alloues au chargement, 0 encore occupe(s) apres gfx_font_delete
 avant : texte : caractere entier = 64 pixels ; decale d'une ligne au-dessus de l'ecran = 0 (attendu 56)
@@ -43,6 +43,6 @@ avant : emc_sdram_refresh_set(800) : diviseur avant=2 apres=0 RTCOR=799 renvoie 
 apres : emc_sdram_refresh_set(800) : diviseur avant=2 apres=2 RTCOR=49 renvoie true
 avant : mtaudio : ouvert a 44100, tampon demande a 48000 -> 1 ouverture(s), sortie reglee a 44100
 avant : _memsys_cleanup : 255 pointeurs jamais initialises transmis a free()
-apres : jump to 00000000, ra=0040e4c8
+apres : jump to 00000000, ra=00411098
 apres : SIM ERROR: bad pc (unresolved symbol?) pc=00000000 arg=00000000 insn=00000000
 apres : rc=99
