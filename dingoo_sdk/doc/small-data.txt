@@ -64,10 +64,13 @@ given to StartSwTimer(): compile the file which holds it with "-G0".
 gp reaches 64 KB. When there are more small variables than that, the linker stops with "relocation truncated to fit:
 R_MIPS_GPREL16": lower the value of "-G".
 
-GCC 4.1.2 also uses gp for the small variables which are defined in another file, those of the libraries included:
-errno, stdout or stderr for instance. The libraries being in "-G0", these are not with the small variables of the
-application. If one of them is out of the reach of gp, the linker stops with the same message, and names it: compile
-the file which uses it with "-G0". The result is never a wrong address without a message.
+The compiler also uses gp for the small variables which are defined in another file, and those of the libraries, which
+are compiled in "-G0", are not with the small variables of the application. The headers of the C library and of SML tell
+the compiler where theirs are (errno, stdin, stdout, stderr, signgam, gfx_render_target and so on), so that it does not
+use gp for them. Those of the other libraries (MikMod, libmad, FGL and jz4740) don't, and neither does a declaration that
+you write yourself. The linker then stops with the same message, and names the variable: compile the file which uses it
+with "-G0", or give the declaration the same attribute as errno has in <errno.h>. The result is never a wrong address
+without a message.
 
 This was tried in the simulator of the bench (bench/apps/libc_gp with "-G8" and bench/apps/libc_gp_256 with "-G256"),
 not on a console.

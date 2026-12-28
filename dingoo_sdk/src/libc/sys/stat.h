@@ -24,6 +24,12 @@ struct stat {
 
 #define S_ISREG(m) ((m) & S_IFREG)
 #define S_ISDIR(m) ((m) & S_IFDIR)
+// The card has nothing else.
+#define S_ISCHR(m) 0
+#define S_ISBLK(m) 0
+#define S_ISFIFO(m) 0
+#define S_ISLNK(m) 0
+#define S_ISSOCK(m) 0
 
 /*
 ** Permissions, for the mode that open() and mkdir() are given and ignore: the files of the card have none.

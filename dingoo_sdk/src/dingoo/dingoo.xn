@@ -54,6 +54,7 @@ SECTIONS
         *(.scommon)
         *(.bss*)
         *(COMMON)
+        *(.jit*) /* The code that a recompiler makes while it runs: the cache of gpSP, for instance. */
     }
     _end = .;
     .export_table :

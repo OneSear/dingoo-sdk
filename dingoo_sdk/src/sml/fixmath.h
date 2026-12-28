@@ -19,9 +19,9 @@ extern "C"
 typedef uint32_t fract32_t;
 typedef int32_t fix16_t;
 
-extern const fix16_t fix16_pi; /*!< fix16_t value of pi */
-extern const fix16_t fix16_e; /*!< fix16_t value of e */
-extern const fix16_t fix16_one; /*!< fix16_t value of 1 */
+extern const fix16_t fix16_pi __attribute__((__section__(".rodata"))); /*!< fix16_t value of pi */
+extern const fix16_t fix16_e __attribute__((__section__(".rodata"))); /*!< fix16_t value of e */
+extern const fix16_t fix16_one __attribute__((__section__(".rodata"))); /*!< fix16_t value of 1 */
 
 /*! Performs an unsigned log-base2 on the specified unsigned integer and returns the result.
 */

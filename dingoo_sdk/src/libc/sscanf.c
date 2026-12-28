@@ -1,5 +1,5 @@
 /*
-** sscanf(), vsscanf()
+** sscanf(), vsscanf(), fscanf(), vfscanf(), scanf(), vscanf()
 **
 ** Conversions: d i u o x X p c s [ n and, for the floating-point numbers, e f g a and their capitals; with '*', a width and the sizes hh, h, l,
 ** ll, L, q, j, z, t, and I64 which the sources written for Windows use.
@@ -13,6 +13,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// Characters that fscanf() reads first, and those it wants to see after the last one it used: a number may go on.
+#define SCAN_FIRST 128
+#define SCAN_AHEAD 32
 
 // These three functions read <width> characters at most, and return the address of the next one, or NULL if there is no number.
 static const char* scan_integer(const char* text, unsigned int width, unsigned int base, unsigned long long* value)
@@ -115,7 +119,8 @@ static void store(void* target, int size, unsigned long long value)
 		*(unsigned char*)target = (unsigned char)value;
 }
 
-int vsscanf(const char* text, const char* format, va_list ap)
+// Also gives the address of the first character that was not read.
+static int scan(const char* text, const char* format, va_list ap, const char** end)
 {
 	const char* start = text;
 	int count = 0;
@@ -136,8 +141,9 @@ int vsscanf(const char* text, const char* format, va_list ap)
 		if(*format != '%') {
 			if(*text == '\0')
 				goto end_of_text;
-			if(*text++ != *format)
-				return count;
+			if(*text != *format)
+				goto done;
+			++text;
 			continue;
 		}
 
@@ -182,8 +188,9 @@ int vsscanf(const char* text, const char* format, va_list ap)
 		string = (char*)target;
 		switch(conversion) {
 			case '%':
-				if(*text++ != '%')
-					return count;
+				if(*text != '%')
+					goto done;
+				++text;
 				continue;
 
 			case 'c':
@@ -211,7 +218,7 @@ int vsscanf(const char* text, const char* format, va_list ap)
 					const char* first = text;
 					format = read_set(format + 1, set);
 					if(*format == '\0')
-						return count;
+						goto done;
 					for(; (set[(unsigned char)*text >> 5] >> (*text & 31)) & 1; ++text) {
 						if(string != NULL)
 							*string++ = *text;
@@ -221,7 +228,7 @@ int vsscanf(const char* text, const char* format, va_list ap)
 						}
 					}
 					if(text == first)
-						return count;
+						goto done;
 					if(string != NULL)
 						*string = '\0';
 				}
@@ -231,9 +238,10 @@ int vsscanf(const char* text, const char* format, va_list ap)
 			case 'E': case 'F': case 'G': case 'A':
 				{
 					double value;
-					text = (width == UINT_MAX) ? scan_float(text, &value) : scan_short_float(text, width, &value);
-					if(text == NULL)
-						return count;
+					const char* next = (width == UINT_MAX) ? scan_float(text, &value) : scan_short_float(text, width, &value);
+					if(next == NULL)
+						goto done;
+					text = next;
 					if(target == NULL)
 						break;
 					if(size > 0) // a long double is a double here
@@ -247,24 +255,35 @@ int vsscanf(const char* text, const char* format, va_list ap)
 				{
 					unsigned long long value;
 					unsigned int base = (conversion == 'd' || conversion == 'u') ? 10 : (conversion == 'i') ? 0 : (conversion == 'o') ? 8 : 16;
-					text = scan_integer(text, width, base, &value);
-					if(text == NULL)
-						return count;
+					const char* next = scan_integer(text, width, base, &value);
+					if(next == NULL)
+						goto done;
+					text = next;
 					if(target != NULL)
 						store(target, size, value);
 				}
 				break;
 
 			default:
-				return count;
+				goto done;
 		}
 		if(target != NULL)
 			++count;
 	}
-	return count;
+	goto done;
 
 end_of_text:
-	return (count == 0) ? EOF : count;
+	if(count == 0)
+		count = EOF;
+done:
+	*end = text;
+	return count;
+}
+
+int vsscanf(const char* text, const char* format, va_list ap)
+{
+	const char* end;
+	return scan(text, format, ap, &end);
 }
 
 int sscanf(const char* text, const char* format, ...)
@@ -274,6 +293,76 @@ int sscanf(const char* text, const char* format, ...)
 
 	va_start(ap, format);
 	count = vsscanf(text, format, ap);
+	va_end(ap);
+	return count;
+}
+
+/*
+** Reads the next characters of the file, scans them, and goes back to the first one that was not used. When there were not enough
+** of them for the format, starts again with more.
+** What is not a number stays to be read, even a sign or 0x with no digit after it, as with the libraries of the BSD systems.
+*/
+int vfscanf(FILE* stream, const char* format, va_list ap)
+{
+	char  first[SCAN_FIRST + 1];
+	char* text = first;
+	size_t size = SCAN_FIRST, length;
+	long start = ftell(stream);
+	int count;
+
+	if(start < 0)
+		return EOF;
+	for(;;) {
+		const char* end;
+		va_list again;
+
+		length = fread(text, 1, size, stream);
+		text[length] = '\0';
+		va_copy(again, ap);
+		count = scan(text, format, again, &end);
+		va_end(again);
+		if(length < size || (size_t)(end - text) + SCAN_AHEAD <= length) {
+			if((size_t)(end - text) < length) // otherwise feof() has to stay true, and fseek() would change that
+				fseek(stream, start + (end - text), SEEK_SET);
+			break;
+		}
+
+		fseek(stream, start, SEEK_SET);
+		if(text != first)
+			free(text);
+		size *= 4;
+		text = (char*)malloc(size + 1);
+		if(text == NULL)
+			return EOF;
+	}
+	if(text != first)
+		free(text);
+	return count;
+}
+
+int fscanf(FILE* stream, const char* format, ...)
+{
+	va_list ap;
+	int count;
+
+	va_start(ap, format);
+	count = vfscanf(stream, format, ap);
+	va_end(ap);
+	return count;
+}
+
+int vscanf(const char* format, va_list ap)
+{
+	return vfscanf(stdin, format, ap);
+}
+
+int scanf(const char* format, ...)
+{
+	va_list ap;
+	int count;
+
+	va_start(ap, format);
+	count = vfscanf(stdin, format, ap);
 	va_end(ap);
 	return count;
 }

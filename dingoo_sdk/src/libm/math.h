@@ -85,7 +85,7 @@ extern double round(double);
 extern double scalb(double, double);
 extern double scalbn(double, int);
 
-extern int signgam;
+extern int signgam __attribute__((__section__(".data"))); // See doc/small-data.txt.
 
 // DINGOO EXTENSION
 extern long lrint(double x);

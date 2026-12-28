@@ -3,8 +3,6 @@
 
 #define _STLP_PLATFORM "Dingoo"
 
-#include <features.h>
-
 #define _STLP_NO_THREADS
 #define _STLP_NO_NEW_C_HEADERS
 #define _STLP_NO_WCHAR_T

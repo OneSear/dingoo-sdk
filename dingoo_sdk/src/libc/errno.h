@@ -88,7 +88,8 @@ extern "C"
 
 #define ETOOBIG E2BIG
 
-extern int errno;
+// The section keeps the code from looking for it from the register gp, whatever the option -G: see doc/small-data.txt.
+extern int errno __attribute__((__section__(".data")));
 extern int * __errno_location(void);
 
 #ifdef __cplusplus

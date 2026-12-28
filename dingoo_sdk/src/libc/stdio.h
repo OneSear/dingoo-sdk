@@ -31,9 +31,10 @@ typedef int32_t off_t; // Also in <sys/types.h>
 
 #define FILENAME_MAX FSYS_FILENAME_MAX
 
-extern FILE* stdin;
-extern FILE* stdout;
-extern FILE* stderr;
+// The section keeps the code from looking for them from the register gp, whatever the option -G: see doc/small-data.txt.
+extern FILE* stdin __attribute__((__section__(".data")));
+extern FILE* stdout __attribute__((__section__(".data")));
+extern FILE* stderr __attribute__((__section__(".data")));
 
 extern int fprintf(FILE*, const char*, ...);
 extern int printf(const char*, ...);
@@ -101,6 +102,10 @@ extern int ungetc(int _c, FILE *_stream);
 
 extern int sscanf(const char *text, const char *fmt, ...);
 extern int vsscanf(const char *text, const char *fmt, va_list ap);
+extern int fscanf(FILE* stream, const char *fmt, ...);
+extern int vfscanf(FILE* stream, const char *fmt, va_list ap);
+extern int scanf(const char *fmt, ...);
+extern int vscanf(const char *fmt, va_list ap);
 
 #define getc fgetc
 #define putc fputc

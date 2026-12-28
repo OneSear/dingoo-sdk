@@ -52,7 +52,7 @@ typedef struct {
 	gfx_color     fontColor;
 } gfx_font;
 
-extern gfx_texture* gfx_render_target;
+extern gfx_texture* gfx_render_target __attribute__((__section__(".data"))); // See doc/small-data.txt.
 
 
 

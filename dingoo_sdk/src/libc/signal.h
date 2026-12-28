@@ -41,9 +41,10 @@ typedef int sig_atomic_t;
 extern int   raise(int sig);
 extern void* signal(int sig, void (*func)(int));
 
-extern void* SIG_IGN;
-extern void* SIG_DFL;
-extern void* SIG_ERR;
+// The section keeps the code from looking for them from the register gp, whatever the option -G: see doc/small-data.txt.
+extern void* SIG_IGN __attribute__((__section__(".data")));
+extern void* SIG_DFL __attribute__((__section__(".data")));
+extern void* SIG_ERR __attribute__((__section__(".data")));
 
 #ifdef __cplusplus
 }

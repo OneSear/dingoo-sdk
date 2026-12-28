@@ -5,11 +5,14 @@ Compiling an application with a newer GCC
 The SDK is made for GCC 4.1.2, the compiler of the official toolchain, and its libraries are always compiled with it.
 An application can be compiled with a newer GCC and linked with these same libraries.
 
-This was tried with GCC 12.2 and binutils 2.40, the packages gcc-mipsel-linux-gnu and binutils-mipsel-linux-gnu of
-Debian 12, in the simulator of the bench and not on a console:
-	- bench/apps/libc_manques is compiled this way and run by "./run.sh libc_manques_gcc12" in the bench directory;
+This was tried with GCC 12.2 and binutils 2.40, the packages gcc-mipsel-linux-gnu, g++-mipsel-linux-gnu and
+binutils-mipsel-linux-gnu of Debian 12, in the simulator of the bench and not on a console:
+	- two applications of the bench in C (libc_manques and libc_portage) and four in C++ (cpp_std, cpp_demarrage, cpp_exit
+	  and cpp_manques) are compiled this way too and give the same results as with GCC 4.1.2: "./run.sh libc_portage_gcc12"
+	  in the bench directory runs one of them;
 	- the 20 samples written in C were compiled this way once: they gave the same pictures, sounds and files as with
-	  GCC 4.1.2.
+	  GCC 4.1.2;
+	- so were eight free cores of emulators, written in C and in C++: they gave the same pictures and sounds as on a PC.
 Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the two compilers.
 
 
@@ -34,6 +37,14 @@ That is:
 
 LD may stay mipsel-linux-ld: both linkers give the same application, byte for byte. The newer one refuses the option
 "-nodefaultlibs", which the Makefiles of the samples no longer give.
+
+For C++, the compiler is mipsel-linux-gnu-g++, and it has a standard library of its own, made for Linux. It must take the
+headers of the SDK instead:
+
+	CPP_OPTS += -nostdinc++ -I$(DINGOO_SDK)/include -I$(DINGOO_SDK)/include/stlport -fno-rtti -fno-exceptions
+
+Give -I$(DINGOO_SDK)/include/stlport to the C++ files only. "-fno-threadsafe-statics" may be added: the static objects of
+a function are then created without a call to __cxa_guard_acquire(), which is only useful with several tasks.
 
 The official toolchain is still needed, and its "bin" directory must stay in the PATH: it compiles the libraries, and
 elf2app runs its mipsel-linux-objdump and mipsel-linux-objcopy.
@@ -61,9 +72,10 @@ The newer compilers store the addresses of the functions to call before main() a
 both: a C function with the attribute "constructor" or "destructor" is called, in the order of its priority, which
 bench/apps/libc_manques tries with the two compilers.
 
-A newer g++ was not tried at all: the bench had none. The constructors of the static objects of C++ go through the
-same sections, but nothing has run them yet. With g++ 4.1.2, the functions of libstdc++.a listed above are tried by
-"./run.sh cpp_manques", by calling them and through the options -fuse-cxa-atexit and -fthreadsafe-statics.
+The constructors and the destructors of the static objects of C++ go through the same sections: bench/apps/cpp_demarrage
+and bench/apps/cpp_exit try them with the two compilers. The library of C++ is STLport 5, made for the C++ of 1998: it
+has std::string, the containers and the algorithms, but nothing newer (std::unique_ptr, std::thread, <chrono>...), even
+with "-std=c++17".
 
 For __sync_fetch_and_add() and the like, a newer compiler puts the instructions LL and SC in the application, instead
 of calling a function of libgcc.a as GCC 4.1.2 does. The simulator of the bench runs them. For integers of 64 bits it
