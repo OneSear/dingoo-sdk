@@ -84,6 +84,7 @@
  */
 
 #include <dingoo/cache.h>
+#include <dingoo/mxu.h>
 
 #include "SDL_video.h"
 #include "SDL_stretch_c.h"
@@ -118,6 +119,7 @@ typedef struct {
 	int cols;
 	int pitch;	/* Of the luminance, in bytes */
 	int planar;	/* 2x2 pixels share a color, instead of 2x1 */
+	const Uint32 *mxu;	/* Table of the overlay for the MXU, or NULL */
 } yuv_source;
 
 /* RGB conversion lookup tables */
@@ -127,6 +129,7 @@ struct private_yuvhwdata {
 	Uint8 *pixels;
 	yuv_chroma *chroma;
 	Uint8 *rgb_2_pix;
+	Uint32 *mxu;
 	void (*Display1X)(const yuv_chroma *chroma, const yuv_source *src,
 	                  Uint8 *out, int pitch);
 	void (*Display2X)(const yuv_chroma *chroma, const yuv_source *src,
@@ -304,6 +307,14 @@ static __inline__ void YUV_PrepareRow(void *row, int bytes)
 	}
 }
 
+#ifdef MPU_JZ4740
+/* See SDL_yuv_mxu.S */
+extern void SDL_ConvertYUVRowsMXU(Uint16 *row1, Uint16 *row2,
+                                  const Uint8 *lum, const Uint8 *lum2,
+                                  const Uint8 *cr, const Uint8 *cb,
+                                  int blocks, const Uint32 *chroma);
+#endif
+
 static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
                                    const yuv_source *src, Uint8 *out, int pitch)
 {
@@ -328,7 +339,22 @@ static void Color16DitherYV12Mod1X(const yuv_chroma *chroma,
 
 		YUV_PrepareRow(row1, 4*cols);
 		YUV_PrepareRow(row2, 4*cols);
-		for ( x = cols; x >= 4; x -= 4 ) {
+		x = cols;
+#ifdef MPU_JZ4740
+		if ( (x >= 4) && src->mxu &&
+		     ((((uintptr_t)lum | (uintptr_t)lum2 | (uintptr_t)row1 | (uintptr_t)row2) & 3) == 0) ) {
+			SDL_ConvertYUVRowsMXU(row1, row2, lum, lum2, cr, cb, x/4, src->mxu);
+			x &= ~3;
+			lum += 2*x;
+			lum2 += 2*x;
+			cr += x;
+			cb += x;
+			row1 += 2*x;
+			row2 += 2*x;
+			x = cols - x;
+		}
+#endif
+		for ( ; x >= 4; x -= 4 ) {
 			__dcache_line_fetch(lum + YUV_AHEAD);
 			YUV_BLOCK(0);
 			__dcache_line_fetch(lum2 + YUV_AHEAD);
@@ -722,6 +748,7 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 	}
 	swdata->stretch = NULL;
 	swdata->display = display;
+	swdata->mxu = NULL;
 	size = (display->format->BytesPerPixel == 2) ? 2 : 4;
 	swdata->pixels = (Uint8 *) SDL_malloc(width*height*2 + YUV_AHEAD);
 	swdata->chroma = (yuv_chroma *)SDL_malloc(256*sizeof(yuv_chroma));
@@ -750,6 +777,22 @@ SDL_Overlay *SDL_CreateYUV_SW(_THIS, int width, int height, Uint32 format, SDL_S
 		swdata->chroma[i].green_cb = -size*((114*c)/331);
 		swdata->chroma[i].blue = b_2_pix + size*(256 + (587*c)/331);
 	}
+
+#ifdef MPU_JZ4740
+	/* What each value of Cr, then of Cb, adds to two components.  Without
+	   this table, the display does without the MXU. */
+	if ( (format == SDL_YV12_OVERLAY || format == SDL_IYUV_OVERLAY) &&
+	     (display->format->Rmask == 0xF800) && (display->format->Gmask == 0x07E0) &&
+	     (display->format->Bmask == 0x001F) && mxu_usable() ) {
+		swdata->mxu = (Uint32 *)SDL_malloc(2*256*sizeof(Uint32));
+	}
+	for ( i=0; swdata->mxu && (i<256); ++i ) {
+		int c = i - 128;
+
+		swdata->mxu[i] = ((Uint32)((419*c)/299) << 16) | (Uint16)-((299*c)/419);
+		swdata->mxu[256+i] = ((Uint32)-((114*c)/331) << 16) | (Uint16)((587*c)/331);
+	}
+#endif
 
 	/* You have chosen wisely... */
 	if ( display->format->BytesPerPixel == 2 ) {
@@ -859,6 +902,7 @@ int SDL_DisplayYUV_SW(_THIS, SDL_Overlay *overlay, SDL_Rect *src, SDL_Rect *dst)
 	source.cols = overlay->w;
 	source.pitch = overlay->pitches[0];
 	source.planar = 0;
+	source.mxu = swdata->mxu;
 	source.lum = overlay->pixels[0];
 	switch (overlay->format) {
 	    case SDL_YV12_OVERLAY:
@@ -934,6 +978,9 @@ void SDL_FreeYUV_SW(_THIS, SDL_Overlay *overlay)
 		}
 		if ( swdata->rgb_2_pix ) {
 			SDL_free(swdata->rgb_2_pix);
+		}
+		if ( swdata->mxu ) {
+			SDL_free(swdata->mxu);
 		}
 		SDL_free(swdata);
 		overlay->hwdata = NULL;

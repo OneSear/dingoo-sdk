@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <dingoo/cache.h>
+#include <dingoo/mxu.h>
 #include <dingoo/ucos2.h>
 
 #include <sml/adpcm.h>
@@ -93,6 +94,17 @@ static inline int32_t _sound_clip(int32_t inValue) {
 
 // Adds values of a sound to the ones that the buffer holds already. inMono is 1 if each value goes to both sides, or 0.
 static inline __attribute__((always_inline)) void _sound_add(int16_t* outDest, const int16_t* inSrc, uintptr_t inCount, const uintptr_t inMono) {
+#ifdef MPU_JZ4740
+	// The MXU adds 16 values at a time.
+	if(!inMono && (inCount >= 16) && ((((uintptr_t)outDest | (uintptr_t)inSrc) & 3) == 0) && mxu_usable()) {
+		uintptr_t tempLines = (inCount >> 4);
+		_mxu_add_s16(outDest, inSrc, tempLines);
+		outDest += (tempLines << 4);
+		inSrc   += (tempLines << 4);
+		inCount &= 15;
+	}
+#endif
+
 	const uintptr_t tempStep = (8 >> inMono);
 	for(; inCount >= tempStep; inCount -= tempStep, outDest += 8, inSrc += tempStep) {
 		if(inCount >= (5 * tempStep)) {
@@ -324,6 +336,29 @@ static void _sound_add_mono16(int16_t* outDest, uintptr_t inCount, const int16_t
 }
 #endif
 
+#ifdef MPU_JZ4740
+// In sound_mxu.S: the loops for 16 bits with the MXU, which makes 4 samples at a time.
+extern void _sound_mxu_add_stereo16(int16_t* outDest, uintptr_t inLoops, const int16_t* inSrc, uint32_t inPos, uint32_t inStep, const int16_t* inLast);
+extern void _sound_mxu_add_mono16(int16_t* outDest, uintptr_t inLoops, const int16_t* inSrc, uint32_t inPos, uint32_t inStep, const int16_t* inLast);
+#endif
+
+// Calls the fastest loop for a sound of 16 bits.
+static void _sound_add_16(int16_t* outDest, uintptr_t inCount, const int16_t* inSrc, uint32_t inPos, uint32_t inStep, bool inStereo) {
+#ifdef MPU_JZ4740
+	if((inCount >= 8) && (((uintptr_t)outDest & 3) == 0) && (!inStereo || (((uintptr_t)inSrc & 3) == 0)) && mxu_usable()) {
+		uintptr_t      tempCount = (inCount & ~3);
+		const int16_t* tempLast  = &inSrc[(((inPos + ((tempCount - 1) * inStep)) >> 16) + 1) << inStereo];
+		(inStereo ? _sound_mxu_add_stereo16 : _sound_mxu_add_mono16)(outDest, (tempCount >> 2), inSrc, inPos, inStep, tempLast);
+		outDest += (tempCount << 1);
+		inPos   += (tempCount * inStep);
+		inCount -= tempCount;
+		if(inCount == 0)
+			return;
+	}
+#endif
+	(inStereo ? _sound_add_stereo16 : _sound_add_mono16)(outDest, inCount, inSrc, inPos, inStep);
+}
+
 // Converts the next samples of a sound to 16 bits and 48 KHz, adds them to the buffer, and moves the position of the sound
 // forward. Returns how many samples were added: inCount, or less if the sound ends before.
 static uintptr_t _sound_convert(volatile _channel_t* inChannel, int16_t* outDest, uintptr_t inCount) {
@@ -344,9 +379,10 @@ static uintptr_t _sound_convert(volatile _channel_t* inChannel, int16_t* outDest
 			tempCount = (((min(tempCount, 0x7FFF) << 16) - 1 - tempFract) / tempStep) + 1;
 			tempCount = min(tempCount, (inCount - i));
 
-			const void* tempStart = (tempBytes ? &((const uint8_t*)tempSrc)[tempOffset] : (const void*)&tempSrc[tempOffset]);
-			(inChannel->stereo ? (tempBytes ? _sound_add_stereo8 : _sound_add_stereo16) :
-			                     (tempBytes ? _sound_add_mono8 : _sound_add_mono16))(&outDest[i << 1], tempCount, tempStart, tempFract, tempStep);
+			if(tempBytes)
+				(inChannel->stereo ? _sound_add_stereo8 : _sound_add_mono8)(&outDest[i << 1], tempCount, &((const uint8_t*)tempSrc)[tempOffset], tempFract, tempStep);
+			else
+				_sound_add_16(&outDest[i << 1], tempCount, &tempSrc[tempOffset], tempFract, tempStep, inChannel->stereo);
 			tempFract  += (tempCount * tempStep);
 			tempOffset += ((tempFract >> 16) * tempChannels);
 			tempFract  &= 0xFFFF;
@@ -452,7 +488,7 @@ static uintptr_t _sound_adpcm_convert(volatile _channel_t* inChannel, int16_t* o
 		if((tempPos >> 16) < tempLast) {
 			uintptr_t tempCount = ((((tempLast << 16) - 1 - tempPos) / tempStep) + 1);
 			tempCount = min(tempCount, (inCount - i));
-			(tempStereo ? _sound_add_stereo16 : _sound_add_mono16)(&outDest[i << 1], tempCount, tempPiece, tempPos, tempStep);
+			_sound_add_16(&outDest[i << 1], tempCount, tempPiece, tempPos, tempStep, tempStereo);
 			tempPos += (tempCount * tempStep);
 			i       += tempCount;
 		}
@@ -604,6 +640,7 @@ bool sound_init() {
 		return false;
 	}
 
+	(void)mxu_usable(); // The answer takes a while: this task finds it rather than the mixer.
 	_sound_mixer_thread_stack_size = 1024;
 	_sound_mixer_thread_stack = (OS_STK*)malloc(_sound_mixer_thread_stack_size * sizeof(OS_STK));
 	if(_sound_mixer_thread_stack == NULL) {

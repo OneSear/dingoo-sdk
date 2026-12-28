@@ -1,4 +1,5 @@
 #include "dingoo_sound.h"
+#include <dingoo/mxu.h>
 
 waveout_inst* woHandle;
 
@@ -43,6 +44,7 @@ static bool _dingooSoundCreateTask(int task, void (*function)(void *), OS_STK* s
 int dingooSoundInit(waveout_args waveformat, uint32_t bufsize, void (*callback)(void *, uint32_t))
 {
 	getDataCallback = callback;
+	(void)mxu_usable(); // The answer takes a while: this task finds it rather than the ones that mix
 
 	dingooSoundBufferSize = bufsize;
 

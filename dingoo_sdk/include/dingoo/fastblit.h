@@ -5,6 +5,7 @@
 #include <string.h>
 #include <dingoo/cache.h>
 #include <dingoo/fastmem.h>
+#include <dingoo/mxu.h>
 
 // Copies images of 16-bit pixels. Most often, neither the image nor the part of the screen that it covers are in the cache: while
 // a row is copied, the next one is read from memory. Nothing past the last row is asked for: the DMA may be writing there.
@@ -250,9 +251,9 @@ static __inline__ void __blend_16bit(uint16_t* outDest, const uint16_t* inSrc, i
 		if(inFetch)
 			__dcache_line_fetch(inSrc + inSrcNext);
 		__read_2_words(inSrc, a, b);
-		if(inFetch)
-			__dcache_line_fetch(outDest + inDestNext);
 		__blend_16bit_pair(c, a, inLevel, inLow, inHigh);
+		if(inFetch) // Far from the other one: it would have to wait for it.
+			__dcache_line_fetch(outDest + inDestNext);
 		__blend_16bit_pair(d, b, inLevel, inLow, inHigh);
 		__word_at(outDest, 0) = c;
 		__word_at(outDest, 1) = d;
@@ -289,9 +290,9 @@ static __inline__ void __average_16bit(uint16_t* outDest, const uint16_t* inSrc,
 		if(inFetch)
 			__dcache_line_fetch(inSrc + inSrcNext);
 		__read_2_words(inSrc, a, b);
+		__word_at(outDest, 0) = __average_16bit_pair(a, c, inMask);
 		if(inFetch)
 			__dcache_line_fetch(outDest + inDestNext);
-		__word_at(outDest, 0) = __average_16bit_pair(a, c, inMask);
 		__word_at(outDest, 1) = __average_16bit_pair(b, d, inMask);
 	}
 	if(inCount >= 2) {
@@ -309,10 +310,20 @@ static __inline__ void __average_16bit(uint16_t* outDest, const uint16_t* inSrc,
 	}
 }
 
-// Same for RGB565 pixels, with any level from 0, invisible, to 32, opaque.
+// Same as __blend_16bit() for RGB565 pixels, with any level from 0, invisible, to 32, opaque. The MXU does it if it is usable,
+// for rows of at least __BLEND_MXU pixels.
+#ifdef MPU_JZ4740
+#define __BLEND_MXU 32
+extern void _blend_rgb565(uint16_t* ioDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, int32_t inDestNext, int32_t inSrcNext);
+#endif
+
 static __inline__ void __blend_rgb565(uint16_t* outDest, const uint16_t* inSrc, int32_t inCount, uint32_t inLevel, int32_t inDestNext, int32_t inSrcNext) {
 	if(inLevel == 16)
 		__average_16bit(outDest, inSrc, inCount, 0xF7DEF7DE, 1, inDestNext, inSrcNext);
+#ifdef MPU_JZ4740
+	else if(inCount >= __BLEND_MXU)
+		_blend_rgb565(outDest, inSrc, inCount, inLevel, inDestNext, inSrcNext);
+#endif
 	else
 		__blend_16bit(outDest, inSrc, inCount, inLevel, 0x07E0F81F, 0x07C0F83F, 1, inDestNext, inSrcNext);
 }

@@ -32,6 +32,7 @@
 #include "SDL_mixer_m68k.h"
 
 #include <dingoo/cache.h>
+#include <dingoo/mxu.h>
 
 /* This table is used to add two sound values together and pin
  * the value to avoid overflow.  (used with permission from ARDI)
@@ -108,6 +109,21 @@ do {									\
 /* Mixes samples in the byte order of the CPU */
 static void SDL_MixAudio_S16(Sint16 *dst, const Sint16 *src, Uint32 len, int volume)
 {
+#ifdef MPU_JZ4740
+	/* The MXU mixes 32 bytes at a time: the code below does the last samples */
+	if ( (len >= 16) && (volume > 0) && (volume <= SDL_MIX_MAXVOLUME) &&
+	     ((((uintptr_t)dst | (uintptr_t)src) & 3) == 0) && mxu_usable() ) {
+		Uint32 lines = len/16;
+		if ( volume == SDL_MIX_MAXVOLUME ) {
+			_mxu_add_s16(dst, src, lines);
+		} else {
+			_mxu_mix_s16(dst, src, lines, volume);
+		}
+		dst += 16*lines;
+		src += 16*lines;
+		len -= 16*lines;
+	}
+#endif
 	if ( volume == SDL_MIX_MAXVOLUME ) {
 		for ( ; len >= 8; len -= 8 ) {
 			int d0, d1, d2, d3, d4, d5, d6, d7;

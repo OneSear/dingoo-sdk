@@ -137,6 +137,11 @@ static	SLONG *RVbufR1=NULL,*RVbufR2=NULL,*RVbufR3=NULL,*RVbufR4=NULL,
 extern SLONG VC1_AddStereo(SWORD*,SLONG*,SLONG,SLONG,SLONG,SLONG,SLONG);
 extern SLONG VC1_AddMono(SWORD*,SLONG*,SLONG,SLONG,SLONG,SLONG);
 #endif
+#ifdef MPU_JZ4740
+/* See virtch_mxu.S */
+#include <dingoo/mxu.h>
+extern SLONG VC1_AddStereoMXU(SWORD*,SLONG*,SLONG,SLONG,SLONG,SLONG,SLONG);
+#endif
 
 static SLONG Mix32MonoNormal(SWORD* srce,SLONG* dest,SLONG index,SLONG increment,SLONG todo)
 {
@@ -264,6 +269,13 @@ static SLONG Mix32StereoInterp(SWORD* srce,SLONG* dest,SLONG index,SLONG increme
 			return index;
 	}
 
+#ifdef MPU_JZ4740
+	if (todo > 7 && mxu_usable()) {
+		index = VC1_AddStereoMXU(srce,dest,index,increment,todo>>2,lvolsel,rvolsel);
+		dest += (todo & ~3) << 1;
+		todo &= 3;
+	}
+#endif
 #ifdef __mips__
 	if (todo > 1) {
 		index = VC1_AddStereo(srce,dest,index,increment,todo>>1,lvolsel,rvolsel);
@@ -950,6 +962,9 @@ BOOL VC1_Init(void)
 		}
 	}
 
+#ifdef MPU_JZ4740
+	(void)mxu_usable(); /* the answer takes a while the first time: not while mixing */
+#endif
 	MixReverb=(md_mode&DMODE_STEREO)?MixReverb_Stereo:MixReverb_Normal;
 	vc_mode = md_mode;
 	return 0;

@@ -2230,10 +2230,32 @@ static void Blit555to555SurfaceAlphaMMX(SDL_BlitInfo *info)
 #define RGB555_LOW	0x03e07c1f
 #define RGB555_HIGH	0x03e0f81f
 
+#ifdef MPU_JZ4740
+/* Functions of their own: with both in the same one, the compiler would
+   save registers for the call even when there are few pixels */
+static __attribute__((noinline)) void BlendManyPixels565(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
+{
+	_blend_rgb565(dstp, srcp, n, alpha, 0, 0);
+}
+static __attribute__((noinline)) void BlendFewPixels565(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
+{
+	__blend_16bit(dstp, srcp, n, alpha, RGB565_LOW, RGB565_HIGH, 0, 0, 0);
+}
+
+void SDL_BlendPixels565(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
+{
+	if ( n >= __BLEND_MXU ) {
+		BlendManyPixels565(dstp, srcp, n, alpha);
+	} else {
+		BlendFewPixels565(dstp, srcp, n, alpha);
+	}
+}
+#else
 void SDL_BlendPixels565(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
 {
 	__blend_16bit(dstp, srcp, n, alpha, RGB565_LOW, RGB565_HIGH, 0, 0, 0);
 }
+#endif
 
 void SDL_BlendPixels555(Uint16 *dstp, const Uint16 *srcp, int n, Uint32 alpha)
 {
@@ -2287,12 +2309,12 @@ static __inline__ void Blit16to16SurfaceAlphaKey(SDL_BlitInfo *info, Uint32 alph
 			__read_2_words(srcp, s0, s1);
 			d0 = __word_at(dstp, 0);
 			d1 = __word_at(dstp, 1);
-			__dcache_line_fetch(dstp + dstnext);
 			if(s0 != ckey2) {
 				Uint32 s = s0;
 				__blend_16bit_pair(d0, s, alpha, low, high);
 				STORE_PAIR_KEYED(dstp, s0, d0, ckey);
 			}
+			__dcache_line_fetch(dstp + dstnext);
 			if(s1 != ckey2) {
 				Uint32 s = s1;
 				__blend_16bit_pair(d1, s, alpha, low, high);
@@ -2364,11 +2386,11 @@ static void Blit16to16SurfaceAlpha128Key(SDL_BlitInfo *info, Uint32 mask)
 			__read_2_words(srcp, s0, s1);
 			d0 = __word_at(dstp, 0);
 			d1 = __word_at(dstp, 1);
-			__dcache_line_fetch(dstp + dstnext);
 			if(s0 != ckey2) {
 				d0 = __average_16bit_pair(s0, d0, mask2);
 				STORE_PAIR_KEYED(dstp, s0, d0, ckey);
 			}
+			__dcache_line_fetch(dstp + dstnext);
 			if(s1 != ckey2) {
 				d1 = __average_16bit_pair(s1, d1, mask2);
 				STORE_PAIR_KEYED(dstp + 2, s1, d1, ckey);
@@ -2426,12 +2448,8 @@ static void Blit565to565SurfaceAlpha(SDL_BlitInfo *info)
 	for(; height > 0; height--, srcp += srcnext, dstp += dstnext) {
 		if(height == 1)
 			srcnext = dstnext = 0;
-		if(alpha == 128) {
-			__average_16bit(dstp, srcp, width, 0xf7def7de, 1, dstnext, srcnext);
-		} else {
-			/* downscale alpha to 5 bits */
-			__blend_16bit(dstp, srcp, width, alpha >> 3, RGB565_LOW, RGB565_HIGH, 1, dstnext, srcnext);
-		}
+		/* downscale alpha to 5 bits */
+		__blend_rgb565(dstp, srcp, width, alpha >> 3, dstnext, srcnext);
 	}
 }
 
