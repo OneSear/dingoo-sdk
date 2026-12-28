@@ -113,7 +113,7 @@ static bool good(const display* d, int x, int y) {
 /* Chaque format dans chaque orientation, avec une taille au hasard */
 static void test(const char* name, u32 mode) {
 	static const int sizes[8] = {1, 2, 160, 240, 319, 320, 321, 640};
-	u32 format, way, i, images = 0, wrong = 0, over = 0;
+	u32 format, way, i, images = 0, wrong = 0, over = 0, sum = 0;
 	for(format = 1; format <= DISPLAY_FORMAT_LAST; format++)
 		for(way = 0; way < 8; way++) {
 			int w = 1 + rnd() % 700, h = 1 + rnd() % 500, nu = way & 4 ? H : W, nv = way & 4 ? W : H;
@@ -145,6 +145,8 @@ static void test(const char* name, u32 mode) {
 				ok = i < 4 ? good(d, (i & 1) * (W - 1), (i >> 1) * (H - 1)) : good(d, rnd() % W, rnd() % H);
 			images++;
 			wrong += !ok;
+			for(i = 0; i < W * H; i++)
+				sum = sum * 31 + mem[0][G + shift + i];
 			for(i = 0; i < G - 16; i++)
 				over += (mem[0][i + shift + 16] != 0xAAAA) + (mem[0][G + shift + W * H + i] != 0xAAAA);
 			shift = 0;
@@ -157,7 +159,9 @@ static void test(const char* name, u32 mode) {
 	outu(1, images, 0);
 	out(1, ", ");
 	outu(1, over, 0);
-	out(1, " pixels ecrits hors de l'ecran\n");
+	out(1, " pixels ecrits hors de l'ecran, empreinte ");
+	outx(1, sum);
+	out(1, "\n");
 }
 /* DISPLAY_DIRECT : l'application dessine dans la mémoire de l'écran, dont l'adresse change à chaque image */
 static void direct(void) {
@@ -214,6 +218,14 @@ int main(void) {
 	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
 #ifndef ORIGINAL
 	cost("RGB565 640x480 reduit, filtre lineaire", 640, 480,
+	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGB565 160x144 agrandi, filtre lineaire", 160, 144,
+	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGB565 320x224 agrandi, filtre lineaire", W, 224,
+	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGB565 368x240 reduit, filtre lineaire", 368, H,
+	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
+	cost("RGB565 512x240 reduit, filtre lineaire", 512, H,
 	     DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR);
 	cost("RGB565 320x240 HFLIP", W, H, DISPLAY_FORMAT_RGB565 | DISPLAY_HFLIP);
 	cost("RGB565 240x320 ROTATE", H, W, DISPLAY_FORMAT_RGB565 | DISPLAY_ROTATE);

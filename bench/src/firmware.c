@@ -5,7 +5,7 @@
  * - Il se comporte comme le firmware officiel (versions 1.20 et 1.22), d'après la lecture de son code : rythme donné par
  *   l'horloge temps réel et non par un compteur, pile et registre gp d'une nouvelle tâche, application dans la tâche de
  *   priorité 23 sur une pile de 64 Ko, modes de fsys_fopen(), son sur deux buffers, touches relues toutes les 20 ms,
- *   cache de données vidé à chaque image et à chaque buffer de son.
+ *   cache de données vidé à chaque image et à chaque buffer de son, registres de MXU gardés pour chaque tâche.
  * L'horloge avance avec les appels au firmware, pas avec le temps de calcul : ce que fait l'application ne dépend donc pas de
  * la vitesse du SDK. L'application et les fichiers de son dossier sont inclus dans le programme (voir le Makefile).
  * Avec TIMES, il note les cycles passés dans l'application à chaque image. Ses malloc(), realloc() et free() en font partie, car
@@ -207,12 +207,13 @@ static struct {
 	sem_t* waits;
 } task[TASKS]; /* une seule tâche par priorité */
 static u32 current = PLAYER, created, alone, *deleted;
+static u32 mxu[TASKS][16]; /* registres xr1 à xr16 des tâches qui n'ont pas le processeur, si le simulateur les garde */
 extern void switch_to(u32** save, u32* sp);
 extern int on_stack(void* function, u32 argument, u32* top);
 extern void interrupt(void);
 static void counters(void);
-/* interrupt() est appelée par le simulateur quand l'application calcule depuis longtemps sans rien demander au firmware.
- * $27 contient l'adresse où elle en était. */
+/* interrupt() est appelée par le simulateur quand l'application calcule depuis longtemps sans rien demander au firmware, ou
+ * quand elle exécute l'instruction pause. $27 contient l'adresse où elle en était. */
 asm(".text\n.set noreorder\n.set noat\n"
     ".globl switch_to\nswitch_to:\n"
     "addiu $29,$29,-48\n sw $16,0($29)\n sw $17,4($29)\n sw $18,8($29)\n sw $19,12($29)\n sw $20,16($29)\n"
@@ -258,8 +259,11 @@ static void schedule(void) {
 	} while(next == TASKS);
 	current = next;
 	counters();
-	if(next != old)
+	if(next != old) {
+		sc(9014, 1, (long)mxu[old], 0);
+		sc(9014, 0, (long)mxu[next], 0);
 		switch_to(task[old].sp ? &task[old].sp : &deleted, task[next].sp);
+	}
 }
 /* Le temps passe. Les tâches plus prioritaires se réveillent pendant ce temps : chacune prend le processeur au bon moment. */
 static void spend(u32 us) {
@@ -319,6 +323,8 @@ static int fw_task_create(void (*run)(void*), void* data, u32* stack, u8 prio) {
 	task[prio].data = data;
 	task[prio].wake = now;
 	task[prio].waits = 0;
+	_memset(mxu[prio], 0xEE, sizeof mxu[prio]);
+	mxu[prio][15] = 3; /* xr16 : l'unité est en marche */
 	created++;
 	schedule();
 	return 0;

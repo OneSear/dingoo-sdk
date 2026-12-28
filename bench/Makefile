@@ -92,13 +92,16 @@ $B/o/$1/%.o: src/%.S
 $B/o/$1/%.o: $(SDK_$1)/src/libc/%.S Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) $(INC_$1) $(EXTRA) -c $$< -o $$@
+$B/o/$1/%.o: $(SDK_$1)/src/sml/%.S Makefile | $(HEADERS_$1)
+	@mkdir -p $$(@D)
+	@$(CC412) $(ARCH) $(INC_$1) $(EXTRA) -c $$< -o $$@
 $B/o/$1/media_%.o: src/media.S media/t.%
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) -DMEDIA='"media/t.$$*"' -c $$< -o $$@
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
-# Dans le SDK d'origine, tout est dans string.c, et il n'y a pas de décodeur ADPCM
-$B/o/avant/mips32_string.o $B/o/avant/adpcm.o: Makefile
+# Dans le SDK d'origine, tout est dans string.c, et il n'y a ni décodeur ADPCM ni boucles pour le MXU
+$(foreach o,mips32_string adpcm mxu_loops blend display_mxu sound_mxu,$B/o/avant/$o.o): Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -159,7 +162,8 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 
 # Fonctions mémoire, dessin, image type
 MEM   := string mips32_string
-LIBC  := $(MEM) uclibc_memcmp
+MXU   := mxu_usable mxu_loops blend display_mxu sound_mxu
+LIBC  := $(MEM) uclibc_memcmp $(MXU)
 DRAW  := graphics sprite display fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
 $(call test,string,start t_string $(LIBC))
@@ -168,7 +172,7 @@ $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
 $(call test,effects,start t_effects $(DRAW),,,apres)
-$(call test,display,start t_display display stubs_nolcd $(LIBC),-n 4000000000)
+$(call test,display,start t_display display stubs_nolcd $(LIBC),-n 6000000000)
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
@@ -224,6 +228,14 @@ $(call test,sdlgame,start t_sdlgame time_10ms stubs $(LIBC))
 $(foreach v,$(VERSIONS),$(eval $(call variant_rules,$v,t_sdlgame_rle,src/t_sdlgame.c,-DRLE -DSHIFT=1 $$(OPTIONS))))
 $(call test,sdlgame_rle,start t_sdlgame_rle time_10ms stubs $(LIBC))
 $(call test,slcd,start t_slcd control timer time_10ms malloc snprintf stubs_strict $(LIBC))
+$(call test,blend,start t_blend stubs $(LIBC),,,apres)
+# Les instructions du MXU, puis les tests où le SDK s'en sert, comme s'il ne pouvait pas le faire
+$(call test,mxu_codes,start t_mxu $(MEM),,,apres)
+$(call test,blend_nomxu,start t_blend stubs $(LIBC),-x 1,,apres)
+$(call test,sdlmix_nomxu,start t_sdlmix time_10ms stubs $(LIBC),-x 1,,apres)
+$(call test,sound_nomxu,start t_snd adpcm fixmath stubs $(LIBC),-x 1,,apres)
+$(call test,display_nomxu,start t_display display stubs_nolcd $(LIBC),-n 6000000000 -x 1,,apres)
+$B/bin/apres/sdlmix_nomxu: $(LIBSDL_apres)
 $(call test,misc,start t_misc malloc snprintf stubs_libc $(MEM))
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
 $(call test,printf,start t_printf malloc snprintf stubs_libc $(MEM))
@@ -343,7 +355,7 @@ $(eval $(call result_rules,assert,$(VERSIONS)))
 
 # $(call option,nom,compilateur et options,éditeur de liens) : image type compilée avec d'autres options
 option = $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call option_rules,$v,$d,opt_$1,$2))))$(call \
-	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display fixmath string) stubs mips32_string uclibc_memcmp,,$3)
+	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display fixmath string) stubs mips32_string uclibc_memcmp $(MXU),,$3)
 define option_rules
 $B/o/$1/$3/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
@@ -523,6 +535,21 @@ $B/out/sdl_attente_repli.txt: $B/apps/sdl_attente/sdl_attente.app $B/o/apres/sta
 	$(call run_app,sdl_attente_repli,$<,,)
 	@echo "  sdl_attente_repli"
 
+# Avec un firmware qui n'a pas mis le MXU en marche : le SDK doit donner les mêmes images et les mêmes sons sans lui
+define nomxu_rules
+$B/out/$1_nomxu.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $(FIRMWARE) $B/mipsim
+	$$(call run_app,$1_nomxu,$$<,$(SHOWN_$(firstword $(subst _, ,$1))) $$(call shown,apps/$1),-x 1)
+	@echo "  $1_nomxu"
+endef
+NOMXU := mxu sdl_video mix_voies mod_mikmod sml_son
+$(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
+# mxu avec un firmware qui ne garde pas les registres du MXU quand il passe d'une tâche à l'autre
+$B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
+	$(call run_app,mxu_perdu,$<,,-x 2)
+	@echo "  mxu_perdu"
+VARIED := deux_decale sdl_attente_repli $(NOMXU:%=%_nomxu) mxu_perdu
+TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
+
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK
 
 # Le SDK d'origine, compilé en entier de la même façon que $(FULL)
@@ -610,8 +637,9 @@ $(TESTS): %: $B/out/%.txt
 
 # QEMU exécute les mêmes programmes : les résultats des calculs doivent être identiques.
 # Tests exclus : ceux qui n'écrivent rien sur stdout, qui touchent au matériel, qui ne se terminent pas ou qui se
-# passent du simulateur.
-QEMU_EXCLUDED := %misc %bugs2 %time %clock %hw %/sdl avant/bugs_sqrt avant/bugs_mixer avant/trig avant/ogg_stream
+# passent du simulateur, et les instructions du MXU, que ce QEMU ne connaît pas.
+QEMU_EXCLUDED := %misc %bugs2 %time %clock %hw %/sdl avant/bugs_sqrt avant/bugs_mixer avant/trig avant/ogg_stream \
+                 apres/mxu_codes
 QEMU_TESTS    := $(filter-out $(QEMU_EXCLUDED),$(BINARIES))
 qemu: $(QEMU_TESTS:%=$B/qemu/%.ok)
 	@echo "$(words $^) programmes donnent les mêmes résultats dans QEMU."
@@ -622,10 +650,10 @@ $B/qemu/%.ok: $B/bin/% $B/out/%.out
 
 # Tout ce qui se sert du SDK compilé en entier : l'application de test de ses auteurs (dingoo_sdk/test), avec les bibliothèques
 # entières, puis les exemples et les petites applications de test.
-sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS) deux_decale sdl_attente_repli)
+sdk: $B/app $B/mipsim $(patsubst %,$B/out/%.txt,apps $(APPS) $(VARIED))
 	@echo "SDK compilé. Son application de test :"
 	@$B/mipsim $B/app
-	@./compare.sh apps $(APPS) deux_decale sdl_attente_repli
+	@./compare.sh apps $(APPS) $(VARIED)
 TESTAPP := t_app.c 'stubs.c -DREAL_LIBC -DWHOLE_LIBC -DNO_LCD' start.S stdio_names.S \
            'media.S -DMEDIA="$(abspath $(SDK_apres))/test/testimg.tga"'
 $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S stdio_names.S media.S) Makefile
