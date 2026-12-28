@@ -965,7 +965,7 @@ Les valeurs d'avant sont celles du chemin général, tel qu'il était alors. `di
 
 - **PCSX4ALL** réserve 12 Mo d'un bloc pour son cache de traduction : il faut le ramener à environ 3,5 Mo, ou le prendre avec `malloc()`.
 - **PicoDrive** tient pour la Mega Drive (2,5 Mo, plus le jeu) et le Mega-CD. Le 32X tient aussi, depuis que `malloc()` emploie toute la mémoire (voir [3.20](#320-employer-toute-la-mémoire)).
-- **Snes9x 2002** réserve 14 596 691 octets dans sa version libretro, dont 8 Mo d'images. Il tient de la même façon.
+- **Snes9x 2002** réserve 15,9 Mo dans sa version libretro, dont 8 Mo d'images et 6 pour le jeu. Il tient de la même façon.
 
 **Points de vigilance.**
 
@@ -1182,7 +1182,7 @@ La septième passe part d'une question : le SDK a-t-il tout ce qu'il faut pour 
 Les deux derniers rangent leurs grands tableaux dans leurs variables, et remplissent donc presque les 6 Mo. La huitième passe a trouvé 3,25 Mo de plus pour chacun (voir [3.24](#324-trouver-encore-de-la-mémoire)).
 
 - **32X.** Avec un jeu de 4 Mo, PicoDrive réserve 14,7 Mo. La console en laisse 12,5 à 15 : un tel jeu pouvait ne pas se lancer. Il tient maintenant dans les deux cas, avec 1,5 à 4 Mo de reste (calculé). Dans le simulateur, des jeux de 256 Ko, 1, 2 et 4 Mo se chargent et donnent les mêmes images.
-- **SNES.** Snes9x 2002 réserve 14 596 691 octets, dont 8 Mo d'images. Il tient maintenant sans être modifié.
+- **SNES.** Snes9x 2002 réserve 15,9 Mo, dont 8 Mo d'images et 6 pour le jeu : plus que le firmware n'en donne. Il tient maintenant sans être modifié.
 
 **Prix.** 1,8 Ko par application. `malloc()` et `free()` gardent leur vitesse : 406 cycles au lieu de 401 pour un premier bloc, et 253 au lieu de 262 pour les petits blocs suivants.
 
@@ -1393,7 +1393,7 @@ Les 15 170 images et leurs sons sont ceux des mêmes cœurs sur PC. Pour le 32X
 |---|---:|---:|
 | gnuboy | 0,8 Mo | 0,1 à 0,4 Mo |
 | SMS Plus GX | 1,1 Mo | 1,4 à 1,7 Mo |
-| Snes9x 2002 | 1,2 Mo | 13,9 Mo |
+| Snes9x 2002 | 1,2 Mo | 15,9 Mo |
 | QuickNES | 1,6 Mo | 0,5 à 1,0 Mo |
 | PicoDrive, Mega Drive | 2,3 Mo | 1,9 à 8,0 Mo |
 | PicoDrive, 32X | 2,3 Mo | 11,2 à 14,7 Mo |
