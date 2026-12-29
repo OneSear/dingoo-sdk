@@ -107,6 +107,7 @@ typedef struct {
     int eof;                /* true if end of input file reached */
     int past;               /* true if read requested past end */
     z_off64_t start;        /* where the gzip data started, for rewinding */
+    int junk;               /* -1 = start, 1 = junk candidate, 0 = in gzip */
     int how;                /* 0: get header, 1: copy, 2: decompress */
     int direct;             /* 0 if processing gzip, 1 if transparent */
         /* just for writing */
@@ -115,7 +116,6 @@ typedef struct {
     int reset;              /* true if a reset is pending after a Z_FINISH */
         /* seek request */
     z_off64_t skip;         /* amount to skip (already rewound if backwards) */
-    int seek;               /* true if seek request pending */
         /* error information */
     int err;                /* error code */
     char *msg;              /* error message */
@@ -139,3 +139,7 @@ char ZLIB_INTERNAL *gz_strwinerror OF((DWORD error));
 unsigned ZLIB_INTERNAL gz_intmax OF((void));
 #  define GT_OFF(x) (sizeof(int) == sizeof(z_off64_t) && (x) > gz_intmax())
 #endif
+
+/* largest value representable in z_off64_t */
+#define GZ_OFF_MAX \
+    ((((z_off64_t)1 << (sizeof(z_off64_t) * 8 - 2)) - 1) * 2 + 1)

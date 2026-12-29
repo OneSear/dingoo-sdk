@@ -4,8 +4,9 @@ This is an altered version of zlib 1.2.5, for the Dingoo SDK, not the original
 one.  The copies of inflate() and adler32() are in assembler for the processor
 of the console, crc32() only has the tables of a little-endian machine,
 deflate() is faster, gzgetc() is a macro, and the corrections of zlib 1.2.6 to
-1.3.1 which matter here are included: gzread.c is the one of zlib 1.3.1.  The
-original is at http://zlib.net/ .
+1.4 which matter here are included: gzread.c is the one of zlib 1.4, without
+its non-blocking reads.  The functions and the options added since 1.2.5 are
+not.  The original is at http://zlib.net/ .
 
 zlib 1.2.5 is a general purpose data compression library.  All the code is
 thread safe.  The data format used by the zlib library is described by RFCs
