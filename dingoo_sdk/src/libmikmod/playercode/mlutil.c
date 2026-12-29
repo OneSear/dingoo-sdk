@@ -96,6 +96,8 @@ int speed_to_finetune(ULONG speed,int sample)
     int ctmp=0,tmp,note=1,finetune=0;
 
     speed>>=1;
+    /* a frequency above all the notes would never be found */
+    if(speed>getfrequency(of.flags,0)) speed=getfrequency(of.flags,0);
     while((tmp=getfrequency(of.flags,getlinearperiod(note<<1,0)))<speed) {
         ctmp=tmp;
         note++;

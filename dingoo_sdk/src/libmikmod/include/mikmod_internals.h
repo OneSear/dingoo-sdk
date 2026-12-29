@@ -573,6 +573,7 @@ extern BOOL   ReadComment(UWORD);
 extern BOOL   ReadLinedComment(UWORD,UWORD);
 extern BOOL   AllocPositions(int);
 extern BOOL   AllocPatterns(void);
+extern BOOL   CountTracks(void);
 extern BOOL   AllocTracks(void);
 extern BOOL   AllocInstruments(void);
 extern BOOL   AllocSamples(void);

@@ -300,6 +300,7 @@ static UWORD getlogperiod(UWORD note,ULONG fine)
 
 	n=note%(2*OCTAVE);
 	o=note/(2*OCTAVE);
+	fine&=255; /* a damaged UNI file can hold any value */
 	i=(n<<2)+(fine>>4); /* n*8 + fine/16 */
 
 	p1=logtab[i];
@@ -2592,6 +2593,7 @@ void pt_Notes(MODULE *mod)
 				s=&mod->samples[i->samplenumber[a->anote]];
 				a->main.note=i->samplenote[a->anote];
 			} else {
+				if (a->main.sample >= mod->numsmp) continue;
 				a->main.note=a->anote;
 				s=&mod->samples[a->main.sample];
 			}

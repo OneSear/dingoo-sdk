@@ -706,7 +706,6 @@ BOOL XM_Load(BOOL curious)
 	of.modtype   = strdup(modtype);
 	of.numchn    = mh->numchn;
 	of.numpat    = mh->numpat;
-	of.numtrk    = (UWORD)of.numpat*of.numchn;   /* get number of channels */
 	of.songname  = DupStr(mh->songname,20,1);
 	of.numpos    = mh->songlength;               /* copy the songlength */
 	of.reppos    = mh->restart<mh->songlength?mh->restart:0;
@@ -736,9 +735,8 @@ BOOL XM_Load(BOOL curious)
 			dummypat=1;
 		}
 	}
-	if(dummypat) {
-		of.numpat++;of.numtrk+=of.numchn;
-	}
+	if(dummypat) of.numpat++;
+	if(!CountTracks()) return 0;
 
 	if(mh->version<0x0104) {
 		if(!LoadInstruments()) return 0;

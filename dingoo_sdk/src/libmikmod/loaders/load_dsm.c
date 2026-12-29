@@ -275,7 +275,7 @@ BOOL DSM_Load(BOOL curious)
 	of.modtype=strdup(DSM_Version);
 	of.numchn=mh->numtrk;
 	of.numpat=mh->numpat;
-	of.numtrk=of.numchn*of.numpat;
+	if(!CountTracks()) return 0;
 	of.songname=DupStr(mh->songname,28,1); /* make a cstr of songname */
 	of.reppos=0;
 	of.flags |= UF_PANNING;

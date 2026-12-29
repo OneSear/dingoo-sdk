@@ -967,7 +967,7 @@ BOOL IT_Load(BOOL curious)
 		if(!remap[t])
 			remap[t]=of.numchn++;
 
-	of.numtrk = of.numpat*of.numchn;
+	if(!CountTracks()) return 0;
 	if(of.numvoices)
 		if (of.numvoices<of.numchn) of.numvoices=of.numchn;
 

@@ -345,7 +345,8 @@ static BOOL LoadMEDPatterns(void)
 			maxlines = numlines;
 	}
 
-	of.numtrk = of.numpat * of.numchn;
+	if (!CountTracks())
+		return 0;
 	if (!AllocTracks())
 		return 0;
 	if (!AllocPatterns())
@@ -402,7 +403,8 @@ static BOOL LoadMMD1Patterns(void)
 			maxlines = numlines;
 	}
 
-	of.numtrk = of.numpat * of.numchn;
+	if (!CountTracks())
+		return 0;
 	if (!AllocTracks())
 		return 0;
 	if (!AllocPatterns())

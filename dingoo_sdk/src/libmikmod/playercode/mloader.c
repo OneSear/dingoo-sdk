@@ -183,6 +183,18 @@ BOOL AllocPatterns(void)
 	return 1;
 }
 
+/* Number of tracks of a module where each pattern has its own ones. Fails when
+   they don't fit in the 16 bits of of.numtrk, as only damaged files ask for. */
+BOOL CountTracks(void)
+{
+	if((ULONG)of.numpat*of.numchn>65535) {
+		_mm_errno=MMERR_LOADING_HEADER;
+		return 0;
+	}
+	of.numtrk=of.numpat*of.numchn;
+	return 1;
+}
+
 BOOL AllocTracks(void)
 {
 	if(!of.numtrk) {

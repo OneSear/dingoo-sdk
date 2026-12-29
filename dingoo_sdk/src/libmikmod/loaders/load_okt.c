@@ -289,9 +289,7 @@ static BOOL OKT_doPBOD(int patnum)
 	int u;
 
 	if (!patnum) {
-		of.numtrk = of.numpat * of.numchn;
-
-		if (!AllocTracks() || !AllocPatterns())
+		if (!CountTracks() || !AllocTracks() || !AllocPatterns())
 			return 0;
 	}
 

@@ -418,7 +418,7 @@ BOOL IMF_Load(BOOL curious)
 	of.inittempo=mh->inittempo;
 	of.initvolume=mh->mastervol<<1;
 	of.flags |= UF_INST | UF_ARPMEM | UF_PANNING;
-	if(mh->flags&1) of.flags |= UF_LINEAR;
+	if(mh->flags&1) of.flags |= UF_XMPERIODS | UF_LINEAR;
 	of.bpmlimit=32;
 
 	/* read channel information */
@@ -469,7 +469,7 @@ BOOL IMF_Load(BOOL curious)
 		if(mh->orders[t]!=0xff) of.positions[u++]=mh->orders[t];
 
 	/* load pattern info */
-	of.numtrk=of.numpat*of.numchn;
+	if(!CountTracks()) return 0;
 	if(!AllocTracks()) return 0;
 	if(!AllocPatterns()) return 0;
 
@@ -702,8 +702,8 @@ BOOL IMF_Load(BOOL curious)
 			if(d->samplenumber[t]>=of.numsmp)
 				d->samplenote[t]=255;
 			else if (of.flags&UF_LINEAR) {
-				int note=(int)d->samplenote[u]+noteindex[d->samplenumber[u]];
-				d->samplenote[u]=(note<0)?0:(note>255?255:note);
+				int note=(int)d->samplenote[t]+noteindex[d->samplenumber[t]];
+				d->samplenote[t]=(note<0)?0:(note>255?255:note);
 			} else
 				d->samplenote[t]=t;
 		}

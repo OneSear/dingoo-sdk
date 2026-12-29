@@ -425,7 +425,7 @@ BOOL S3M_Load(BOOL curious)
 				of.panning[remap[t]]=(pan[t]&0xf)<<4;
 
 	/* load pattern info */
-	of.numtrk=of.numpat*of.numchn;
+	if(!CountTracks()) return 0;
 	if(!AllocTracks()) return 0;
 	if(!AllocPatterns()) return 0;
 

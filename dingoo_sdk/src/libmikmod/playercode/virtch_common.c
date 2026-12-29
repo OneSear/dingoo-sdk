@@ -400,7 +400,7 @@ SWORD VC1_SampleLoad(struct SAMPLOAD* sload,int type)
 	/* Unclick sample */
 	if(s->flags & SF_LOOP) {
 		if(s->flags & SF_BIDI)
-			for(t=0;t<16;t++)
+			for(t=0;(t<16)&&(t<loopend);t++)
 				Samples[handle][loopend+t]=Samples[handle][(loopend-t)-1];
 		else
 			for(t=0;t<16;t++)

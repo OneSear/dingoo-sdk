@@ -316,6 +316,11 @@ static BOOL loadinstr6(void)
 		i-> name##susend=_mm_read_UBYTE(modreader);						\
 		i-> name##beg=_mm_read_UBYTE(modreader);						\
 		i-> name##end=_mm_read_UBYTE(modreader);						\
+		if(i-> name##pts>ENVPOINTS) {									\
+			_mm_errno=MMERR_LOADING_SAMPLEINFO;							\
+			return 0;													\
+		}																\
+		if(i-> name##pts<2) i-> name##flg&=~EF_ON;						\
 		for(w=0;w<(universion>=0x100?32:i-> name##pts);w++) {			\
 			i-> name##env[w].pos=_mm_read_M_SWORD(modreader);			\
 			i-> name##env[w].val=_mm_read_M_SWORD(modreader);			\
@@ -328,6 +333,11 @@ static BOOL loadinstr6(void)
 		i-> name/**/susend=_mm_read_UBYTE(modreader);					\
 		i-> name/**/beg=_mm_read_UBYTE(modreader);						\
 		i-> name/**/end=_mm_read_UBYTE(modreader);						\
+		if(i-> name/**/pts>ENVPOINTS) {									\
+			_mm_errno=MMERR_LOADING_SAMPLEINFO;							\
+			return 0;													\
+		}																\
+		if(i-> name/**/pts<2) i-> name/**/flg&=~EF_ON;					\
 		for (w=0;w<(universion>=0x100?32:i-> name/**/pts);w++) {		\
 			i-> name/**/env[w].pos=_mm_read_M_SWORD(modreader);			\
 			i-> name/**/env[w].val=_mm_read_M_SWORD(modreader);			\
@@ -381,6 +391,8 @@ static BOOL loadinstr5(void)
 		i-> name##susend=i-> name##susbeg;							\
 		i-> name##beg=_mm_read_UBYTE(modreader);					\
 		i-> name##end=_mm_read_UBYTE(modreader);					\
+		if(i-> name##pts>12) i-> name##pts=12;						\
+		if(i-> name##pts<2) i-> name##flg&=~EF_ON;					\
 		for(u=0;u<12;u++) {											\
 			i-> name##env[u].pos=_mm_read_I_SWORD(modreader);		\
 			i-> name##env[u].val=_mm_read_I_SWORD(modreader);		\
@@ -393,6 +405,8 @@ static BOOL loadinstr5(void)
 		i-> name/**/susend=i-> name/**/susbeg;						\
 		i-> name/**/beg=_mm_read_UBYTE(modreader);					\
 		i-> name/**/end=_mm_read_UBYTE(modreader);					\
+		if(i-> name/**/pts>12) i-> name/**/pts=12;					\
+		if(i-> name/**/pts<2) i-> name/**/flg&=~EF_ON;				\
 		for(u=0;u<12;u++) {											\
 			i-> name/**/env[u].pos=_mm_read_I_SWORD(modreader);		\
 			i-> name/**/env[u].val=_mm_read_I_SWORD(modreader);		\
