@@ -332,7 +332,13 @@ void* realloc(void*, size_t);  [stdlib.h of the SDK]
 	0x806C0000 to the application. While an application runs, the firmware does nothing with them. When the console
 	starts, it only writes a table of 32 bytes there, at 0x80E80000: the SDK puts it back when the application ends.
 	It leaves the 3.25 MB alone when the stack of the main task is not where the known firmwares have it, just before
-	them. malloc_add(), in malloc.h, gives another piece of memory.
+	them.
+	In the end they use three areas of the variables of the firmware, 1.14 MB in all: those of the voice which reads
+	the books (656 KB), of the echo of the music (320 KB) and of the films (192 KB). Nothing which runs during an
+	application uses them, and malloc.c has their addresses in the ten versions which were read. They are full of
+	zeros as long as the console has done none of these things: the SDK leaves an area alone when it is not, and
+	clears those that it took when the application ends.
+	malloc_add(), in malloc.h, gives another piece of memory.
 
 void *memcpy(void *outDest, const void *inSrc, size_t inLength);  [string.h of the SDK]
 void *memset(void *outDest, int inValue, size_t inLength);  [string.h of the SDK]

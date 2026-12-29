@@ -27,6 +27,8 @@ extern void* valloc(size_t size);
 // malloc() takes its memory from the firmware: 16 MB on the A320, less what the firmware uses itself, which leaves some 12 to 15
 // MB. When there is none left, it takes what lies between the end of the application and these 16 MB, which nothing else uses:
 // 6 MB less the size of the application, with its variables. Then it takes the 3.25 MB between the firmware and the application.
+// In the end it takes three areas of the variables of the firmware, which only serve when it reads a book aloud, plays music or
+// plays a film: 656 KB, 320 KB and 192 KB. An area which has served since the console was started is left alone.
 // An emulator should then ask malloc() for its large buffers, rather than keep room for them in its variables: the memory that it
 // does not need stays available.
 //

@@ -35,7 +35,8 @@ extern void  _free(void* ptr);
 
 // Nothing uses the memory between the end of the application and the heap of the firmware while the application runs: 3 to 5 MB
 // for most of them. malloc() takes it when the firmware has none left. Then it takes the 3.25 MB between the end of the firmware
-// and the beginning of the application, which nothing uses either. It does the same with what malloc_add() is given.
+// and the beginning of the application, which nothing uses either, and in the end the three areas of _idle_list. It does the
+// same with what malloc_add() is given.
 // As in the firmware, what is known of the blocks is in a table, apart from them: a program that writes after the end of one of
 // them does no more harm. This table is read from its beginning, which is quick: these blocks are few, since the small ones come
 // from the arenas below.
@@ -58,9 +59,47 @@ typedef struct {
 #define _STACK_LAST  0x806BBEA0
 #define _LOW_START   0x806C0000
 
+#ifdef MPU_JZ4740
+// The firmware keeps these areas among its own variables for things which do not run at the same time as an application: the
+// voice that reads its books, the echo of its music, and the stacks of the two tasks that play a film. In all the versions above,
+// nothing that can run during an application makes an address in them. Two instructions of the firmware, lui and addiu, which
+// make an address in the area, tell that it is there. It is taken only if it is still full of zeros: then nothing has been in it
+// since the console was started. It is full of zeros again when the application ends.
+typedef struct {
+	uintptr_t code; // Where the two instructions are.
+	uintptr_t made; // The address that they make.
+	uintptr_t start;
+	uintptr_t size;
+} _idle_area;
+
+#define _IDLE_VOICE(inCode, inMade) { (inCode), (inMade), ((inMade) - 511),     0xA4268 }
+#define _IDLE_ECHO(inCode, inMade)  { (inCode), (inMade), (inMade),             0x50000 }
+#define _IDLE_FILM(inCode, inMade)  { (inCode), (inMade), ((inMade) - 0x2FFFC), 0x30000 }
+#define _IDLE_COUNT 16
+static const _idle_area _idle_list[_IDLE_COUNT] = {
+	_IDLE_VOICE(0x8001E480, 0x802D2B17), // 1.01, 1.02
+	_IDLE_VOICE(0x8001E1C0, 0x802D2B27), // 1.03 and three made from it
+	_IDLE_VOICE(0x8001EEF0, 0x802D3B27), // 1.1
+	_IDLE_VOICE(0x8001EF00, 0x802D3B27), // 1.20 and one made from it
+	_IDLE_VOICE(0x8001EFB0, 0x802D6B27), // 1.22
+	_IDLE_ECHO(0x801245A8, 0x80441D90),  // 1.01
+	_IDLE_ECHO(0x801245C8, 0x80441D90),  // 1.02
+	_IDLE_ECHO(0x80124308, 0x80441DB0),  // 1.03
+	_IDLE_ECHO(0x801250E8, 0x80442DB0),  // 1.1
+	_IDLE_ECHO(0x801250E8, 0x80442E90),  // 1.20
+	_IDLE_ECHO(0x80125328, 0x80445EB0),  // 1.22
+	_IDLE_FILM(0x80021E3C, 0x8052BD8C),  // 1.01, 1.02
+	_IDLE_FILM(0x80021B7C, 0x8052BDAC),  // 1.03
+	_IDLE_FILM(0x800228AC, 0x8052CDAC),  // 1.1
+	_IDLE_FILM(0x800228BC, 0x8052CE8C),  // 1.20
+	_IDLE_FILM(0x8002297C, 0x8052FEDC)   // 1.22
+};
+static uint32_t _idle_taken = 0; // A bit for each area which has been taken.
+#endif
+
 static _spare_block* _spare_list  = NULL; // In the first part of this memory that is added.
 static uintptr_t     _spare_count = 0;
-static uintptr_t     _spare_step  = 0;    // 0 before anything is added, 1 with the memory after the application, 2 with the rest.
+static uintptr_t     _spare_step  = 0;    // How many of the parts below have been added: see _spare_more().
 #ifdef MPU_JZ4740
 extern uint8_t   _end[];                             // End of the application, from dingoo.xn.
 extern uint8_t   _ftext[]     __attribute__((weak)); // Its beginning.
@@ -128,38 +167,82 @@ int malloc_add(void* inStart, size_t inSize) {
 	return tempRoom;
 }
 
-// Adds the memory that is known to be free: the one after the application first, then the one before it. Returns false when
-// there is nothing more to add.
-static bool _spare_more(void) {
+#ifdef MPU_JZ4740
+// Tells whether this firmware has this area.
+static inline bool _idle_exists(uintptr_t inIndex) {
+	const uint32_t* tempCode = (const uint32_t*)_idle_list[inIndex].code;
+	return (((tempCode[0] >> 26) == 0x0F) && ((tempCode[1] >> 26) == 0x09)
+		&& (((tempCode[0] << 16) + (uint32_t)(int16_t)tempCode[1]) == _idle_list[inIndex].made));
+}
+
+// Tells which areas are there, and full of zeros. This reads up to 1.2 MB: the interrupts must not wait for it.
+static uint32_t _idle_find(void) {
+	uint32_t  tempFound = 0;
+	uintptr_t i;
+	for(i = 0; i < _IDLE_COUNT; i++) {
+		if(!_idle_exists(i))
+			continue;
+		const uint32_t* tempWord = (const uint32_t*)((_idle_list[i].start + 31) & ~(uintptr_t)31);
+		const uint32_t* tempEnd  = (const uint32_t*)((_idle_list[i].start + _idle_list[i].size) & ~(uintptr_t)31);
+		for(; (tempWord != tempEnd) && ((tempWord[0] | tempWord[1] | tempWord[2] | tempWord[3]
+			| tempWord[4] | tempWord[5] | tempWord[6] | tempWord[7]) == 0); tempWord += 8);
+		if(tempWord == tempEnd)
+			tempFound |= (1u << i);
+	}
+	return tempFound;
+}
+#endif
+
+// Adds the next part of the memory that is known to be free: the one after the application first, then the one before it, and
+// then what the firmware does not use while an application runs. It is given _spare_step as it was before the last try. Returns
+// false when there has been nothing more to add since.
+static bool _spare_more(uintptr_t inStep) {
+#ifdef MPU_JZ4740
+	// On a console whose screen is somewhere else, the memory may not be used as it is on the A320.
+	bool      tempKnown  = (((uintptr_t)_lcd_get_frame() & 0xFFFF0000) == _HEAP_START);
+	uint32_t  tempIdle   = (((inStep == 2) && tempKnown) ? _idle_find() : 0);
+#endif
 	uint32_t  tempStatus = OSCPUSaveSR();
 	uintptr_t tempStep   = _spare_step;
-	if(tempStep < 2)
+	if((tempStep == inStep) && (tempStep < 3)) {
 		_spare_step++;
 #ifdef MPU_JZ4740
-	// On a console whose screen is somewhere else, the heap may not be where it is on the A320.
-	if((tempStep < 2) && (((uintptr_t)_lcd_get_frame() & 0xFFFF0000) == _HEAP_START)) {
-		if((tempStep == 0) && ((uintptr_t)_end < _HEAP_START)) {
+		if((tempStep == 0) && tempKnown && ((uintptr_t)_end < _HEAP_START)) {
 			if((uintptr_t)_end <= _BOOT_TABLE) {
 				memcpy(_boot_table, (const void*)_BOOT_TABLE, sizeof(_boot_table));
 				_boot_saved = true;
 			}
 			malloc_add(_end, (_HEAP_START - (uintptr_t)_end));
 		}
-		if((tempStep == 1) && (&_start_stack != NULL) && (_start_stack > _STACK_FIRST) && (_start_stack < _STACK_LAST)
+		if((tempStep == 1) && tempKnown && (&_start_stack != NULL) && (_start_stack > _STACK_FIRST) && (_start_stack < _STACK_LAST)
 			&& ((uintptr_t)_ftext > _LOW_START))
 			malloc_add((void*)_LOW_START, ((uintptr_t)_ftext - _LOW_START));
-	}
+		if(tempStep == 2) {
+			uintptr_t i;
+			for(i = 0; i < _IDLE_COUNT; i++) {
+				if((tempIdle & (1u << i)) && malloc_add((void*)_idle_list[i].start, _idle_list[i].size))
+					_idle_taken |= (1u << i);
+			}
+		}
 #endif
+	}
+	tempStep = _spare_step;
 	OSCPURestoreSR(tempStatus);
-	return (tempStep < 2);
+	return (tempStep != inStep);
 }
 
 // At the end of the application.
 static void _spare_stop(void) {
 #ifdef MPU_JZ4740
+	uintptr_t i;
 	if(_boot_saved)
 		memcpy((void*)_BOOT_TABLE, _boot_table, sizeof(_boot_table));
 	_boot_saved = false;
+	for(i = 0; i < _IDLE_COUNT; i++) {
+		if(_idle_taken & (1u << i))
+			memset((void*)_idle_list[i].start, 0, _idle_list[i].size);
+	}
+	_idle_taken = 0;
 #endif
 	_spare_count = 0;
 	_spare_list  = NULL;
@@ -182,24 +265,31 @@ static void* _spare_malloc(size_t inSize) {
 		return NULL;
 	void*     tempOut  = NULL;
 	uintptr_t tempSize = _spare_round(inSize);
+	uintptr_t tempStep;
 	do {
 		uint32_t  tempStatus = OSCPUSaveSR();
 		uintptr_t i          = 0;
+		tempStep = _spare_step;
 #ifdef MPU_JZ4740
-		// The memory before the application is only for the programs that would have none left otherwise.
-		while((i < _spare_count) && (_spare_list[i].start < (uintptr_t)_end))
-			i++;
-#endif
+		// The memory before the application is only for the programs that would have none left otherwise, and that of the
+		// firmware comes last.
+		uintptr_t j;
+		for(j = 0; (j < _spare_count) && (_spare_list[j].start < _LOW_START); j++);
+		for(i = j; (i < _spare_count) && (_spare_list[i].start < (uintptr_t)_end); i++);
 		i = _spare_fit(i, tempSize);
 		if(i == _spare_count)
-			i = _spare_fit(0, tempSize);
+			i = _spare_fit(j, tempSize);
+		if(i == _spare_count)
+			i = 0;
+#endif
+		i = _spare_fit(i, tempSize);
 		if(i != _spare_count) {
 			_spare_cut(i, tempSize);
 			_spare_list[i].size |= 1;
 			tempOut = (void*)_spare_list[i].start;
 		}
 		OSCPURestoreSR(tempStatus);
-	} while((tempOut == NULL) && _spare_more());
+	} while((tempOut == NULL) && _spare_more(tempStep));
 	return tempOut;
 }
 
@@ -259,7 +349,7 @@ static bool _spare_resize(void* inPtr, size_t inSize) {
 
 // Bytes that can still be taken in these blocks: in the largest one, or in all those which have 4 KB or more.
 static size_t _spare_left(bool inAll) {
-	while(_spare_more());
+	while(_spare_more(_spare_step));
 	size_t    tempLeft   = 0;
 	uint32_t  tempStatus = OSCPUSaveSR();
 	uintptr_t i;
