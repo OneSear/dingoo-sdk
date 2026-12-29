@@ -33,14 +33,15 @@ extern "C"
 #define DISPLAY_FORMAT_RGBA5551 9 /*!< 16 bpp, 5 in red, 5 in green, and 5 in blue, ignore one bit */
 #define DISPLAY_FORMAT_RGBA4444 10 /*!< 16 bpp, 4 in red, 4 in green, and 4 in blue, ignore 4 bits */ 
 #define DISPLAY_FORMAT_RGBA8888 11 /*!< 32 bpp, 8 in red, 8 in green, and 8 in blue, ignore 8 bits */ 
-#define DISPLAY_FORMAT_LAST     DISPLAY_FORMAT_RGBA8888 /*!< use RGBA8888 format */
+#define DISPLAY_FORMAT_ABGR1555 12 /*!< 16 bpp, ignore one bit, 5 in blue, 5 in green, and 5 in red: the pixels that a PlayStation has in its video memory. White has no lowest bit in green: it is 0xFFDF in RGB565 */
+#define DISPLAY_FORMAT_LAST     DISPLAY_FORMAT_ABGR1555 /*!< last of these formats */
 
 #define DISPLAY_HFLIP          (1 << 4) /*!< Flip the display horizontally */
 #define DISPLAY_VFLIP          (1 << 5) /*!< Flip the display vertically */
 #define DISPLAY_ROTATE         (1 << 6) /*!< Rotate the display by 90 degrees clockwise, before it is flipped. The image is then up to 240 pixels wide and 320 pixels high */
 #define DISPLAY_STRETCH        (1 << 7) /*!< Stretch the display to the size of the screen, or to the one of DISPLAY_SIZE(). Without this flag, a smaller display is centered on a black screen. A RGB565 or 8-bit display that is 256 pixels wide is stretched nearly as fast as it would be copied, if it is neither flipped nor rotated: see scale.h */
 #define DISPLAY_FILTER_NEAREST (0 << 8) /*!< Resize the display using nearest-neighbor algorithm (usually ugly but fast) */
-#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower). A display that is 160, 240, 256, 320 or 384 pixels wide, as those of most emulators, is smoothed by the functions of scale.h instead when it is neither flipped nor rotated. Their fixed weights make them 2 to 4 times as fast. This is for the widths that scale.h lists, on the whole screen or on the area that DISPLAY_SIZE() gives, whose height has to be between half and twice the one of the display. An image of 8 bits (GRAY8, CLUT8, RGB332 or RGBA2222) is smoothed right from its colors, for which such displays share 1.5 to 4.5 KB of memory. The halves of two colors are then rounded apart: they may be one level darker than those of a RGB565 image */
+#define DISPLAY_FILTER_LINEAR  (1 << 8) /*!< Resize the display using linear algorithm (usually nice but slower). A display that is 160, 240, 256, 288, 304, 320, 336, 352, 368, 384, 448, 512 or 640 pixels wide, as those of the emulators, is smoothed by the functions of scale.h instead when it is neither flipped nor rotated. Their fixed weights make them 2 to 4 times as fast: an image that is wider than the screen is even shown sooner than without this flag. This is for the widths that scale.h lists, on the whole screen or on the area that DISPLAY_SIZE() gives, whose height has to be between half and twice the one of the display. An image of 8 bits (GRAY8, CLUT8, RGB332 or RGBA2222) is smoothed right from its colors, for which such displays share 1.5 to 4.5 KB of memory. The halves of two colors are then rounded apart: they may be one level darker than those of a RGB565 image */
 #define DISPLAY_BUFFER_STATIC  (1 << 9) /*!< The buffer was given by the application, so it won't be freed from memory when the display is freed. display_create() sets this flag itself */
 #define DISPLAY_PALETTE_STATIC (1 << 10) /*!< Use a preallocated palette, so it won't be freed from memory when the display is freed */
 #define DISPLAY_DIRECT         (1 << 11) /*!< Draw straight into the memory of the screen, which spares display_flip() a copy. Each call to display_flip() changes the address of the buffer (gfx_render_target_swap() takes care of it) and leaves an older image there: draw the whole screen again for each frame. Only for a 320x240 RGB565 display that is not flipped nor rotated, without a buffer of your own */
@@ -121,6 +122,9 @@ extern void*    display_flip(display* inDisplay);
 
 	A display that is flipped or rotated, or smoothed without the functions of scale.h (see DISPLAY_FILTER_LINEAR), is kept in memory
 	until display_flip() shows it: the program does the same thing, but nothing is saved.
+
+	This function also shows an image whose lines are not a whole number of pixels apart, if they are given one by one: the movies of a
+	PlayStation are pixels of 24 bits (DISPLAY_FORMAT_RGB888) in lines of 2048 bytes.
 
 	There is only one memory for the screen, and display_flip() returns while the screen is still reading it, for 5 to 10 ms: an
 	emulator that waits for the time of the next image should do so after display_flip(), before it draws the first lines.

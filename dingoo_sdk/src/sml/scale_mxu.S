@@ -58,7 +58,8 @@
 	.endm
 
 /* void _scale_mxu_...(uint16_t* outDestA, uint16_t* outDestB, const uint8_t* inSrcA, const uint8_t* inSrcB, const uint8_t* inEndA,
-                       const uint8_t* inNextA, const uint8_t* inNextB, const uint32_t* inColors, void* ioReserveA, void* ioReserveB)
+                       const uint8_t* inNextA, const uint8_t* inNextB, const uint32_t* inColors, void* ioReserveA, void* ioReserveB,
+                       uint32_t inWhole)
    The lines at inSrcA and inSrcB, as long as the first one goes until inEndA, make the ones at outDestA and outDestB, multiples of
    4. A turn reads \src bytes of each line, and writes \dest bytes: there are two turns at least. s0 to s3 are the tables.
 
@@ -145,17 +146,16 @@
 	.endm
 
 /* a makes a, 1/2 a + 1/2 b, where b is the next pixel. It is read where s1 and s2 tell: with the last turn, there is none after
-   the last pixel, which is then its own next one, unless the second line is what follows the first one. xr15 and xr14 keep what it
-   gave for the next turn. */
+   the last pixel, which is then its own next one. When inWhole is 0, only the second line ends: it is what follows the first one.
+   xr15 and xr14 keep what it gave for the next turn. */
 	pair_start _scale_mxu_1_2, 16, 64
 	lbu	t0, 0(a2)
 	lbu	t1, 0(a3)
 	addiu	s1, a2, 16
 	addiu	s2, a3, 16
-	xor	s3, a3, s4
+	lw	s3, 40 + 40(sp)				// inWhole
 	S32LDDV	xr1, s0, t0, 2
 	S32LDDV	xr2, s0, t1, 2
-	sltu	s3, $0, s3				// 0 when the second line is what follows the first one
 	S32SFL	xr15, xr1, xr2, xr14, ptn3
 	pair_loop 16
 	sltiu	t4, t4, 1

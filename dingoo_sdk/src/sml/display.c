@@ -34,7 +34,7 @@ uint8_t _display_format_size[16] = {
 	  0,   4,   8,   4,
 	  8,   8,  16,  24,
 	  8,  16,  16,  32,
-	255, 255, 255, 255
+	 16, 255, 255, 255
 	};
 
 
@@ -501,6 +501,7 @@ void display_clear(display* inDisplay) {
 
 // RGB565 colors. The formats of 16 bits are converted two pixels at a time.
 #define _display_rgba5551(inC) (((inC) & 0xFFC0FFC0) | (((inC) >> 5) & 0x00200020) | (((inC) >> 1) & 0x001F001F))
+#define _display_abgr1555(inC) ((((inC) << 11) & 0xF800F800) | (((inC) << 1) & 0x07C007C0) | (((inC) >> 10) & 0x001F001F))
 #define _display_rgb888(inPtr) ((((inPtr)[0] & 0xF8) << 8) | (((inPtr)[1] & 0xFC) << 3) | ((inPtr)[2] >> 3))
 
 static inline uint32_t _display_rgba4444(uint32_t inC) {
@@ -548,6 +549,12 @@ static void _display_pixels(uint16_t* outLine, const uint8_t* inSrc, uint32_t in
 			for(; inCount != 0; inCount--) {
 				_display_next(c, (const uint16_t*)inSrc);
 				*(outLine++) = _display_rgba5551(c);
+			}
+			break;
+		case DISPLAY_FORMAT_ABGR1555:
+			for(; inCount != 0; inCount--) {
+				_display_next(c, (const uint16_t*)inSrc);
+				*(outLine++) = _display_abgr1555(c);
 			}
 			break;
 		case DISPLAY_FORMAT_RGBA4444:
@@ -627,16 +634,24 @@ static void _display_blocks_copy(uint16_t* outLine, const uint8_t* inSrc, uint32
 			_display_blocks(if(inCount > 32) __dcache_line_fetch(inSrc + 64),
 				a = ((const _display_pair_t*)inSrc)[0].value;
 				b = ((const _display_pair_t*)inSrc)[1].value;
-				((_display_pair_t*)outLine)[0].value = _display_rgba5551(a);
-				((_display_pair_t*)outLine)[1].value = _display_rgba5551(b);
+				__word_at(outLine, 0) = _display_rgba5551(a);
+				__word_at(outLine, 1) = _display_rgba5551(b);
+				inSrc += 8);
+			break;
+		case DISPLAY_FORMAT_ABGR1555:
+			_display_blocks(if(inCount > 32) __dcache_line_fetch(inSrc + 64),
+				a = ((const _display_pair_t*)inSrc)[0].value;
+				b = ((const _display_pair_t*)inSrc)[1].value;
+				__word_at(outLine, 0) = _display_abgr1555(a);
+				__word_at(outLine, 1) = _display_abgr1555(b);
 				inSrc += 8);
 			break;
 		case DISPLAY_FORMAT_RGBA4444:
 			_display_blocks(if(inCount > 32) __dcache_line_fetch(inSrc + 64),
 				a = ((const _display_pair_t*)inSrc)[0].value;
 				b = ((const _display_pair_t*)inSrc)[1].value;
-				((_display_pair_t*)outLine)[0].value = _display_rgba4444(a);
-				((_display_pair_t*)outLine)[1].value = _display_rgba4444(b);
+				__word_at(outLine, 0) = _display_rgba4444(a);
+				__word_at(outLine, 1) = _display_rgba4444(b);
 				inSrc += 8);
 			break;
 		case DISPLAY_FORMAT_RGB888:
@@ -707,6 +722,9 @@ static void _display_mxu_start(const display* inDisplay, uint32_t* ioColors) {
 			break;
 		case DISPLAY_FORMAT_RGBA5551:
 			_display_mxu.convert = _mxu_convert_rgba5551;
+			break;
+		case DISPLAY_FORMAT_ABGR1555:
+			_display_mxu.convert = _mxu_convert_bgr555;
 			break;
 		case DISPLAY_FORMAT_RGB888:
 			_display_mxu.convert = _mxu_convert_rgb24;
@@ -785,6 +803,7 @@ static void _display_blocks_16bit(uint16_t* outLine, const uint16_t* inSrc, uint
 }
 
 static void _display_line_expand(uint16_t* outLine, display* inDisplay, uint32_t inY, uint32_t inPos, uint32_t inStep, uint32_t inCount) __attribute__((noinline));
+static void _display_line_shrink(uint16_t* outLine, display* inDisplay, uint32_t inY, uint32_t inPos, uint32_t inStep, uint32_t inCount) __attribute__((noinline));
 
 // Reads inCount pixels of line inY of the image as RGB565. The first one is at inPos, the next ones every inStep, both given
 // as 16.16 fixed point.
@@ -801,6 +820,10 @@ static void _display_line_read(uint16_t* outLine, display* inDisplay, uint32_t i
 	}
 	if((tempFormat != DISPLAY_FORMAT_RGB565) && (inStep != 0x10000) && ((inStep + 0x10000) < 0x20000) && ((tempSize != 8) || (inStep == 0x8000) || (inStep == 0xC000))) {
 		_display_line_expand(outLine, inDisplay, inY, inPos, inStep, inCount);
+		return;
+	}
+	if((tempSize == 16) && (tempFormat != DISPLAY_FORMAT_RGB565) && (inStep != 0x10000)) {
+		_display_line_shrink(outLine, inDisplay, inY, inPos, inStep, inCount);
 		return;
 	}
 	if(tempSize == 4) // Two pixels per byte: a line may start in the middle of one.
@@ -867,6 +890,22 @@ static void _display_line_expand(uint16_t* outLine, display* inDisplay, uint32_t
 	tempImage.buffer  = tempLine;
 	tempImage.palette = NULL;
 	_display_line_read(outLine, &tempImage, 0, (inPos - (tempFirst << 16)), inStep, inCount);
+}
+
+
+
+// When a line of 16 bits is shrunk, its pixels are converted once they follow each other, several at a time.
+static void _display_line_shrink(uint16_t* outLine, display* inDisplay, uint32_t inY, uint32_t inPos, uint32_t inStep, uint32_t inCount) {
+	uint16_t  tempSpace[SCREEN_WIDTH + _DISPLAY_BLOCK];
+	uint16_t* tempLine  = (uint16_t*)(((uintptr_t)tempSpace + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
+	display   tempImage = *inDisplay;
+	tempImage.flags  = DISPLAY_FORMAT_RGB565;
+	_display_line_read(tempLine, &tempImage, inY, inPos, inStep, inCount);
+	tempImage.flags  = inDisplay->flags;
+	tempImage.buffer = tempLine;
+	tempImage.stride = 0;
+	tempImage.height = 1;
+	_display_line_read(outLine, &tempImage, 0, 0, 0x10000, inCount);
 }
 
 
@@ -1141,36 +1180,6 @@ static void _display_line_make(uint16_t* outLine, _display_work_t* ioWork, displ
 	}
 }
 
-// Same result for a 640x480 RGB565 image, much faster: each pixel of the screen is the average of 4 pixels. Each word of the
-// image holds two of them.
-#define _display_half(outPixel, inIndex) \
-	a = tempSrc0[inIndex]; \
-	b = tempSrc1[inIndex]; \
-	c = ((a & _DISPLAY_SPREAD_MASK) + (b & _DISPLAY_SPREAD_MASK) + 0x00401002); \
-	d = (((a >> 5) & 0x07C0F83F) + ((b >> 5) & 0x07C0F83F)); \
-	c = (((c + (d >> 11) + (d << 21)) >> 2) & _DISPLAY_SPREAD_MASK); \
-	outPixel = _display_pack(c)
-
-static void _display_half_rgb565(uint16_t* outLine, display* inDisplay) {
-	const uint32_t* tempLine   = (const uint32_t*)inDisplay->buffer;
-	uint32_t        tempStride = (inDisplay->stride >> 1);
-	uint32_t        i, a, b, c, d;
-	for(i = 0; i < SCREEN_HEIGHT; i++, tempLine += (tempStride << 1)) {
-		const uint32_t* tempSrc0 = tempLine;
-		const uint32_t* tempSrc1 = &tempLine[tempStride];
-		uint32_t        inCount  = SCREEN_WIDTH, tempAhead;
-		_display_blocks_any(_display_line_check(); tempAhead = (inCount > _DISPLAY_BLOCK ? 8 : 0),
-			__dcache_line_fetch(tempSrc0 + tempAhead);
-			_display_half(outLine[0], 0);
-			_display_half(outLine[1], 1);
-			__dcache_line_fetch(tempSrc1 + tempAhead);
-			_display_half(outLine[2], 2);
-			_display_half(outLine[3], 3);
-			tempSrc0 += 4;
-			tempSrc1 += 4);
-	}
-}
-
 // Writes up to 16 columns of the screen, each one from a line of _display_work_t.
 #define _display_columns_four(inFirst) \
 	a = inColumn[(inFirst) * SCREEN_HEIGHT]; \
@@ -1205,7 +1214,7 @@ static void _display_columns_write(uint16_t* outLine, const uint16_t* inColumn, 
 	}
 }
 
-#define _DISPLAY_SCALE_MAX 384 // Widest image that scale_lines() makes narrower or wider.
+#define _DISPLAY_SCALE_MAX 640 // Widest image that scale_lines() makes narrower or wider.
 
 // The first inCount pixels of line inY of an image, as RGB565 ones.
 static void _display_line_convert(uint16_t* outLine, display* inDisplay, uint32_t inY, uint32_t inCount) {
@@ -1222,18 +1231,49 @@ static void _display_line_convert(uint16_t* outLine, display* inDisplay, uint32_
 	_display_line_read(outLine, inDisplay, inY, 0, 0x10000, inCount);
 }
 
+// See scale.c.
+extern void _scale_line_masks(const scale_image* inImage, uint16_t* outLine, const uint16_t* inSrc, int32_t inAfter, uint32_t inHalf, uint32_t inQuarter);
+extern void _scale_line_mix(scale_image* ioImage, const uint16_t* inMade);
+
+// Line inY of an image of 16 bits that becomes narrower, smoothed before its pixels are converted: there are fewer of them then.
+// ioLine is some memory for such a line, at the start of a line of the cache.
+static void _display_line_narrow(uint16_t* outLine, uint16_t* ioLine, const scale_image* inScale, display* inDisplay, uint32_t inY) {
+	uint32_t        tempFormat  = (inDisplay->flags & 0xF);
+	const uint16_t* tempSrc     = &((const uint16_t*)inDisplay->buffer)[inY * inDisplay->stride];
+	int32_t         tempAfter   = ((inY + 1) < inDisplay->height ? (inDisplay->stride * 2) : 0);
+	uint32_t        tempHalf    = 0xEEEEEEEE; // RGBA4444
+	uint32_t        tempQuarter = 0x33333333;
+	if(tempFormat == DISPLAY_FORMAT_RGBA5551) {
+		tempHalf    = 0xF7BCF7BC;
+		tempQuarter = 0x39CE39CE;
+	} else if(tempFormat == DISPLAY_FORMAT_ABGR1555) {
+		tempHalf    = 0x7BDE7BDE;
+		tempQuarter = 0x1CE71CE7;
+	}
+	_scale_line_masks(inScale, ioLine, tempSrc, tempAfter, tempHalf, tempQuarter);
+
+	display tempImage;
+	tempImage.height  = 1;
+	tempImage.stride  = 0;
+	tempImage.flags   = tempFormat;
+	tempImage.buffer  = ioLine;
+	tempImage.palette = NULL;
+	_display_line_convert(outLine, &tempImage, 0, inScale->destWidth);
+}
+
 // Gives the next line of an image to scale_lines(), once its pixels are RGB565 ones: it is line inY of inDisplay.
 static void _display_scale_line(scale_image* ioScale, display* inDisplay, uint32_t inY) {
 	uint16_t* tempPlace = scale_place(ioScale);
-	if(tempPlace == NULL) {
-		if(!ioScale->linear) {
-			scale_lines(ioScale, NULL, 0, 1); // It is not shown.
+	if((tempPlace == NULL) && (ioScale->state == 0)) {
+		scale_lines(ioScale, NULL, 0, 1); // It is not shown.
+		return;
+	}
+	if(ioScale->srcWidth == ioScale->destWidth) {
+		if(tempPlace != NULL) {
+			_display_line_convert(tempPlace, inDisplay, inY, ioScale->destWidth);
+			scale_lines(ioScale, NULL, 0, 1);
 			return;
 		}
-	} else if(ioScale->srcWidth == ioScale->destWidth) {
-		_display_line_convert(tempPlace, inDisplay, inY, ioScale->destWidth);
-		scale_lines(ioScale, NULL, 0, 1);
-		return;
 #ifdef _DISPLAY_MXU
 	} else if(!ioScale->linear && (_display_mxu.convert == _mxu_convert_clut8) && (((uintptr_t)tempPlace & (DCACHE_LINE_SIZE - 1)) == 0)) {
 		const uint8_t* tempSrc  = &((const uint8_t*)inDisplay->buffer)[inY * inDisplay->stride];
@@ -1245,6 +1285,17 @@ static void _display_scale_line(scale_image* ioScale, display* inDisplay, uint32
 	}
 	uint16_t  tempSpace[_DISPLAY_SCALE_MAX + _DISPLAY_BLOCK];
 	uint16_t* tempLine = (uint16_t*)(((uintptr_t)tempSpace + (DCACHE_LINE_SIZE - 1)) & ~(DCACHE_LINE_SIZE - 1));
+	if((_display_format_size[inDisplay->flags & 0xF] == 16) && (ioScale->srcWidth > ioScale->destWidth)) {
+		if(tempPlace != NULL) {
+			_display_line_narrow(tempPlace, tempLine, ioScale, inDisplay, inY);
+			scale_lines(ioScale, NULL, 0, 1);
+		} else {
+			// The end of tempLine is free: the destination is at most half as wide as _DISPLAY_SCALE_MAX.
+			_display_line_narrow(&tempLine[_DISPLAY_SCALE_MAX / 2], tempLine, ioScale, inDisplay, inY);
+			_scale_line_mix(ioScale, &tempLine[_DISPLAY_SCALE_MAX / 2]);
+		}
+		return;
+	}
 	_display_line_convert(tempLine, inDisplay, inY, ioScale->srcWidth);
 	scale_lines(ioScale, tempLine, 0, 1);
 }
@@ -1408,8 +1459,6 @@ void* display_flip(display* inDisplay) {
 #endif
 	if(tempSimple && tempFull && (inDisplay->width == SCREEN_WIDTH) && (inDisplay->height == SCREEN_HEIGHT) && (inDisplay->stride == SCREEN_WIDTH)) {
 		memcpy(tempScreen, inDisplay->buffer, (SCREEN_WIDTH * SCREEN_HEIGHT * 2));
-	} else if(tempSimple && tempFull && tempLinear && (inDisplay->width == (SCREEN_WIDTH << 1)) && (inDisplay->height == (SCREEN_HEIGHT << 1)) && ((inDisplay->stride & 1) == 0)) {
-		_display_half_rgb565(tempScreen, inDisplay);
 	} else if(tempSmooth != NULL) {
 		_scale_lines_colors(&tempScale, (const uint8_t*)inDisplay->buffer, inDisplay->stride, inDisplay->height, tempSmooth);
 	} else if(tempScaled) {

@@ -308,6 +308,7 @@ bool gfx_init(display* inDisplay) {
 		case DISPLAY_FORMAT_RGB565:
 		case DISPLAY_FORMAT_RGBA5551:
 		case DISPLAY_FORMAT_RGBA4444:
+		case DISPLAY_FORMAT_ABGR1555:
 		#endif
 			break;
 		default:
