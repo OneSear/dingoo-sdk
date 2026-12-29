@@ -52,10 +52,14 @@ bool elf_symbol_table_add(elf_symbol_table* inTable, elf_symbol_entry* inEntry) 
 
 elf_symbol_entry* elf_symbol_entry_parse(const char* inLine) {
 	uint32_t tempOffset;
+	char     tempScope = 'l';
 	char     tempName[2048];
 
 	tempName[0] = '\0';
-	if(sscanf(inLine, "%" SCNx32 " %*c %*c .dingoo %*x %s", &tempOffset, tempName) < 0)
+	if(sscanf(inLine, "%" SCNx32 " %c %*c .dingoo %*x %s", &tempOffset, &tempScope, tempName) < 0)
+		return NULL;
+	// A static function can have the name of a function of the firmware: the application must import the other one.
+	if(tempScope == 'l')
 		return NULL;
 	if(!isalnum((unsigned char)tempName[0]) && (tempName[0] != '_'))
 		return NULL;
