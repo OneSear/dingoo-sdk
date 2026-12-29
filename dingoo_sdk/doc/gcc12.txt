@@ -17,7 +17,11 @@ packages, with the same version of GCC. The results:
 	  as when they are compiled for Linux.
 GCC 13.3 and 14.2, the packages gcc-13-mipsel-linux-gnu and gcc-14-mipsel-linux-gnu of Ubuntu 24.04, do the same with
 these nine cores. They are neither better nor worse: from 2% quicker to 4% slower, depending on the core.
-Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the compilers.
+GCC 16.2, compiled from its source code, was tried with eight of them: the same pictures and sounds again. The cores are
+2% quicker on average, and up to 8%, but 1% slower on average once the compiler has learned from the games (see part 3).
+It needs "-std=gnu17 -fpermissive" in C and "-std=gnu++11 -fpermissive" in C++, since the languages it uses by default
+refuse older code. Ubuntu no longer has any GCC for this processor after its version 25.04.
+GCC 12 is still the one to use. Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the compilers.
 
 
 
@@ -111,7 +115,7 @@ little more than wait can lose 3%. The pictures and the sounds stay the same. A 
 	  "-Wno-error=coverage-mismatch", and the functions which changed are compiled as usual.
 	- To count only the game, and not the menus, declare "void __gcov_reset(void); void __gcov_dump(void);": the first one
 	  clears the counters when the game begins, and the second one writes them when it ends.
-	- GCC 12, 13 and 14 are supported. GCC 4.1.2 writes other files, which gcda doesn't read.
+	- GCC 12, 13, 14 and 16 are supported. GCC 4.1.2 writes other files, which gcda doesn't read.
 
 Two other options are worth trying on each emulator, with a measure, since they help some of them and not the others:
 

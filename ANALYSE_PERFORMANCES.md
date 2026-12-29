@@ -7,7 +7,7 @@ Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeu
 - **Avant** désigne le SDK d'origine : branche `master`, commit `74c3184`. Les numéros de ligne s'y rapportent.
 - **Après** désigne toujours le SDK actuel : branche `v2`.
 - Les chemins de fichiers partent de `dingoo_sdk/`.
-- L'analyse s'est faite en neuf passes. Dans les parties propres aux huit dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
+- L'analyse s'est faite en dix passes. Dans les parties propres aux neuf dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
 
 | Passe | Parties | « Avant » y désigne |
 |---|---|---|
@@ -19,6 +19,7 @@ Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeu
 | Septième : vérifier, console par console, que les émulateurs trouvent dans le SDK ce qu'il leur faut | [3.20](#320-employer-toute-la-mémoire) à [3.23](#323-bilan-console-par-console) et [6.8](#68-trouvés-lors-de-la-septième-passe) | branche `v2`, commit `4227dfe` |
 | Huitième : chercher encore de la mémoire et du temps, en comparant ce SDK aux autres | [3.24](#324-trouver-encore-de-la-mémoire) à [3.27](#327-ce-que-font-les-autres-sdk) et [6.9](#69-trouvés-lors-de-la-huitième-passe) | branche `v2`, commit `ceead14` |
 | Neuvième : essayer un émulateur de PlayStation, et reprendre ce qui restait ouvert | [3.28](#328-essayer-la-playstation) et [6.10](#610-trouvés-lors-de-la-neuvième-passe), puis la fin de [3.22](#322-afficher-les-images-de-toutes-les-consoles) et de [3.24](#324-trouver-encore-de-la-mémoire) | branche `v2`, commit `c1cd3f0` |
+| Dixième : essayer le dernier GCC, et reprendre les corrections des dernières versions des bibliothèques | [6.11](#611-trouvés-lors-de-la-dixième-passe) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `062a47d` |
 
 Les parties [3.15](#315-affiner-lhorloge-et-les-attentes) et [3.16](#316-garder-les-sons-compressés) se comparent au SDK d'origine. La première a été reprise lors de la quatrième passe.
 
@@ -90,6 +91,11 @@ La neuvième passe a ajouté une console, la PlayStation, et repris ce qui resta
 - les images de la PlayStation s'affichent dans leur propre format de couleurs et à toutes leurs largeurs, 1,75 à 4,2 fois plus vite (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)) ;
 - cinq autres largeurs, dont celle de la Neo Geo, se lissent en plein écran 3,4 à 4,2 fois plus vite (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)) ;
 - `malloc()` trouve encore 1,14 Mo : le firmware les garde pour ses livres, sa musique et ses vidéos, et ne s'en sert pas pendant un jeu (voir [3.24](#324-trouver-encore-de-la-mémoire)).
+
+La dixième passe a cherché ce qu'apporteraient un compilateur et des bibliothèques plus récents :
+
+- GCC 16.2, le dernier, ne fait pas mieux que GCC 12 pour les cœurs compilés d'après leurs jeux (voir la [partie 5](#5-ce-qui-ne-sert-à-rien)) ;
+- les dernières versions de MikMod, de libpng et de zlib corrigent des défauts que le SDK avait encore. Ils y sont maintenant corrigés aussi, avec quelques autres révélés par les essais. Dans ces essais, un fichier abîmé, une carte pleine ou un manque de mémoire ne fait plus lire ou écrire ces bibliothèques hors de leur mémoire (voir [6.11](#611-trouvés-lors-de-la-dixième-passe)).
 
 **Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse, un contrôle des instructions SIMD et un examen de la mémoire sont prêts pour les vérifier : il suffit de lancer cinq programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
@@ -344,6 +350,17 @@ La sixième passe a comparé chaque boucle nouvelle à la version en C, au bit p
 
 La septième passe a comparé neuf émulateurs entiers à leur version pour PC, image par image et son par son, sur 14 570 images (voir [3.23](#323-bilan-console-par-console)). La huitième les a compilés d'après leurs jeux, puis en a modifié quatre pour qu'ils donnent leurs points de 8 bits au SDK. La neuvième a comparé un émulateur de PlayStation à sa version pour Linux, sur 800 images (voir [3.28](#328-essayer-la-playstation)), et relancé les neuf autres avec le SDK final : leurs 14 870 images et leurs sons sont toujours ceux du PC. Ni ces émulateurs ni leurs jeux ne sont dans `bench/`.
 
+La dixième passe a de nouveau comparé trois bibliothèques à leurs dernières versions officielles. Ces essais se font sur un PC, avec un compilateur qui signale chaque accès hors de la mémoire réservée :
+
+| Bibliothèque | Essais | Avant | Après |
+|---|---|---|---|
+| zlib : compression, décompression et fonctions rares, comparées à zlib 1.4 | 32 800 suites d'appels au hasard | résultats différents | aucune différence |
+| zlib : lecture et écriture de fichiers `.gz`, comparées à zlib 1.4 | 9 600 fichiers | résultats différents | aucune différence |
+| zlib : écriture sur une carte qui se remplit, puis se libère | 6 000 fichiers, 17 255 écritures refusées | arrêt dès la première série : lecture d'une mémoire déjà libérée | tous les fichiers sont justes |
+| libpng : chaque demande de mémoire refusée à son tour, à l'écriture et à la lecture | 504 séries | 192 arrêtées par un accès interdit, mémoire perdue dans 136 autres | aucun défaut |
+| libpng : réduction de palettes, comparée à libpng 1.6.59 | 12 000 palettes au hasard | écriture hors de la mémoire après quelques dizaines | mêmes palettes et mêmes images |
+| MikMod : fichiers abîmés au hasard | 200 séries de 500 fichiers | 67 séries arrêtées par un accès interdit ou une boucle sans fin | aucune, ni sur 480 000 autres fichiers |
+
 ### 2.2 Niveaux de preuve
 
 | Mention | Signification |
@@ -584,9 +601,9 @@ La cinquième passe en a ajouté autant, surtout pour `malloc()` et les fichiers
 | `sml_audio_demo` | 192 020 | 113 472 | −41 % |
 | `smlgui_keyboard` | 133 004 | 114 744 | −14 % |
 | `sdl_hello_world` | 401 692 | 184 520 | −54 % |
-| `SDLPong` | 1 210 088 | 790 264 | −35 % |
+| `SDLPong` | 1 210 088 | 791 128 | −35 % |
 | `fgl_cube_demo` | 276 404 | 146 028 | −47 % |
-| Ensemble des 20 exemples | 4 667 784 | 3 248 088 | −30 % |
+| Ensemble des 20 exemples | 4 667 784 | 3 248 952 | −30 % |
 
 Les 150 Ko du lancement s'ajoutaient à ces chiffres. Neuf exemples sur vingt les économisent : ceux qui utilisent `fgl` ou SDL, ceux qui n'affichent rien, et `zaxxon_hello_world`, qui écrit directement dans la mémoire de l'écran. Les autres en ont besoin pour dessiner, sauf avec `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)).
 
@@ -676,12 +693,12 @@ Chaque application prend aussi 161 Ko de moins. Un modèle animé en prend enco
 
 | Travail | Cycles, avant | Après | Part du processeur, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|
-| Morceau de 4 voies | 88 065 980 | 7 639 251 | 26,2 % | 2,3 % | ×11,5 |
-| Morceau de 8 voies | 165 891 270 | 10 833 164 | 49,4 % | 3,2 % | ×15,3 |
-| Morceau de 16 voies | 321 378 029 | 19 081 249 | 95,6 % | 5,7 % | ×16,8 |
-| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 446 847 | 12,1 % | 1,6 % | ×7,5 |
+| Morceau de 4 voies | 88 065 980 | 7 629 206 | 26,2 % | 2,3 % | ×11,5 |
+| Morceau de 8 voies | 165 891 270 | 10 818 533 | 49,4 % | 3,2 % | ×15,3 |
+| Morceau de 16 voies | 321 378 029 | 19 050 957 | 95,6 % | 5,7 % | ×16,9 |
+| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 449 519 | 12,1 % | 1,6 % | ×7,5 |
 
-Le mélange de 4 voies avec panoramique est onze fois plus rapide : 130 669 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 755 686 cycles au lieu de 6 526 854.
+Le mélange de 4 voies avec panoramique est onze fois plus rapide : 131 318 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 755 686 cycles au lieu de 6 526 854.
 
 **Exactitude.** Le son des musiques change un peu : l'écart reste sous 1 dB jusqu'à 7 kHz, et sous 4 dB au-delà. Celui du panoramique diffère d'une unité au plus sur 65 536.
 
@@ -752,7 +769,7 @@ La décompression de zlib seule prend 38 à 51 % de temps en moins, selon la ta
 | Son | MP3 à 128 kbit/s, par trame | 791 208 | 471 410 | −40 % |
 | Son | OGG, par échantillon stéréo | 958 | 477 | −50 % |
 | Son | `modplay`, 4 voies, une seconde à 44,1 kHz | 4 170 471 | 2 660 853 | −36 % |
-| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 19 081 249 | −38 % |
+| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 19 050 957 | −38 % |
 | Son | Mixeur de SML, 8 sons de 8 bits à 22 050 Hz | 1 132 918 | 470 494 | −58 % |
 | Bibliothèque C | `sprintf()` avec `"%d"` | 908 | 332 | −63 % |
 | Bibliothèque C | `fgets()`, 4 000 octets | 158 772 | 43 119 | −73 % |
@@ -1052,10 +1069,10 @@ Vers le haut ou vers la gauche, rien ne change : 347 304 et 350 430 cycles.
 
 | Son dans le fichier | Avant | Après | Gain | Mémoire gardée, avant | Après |
 |---|---:|---:|---:|---:|---:|
-| 22 kHz, stéréo, 16 bits | 179 308 | 95 202 | −47 % | 32 Ko | 32 Ko |
-| 44 kHz, stéréo, 16 bits | 314 413 | 215 718 | −31 % | 32 Ko | 16 Ko |
-| 44 kHz, mono, 16 bits | 712 582 | 259 925 | −64 % | 64 Ko | 32 Ko |
-| 11 kHz, mono, 8 bits | 2 307 674 | 1 882 626 | −18 % | 256 Ko | 256 Ko |
+| 22 kHz, stéréo, 16 bits | 179 308 | 96 079 | −46 % | 32 Ko | 32 Ko |
+| 44 kHz, stéréo, 16 bits | 314 413 | 216 460 | −31 % | 32 Ko | 16 Ko |
+| 44 kHz, mono, 16 bits | 712 582 | 260 551 | −63 % | 64 Ko | 32 Ko |
+| 11 kHz, mono, 8 bits | 2 307 674 | 1 883 898 | −18 % | 256 Ko | 256 Ko |
 
 Une fréquence trop haute est maintenant réduite d'abord : les filtres suivants ont moins de travail. Le son est converti là où il a été chargé, et la place en trop est rendue.
 
@@ -1063,14 +1080,14 @@ Une fréquence trop haute est maintenant réduite d'abord : les filtres suivant
 |---|---:|---:|---:|
 | 16 bits, mono, 22 kHz | 16 393 | 5 436 | −67 % |
 | 16 bits, stéréo, 44 kHz | 28 761 | 7 929 | −72 % |
-| IMA ADPCM, mono | 40 340 | 28 135 | −30 % |
-| IMA ADPCM, stéréo | 76 527 | 55 680 | −27 % |
+| IMA ADPCM, mono | 40 340 | 28 141 | −30 % |
+| IMA ADPCM, stéréo | 76 527 | 55 687 | −27 % |
 
 | Chargement ou retour en arrière | Avant | Après | Gain |
 |---|---:|---:|---:|
-| IT de 20 motifs, avec MikMod | 4 630 229 | 2 670 734 | −42 % |
-| XM de 60 instruments, avec MikMod | 3 284 372 | 1 713 663 | −48 % |
-| `test.mod`, avec MikMod | 7 833 913 | 7 561 626 | −3 % |
+| IT de 20 motifs, avec MikMod | 4 630 229 | 2 665 212 | −42 % |
+| XM de 60 instruments, avec MikMod | 3 284 372 | 1 711 177 | −48 % |
+| `test.mod`, avec MikMod | 7 833 913 | 7 439 298 | −5 % |
 | `test.mod`, avec modplay | 2 878 776 | 2 755 686 | −4 % |
 | OGG, ouverture | 1 738 641 | 1 582 074 | −9 % |
 | OGG, retour au début | 272 564 | 104 355 | −62 % |
@@ -1084,9 +1101,9 @@ Une fréquence trop haute est maintenant réduite d'abord : les filtres suivant
 
 | Opération | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `gzgetc()`, 100 000 octets | 5 778 425 | 3 599 454 | −38 % |
-| Icône de Windows de 32×32 en 256 couleurs, chargement | 221 959 | 78 639 | −65 % |
-| Icône de Windows de 32×32 en 32 bits, chargement | 80 729 | 41 383 | −49 % |
+| `gzgetc()`, 100 000 octets | 5 778 425 | 3 601 493 | −38 % |
+| Icône de Windows de 32×32 en 256 couleurs, chargement | 221 959 | 78 615 | −65 % |
+| Icône de Windows de 32×32 en 32 bits, chargement | 80 729 | 41 842 | −48 % |
 | `SDL_PollEvent()`, sans événement | 8 398 | 6 668 | −21 % |
 | `control_poll()` | 2 862 | 2 398 | −16 % |
 | `uint32_log2()`, 1 024 appels | 37 510 | 12 388 | −67 % |
@@ -1147,9 +1164,9 @@ Une image RGB565 sans filtre ne demande aucun calcul, et garde à peu près sa d
 | SML, 8 voies mono à 22 050 Hz, en ADPCM | 554 813 | 490 261 | ×1,13 |
 | `SDL_MixAudio()`, 500 valeurs, volume maximal | 3 915 | 3 066 | ×1,28 |
 | `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 5 943 | 3 385 | ×1,76 |
-| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 279 | ×1,45 |
-| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 19 081 249 | ×1,11 |
-| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 639 251 | ×1,06 |
+| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 745 | ×1,44 |
+| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 19 050 957 | ×1,11 |
+| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 629 206 | ×1,07 |
 
 Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
@@ -1550,7 +1567,7 @@ MAME 2000 grossit tant avec ses compteurs qu'il ne tient plus dans 6 Mo. Il fau
 
 **Contrôles.**
 
-- Les fichiers que donne `gcda` sont identiques, octet pour octet, à ceux que GCC écrit lui-même sous Linux, après un puis deux lancements, avec GCC 12, 13 et 14 (test `profil`).
+- Les fichiers que donne `gcda` sont identiques, octet pour octet, à ceux que GCC écrit lui-même sous Linux, après un puis deux lancements, avec GCC 12, 13 et 14 (test `profil`). GCC 16.2 les accepte aussi : cinq cœurs ont été compilés ainsi lors de la dixième passe.
 - Avec le profil et le chargement en avance, 30 scènes des neuf cœurs, soit 15 170 images et leurs sons, sont identiques à celles du PC. Avec le profil seul, 21 scènes ont été contrôlées, soit 9 770 images : elles le sont aussi. Celles du 32X ont été comparées au même cœur sous Linux pour MIPS.
 
 **Ce qui limite ensuite ces cœurs.** Le simulateur a été relancé avec des caches qui ne coûtent rien, pour voir ce que chacun perd à attendre la mémoire :
@@ -1796,6 +1813,29 @@ La neuvième passe a mesuré ou étudié, puis rejeté celles-ci :
 | Instructions SIMD pour réduire une image de 16 bits | Elles ne savent pas lire un point seul (lu). Les boucles en C traitent donc deux points à la fois. |
 | Ne charger les boucles d'affichage que si l'application s'en sert | 57 Ko au plus, 0,2 % de la mémoire d'un émulateur. En échange, une application qui change les réglages d'une image après l'avoir créée ne l'afficherait plus, sans aucun message. |
 | Emprunter au firmware d'autres zones que celles de la [3.24](#324-trouver-encore-de-la-mémoire) | Trop risqué. Une interruption peut appeler l'enregistreur (80 Ko), et le joueur peut passer sur le téléviseur pendant le jeu (384 Ko). Les autres servent au son ou aux menus (lu). |
+
+La dixième passe a mesuré ou étudié, puis rejeté celles-ci :
+
+| Piste | Résultat |
+|---|---|
+| GCC 16.2 au lieu de GCC 12, pour les cœurs d'émulateurs | 2,3 % de temps en moins sans profil, mais 0,9 % de plus avec le profil conseillé en [3.25](#325-laisser-le-compilateur-apprendre-des-jeux) (détail ci-dessous) |
+| Remplacer les bibliothèques du SDK par leurs dernières versions | Elles perdraient ce que ces dix passes leur ont fait gagner en vitesse et en mémoire. Seules leurs corrections ont été reprises (voir [6.11](#611-trouvés-lors-de-la-dixième-passe)). |
+
+Voici le détail pour GCC 16.2. C'est l'écart avec GCC 12.2, en cycles par image du cœur, avec le même SDK et les mêmes jeux :
+
+| Cœur | Sans profil | Avec le profil conseillé |
+|---|---:|---:|
+| gnuboy : Game Boy et Game Boy Color | −8,2 % | −2,0 % |
+| RACE : Neo Geo Pocket | −4,1 % | +1,1 % |
+| MAME 2000 : carte de Pac-Man | −2,6 % | – |
+| PicoDrive : Mega Drive | −2,3 % | −1,2 % |
+| QuickNES : NES | −0,6 % | – |
+| SMS Plus GX : Master System et Game Gear | −0,4 % | +9,5 % |
+| Snes9x 2002 : SNES | −0,1 % | −3,0 % |
+| gpSP : GBA | +0,2 % | – |
+| Moyenne | −2,3 % | +0,9 % |
+
+Les images et les sons restent ceux du PC, sur 14 scènes. Pour les cinq cœurs essayés des deux façons, passer à GCC 16.2 fait gagner 3,0 %, et garder GCC 12 avec un profil 6,8 %. De plus, il faut compiler soi-même GCC 16.2 pour ce processeur : Ubuntu ne fournit que GCC 11 à 14, et plus rien depuis sa version 25.10. `doc/gcc12.txt` donne les options à changer.
 
 **Changer de compilateur pour le SDK** ne rapporte plus rien. GCC 12 est 2 % plus lent sur l'image type, et donne les mêmes durées, à 1 % près, pour le décodage OGG et MP3 : les boucles qui comptent sont en assembleur. Les bibliothèques C du SDK se compilent désormais avec lui sans erreur (vérifié avec `bench/run.sh gcc12`). Il faut garder `-fno-builtin`, déjà présente dans les Makefiles : sans elle, GCC 12 remplace la boucle de `memset` par un appel à `memset`, qui s'appelle alors elle-même sans fin.
 
@@ -2140,7 +2180,7 @@ Cette passe cherchait de la vitesse. Réécrire une fonction oblige à la compar
 - **`new` sans `<new>`.** Un fichier qui n'inclut pas cet en-tête lance encore le constructeur quand la mémoire manque. L'option `-fcheck-new` de GCC l'évite.
 - **pthread.** Les conditions, les clés, les attributs et `pthread_once()` n'existent pas. L'en-tête le précise.
 - **Deux tâches dans un même fichier.** Aucune ligne n'est perdue, mais l'ordre de deux lignes peut très rarement changer.
-- **zlib.** Après une erreur de données, `inflateMark()` peut donner une position différente de celle de la version d'origine. Après `inflateSync()`, la somme de contrôle de la fin est refusée. Rien dans le SDK n'utilise ces fonctions.
+- **zlib.** Après une erreur de données, `inflateMark()` peut donner une position différente de celle de la version d'origine. Rien dans le SDK n'utilise cette fonction. Celles que zlib a reçues depuis la version 1.2.5, comme `gzfread()` ou `uncompress2()`, n'existent pas.
 
 **Outils et code inachevé**
 
@@ -2360,6 +2400,58 @@ Le petit firmware du banc place maintenant l'image de l'écran au même endroit 
 | Images de 256 couleurs de 160 points de large, lissées, `src/sml/scale_mxu.S` | Le dernier point de chaque ligne se mélangeait au premier de la ligne suivante, quand rien ne sépare les lignes en mémoire. Ce défaut datait de la huitième passe et ne touchait que les instructions SIMD. |
 | `elf2app` | Quand une fonction `static` de l'application portait le nom d'une fonction du firmware, il prenait la première pour la seconde. Le firmware écrivait alors l'adresse de sa fonction au mauvais endroit, et l'appel ne menait nulle part (déduit). C'est l'émulateur PlayStation qui l'a révélé. |
 | `dup()` | Elle échouait toujours. Des programmes s'en servent pourtant, par exemple pour confier un fichier ouvert à zlib. |
+
+### 6.11 Trouvés lors de la dixième passe
+
+La cinquième passe avait comparé les bibliothèques aux versions d'Ubuntu. Celle-ci a repris l'examen avec les dernières versions officielles : MikMod 3.3.17, libpng 1.6.59, zlib 1.4, FreeType 2.15.0, libmad 0.16.5, Tremor et la SDL 1.2. Les trois premières corrigent des défauts que le SDK avait encore. Les essais écrits pour reprendre ces corrections en ont révélé d'autres. L'un d'eux, marqué d'une étoile, est encore dans MikMod 3.3.17.
+
+Ces corrections ne coûtent pas de temps : dans le banc, les durées de ces trois bibliothèques baissent de 0,1 à 0,2 % en moyenne.
+
+**Musiques avec MikMod** (`src/libmikmod/`)
+
+| Sujet | Problème |
+|---|---|
+| IMF « à périodes linéaires », `loaders/load_imf.c:421` * | Toutes les notes étaient jouées à 46 545 ou à 2 065 012 Hz, bien au-dessus de leur vraie hauteur. |
+| Instruments de ces mêmes fichiers, `load_imf.c:705` | La hauteur n'était corrigée que pour une seule note de chaque instrument. |
+| Trop de motifs : DSM, OKT, S3M, IT, IMF, XM et MED | Le nombre de pistes débordait au-delà de 65 535 : MikMod réservait trop peu de mémoire, puis lisait à côté. Ces fichiers sont maintenant refusés. |
+| UNI, `loaders/load_uni.c:319` | Une enveloppe de plus de 32 points écrivait hors de sa place. |
+| WAV, `playercode/mwav.c:109` | Un fichier qui annonce zéro canal arrêtait le programme par une division par zéro. |
+| Fréquence impossible, `playercode/mlutil.c:99` | Le chargement ne finissait jamais. |
+| Son de moins de 16 échantillons joué en aller-retour, `playercode/virtch_common.c:403` | MikMod lisait avant son début. |
+| UNI abîmés, `playercode/mplayer.c:303` et `2596` | Un accord ou un numéro de son impossible faisait lire hors des tables. |
+
+**Images PNG** (`src/libpng/`)
+
+| Fonction | Problème |
+|---|---|
+| `png_set_quantize()`, `pngrtran.c:178` et `373` | Elle écrivait hors de sa mémoire avec certaines palettes (CVE-2026-25646), et un point hors de la palette faisait lire après la table (CVE-2025-64505). Sa mémoire n'était jamais rendue. |
+| `png_set_PLTE()`, `png_set_tRNS()`, `png_set_hIST()`, `png_set_text()`, `png_set_sPLT()` et `png_set_unknown_chunks()`, `pngset.c` | Rendre à libpng un tableau qu'elle avait elle-même donné lui faisait lire une mémoire déjà libérée (CVE-2026-33416 et CVE-2026-34757). |
+| `png_set_sPLT()` et `png_set_pCAL()`, sans assez de mémoire | La première libérait ensuite une adresse quelconque, la seconde perdait de la mémoire. |
+| `png_set_shift()`, `pngwtran.c:273` | Avec une profondeur de 0 bit, l'écriture ne finissait jamais. |
+| Textes, profils de couleurs et palettes proposées, `pngrutil.c` | Si la mémoire manquait pour l'un d'eux, l'image entière était refusée. Ces données facultatives sont maintenant sautées. |
+| Lecture au fil de l'arrivée des données, `pngpread.c:1610` | La mémoire de chaque texte iTXt était perdue. |
+| `png_write_zTXt()` et `png_write_pCAL()`, `pngwutil.c:1330` | Avec un nom fait seulement d'espaces, elles libéraient deux fois le même bloc, et la seconde écrivait un fichier abîmé. |
+
+**Compression** (`src/zlib/`)
+
+| Fonction | Problème |
+|---|---|
+| Écriture d'un `.gz` sur une carte pleine, `gzwrite.c:224` | zlib gardait l'adresse des données de l'application, et pouvait les relire, ou écrire à leur suite, une fois leur mémoire rendue. Après `gzclearerr()`, le fichier était faux. |
+| `gzread()`, `gzgetc()` et `gzgets()` sur un `.gz` abîmé, `gzread.c` et `gzlib.c:511` | Ce qui avait été décompressé avant l'erreur était perdu : 1 525 octets rendus au lieu de 57 815, pour 60 fichiers d'essai. |
+| `.gz` coupé juste à la fin d'une lecture, `gzread.c` | Aucune erreur ne le signalait : 24 coupures sur 193 passaient inaperçues avec un buffer de 16 octets, contre 4 avec zlib 1.4. |
+| `gzseek()`, `gzlib.c:314` | Refusé, il changeait quand même la position. |
+| `inflateReset()` après `inflateInit2()` avec une taille de fenêtre de 0, `inflate.c:103` | Un second fichier à plus grande fenêtre était refusé. Après `inflateSync()`, la décompression écrivait hors de sa mémoire. |
+| `inflateSync()`, `inflate.c:1403` | La somme de contrôle de la fin était ensuite refusée. |
+| `inflatePrime()`, `inflate.c:1020` | Après 32 bits donnés d'avance, `inflate()` pouvait rendre une adresse placée avant le début des données. |
+| `inflateCopy()` et `deflateCopy()`, sans assez de mémoire | La copie ratée partageait la mémoire de l'original : la refermer la libérait deux fois. |
+| `deflateSetDictionary()` après des données, `deflate.c:333` | Elle lisait hors de ses tables, et le résultat était faux. Elle est maintenant refusée, comme le dit `zlib.h`. |
+| `deflatePrime()` appelée deux fois, `deflate.c:416` | Les premiers bits étaient perdus. |
+| `deflateReset()` après `deflateSetHeader()`, `deflate.c:391` | L'en-tête d'un `.gz` (nom, commentaire) servait encore au fichier suivant. |
+| `inflate()` qui demande un dictionnaire, `inflate.c:818` | `total_in` ne comptait pas les octets de l'en-tête. |
+
+Quatre cas plus rares sont aussi corrigés dans zlib : `deflateBound()` appelée après la fin d'un `.gz`, `deflate()` sans en-tête quand la sortie est juste assez grande, `inflateSetDictionary()` appelée deux fois, et `gzopen()` avec un nom nul.
+
+Trois nouvelles applications du banc, `mod_limites`, `png_limites` et `zlib_limites`, vérifient ces corrections (voir l'[annexe B](#annexe-b-refaire-les-mesures)).
 
 ## 7. Pourquoi `memcpy` est resté lent
 
@@ -2606,8 +2698,8 @@ Les sons de 16 bits à 48 000 Hz restent donc les moins coûteux. Tous les au
 
 | Musique WAV avec SDL_mixer, pour 1 000 échantillons | En 16 bits | En ADPCM |
 |---|---:|---:|
-| Mono, à 22 050 Hz | 5 436 | 28 135 |
-| Stéréo, à 44 100 Hz | 7 929 | 55 680 |
+| Mono, à 22 050 Hz | 5 436 | 28 141 |
+| Stéréo, à 44 100 Hz | 7 929 | 55 687 |
 
 Les fonctions qui pèsent le plus dans chaque décodeur :
 
@@ -2729,7 +2821,7 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `AstroLander` | 244 292 | 178 196 | −27 % | 121 552 | 156 688 | +29 % |
 | `ListDirectory` | 82 556 | 107 068 | +30 % | 83 056 | 110 672 | +33 % |
 | `MineSweeper` | 88 796 | 116 384 | +31 % | 89 520 | 120 208 | +34 % |
-| `SDLPong` | 1 210 088 | 790 264 | −35 % | 1 063 952 | 783 920 | −26 % |
+| `SDLPong` | 1 210 088 | 791 128 | −35 % | 1 063 952 | 784 784 | −26 % |
 | `fgl_cube_demo` | 276 404 | 146 028 | −47 % | 178 752 | 149 872 | −16 % |
 | `fgl_model_demo` | 277 236 | 150 476 | −46 % | 179 584 | 154 320 | −14 % |
 | `fgl_sphere_demo` | 276 148 | 147 668 | −47 % | 178 496 | 151 440 | −15 % |
@@ -2746,7 +2838,7 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `testthread` | 161 020 | 183 216 | +14 % | 128 992 | 154 288 | +20 % |
 | `tga_viewer_sim` | 130 876 | 157 644 | +20 % | 131 200 | 161 072 | +23 % |
 | `zaxxon_hello_world` | 129 636 | 99 976 | −23 % | 130 768 | 104 400 | −20 % |
-| Ensemble | 4 667 784 | 3 248 088 | −30 % | 3 511 824 | 3 214 016 | −8 % |
+| Ensemble | 4 667 784 | 3 248 952 | −30 % | 3 511 824 | 3 214 880 | −8 % |
 
 Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`. `sml_resource_demo` est un nouvel exemple : il n'a pas d'équivalent dans le SDK d'origine.
 
@@ -2761,6 +2853,8 @@ La septième passe a ajouté 10,0 à 10,6 Ko aux quinze exemples qui affichent 
 La huitième passe a ajouté 17,8 Ko aux quinze exemples qui affichent avec SML, presque tout pour les boucles qui lissent les images de 8 bits et les écrans verticaux (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)), et 0,3 Ko aux cinq autres.
 
 La neuvième passe a ajouté 17 Ko aux quinze exemples qui affichent avec SML, presque tout pour les largeurs de la PlayStation et de l'arcade (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)), et 1,0 à 1,4 Ko aux cinq autres, pour `malloc()` et les fonctions de fichiers.
+
+La dixième passe n'a changé que `SDLPong`, le seul qui lise une image PNG : 0,8 Ko de plus. Une application qui joue des modules avec MikMod prend 0,4 Ko de plus, et une qui lit ou écrit des fichiers `.gz` 0,9 Ko.
 
 Au total, les boucles d'affichage écrites depuis la quatrième passe pèsent environ 57 Ko dans chacun de ces quinze exemples, dont 12 Ko qui ne servent que si le firmware ne permet pas les instructions SIMD. Les six plus petits, qui n'avaient presque rien à perdre, prennent donc 22 à 27 Ko de plus qu'avec le SDK d'origine : `ListDirectory`, `MineSweeper`, `sml_overclock`, `sml_sprite_demo`, `testthread` et `tga_viewer_sim`. Dix fichiers `.app` grossissent aussi, de 13 à 34 Ko. En échange, `malloc()` trouve à ces exemples environ 10 Mo de plus (voir [3.20](#320-employer-toute-la-mémoire) et [3.24](#324-trouver-encore-de-la-mémoire)).
 
@@ -2777,7 +2871,7 @@ Ils gardent leurs propres Makefiles. `bench/run.sh origine` refait ces mesures. 
 | `AstroLander` | 1 762 749 | 720 054 | ×2,4 | 1 679 184 | 812 800 | ×2,1 |
 | `ListDirectory` | 4 942 690 | 696 150 | ×7,1 | 1 379 586 | 736 392 | ×1,87 |
 | `MineSweeper` | 1 180 773 | 624 583 | ×1,89 | 1 378 856 | 735 765 | ×1,87 |
-| `SDLPong` | 2 598 102 | 831 409 | ×3,1 | 25 188 291 | 9 723 059 | ×2,6 |
+| `SDLPong` | 2 598 102 | 831 854 | ×3,1 | 25 188 291 | 9 879 452 | ×2,5 |
 | `fgl_cube_demo` | 3 641 457 | 1 479 564 | ×2,5 | 5 767 189 | 1 690 645 | ×3,4 |
 | `fgl_model_demo` | 7 974 825 | 3 252 274 | ×2,5 | 93 211 327 | 5 277 945 | ×17,7 |
 | `fgl_sphere_demo` | 5 180 909 | 2 478 720 | ×2,1 | 35 794 972 | 8 204 047 | ×4,4 |
@@ -2800,8 +2894,8 @@ Un tiret désigne un exemple qui n'affiche qu'une image. `ListDirectory` n'en af
 | Compilation | Mémoire vive | Fichiers `.app` |
 |---|---:|---:|
 | SDK d'origine | 4 667 784 | 3 511 824 |
-| SDK corrigé, sans rien changer | 4 099 172 | 4 059 936 |
-| SDK corrigé, avec `--gc-sections` ajouté à `LD_OPTS` | 3 255 364 | 3 221 056 |
+| SDK corrigé, sans rien changer | 4 100 100 | 4 060 864 |
+| SDK corrigé, avec `--gc-sections` ajouté à `LD_OPTS` | 3 256 228 | 3 221 920 |
 
 Sans cette option, l'éditeur de liens garde des fonctions que l'exemple n'appelle pas. Six exemples prennent alors 65 à 71 Ko de mémoire de plus qu'avec le SDK d'origine (`ListDirectory`, `MineSweeper`, `sml_overclock`, `sml_sprite_demo`, `testthread` et `tga_viewer_sim`), et `smlgui_keyboard` 22 Ko. Dix fichiers grossissent de 62 à 74 Ko, celui de `smlgui_keyboard` de 24 Ko, et ceux des quatre exemples 3D de 7 à 8 Ko.
 
@@ -2834,30 +2928,30 @@ C'est celui à lancer sur la console (voir la [partie 10](#10-ce-qui-reste-à-va
 | Écran d'une seule couleur | 1 082 | 512,0 | ×2,1 |
 | Décor de 320×240 | 9 581 | 1 088 | ×8,8 |
 | 100 sprites de 32×32 | 11 456 | 1 655 | ×6,9 |
-| 10 textes | 1 400 | 348,2 | ×4,0 |
+| 10 textes | 1 400 | 348,8 | ×4,0 |
 | 100 rectangles | 7 452 | 1 953 | ×3,8 |
 | 100 lignes | 1 854 | 1 641 | ×1,13 |
-| 50 triangles | 3 095 | 2 247 | ×1,38 |
+| 50 triangles | 3 095 | 2 249 | ×1,38 |
 | Une image de jeu en 2D | 17 017 | 3 003 | ×5,7 |
-| Une image d'une sphère en 3D | 15 015 | 6 807 | ×2,2 |
+| Une image d'une sphère en 3D | 15 015 | 6 874 | ×2,2 |
 | 1 000 `malloc()` et `free()` | 42 242 | 13 814 | ×3,1 |
-| `memcpy()` de 64 Ko | 1 663 | 465,6 | ×3,6 |
+| `memcpy()` de 64 Ko | 1 663 | 464,5 | ×3,6 |
 | `memset()` de 64 Ko | 1 021 | 217,4 | ×4,7 |
-| 100 petits `memcpy()` | 50,3 | 25,8 | ×1,95 |
-| 20 `sprintf()` | 4 550 | 76,5 | ×59 |
-| 768 calculs en `float` | 531,0 | 91,9 | ×5,8 |
+| 100 petits `memcpy()` | 50,3 | 24,9 | ×2,0 |
+| 20 `sprintf()` | 4 550 | 76,3 | ×60 |
+| 768 calculs en `float` | 531,0 | 89,6 | ×5,9 |
 | 256 divisions en `float` | 370,1 | 49,6 | ×7,5 |
-| 16 `sin()` et `sqrt()` | 643,7 | 26,5 | ×24 |
+| 16 `sin()` et `sqrt()` | 643,7 | 26,6 | ×24 |
 | 2 s de MP3 | 280 280 | 108 609 | ×2,6 |
 | 2 s d'OGG | 340 340 | 129 129 | ×2,6 |
-| Image PNG de 320×240 | 18 101 | 5 977 | ×3,0 |
+| Image PNG de 320×240 | 18 101 | 5 947 | ×3,0 |
 | Image TGA de 320×240 | 94 094 | 4 838 | ×19,4 |
 | SDL : voile transparent de 128×128 | 1 378 | 526,8 | ×2,6 |
 | SDL : halo de 128×128, transparence par point | 2 022 | 1 610 | ×1,26 |
-| SDL : un texte | 455,0 | 113,0 | ×4,0 |
+| SDL : un texte | 455,0 | 117,5 | ×3,9 |
 | SDL : 4 sons mélangés | 889,8 | 157,4 | ×5,7 |
 | Lire un fichier de 256 Ko | 6 807 | 6 652 | ×1,02 |
-| Lire 1 000 fois 16 octets | 981,4 | 635,5 | ×1,54 |
+| Lire 1 000 fois 16 octets | 981,4 | 639,6 | ×1,53 |
 
 Le simulateur ne compte pas le temps que mettent la carte et le vrai firmware : les deux dernières lignes seront plus longues sur la console. La ligne des 100 petits `memcpy()` va de 23 à 27 µs selon la seule place du code en mémoire (mesuré).
 
@@ -2936,6 +3030,8 @@ Celles de la partie [3.24](#324-trouver-encore-de-la-mémoire) viennent de l'app
 
 Pour la neuvième passe, les nouvelles largeurs et les images PlayStation de la [3.22](#322-afficher-les-images-de-toutes-les-consoles) viennent des tests `scale` et `playstation`. Leurs valeurs d'avant ont été mesurées avec les mêmes images et le SDK du commit `c1cd3f0`. Les applications `libc_manques` et `zlib_gz` essaient `dup()`, et le test `outils` la correction d'`elf2app`. L'essai de la [3.28](#328-essayer-la-playstation) demande l'émulateur cité dans l'[annexe D](#annexe-d-sources) et deux programmes écrits pour l'occasion : il n'est pas dans `bench/`.
 
+Pour la dixième passe, `mod_limites`, `png_limites` et `zlib_limites` vérifient les corrections de la [6.11](#611-trouvés-lors-de-la-dixième-passe). Avec le SDK du commit `062a47d`, la première s'arrête sur une adresse invalide pendant les essais de morceaux qui ont trop de motifs. La deuxième trouve trois valeurs fausses, puis s'arrête de même. La troisième en trouve 44 sur 111. Leurs valeurs attendues viennent de libpng 1.6.59 et de zlib 1.4. Les comparaisons sur PC et les mesures de GCC 16.2 ne sont pas dans `bench/`.
+
 Depuis la quatrième passe, le petit firmware qui lance les applications (`bench/src/firmware.c`) suit le firmware officiel, lu dans ses versions 1.20 et 1.22 : pas du système de 10,01 ms, tâches lancées avec la pile et le registre `gp` que le vrai leur donne, touches relues toutes les 20 ms, neuf fréquences de son et deux buffers, modes d'ouverture des fichiers, mémoire de 15 Mo où `malloc()` parcourt la liste des blocs, image de l'écran juste avant elle depuis la septième passe, mémoire libre avant l'application depuis la huitième, trois zones de ses variables à zéro depuis la neuvième, cache de données vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu, et traduit les adresses inférieures à 0x80000000 comme le processeur. Les mesures de [3.15](#315-affiner-lhorloge-et-les-attentes) et de [3.17](#317-servir-les-émulateurs) viennent des tests `clock`, `string` et `hw`, et des applications `sdl_attente`, `libc_code`, `sml_256`, `sml_touches`, `sml_tlb`, `libc_pile`, `libc_gp` et `libc_gp_256`.
 
 Le simulateur utilise les paramètres suivants :
@@ -2964,7 +3060,7 @@ Tout le SDK a été relu, sauf :
 
 D'autres parties ont été relues, mais peu essayées :
 
-- **PNG :** l'écriture des images et la lecture au fil de l'arrivée des données (`pngpread.c`) ;
+- **PNG :** l'écriture des images et la lecture au fil de l'arrivée des données (`pngpread.c`), essayées avec de petites images seulement ;
 - **musiques :** les formats rares de MikMod, faute de vrais morceaux. Ils ont été essayés avec des fichiers fabriqués, puis abîmés au hasard.
 
 Hors du SDK :
@@ -3006,10 +3102,12 @@ Hors du SDK :
 - Format IMA ADPCM : recommandation de l'Interactive Multimedia Association (1992). Le décodeur a été contrôlé avec celui de SoX 14.4.2.
 - [Code source de la bibliothèque 3D `fgl`](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/fgl/source-archive.zip), révision 17, dans l'archive de Google Code (projet `code.google.com/p/fgl`).
 - Versions officielles comparées lors de la cinquième passe, prises dans les archives d'Ubuntu avec les correctifs de Debian et d'Ubuntu : SDL 1.2.15, SDL_image 1.2.12, SDL_mixer 1.2.12, SDL_ttf 2.0.11, zlib 1.3.1, libpng 1.2.44 à 1.2.54, FreeType 2.4.12, libmikmod 3.3.11.1, Tremor (libvorbisidec 1.2.1) et libopenmpt 0.8.10.
+- Versions officielles comparées lors de la dixième passe : libmikmod 3.3.17, libpng 1.6.59, [zlib 1.4](https://github.com/madler/zlib), FreeType 2.15.0, libmad 0.16.5, Tremor (2018), SDL 1.2.15, SDL_image 1.2.12, SDL_mixer 1.2.12 et SDL_ttf 2.0.11.
+- GCC 16.2, compilé depuis ses sources officielles pour la mesure de la [partie 5](#5-ce-qui-ne-sert-à-rien).
 
 **Émulateurs essayés**
 
-Ces cœurs et ces jeux ont servi aux mesures des septième, huitième et neuvième passes. Aucun n'a été repris dans le SDK.
+Ces cœurs et ces jeux ont servi aux mesures des quatre dernières passes. Aucun n'a été repris dans le SDK.
 
 - [QuickNES](https://github.com/libretro/quicknes_core), [gnuboy](https://github.com/rofl0r/gnuboy), [SMS Plus GX](https://github.com/libretro/smsplus-gx), [RACE](https://github.com/libretro/race), [gpSP](https://github.com/libretro/gpsp), [PicoDrive](https://github.com/notaz/picodrive), [Snes9x 2002](https://github.com/libretro/snes9x2002), [FB Alpha 2012, partie Neo Geo](https://github.com/libretro/fbalpha2012_neogeo) et [MAME 2000](https://github.com/libretro/mame2000-libretro), dans leur dernière version au 28 décembre 2026.
 - [PCSX4ALL](https://github.com/jbd1986/pcsx4all), commit `41fd9b9`, pour la PlayStation. Les deux programmes lancés avec lui ont été écrits pour l'occasion.
