@@ -1244,7 +1244,8 @@ png_push_read_tEXt(png_structp png_ptr, png_infop info_ptr)
    }
    if (!(png_ptr->current_text_left))
    {
-      png_textp text_ptr;
+      png_text text_info;
+      png_textp text_ptr = &text_info;
       png_charp text;
       png_charp key;
       int ret;
@@ -1270,8 +1271,6 @@ png_push_read_tEXt(png_structp png_ptr, png_infop info_ptr)
       if (text < key + png_ptr->current_text_size)
          text++;
 
-      text_ptr = (png_textp)png_malloc(png_ptr,
-         png_sizeof(png_text));
       text_ptr->compression = PNG_TEXT_COMPRESSION_NONE;
       text_ptr->key = key;
 #ifdef PNG_iTXt_SUPPORTED
@@ -1283,7 +1282,6 @@ png_push_read_tEXt(png_structp png_ptr, png_infop info_ptr)
       ret = png_set_text_2(png_ptr, info_ptr, text_ptr, 1);
 
       png_free(png_ptr, key);
-      png_free(png_ptr, text_ptr);
       png_ptr->current_text = NULL;
 
       if (ret)
@@ -1344,7 +1342,8 @@ png_push_read_zTXt(png_structp png_ptr, png_infop info_ptr)
    }
    if (!(png_ptr->current_text_left))
    {
-      png_textp text_ptr;
+      png_text text_info;
+      png_textp text_ptr = &text_info;
       png_charp text;
       png_charp key;
       int ret;
@@ -1428,9 +1427,20 @@ png_push_read_zTXt(png_structp png_ptr, png_infop info_ptr)
                png_charp tmp;
 
                tmp = text;
-               text = (png_charp)png_malloc(png_ptr, text_size +
+               text = (png_charp)png_malloc_warn(png_ptr, text_size +
                   (png_ptr->zbuf_size
                   - png_ptr->zstream.avail_out + 1));
+
+               if (text == NULL)
+               {
+                  png_warning(png_ptr, "Insufficient memory to store text chunk");
+                  inflateReset(&png_ptr->zstream);
+                  png_ptr->zstream.avail_in = 0;
+                  png_ptr->current_text = NULL;
+                  png_free(png_ptr, key);
+                  png_free(png_ptr, tmp);
+                  return;
+               }
 
                png_memcpy(text, tmp, text_size);
                png_free(png_ptr, tmp);
@@ -1472,8 +1482,6 @@ png_push_read_zTXt(png_structp png_ptr, png_infop info_ptr)
       key = text;
       text += key_size;
 
-      text_ptr = (png_textp)png_malloc(png_ptr,
-          png_sizeof(png_text));
       text_ptr->compression = PNG_TEXT_COMPRESSION_zTXt;
       text_ptr->key = key;
 #ifdef PNG_iTXt_SUPPORTED
@@ -1485,7 +1493,6 @@ png_push_read_zTXt(png_structp png_ptr, png_infop info_ptr)
       ret = png_set_text_2(png_ptr, info_ptr, text_ptr, 1);
 
       png_free(png_ptr, key);
-      png_free(png_ptr, text_ptr);
 
       if (ret)
         png_warning(png_ptr, "Insufficient memory to store text chunk");
@@ -1544,7 +1551,8 @@ png_push_read_iTXt(png_structp png_ptr, png_infop info_ptr)
    }
    if (!(png_ptr->current_text_left))
    {
-      png_textp text_ptr;
+      png_text text_info;
+      png_textp text_ptr = &text_info;
       png_charp key;
       int comp_flag;
       png_charp lang;
@@ -1592,9 +1600,6 @@ png_push_read_iTXt(png_structp png_ptr, png_infop info_ptr)
       if (text < key + png_ptr->current_text_size)
          text++;
 
-      text_ptr = (png_textp)png_malloc(png_ptr,
-         png_sizeof(png_text));
-
       text_ptr->compression = comp_flag + 2;
       text_ptr->key = key;
       text_ptr->lang = lang;
@@ -1607,7 +1612,7 @@ png_push_read_iTXt(png_structp png_ptr, png_infop info_ptr)
 
       png_ptr->current_text = NULL;
 
-      png_free(png_ptr, text_ptr);
+      png_free(png_ptr, key);
       if (ret)
          png_warning(png_ptr, "Insufficient memory to store iTXt chunk");
    }

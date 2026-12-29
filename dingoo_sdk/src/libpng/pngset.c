@@ -181,6 +181,7 @@ png_set_gAMA_fixed(png_structp png_ptr, png_infop info_ptr, png_fixed_point
 void PNGAPI
 png_set_hIST(png_structp png_ptr, png_infop info_ptr, png_uint_16p hist)
 {
+   png_uint_16p new_hist;
    int i;
 
    png_debug1(1, "in %s storage function", "hIST");
@@ -196,21 +197,24 @@ png_set_hIST(png_structp png_ptr, png_infop info_ptr, png_uint_16p hist)
       return;
    }
 
-   png_free_data(png_ptr, info_ptr, PNG_FREE_HIST, 0);
    /* Changed from info->num_palette to PNG_MAX_PALETTE_LENGTH in
     * version 1.2.1
     */
-   png_ptr->hist = (png_uint_16p)png_malloc_warn(png_ptr,
+   new_hist = (png_uint_16p)png_malloc_warn(png_ptr,
       PNG_MAX_PALETTE_LENGTH * png_sizeof(png_uint_16));
-   if (png_ptr->hist == NULL)
+   if (new_hist == NULL)
    {
       png_warning(png_ptr, "Insufficient memory for hIST chunk data");
       return;
    }
 
+   /* Copied before the old one is freed, as hist can be the old one, given
+    * by png_get_hIST()
+    */
    for (i = 0; i < info_ptr->num_palette; i++)
-      png_ptr->hist[i] = hist[i];
-   info_ptr->hist = png_ptr->hist;
+      new_hist[i] = hist[i];
+   png_free_data(png_ptr, info_ptr, PNG_FREE_HIST, 0);
+   info_ptr->hist = png_ptr->hist = new_hist;
    info_ptr->valid |= PNG_INFO_hIST;
 
    info_ptr->free_me |= PNG_FREE_HIST;
@@ -302,6 +306,8 @@ png_set_pCAL(png_structp png_ptr, png_infop info_ptr,
       png_warning(png_ptr, "Insufficient memory for pCAL purpose");
       return;
    }
+   /* From now on, as there may not be enough memory for the rest */
+   info_ptr->free_me |= PNG_FREE_PCAL;
    png_memcpy(info_ptr->pcal_purpose, purpose, length);
 
    png_debug(3, "storing X0, X1, type, and nparams in info");
@@ -346,7 +352,6 @@ png_set_pCAL(png_structp png_ptr, png_infop info_ptr,
    }
 
    info_ptr->valid |= PNG_INFO_pCAL;
-   info_ptr->free_me |= PNG_FREE_PCAL;
 }
 #endif
 
@@ -435,6 +440,7 @@ void PNGAPI
 png_set_PLTE(png_structp png_ptr, png_infop info_ptr,
    png_colorp palette, int num_palette)
 {
+   png_colorp new_palette;
    int max_palette_length;
 
    png_debug1(1, "in %s storage function", "PLTE");
@@ -460,16 +466,20 @@ png_set_PLTE(png_structp png_ptr, png_infop info_ptr,
     * we do it for backward compatibility with the way the png_handle_tRNS
     * function used to do the allocation.
     */
-   png_free_data(png_ptr, info_ptr, PNG_FREE_PLTE, 0);
 
    /* Changed in libpng-1.2.1 to allocate PNG_MAX_PALETTE_LENGTH instead
     * of num_palette entries, in case of an invalid PNG file that has
     * too-large sample values.
     */
-   png_ptr->palette = (png_colorp)png_calloc(png_ptr,
+   new_palette = (png_colorp)png_calloc(png_ptr,
       PNG_MAX_PALETTE_LENGTH * png_sizeof(png_color));
-   png_memcpy(png_ptr->palette, palette, num_palette * png_sizeof(png_color));
-   info_ptr->palette = png_ptr->palette;
+
+   /* Copied before the old one is freed, as palette can be the old one,
+    * given by png_get_PLTE()
+    */
+   png_memcpy(new_palette, palette, num_palette * png_sizeof(png_color));
+   png_free_data(png_ptr, info_ptr, PNG_FREE_PLTE, 0);
+   info_ptr->palette = png_ptr->palette = new_palette;
    info_ptr->num_palette = png_ptr->num_palette = (png_uint_16)num_palette;
 
    info_ptr->free_me |= PNG_FREE_PLTE;
@@ -639,6 +649,7 @@ int /* PRIVATE */
 png_set_text_2(png_structp png_ptr, png_infop info_ptr, png_textp text_ptr,
                int num_text)
 {
+   png_textp old_text = NULL;
    int i;
 
    png_debug1(1, "in %s storage function", ((png_ptr == NULL ||
@@ -657,8 +668,6 @@ png_set_text_2(png_structp png_ptr, png_infop info_ptr, png_textp text_ptr,
 
       if (info_ptr->text != NULL)
       {
-         png_textp old_text;
-
          info_ptr->max_text = info_ptr->num_text + num_text + 8;
          old_text = info_ptr->text;
          info_ptr->text = (png_textp)png_malloc_warn(png_ptr,
@@ -672,7 +681,9 @@ png_set_text_2(png_structp png_ptr, png_infop info_ptr, png_textp text_ptr,
          }
          png_memcpy(info_ptr->text, old_text, (png_size_t)(old_max *
             png_sizeof(png_text)));
-         png_free(png_ptr, old_text);
+         /* Freed at the end, as text_ptr can be the old one, given by
+          * png_get_text()
+          */
       }
       else
       {
@@ -750,7 +761,10 @@ png_set_text_2(png_structp png_ptr, png_infop info_ptr, png_textp text_ptr,
          (png_size_t)
          (key_len + text_length + lang_len + lang_key_len + 4));
       if (textp->key == NULL)
+      {
+         png_free(png_ptr, old_text);
          return(1);
+      }
       png_debug2(2, "Allocated %lu bytes at %x in png_set_text",
                  (unsigned long)(png_uint_32)
                  (key_len + lang_len + lang_key_len + text_length + 4),
@@ -801,6 +815,7 @@ png_set_text_2(png_structp png_ptr, png_infop info_ptr, png_textp text_ptr,
       info_ptr->num_text++;
       png_debug1(3, "transferred text chunk %d", info_ptr->num_text);
    }
+   png_free(png_ptr, old_text);
    return(0);
 }
 #endif
@@ -841,18 +856,24 @@ png_set_tRNS(png_structp png_ptr, png_infop info_ptr,
 
    if (trans_alpha != NULL)
    {
+       png_bytep new_alpha;
+
        /* It may not actually be necessary to set png_ptr->trans_alpha here;
         * we do it for backward compatibility with the way the png_handle_tRNS
         * function used to do the allocation.
         */
 
-       png_free_data(png_ptr, info_ptr, PNG_FREE_TRNS, 0);
-
        /* Changed from num_trans to PNG_MAX_PALETTE_LENGTH in version 1.2.1 */
-       png_ptr->trans_alpha = info_ptr->trans_alpha = (png_bytep)png_malloc(png_ptr,
+       new_alpha = (png_bytep)png_malloc(png_ptr,
            (png_size_t)PNG_MAX_PALETTE_LENGTH);
+
+       /* Copied before the old one is freed, as trans_alpha can be the old
+        * one, given by png_get_tRNS()
+        */
        if (num_trans > 0 && num_trans <= PNG_MAX_PALETTE_LENGTH)
-          png_memcpy(info_ptr->trans_alpha, trans_alpha, (png_size_t)num_trans);
+          png_memcpy(new_alpha, trans_alpha, (png_size_t)num_trans);
+       png_free_data(png_ptr, info_ptr, PNG_FREE_TRNS, 0);
+       info_ptr->trans_alpha = png_ptr->trans_alpha = new_alpha;
    }
 
    if (trans_color != NULL)
@@ -893,7 +914,7 @@ png_set_sPLT(png_structp png_ptr,
  *                   added.
  */
 {
-   png_sPLT_tp np;
+   png_sPLT_tp np, old;
    int i;
 
    if (png_ptr == NULL || info_ptr == NULL)
@@ -910,12 +931,14 @@ png_set_sPLT(png_structp png_ptr,
 
    png_memcpy(np, info_ptr->splt_palettes,
        info_ptr->splt_palettes_num * png_sizeof(png_sPLT_t));
-   png_free(png_ptr, info_ptr->splt_palettes);
-   info_ptr->splt_palettes=NULL;
+   /* Freed at the end, as entries can be the old ones, given by
+    * png_get_sPLT()
+    */
+   old = info_ptr->splt_palettes;
 
    for (i = 0; i < nentries; i++)
    {
-      png_sPLT_tp to = np + info_ptr->splt_palettes_num + i;
+      png_sPLT_tp to = np + info_ptr->splt_palettes_num;
       png_sPLT_tp from = entries + i;
       png_uint_32 length;
 
@@ -942,11 +965,13 @@ png_set_sPLT(png_structp png_ptr,
           from->nentries * png_sizeof(png_sPLT_entry));
       to->nentries = from->nentries;
       to->depth = from->depth;
+      /* Only the palettes that were copied are counted */
+      info_ptr->splt_palettes_num++;
+      info_ptr->valid |= PNG_INFO_sPLT;
    }
 
+   png_free(png_ptr, old);
    info_ptr->splt_palettes = np;
-   info_ptr->splt_palettes_num += nentries;
-   info_ptr->valid |= PNG_INFO_sPLT;
    info_ptr->free_me |= PNG_FREE_SPLT;
 }
 #endif /* PNG_sPLT_SUPPORTED */
@@ -956,7 +981,7 @@ void PNGAPI
 png_set_unknown_chunks(png_structp png_ptr,
    png_infop info_ptr, png_unknown_chunkp unknowns, int num_unknowns)
 {
-   png_unknown_chunkp np;
+   png_unknown_chunkp np, old;
    int i;
 
    if (png_ptr == NULL || info_ptr == NULL || num_unknowns == 0)
@@ -974,8 +999,10 @@ png_set_unknown_chunks(png_structp png_ptr,
 
    png_memcpy(np, info_ptr->unknown_chunks,
        info_ptr->unknown_chunks_num * png_sizeof(png_unknown_chunk));
-   png_free(png_ptr, info_ptr->unknown_chunks);
-   info_ptr->unknown_chunks = NULL;
+   /* Freed at the end, as unknowns can be the old ones, given by
+    * png_get_unknown_chunks()
+    */
+   old = info_ptr->unknown_chunks;
 
    for (i = 0; i < num_unknowns; i++)
    {
@@ -1006,6 +1033,7 @@ png_set_unknown_chunks(png_structp png_ptr,
       }
    }
 
+   png_free(png_ptr, old);
    info_ptr->unknown_chunks = np;
    info_ptr->unknown_chunks_num += num_unknowns;
    info_ptr->free_me |= PNG_FREE_UNKN;

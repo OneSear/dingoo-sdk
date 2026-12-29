@@ -1109,6 +1109,9 @@ png_read_destroy(png_structp png_ptr, png_infop info_ptr,
 #ifdef PNG_READ_QUANTIZE_SUPPORTED
    png_free(png_ptr, png_ptr->palette_lookup);
    png_free(png_ptr, png_ptr->quantize_index);
+   png_free(png_ptr, png_ptr->quantize_sort);
+   png_free(png_ptr, png_ptr->palette_to_index);
+   png_free(png_ptr, png_ptr->index_to_palette);
 #endif
 #ifdef PNG_READ_GAMMA_SUPPORTED
    png_free(png_ptr, png_ptr->gamma_table);

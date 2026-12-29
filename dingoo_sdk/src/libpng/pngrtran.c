@@ -175,9 +175,14 @@ png_set_quantize(png_structp png_ptr, png_colorp palette,
    {
       int i;
 
+      /* A damaged image can have pixels out of its palette: every value of
+       * a byte has an entry.  This function can be called more than once.
+       */
+      png_free(png_ptr, png_ptr->quantize_index);
+      png_ptr->quantize_index = NULL;
       png_ptr->quantize_index = (png_bytep)png_malloc(png_ptr,
-         (png_uint_32)(num_palette * png_sizeof(png_byte)));
-      for (i = 0; i < num_palette; i++)
+         (png_uint_32)(PNG_MAX_PALETTE_LENGTH * png_sizeof(png_byte)));
+      for (i = 0; i < PNG_MAX_PALETTE_LENGTH; i++)
          png_ptr->quantize_index[i] = (png_byte)i;
    }
 
@@ -371,8 +376,11 @@ png_set_quantize(png_structp png_ptr, png_colorp palette,
                      if (t == NULL)
                          break;
                      t->next = hash[d];
-                     t->left = (png_byte)i;
-                     t->right = (png_byte)j;
+                     /* The first colors, not their places: these change as
+                      * the palette gets smaller.
+                      */
+                     t->left = png_ptr->palette_to_index[i];
+                     t->right = png_ptr->palette_to_index[j];
                      hash[d] = t;
                   }
                }
@@ -486,6 +494,8 @@ png_set_quantize(png_structp png_ptr, png_colorp palette,
       int num_blue = (1 << PNG_QUANTIZE_BLUE_BITS);
       png_size_t num_entries = ((png_size_t)1 << total_bits);
 
+      png_free(png_ptr, png_ptr->palette_lookup);
+      png_ptr->palette_lookup = NULL;
       png_ptr->palette_lookup = (png_bytep )png_calloc(png_ptr,
          (png_uint_32)(num_entries * png_sizeof(png_byte)));
 

@@ -248,6 +248,15 @@ png_do_shift(png_row_infop row_info, png_bytep row, png_color_8p bit_depth)
          channels++;
       }
 
+      /* A depth of 0, as in a damaged sBIT chunk, would never end */
+      {
+         int c;
+
+         for (c = 0; c < channels; c++)
+            if (shift_dec[c] <= 0)
+               return;
+      }
+
       /* With low row depths, could only be grayscale, so one channel */
       if (row_info->bit_depth < 8)
       {

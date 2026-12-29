@@ -908,7 +908,7 @@ png_write_sPLT(png_structp png_ptr, png_sPLT_tp spalette)
    }
 #else
    ep=spalette->entries;
-   for (i=0; i>spalette->nentries; i++)
+   for (i=0; i<spalette->nentries; i++)
    {
       if (spalette->depth == 8)
       {
@@ -1328,6 +1328,7 @@ png_check_keyword(png_structp png_ptr, png_charp key, png_charpp new_key)
    if (key_len == 0)
    {
       png_free(png_ptr, *new_key);
+      *new_key = NULL;
       png_warning(png_ptr, "Zero length keyword");
    }
 
@@ -1565,14 +1566,20 @@ png_write_pCAL(png_structp png_ptr, png_charp purpose, png_int_32 X0,
    if (type >= PNG_EQUATION_LAST)
       png_warning(png_ptr, "Unrecognized equation type for pCAL chunk");
 
-   purpose_len = png_check_keyword(png_ptr, purpose, &new_purpose) + 1;
+   params_len = (png_uint_32p)png_malloc(png_ptr,
+      (png_alloc_size_t)(nparams * png_sizeof(png_uint_32)));
+
+   purpose_len = png_check_keyword(png_ptr, purpose, &new_purpose);
+   if (purpose_len == 0)
+   {
+      png_free(png_ptr, params_len);
+      return;
+   }
+   purpose_len++;
    png_debug1(3, "pCAL purpose length = %d", (int)purpose_len);
    units_len = png_strlen(units) + (nparams == 0 ? 0 : 1);
    png_debug1(3, "pCAL units length = %d", (int)units_len);
    total_len = purpose_len + units_len + 10;
-
-   params_len = (png_uint_32p)png_malloc(png_ptr,
-      (png_alloc_size_t)(nparams * png_sizeof(png_uint_32)));
 
    /* Find the length of each parameter, making sure we don't count the
       null terminator for the last parameter. */

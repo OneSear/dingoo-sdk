@@ -256,13 +256,15 @@ png_inflate(png_structp png_ptr, const png_byte *data, png_size_t size,
        */
       {
          PNG_CONST char *msg;
+#ifdef PNG_STDIO_SUPPORTED
+         char umsg[52];
+#endif
+
          if (png_ptr->zstream.msg != 0)
             msg = png_ptr->zstream.msg;
          else
          {
 #ifdef PNG_STDIO_SUPPORTED
-            char umsg[52];
-
             switch (ret)
             {
                case Z_BUF_ERROR:
@@ -1077,7 +1079,13 @@ png_handle_iCCP(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
 #endif
 
    png_free(png_ptr, png_ptr->chunkdata);
-   png_ptr->chunkdata = (png_charp)png_malloc(png_ptr, length + 1);
+   png_ptr->chunkdata = (png_charp)png_malloc_warn(png_ptr, length + 1);
+   if (png_ptr->chunkdata == NULL)
+   {
+      png_warning(png_ptr, "No memory to process iCCP chunk");
+      png_crc_finish(png_ptr, length + skip);
+      return;
+   }
    slength = (png_size_t)length;
    png_crc_read(png_ptr, (png_bytep)png_ptr->chunkdata, slength);
 
@@ -1219,7 +1227,13 @@ png_handle_sPLT(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
 #endif
 
    png_free(png_ptr, png_ptr->chunkdata);
-   png_ptr->chunkdata = (png_charp)png_malloc(png_ptr, length + 1);
+   png_ptr->chunkdata = (png_charp)png_malloc_warn(png_ptr, length + 1);
+   if (png_ptr->chunkdata == NULL)
+   {
+      png_warning(png_ptr, "No memory to process sPLT chunk");
+      png_crc_finish(png_ptr, length + skip);
+      return;
+   }
    slength = (png_size_t)length;
    png_crc_read(png_ptr, (png_bytep)png_ptr->chunkdata, slength);
 
@@ -1689,6 +1703,7 @@ png_handle_pCAL(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    if (png_ptr->chunkdata == NULL)
      {
        png_warning(png_ptr, "No memory for pCAL purpose");
+       png_crc_finish(png_ptr, length);
        return;
      }
    slength = (png_size_t)length;
@@ -2047,6 +2062,7 @@ png_handle_tEXt(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    if (png_ptr->chunkdata == NULL)
    {
      png_warning(png_ptr, "No memory to process text chunk");
+     png_crc_finish(png_ptr, length + skip);
      return;
    }
    slength = (png_size_t)length;
@@ -2150,6 +2166,7 @@ png_handle_zTXt(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    if (png_ptr->chunkdata == NULL)
    {
      png_warning(png_ptr, "Out of memory processing zTXt chunk");
+     png_crc_finish(png_ptr, length);
      return;
    }
    slength = (png_size_t)length;
@@ -2214,7 +2231,7 @@ png_handle_zTXt(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    png_free(png_ptr, png_ptr->chunkdata);
    png_ptr->chunkdata = NULL;
    if (ret)
-     png_error(png_ptr, "Insufficient memory to store zTXt chunk");
+     png_warning(png_ptr, "Insufficient memory to store zTXt chunk");
 }
 #endif
 
@@ -2271,6 +2288,7 @@ png_handle_iTXt(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    if (png_ptr->chunkdata == NULL)
    {
      png_warning(png_ptr, "No memory to process iTXt chunk");
+     png_crc_finish(png_ptr, length);
      return;
    }
    slength = (png_size_t)length;
@@ -2360,7 +2378,7 @@ png_handle_iTXt(png_structp png_ptr, png_infop info_ptr, png_uint_32 length)
    png_free(png_ptr, png_ptr->chunkdata);
    png_ptr->chunkdata = NULL;
    if (ret)
-     png_error(png_ptr, "Insufficient memory to store iTXt chunk");
+     png_warning(png_ptr, "Insufficient memory to store iTXt chunk");
 }
 #endif
 
