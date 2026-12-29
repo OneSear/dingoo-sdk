@@ -1,0 +1,42 @@
+DSM, 3 motifs : ok
+DSM, trop de motifs : ok
+OKT, 3 motifs : ok
+OKT, trop de motifs : ok
+S3M, 3 motifs : ok
+S3M, trop de motifs : ok
+IT, 3 motifs : ok
+IT, trop de motifs : ok
+IMF, 3 motifs : ok
+IMF, trop de motifs : ok
+XM, 3 motifs : ok
+XM, trop de motifs : ok
+MED (MMD0), 3 motifs : ok
+MED (MMD0), trop de motifs : ok
+MED (MMD1), 3 motifs : ok
+MED (MMD1), trop de motifs : ok
+UNI 6, enveloppe de 12 points : ok
+UNI 6, enveloppe de 255 points : ok
+UNI 6, enveloppe sans point : ok
+UNI 5, enveloppe de 12 points : ok
+UNI 5, enveloppe de 255 points : ok
+UNI 6, accord d'un son de 128 : ok
+UNI 6, accord impossible : ok
+IT, son a 524 287 Hz : ok
+IMF, son a 2 147 483 647 Hz : ok
+IMF, periodes lineaires, son a 8363 Hz : ok
+IMF, periodes de l'Amiga, son a 8363 Hz : ok
+IMF, periodes lineaires, son a 11025 Hz : ok
+IMF, periodes de l'Amiga, son a 11025 Hz : ok
+IMF, periodes lineaires, son a 16726 Hz : ok
+IMF, periodes de l'Amiga, son a 16726 Hz : ok
+IMF, periodes lineaires, son a 22050 Hz : ok
+IMF, periodes de l'Amiga, son a 22050 Hz : ok
+IMF, periodes lineaires, son a 44100 Hz : ok
+IMF, periodes de l'Amiga, son a 44100 Hz : ok
+  fichier cree : essai.wav 108 octets b65163d1
+WAV, 1 canal : ok
+  fichier cree : essai.wav 108 octets 4c6fb440
+WAV, 0 canal : ok
+  0 images 00000000, son : 1269760 octets f6915718, 2 fichiers lus, 3 taches
+  memoire : 512384 octets de code et de variables, 174202 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

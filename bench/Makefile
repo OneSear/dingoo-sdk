@@ -517,6 +517,7 @@ $B/apps/libc_gp_256/main.c.o: apps/libc_gp/main.c
 APP_SCRIPT_libc_memoire_large := dingoo-large
 $B/apps/libc_memoire_large/main.c.o: apps/libc_memoire/main.c
 APP_LD_sml_flux     := --wrap=waveout_write
+APP_LD_zlib_limites := --wrap=write
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(if $(APP_OPT_$(*D)),$(filter-out -G0,$(APP_OPT)) $(APP_OPT_$(*D)),$(APP_OPT)) -c $< -o $@

@@ -1,10 +1,10 @@
   fichier cree : essai.gz 0 octets 811c9dc5
   fichier cree : essai.gz 6345 octets 8f66a595
-ROW|ecriture de 100 000 octets par 3000|14853512
+ROW|ecriture de 100 000 octets par 3000|14832000
 relu par 1 : ok
 relu par 700 : ok
 relu d'un coup : ok
-ROW|lecture de 100 000 octets d'un coup|1920633
+ROW|lecture de 100 000 octets d'un coup|1918473
 positions dans le fichier compresse :
    40 positions au hasard : ok
    retour au debut, puis octet par octet : ok
@@ -136,32 +136,32 @@ fichier coupe : le debut est bon : ok
   fichier cree : abime.gz 6345 octets b6361fcd
 fichier abime : erreur : ok
 memoire rendue : ok
-ROW|gzgetc(), 100 000 octets|3599454
-ROW|compress2(), niveau 1|4700504
+ROW|gzgetc(), 100 000 octets|3601493
+ROW|compress2(), niveau 1|4683722
 8386 octets
-ROW|   uncompress()|1431737
+ROW|   uncompress()|1429819
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 6|14068222
+ROW|compress2(), niveau 6|14043877
 6333 octets
-ROW|   uncompress()|1372184
+ROW|   uncompress()|1370339
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 9|18044226
+ROW|compress2(), niveau 9|18030516
 6181 octets
-ROW|   uncompress()|1370098
+ROW|   uncompress()|1367991
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 0|1982117
+ROW|compress2(), niveau 0|1982648
 100021 octets
-ROW|   uncompress()|948046
+ROW|   uncompress()|947736
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
 memoire rendue : ok
   0 images 00000000, 122 fichiers lus, 0 taches
-  memoire : 417380 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 418308 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
   fin normale

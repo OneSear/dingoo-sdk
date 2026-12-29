@@ -2,7 +2,7 @@ Cycles par image, mediane
 ROW|AstroLander|1762749|720054|2.45
 ROW|ListDirectory|4942690|696150|7.10
 ROW|MineSweeper|1180773|624583|1.89
-ROW|SDLPong|2598102|831409|3.12
+ROW|SDLPong|2598102|831854|3.12
 ROW|fgl_cube_demo|3641457|1479564|2.46
 ROW|fgl_model_demo|7974825|3252274|2.45
 ROW|fgl_sphere_demo|5180909|2478720|2.09
@@ -17,7 +17,7 @@ Cycles du lancement a la premiere image
 ROW|AstroLander|1679184|812800|2.07
 ROW|ListDirectory|1379586|736392|1.87
 ROW|MineSweeper|1378856|735765|1.87
-ROW|SDLPong|25188291|9723059|2.59
+ROW|SDLPong|25188291|9879452|2.55
 ROW|fgl_cube_demo|5767189|1690645|3.41
 ROW|fgl_model_demo|93211327|5277945|17.66
 ROW|fgl_sphere_demo|35794972|8204047|4.36
@@ -36,7 +36,7 @@ Octets de code et de variables
 ROW|AstroLander|244292|219156|1.11
 ROW|ListDirectory|82564|149284|0.55
 ROW|MineSweeper|88804|155556|0.57
-ROW|SDLPong|1210100|900852|1.34
+ROW|SDLPong|1210100|901780|1.34
 ROW|fgl_cube_demo|276404|182388|1.52
 ROW|fgl_model_demo|277236|184404|1.50
 ROW|fgl_sphere_demo|276148|182068|1.52
@@ -78,7 +78,7 @@ Octets du fichier .app ou .sim
 ROW|AstroLander|121552|197488|0.62
 ROW|ListDirectory|83056|152752|0.54
 ROW|MineSweeper|89520|159248|0.56
-ROW|SDLPong|1063952|893104|1.19
+ROW|SDLPong|1063952|894032|1.19
 ROW|fgl_cube_demo|178752|186000|0.96
 ROW|fgl_model_demo|179584|188016|0.96
 ROW|fgl_sphere_demo|178496|185680|0.96

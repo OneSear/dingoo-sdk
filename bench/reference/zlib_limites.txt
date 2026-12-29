@@ -1,0 +1,501 @@
+debut absent : inflateSync() : 0  ok
+  suite : 1  ok
+  octets : 35000  ok
+  justes : 1  ok
+puis un fichier entier avec le meme flux : 1  ok
+  juste : 1  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+donnees abimees : -3  ok
+  inflateSync() : 0  ok
+  au point de reprise : 1790  ok
+  suite, jusqu'a la fin : 1  ok
+  juste : 1  ok
+  fichier suivant : la somme compte de nouveau : -3  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+fenetre de 512 octets : 1  ok
+  puis de 32 Ko, meme flux : 1  ok
+  juste : 1  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+32 bits donnes d'avance, 400 cas : entree hors de sa place : 0  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+dictionnaire demande : 2  ok
+  total_in : 6  ok
+  adresse 0 : refusee : -2  ok
+  donne : 0  ok
+  suite : 1  ok
+  total_in : 1292  ok
+  juste : 1  ok
+donne en deux fois, sans en-tete : 0  ok
+  suite : 1  ok
+  juste : 1  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+inflateCopy() sans memoire : 0  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+place juste de la bonne taille, 54 tailles : 0  ok
+  un octet de moins : 0  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+fichier .gz avec un nom : 8  ok
+  borne annoncee apres la fin : assez grande : 1  ok
+  fichier suivant : 0  ok
+  borne annoncee apres la fin : assez grande : 1  ok
+17 bits donnes d'avance : refuses : -5  ok
+  5 bits, puis 16 : 0  ok
+  valeurs : 1564149  ok
+dictionnaire donne apres des donnees : refuse : -2  ok
+  suite des bits donnes d'avance : 1  ok
+  juste : 1  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+deflateCopy() sans memoire : 0  ok
+  blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  blocs trop petits : 0  ok
+fichier .gz de 1500 octets : 193  ok
+  fichier cree : coupe.gz 0 octets 811c9dc5
+  fichier cree : coupe.gz 1 octets 1a0c7e2e
+  fichier cree : coupe.gz 2 octets a6ab5dbf
+  fichier cree : coupe.gz 3 octets 16c48715
+  fichier cree : coupe.gz 4 octets ec60a60f
+  fichier cree : coupe.gz 5 octets 2b25699d
+  fichier cree : coupe.gz 6 octets 88e54227
+  fichier cree : coupe.gz 7 octets a7e72365
+  fichier cree : coupe.gz 8 octets b5dcb7ff
+  fichier cree : coupe.gz 9 octets 4975a66d
+  fichier cree : coupe.gz 10 octets 1234ff2a
+  fichier cree : coupe.gz 11 octets 306e4185
+  fichier cree : coupe.gz 12 octets 0e919c03
+  fichier cree : coupe.gz 13 octets 41391516
+  fichier cree : coupe.gz 14 octets c4dc34c8
+  fichier cree : coupe.gz 15 octets 31a65211
+  fichier cree : coupe.gz 16 octets 59d36323
+  fichier cree : coupe.gz 17 octets 96c522fd
+  fichier cree : coupe.gz 18 octets 9854eac0
+  fichier cree : coupe.gz 19 octets 57ad373e
+  fichier cree : coupe.gz 20 octets b6aeaba3
+  fichier cree : coupe.gz 21 octets 57f863f9
+  fichier cree : coupe.gz 22 octets a104133f
+  fichier cree : coupe.gz 23 octets 2f6b0782
+  fichier cree : coupe.gz 24 octets b37c1b0a
+  fichier cree : coupe.gz 25 octets ed5f19b3
+  fichier cree : coupe.gz 26 octets 6bb587ad
+  fichier cree : coupe.gz 27 octets b4c3c0d2
+  fichier cree : coupe.gz 28 octets 12280ca6
+  fichier cree : coupe.gz 29 octets 3a0be7bf
+  fichier cree : coupe.gz 30 octets 3cbdff54
+  fichier cree : coupe.gz 31 octets 521986c9
+  fichier cree : coupe.gz 32 octets 142f42e2
+  fichier cree : coupe.gz 33 octets 18656716
+  fichier cree : coupe.gz 34 octets f6a2061d
+  fichier cree : coupe.gz 35 octets 450f784c
+  fichier cree : coupe.gz 36 octets e45a2ed7
+  fichier cree : coupe.gz 37 octets 00f73e85
+  fichier cree : coupe.gz 38 octets 8936a04c
+  fichier cree : coupe.gz 39 octets 73fe9509
+  fichier cree : coupe.gz 40 octets 42c5990b
+  fichier cree : coupe.gz 41 octets 011141ec
+  fichier cree : coupe.gz 42 octets eb29b307
+  fichier cree : coupe.gz 43 octets eba5ec3b
+  fichier cree : coupe.gz 44 octets e233f784
+  fichier cree : coupe.gz 45 octets 1dcdde72
+  fichier cree : coupe.gz 46 octets 1e14ca49
+  fichier cree : coupe.gz 47 octets ebbae243
+  fichier cree : coupe.gz 48 octets 8e328155
+  fichier cree : coupe.gz 49 octets 71820248
+  fichier cree : coupe.gz 50 octets cfa95860
+  fichier cree : coupe.gz 51 octets 53963204
+  fichier cree : coupe.gz 52 octets f37149fa
+  fichier cree : coupe.gz 53 octets 32576fd5
+  fichier cree : coupe.gz 54 octets 06a4f645
+  fichier cree : coupe.gz 55 octets d5afd920
+  fichier cree : coupe.gz 56 octets 8cd2db8b
+  fichier cree : coupe.gz 57 octets 15ef6192
+  fichier cree : coupe.gz 58 octets cbd61e0c
+  fichier cree : coupe.gz 59 octets df12c847
+  fichier cree : coupe.gz 60 octets 90917892
+  fichier cree : coupe.gz 61 octets e50065f0
+  fichier cree : coupe.gz 62 octets 3ba026f4
+  fichier cree : coupe.gz 63 octets 1b1c339a
+  fichier cree : coupe.gz 64 octets f764bd7e
+  fichier cree : coupe.gz 65 octets 6797071c
+  fichier cree : coupe.gz 66 octets 7ec0af04
+  fichier cree : coupe.gz 67 octets 9c539ae9
+  fichier cree : coupe.gz 68 octets 9a9c3c39
+  fichier cree : coupe.gz 69 octets 83f2a660
+  fichier cree : coupe.gz 70 octets 36fc1b80
+  fichier cree : coupe.gz 71 octets 8fde8293
+  fichier cree : coupe.gz 72 octets 0047775f
+  fichier cree : coupe.gz 73 octets 4b81adc1
+  fichier cree : coupe.gz 74 octets 3a23e967
+  fichier cree : coupe.gz 75 octets f7887ce3
+  fichier cree : coupe.gz 76 octets 92dc9fa5
+  fichier cree : coupe.gz 77 octets 174fb712
+  fichier cree : coupe.gz 78 octets 8a7e6908
+  fichier cree : coupe.gz 79 octets d2008db7
+  fichier cree : coupe.gz 80 octets f1de8641
+  fichier cree : coupe.gz 81 octets 6c4dff31
+  fichier cree : coupe.gz 82 octets fec93680
+  fichier cree : coupe.gz 83 octets c5c1157d
+  fichier cree : coupe.gz 84 octets daf4eb64
+  fichier cree : coupe.gz 85 octets 4f8eece0
+  fichier cree : coupe.gz 86 octets 2fff00f6
+  fichier cree : coupe.gz 87 octets 196ddad1
+  fichier cree : coupe.gz 88 octets c4ef5787
+  fichier cree : coupe.gz 89 octets abc6fbe5
+  fichier cree : coupe.gz 90 octets 743d30be
+  fichier cree : coupe.gz 91 octets 4352ffc5
+  fichier cree : coupe.gz 92 octets 47a7e4a4
+  fichier cree : coupe.gz 93 octets 914d208c
+  fichier cree : coupe.gz 94 octets f269b502
+  fichier cree : coupe.gz 95 octets 2b68d01d
+  fichier cree : coupe.gz 96 octets 73ff9f3a
+  fichier cree : coupe.gz 97 octets 68688fb7
+  fichier cree : coupe.gz 98 octets 099a2d57
+  fichier cree : coupe.gz 99 octets 2eb4f1c3
+  fichier cree : coupe.gz 100 octets 1cd84f22
+  fichier cree : coupe.gz 101 octets 2b858ff9
+  fichier cree : coupe.gz 102 octets ae4060b1
+  fichier cree : coupe.gz 103 octets 50572193
+  fichier cree : coupe.gz 104 octets d1297d88
+  fichier cree : coupe.gz 105 octets e650c606
+  fichier cree : coupe.gz 106 octets 8c293d21
+  fichier cree : coupe.gz 107 octets abeb1205
+  fichier cree : coupe.gz 108 octets 4e0e6331
+  fichier cree : coupe.gz 109 octets 40a67020
+  fichier cree : coupe.gz 110 octets 76036510
+  fichier cree : coupe.gz 111 octets 17587cf0
+  fichier cree : coupe.gz 112 octets 864c6bb2
+  fichier cree : coupe.gz 113 octets 5a4dead0
+  fichier cree : coupe.gz 114 octets bba84569
+  fichier cree : coupe.gz 115 octets b5e516a4
+  fichier cree : coupe.gz 116 octets 1aa2d4f9
+  fichier cree : coupe.gz 117 octets e2553c1c
+  fichier cree : coupe.gz 118 octets f82e82c4
+  fichier cree : coupe.gz 119 octets 043728a9
+  fichier cree : coupe.gz 120 octets 93d57363
+  fichier cree : coupe.gz 121 octets a1057638
+  fichier cree : coupe.gz 122 octets 7d98c526
+  fichier cree : coupe.gz 123 octets bc7e26df
+  fichier cree : coupe.gz 124 octets 3c969ea6
+  fichier cree : coupe.gz 125 octets 631abd26
+  fichier cree : coupe.gz 126 octets 6718246c
+  fichier cree : coupe.gz 127 octets 6400d35b
+  fichier cree : coupe.gz 128 octets 594d9c84
+  fichier cree : coupe.gz 129 octets 172d60a6
+  fichier cree : coupe.gz 130 octets da6eb3fa
+  fichier cree : coupe.gz 131 octets 024404d2
+  fichier cree : coupe.gz 132 octets d012af2d
+  fichier cree : coupe.gz 133 octets 606ac929
+  fichier cree : coupe.gz 134 octets 1d1af0cf
+  fichier cree : coupe.gz 135 octets 7068ca4d
+  fichier cree : coupe.gz 136 octets a5f714a3
+  fichier cree : coupe.gz 137 octets 70f4c2d7
+  fichier cree : coupe.gz 138 octets 374e0692
+  fichier cree : coupe.gz 139 octets 9ad44cd1
+  fichier cree : coupe.gz 140 octets c833b6e4
+  fichier cree : coupe.gz 141 octets d2688c0b
+  fichier cree : coupe.gz 142 octets 7094b902
+  fichier cree : coupe.gz 143 octets 06207c24
+  fichier cree : coupe.gz 144 octets b82351e9
+  fichier cree : coupe.gz 145 octets 0998c51e
+  fichier cree : coupe.gz 146 octets 897ecc2a
+  fichier cree : coupe.gz 147 octets 979b5e3f
+  fichier cree : coupe.gz 148 octets 5a9610a3
+  fichier cree : coupe.gz 149 octets 693c75dd
+  fichier cree : coupe.gz 150 octets 3b2d1343
+  fichier cree : coupe.gz 151 octets f9f63396
+  fichier cree : coupe.gz 152 octets 7393caaf
+  fichier cree : coupe.gz 153 octets 0da72a14
+  fichier cree : coupe.gz 154 octets 1d28184d
+  fichier cree : coupe.gz 155 octets 4a1e656c
+  fichier cree : coupe.gz 156 octets 3fd9e4d6
+  fichier cree : coupe.gz 157 octets d802703c
+  fichier cree : coupe.gz 158 octets 11d65972
+  fichier cree : coupe.gz 159 octets e36f60dd
+  fichier cree : coupe.gz 160 octets 5254947e
+  fichier cree : coupe.gz 161 octets 652639fe
+  fichier cree : coupe.gz 162 octets 952c48ae
+  fichier cree : coupe.gz 163 octets 79b65bbf
+  fichier cree : coupe.gz 164 octets 8612b484
+  fichier cree : coupe.gz 165 octets 0172d8f6
+  fichier cree : coupe.gz 166 octets 56ca1f9d
+  fichier cree : coupe.gz 167 octets 362fb922
+  fichier cree : coupe.gz 168 octets b820e371
+  fichier cree : coupe.gz 169 octets 4fc60f9c
+  fichier cree : coupe.gz 170 octets 03ca4bbd
+  fichier cree : coupe.gz 171 octets c8755a03
+  fichier cree : coupe.gz 172 octets 65bdfd4f
+  fichier cree : coupe.gz 173 octets 2216cd68
+  fichier cree : coupe.gz 174 octets a5e643b4
+  fichier cree : coupe.gz 175 octets aa7c4413
+  fichier cree : coupe.gz 176 octets 48a077a5
+  fichier cree : coupe.gz 177 octets 269c9f96
+  fichier cree : coupe.gz 178 octets b28fbd5e
+  fichier cree : coupe.gz 179 octets 5246e24e
+  fichier cree : coupe.gz 180 octets 5d971a08
+  fichier cree : coupe.gz 181 octets 86de3cb6
+  fichier cree : coupe.gz 182 octets b5d91492
+  fichier cree : coupe.gz 183 octets 17bbc829
+  fichier cree : coupe.gz 184 octets 3c9d38a0
+  fichier cree : coupe.gz 185 octets 26804e61
+  fichier cree : coupe.gz 186 octets 71fc1ae2
+  fichier cree : coupe.gz 187 octets 42de3a29
+  fichier cree : coupe.gz 188 octets 24d6b033
+  fichier cree : coupe.gz 189 octets 52f795cf
+  fichier cree : coupe.gz 190 octets aebface9
+  fichier cree : coupe.gz 191 octets 03bd3784
+  fichier cree : coupe.gz 192 octets 66de64cc
+  coupe a chaque octet : octets donnes en tout : 87792  ok
+  coupures sans erreur : les 4 premieres : 4  ok
+  octets faux : 0  ok
+  fichier cree : abime.gz 193 octets 21b84e7f
+  fichier cree : abime.gz 193 octets a9dd4692
+  fichier cree : abime.gz 193 octets 8abf8d28
+  fichier cree : abime.gz 193 octets 2224c92c
+  fichier cree : abime.gz 193 octets f9beb5f4
+  fichier cree : abime.gz 193 octets 7e161184
+  fichier cree : abime.gz 193 octets 4fe8fce4
+  fichier cree : abime.gz 193 octets 4478b9a4
+  fichier cree : abime.gz 193 octets 91650d85
+  fichier cree : abime.gz 193 octets 957babbe
+  fichier cree : abime.gz 193 octets cdc9ea48
+  fichier cree : abime.gz 193 octets 61d4fbfc
+  fichier cree : abime.gz 193 octets 0a751fb4
+  fichier cree : abime.gz 193 octets 063095c4
+  fichier cree : abime.gz 193 octets 7cca3a64
+  fichier cree : abime.gz 193 octets 63120ca4
+  fichier cree : abime.gz 193 octets 47a09537
+  fichier cree : abime.gz 193 octets 36670f62
+  fichier cree : abime.gz 193 octets 8041edc8
+  fichier cree : abime.gz 193 octets c254749c
+  fichier cree : abime.gz 193 octets 762fecb4
+  fichier cree : abime.gz 193 octets 9b9ff484
+  fichier cree : abime.gz 193 octets 67b123e4
+  fichier cree : abime.gz 193 octets b5482aa4
+  fichier cree : abime.gz 193 octets bd65b257
+  fichier cree : abime.gz 193 octets 2400bcfa
+  fichier cree : abime.gz 193 octets e3656298
+  fichier cree : abime.gz 193 octets f4351f5c
+  fichier cree : abime.gz 193 octets 489cb5d4
+  fichier cree : abime.gz 193 octets a44127c4
+  fichier cree : abime.gz 193 octets b34595e4
+  fichier cree : abime.gz 193 octets 704a9fa4
+  fichier cree : abime.gz 193 octets 7284b921
+  fichier cree : abime.gz 193 octets 16663d6a
+  fichier cree : abime.gz 193 octets 6b3c7ae0
+  fichier cree : abime.gz 193 octets 539de89c
+  fichier cree : abime.gz 193 octets 16b74014
+  fichier cree : abime.gz 193 octets b8fe1284
+  fichier cree : abime.gz 193 octets f5d55864
+  fichier cree : abime.gz 193 octets 1fb989a4
+  fichier cree : abime.gz 193 octets 7517797b
+  fichier cree : abime.gz 193 octets 0eff95ca
+  fichier cree : abime.gz 193 octets a33c8238
+  fichier cree : abime.gz 193 octets 1244986c
+  fichier cree : abime.gz 193 octets 9fcd20b4
+  fichier cree : abime.gz 193 octets ed2d7204
+  fichier cree : abime.gz 193 octets b0065fe4
+  fichier cree : abime.gz 193 octets 349fd4a4
+  fichier cree : abime.gz 193 octets 2cb9ea17
+  fichier cree : abime.gz 193 octets f333d5de
+  fichier cree : abime.gz 193 octets 77d34418
+  fichier cree : abime.gz 193 octets adac355c
+  fichier cree : abime.gz 193 octets d23f7b14
+  fichier cree : abime.gz 193 octets f1315f44
+  fichier cree : abime.gz 193 octets 4a1214e4
+  fichier cree : abime.gz 193 octets b9a8f7a4
+  fichier cree : abime.gz 193 octets 010aa9c1
+  fichier cree : abime.gz 193 octets df9e0676
+  fichier cree : abime.gz 193 octets 279231d0
+  fichier cree : abime.gz 193 octets 31968ddc
+60 fichiers abimes, gzread() : octets donnes : 57815  ok
+  leur somme : 2084794636  ok
+  sans erreur : 0  ok
+  fichier cree : abime.gz 193 octets 21b84e7f
+  fichier cree : abime.gz 193 octets a9dd4692
+  fichier cree : abime.gz 193 octets 8abf8d28
+  fichier cree : abime.gz 193 octets 2224c92c
+  fichier cree : abime.gz 193 octets f9beb5f4
+  fichier cree : abime.gz 193 octets 7e161184
+  fichier cree : abime.gz 193 octets 4fe8fce4
+  fichier cree : abime.gz 193 octets 4478b9a4
+  fichier cree : abime.gz 193 octets 91650d85
+  fichier cree : abime.gz 193 octets 957babbe
+  fichier cree : abime.gz 193 octets cdc9ea48
+  fichier cree : abime.gz 193 octets 61d4fbfc
+  fichier cree : abime.gz 193 octets 0a751fb4
+  fichier cree : abime.gz 193 octets 063095c4
+  fichier cree : abime.gz 193 octets 7cca3a64
+  fichier cree : abime.gz 193 octets 63120ca4
+  fichier cree : abime.gz 193 octets 47a09537
+  fichier cree : abime.gz 193 octets 36670f62
+  fichier cree : abime.gz 193 octets 8041edc8
+  fichier cree : abime.gz 193 octets c254749c
+  fichier cree : abime.gz 193 octets 762fecb4
+  fichier cree : abime.gz 193 octets 9b9ff484
+  fichier cree : abime.gz 193 octets 67b123e4
+  fichier cree : abime.gz 193 octets b5482aa4
+  fichier cree : abime.gz 193 octets bd65b257
+  fichier cree : abime.gz 193 octets 2400bcfa
+  fichier cree : abime.gz 193 octets e3656298
+  fichier cree : abime.gz 193 octets f4351f5c
+  fichier cree : abime.gz 193 octets 489cb5d4
+  fichier cree : abime.gz 193 octets a44127c4
+  fichier cree : abime.gz 193 octets b34595e4
+  fichier cree : abime.gz 193 octets 704a9fa4
+  fichier cree : abime.gz 193 octets 7284b921
+  fichier cree : abime.gz 193 octets 16663d6a
+  fichier cree : abime.gz 193 octets 6b3c7ae0
+  fichier cree : abime.gz 193 octets 539de89c
+  fichier cree : abime.gz 193 octets 16b74014
+  fichier cree : abime.gz 193 octets b8fe1284
+  fichier cree : abime.gz 193 octets f5d55864
+  fichier cree : abime.gz 193 octets 1fb989a4
+  fichier cree : abime.gz 193 octets 7517797b
+  fichier cree : abime.gz 193 octets 0eff95ca
+  fichier cree : abime.gz 193 octets a33c8238
+  fichier cree : abime.gz 193 octets 1244986c
+  fichier cree : abime.gz 193 octets 9fcd20b4
+  fichier cree : abime.gz 193 octets ed2d7204
+  fichier cree : abime.gz 193 octets b0065fe4
+  fichier cree : abime.gz 193 octets 349fd4a4
+  fichier cree : abime.gz 193 octets 2cb9ea17
+  fichier cree : abime.gz 193 octets f333d5de
+  fichier cree : abime.gz 193 octets 77d34418
+  fichier cree : abime.gz 193 octets adac355c
+  fichier cree : abime.gz 193 octets d23f7b14
+  fichier cree : abime.gz 193 octets f1315f44
+  fichier cree : abime.gz 193 octets 4a1214e4
+  fichier cree : abime.gz 193 octets b9a8f7a4
+  fichier cree : abime.gz 193 octets 010aa9c1
+  fichier cree : abime.gz 193 octets df9e0676
+  fichier cree : abime.gz 193 octets 279231d0
+  fichier cree : abime.gz 193 octets 31968ddc
+  gzgetc() : 57815  ok
+  leur somme : 2084794636  ok
+  sans erreur : 0  ok
+  fichier cree : abime.gz 193 octets 21b84e7f
+  fichier cree : abime.gz 193 octets a9dd4692
+  fichier cree : abime.gz 193 octets 8abf8d28
+  fichier cree : abime.gz 193 octets 2224c92c
+  fichier cree : abime.gz 193 octets f9beb5f4
+  fichier cree : abime.gz 193 octets 7e161184
+  fichier cree : abime.gz 193 octets 4fe8fce4
+  fichier cree : abime.gz 193 octets 4478b9a4
+  fichier cree : abime.gz 193 octets 91650d85
+  fichier cree : abime.gz 193 octets 957babbe
+  fichier cree : abime.gz 193 octets cdc9ea48
+  fichier cree : abime.gz 193 octets 61d4fbfc
+  fichier cree : abime.gz 193 octets 0a751fb4
+  fichier cree : abime.gz 193 octets 063095c4
+  fichier cree : abime.gz 193 octets 7cca3a64
+  fichier cree : abime.gz 193 octets 63120ca4
+  fichier cree : abime.gz 193 octets 47a09537
+  fichier cree : abime.gz 193 octets 36670f62
+  fichier cree : abime.gz 193 octets 8041edc8
+  fichier cree : abime.gz 193 octets c254749c
+  fichier cree : abime.gz 193 octets 762fecb4
+  fichier cree : abime.gz 193 octets 9b9ff484
+  fichier cree : abime.gz 193 octets 67b123e4
+  fichier cree : abime.gz 193 octets b5482aa4
+  fichier cree : abime.gz 193 octets bd65b257
+  fichier cree : abime.gz 193 octets 2400bcfa
+  fichier cree : abime.gz 193 octets e3656298
+  fichier cree : abime.gz 193 octets f4351f5c
+  fichier cree : abime.gz 193 octets 489cb5d4
+  fichier cree : abime.gz 193 octets a44127c4
+  fichier cree : abime.gz 193 octets b34595e4
+  fichier cree : abime.gz 193 octets 704a9fa4
+  fichier cree : abime.gz 193 octets 7284b921
+  fichier cree : abime.gz 193 octets 16663d6a
+  fichier cree : abime.gz 193 octets 6b3c7ae0
+  fichier cree : abime.gz 193 octets 539de89c
+  fichier cree : abime.gz 193 octets 16b74014
+  fichier cree : abime.gz 193 octets b8fe1284
+  fichier cree : abime.gz 193 octets f5d55864
+  fichier cree : abime.gz 193 octets 1fb989a4
+  fichier cree : abime.gz 193 octets 7517797b
+  fichier cree : abime.gz 193 octets 0eff95ca
+  fichier cree : abime.gz 193 octets a33c8238
+  fichier cree : abime.gz 193 octets 1244986c
+  fichier cree : abime.gz 193 octets 9fcd20b4
+  fichier cree : abime.gz 193 octets ed2d7204
+  fichier cree : abime.gz 193 octets b0065fe4
+  fichier cree : abime.gz 193 octets 349fd4a4
+  fichier cree : abime.gz 193 octets 2cb9ea17
+  fichier cree : abime.gz 193 octets f333d5de
+  fichier cree : abime.gz 193 octets 77d34418
+  fichier cree : abime.gz 193 octets adac355c
+  fichier cree : abime.gz 193 octets d23f7b14
+  fichier cree : abime.gz 193 octets f1315f44
+  fichier cree : abime.gz 193 octets 4a1214e4
+  fichier cree : abime.gz 193 octets b9a8f7a4
+  fichier cree : abime.gz 193 octets 010aa9c1
+  fichier cree : abime.gz 193 octets df9e0676
+  fichier cree : abime.gz 193 octets 279231d0
+  fichier cree : abime.gz 193 octets 31968ddc
+  gzgets() : 57815  ok
+  leur somme : 2084794636  ok
+  sans erreur : 0  ok
+  fichier cree : restes.gz 195 octets 8e226fde
+fichier suivi de deux octets : 1  ok
+  ensuite : 0  ok
+  erreur : -5  ok
+  fichier cree : restes.gz 208 octets 4bc60e60
+fichier suivi de restes : 1  ok
+  ensuite : 0  ok
+  erreur : 0  ok
+  fichier cree : limites.gz 193 octets bc18ad24
+gzseek() refuse, avant le debut : -1  ok
+  position gardee : 700  ok
+  octet lu : 111  ok
+  trop loin : -1  ok
+  position gardee : 701  ok
+gzgets() avec un seul octet de place : 1  ok
+  position : 701  ok
+  gzdirect() pendant un deplacement : 0  ok
+  octet lu ensuite : 100  ok
+apres la fin : octet lu : -1  ok
+  position : 1500  ok
+  gzeof() : 1  ok
+  gzseek() depuis la : 1000  ok
+  octet lu : 110  ok
+  fichier cree : limites.txt 20000 octets 02f94501
+fichier non compresse : gzdirect() apres gzseek() : 1  ok
+  octet lu : 32  ok
+  gzseek() refuse : -1  ok
+  octet lu : 115  ok
+  plus loin : 111  ok
+deux gzseek() de suite en ecriture : 5005  ok
+  fichier cree : trous.gz 50 octets 822e8bed
+  octets relus : 5008  ok
+  justes : 1  ok
+  fichier cree : pleine.gz 3666 octets 58c498b2
+  fichier cree : pleine.gz 1771 octets f938b7da
+  fichier cree : pleine.gz 3671 octets 0b9cf9d6
+  fichier cree : pleine.gz 3677 octets 0187f45b
+  fichier cree : pleine.gz 2088 octets 330d966a
+  fichier cree : pleine.gz 3687 octets be7e2f43
+  fichier cree : pleine.gz 2193 octets 0203eb98
+  fichier cree : pleine.gz 3698 octets a69698a2
+  fichier cree : pleine.gz 3703 octets 57efaabc
+carte pleine a chaque octet : ecritures refusees : 1186  ok
+  fichiers faux : 0  ok
+  octets ecrits dans la memoire du programme : 0  ok
+  0 images 00000000, 797 fichiers lus, 0 taches
+  memoire : 757724 octets de code et de variables, 294997 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

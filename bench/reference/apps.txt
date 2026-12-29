@@ -14,7 +14,7 @@ MineSweeper :
   fin normale
 SDLPong :
   152 images bd663ee8, son : 581632 octets 4c4a1dc5, 4 fichiers lus, 3 taches
-  memoire : 790264 octets de code et de variables, 681317 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 791128 octets de code et de variables, 681317 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_cube_demo :
   121 images 8f3fb50c, 1 fichiers lus, 0 taches

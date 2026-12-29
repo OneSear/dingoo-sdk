@@ -1,0 +1,51 @@
+Image ecrite : 1  ok
+Image lue : 1  ok
+Points faux : 0  ok
+Blocs perdus : 0  ok
+Palette rendue, difference : 0  ok
+Transparence rendue, difference : 0  ok
+Histogramme rendu, difference : 0  ok
+Palettes proposees, apres en avoir rendu 2 : 4  ok
+Palettes proposees, difference : 0  ok
+Textes, apres en avoir rendu 4 : 8  ok
+Textes, differences : 0  ok
+Morceaux inconnus, apres en avoir rendu 1 : 2  ok
+Morceaux inconnus, difference : 0  ok
+Points faux ensuite : 0  ok
+Blocs perdus : 0  ok
+Mauvaises liberations : 0  ok
+Palettes reduites, somme : 13964097  ok
+  blocs perdus et mauvaises liberations : 0  ok
+Palettes reduites, selon l'histogramme, somme : 5257789  ok
+  blocs perdus et mauvaises liberations : 0  ok
+Palettes reduites, image en couleurs, somme : 4231893  ok
+  blocs perdus et mauvaises liberations : 0  ok
+Point hors de la palette : 200  ok
+Decalage de 0 bit, points faux : 0  ok
+Noms faits d'espaces, blocs perdus : 0  ok
+  mauvaises liberations : 0  ok
+  points faux : 0  ok
+Ecriture sans assez de memoire, fois ou des blocs sont perdus : 0  ok
+  mauvaises liberations : 0  ok
+  fichiers illisibles ou faux : 0  ok
+Lecture sans assez de memoire, fois ou des blocs sont perdus : 0  ok
+  points faux et mauvaises liberations : 0  ok
+Lecture par morceaux sans assez de memoire, mauvaises liberations : 0  ok
+  points faux : 0  ok
+Lecture par morceaux, blocs perdus : 0  ok
+tEXt sans memoire, points faux : 0  ok
+tEXt a la fin sans memoire, points faux : 0  ok
+zTXt sans memoire, points faux : 0  ok
+zTXt a la fin sans memoire, points faux : 0  ok
+iTXt sans memoire, points faux : 0  ok
+iTXt a la fin sans memoire, points faux : 0  ok
+pCAL sans memoire, points faux : 0  ok
+iCCP sans memoire, points faux : 0  ok
+sPLT sans memoire, points faux : 0  ok
+zTXt coupe, points faux : 0  ok
+  blocs perdus et mauvaises liberations : 0  ok
+zTXt coupe, a la fin, points faux : 0  ok
+  blocs perdus et mauvaises liberations : 0  ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 864752 octets de code et de variables, 269558 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
