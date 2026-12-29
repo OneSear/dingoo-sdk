@@ -129,7 +129,7 @@ int fcntl(int fildes, int cmd, ...) {
 	}
 
 	switch(cmd) {
-		case F_DUPFD: // Duplicate file descriptors not supported.
+		case F_DUPFD: // Not supported: use dup().
 			errno = EINVAL;
 			return -1;
 		case F_GETFD:

@@ -6,6 +6,7 @@ extern "C"
 {
 #endif
 
+#include <stdbool.h>
 #include <stdio.h>
 
 #define O_RDONLY   (1 << 0)
@@ -39,6 +40,7 @@ extern "C"
 #define _F_LAST  F_SETOWN
 
 #define _F_FILE_DESC   (F_CLOEXEC)
+#define _F_STREAM      (1 << 12) // fdopen() has given the stream of this descriptor.
 #define _O_FILE_CREATE (O_CREAT | O_EXCL | O_NOCTTY | O_TRUNC)
 #define _O_FILE_STATUS (O_APPEND | O_DSYNC | O_NONBLOCK | O_RSYNC | O_SYNC)
 #define _O_UNSUPPORTED (0)
@@ -51,7 +53,8 @@ typedef struct {
 	int   flags;
 } _fd_t;
 
-extern int _fd_add(FILE* inStream, int inFlags);
+extern int  _fd_add(FILE* inStream, int inFlags);
+extern bool _fd_leave(FILE* inStream, int inFd);
 
 #ifdef __cplusplus
 }

@@ -32,7 +32,8 @@ extern unsigned int sleep(unsigned int seconds);
 
 // Writes what the small writes have left in memory, then asks the firmware to write what it keeps itself.
 extern int fsync(int fildes);
-// Always fails: two descriptors cannot share a file, which the first close() would free.
+// A second descriptor for the same file, with the same position. The file is closed with the last of its descriptors, as when
+// gzdopen(dup(fd), "rb") and gzclose() read a part of it. fdopen() gives the same stream for all of them: call fclose() once for each.
 extern int dup(int fildes);
 // The files of the card have no permissions: whatever amode asks for, a file or a folder that exists passes.
 extern int access(const char *path, int amode);

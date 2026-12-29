@@ -27,7 +27,7 @@ int close(int fildes) {
     FILE* tempFile = _fd_stream(fildes);
     if(tempFile == NULL)
         return -1;
-    if(fclose(tempFile) != EOF) // It also empties the slot.
+    if(_fd_leave(tempFile, fildes) || (fclose(tempFile) != EOF))
         return 0;
     errno = EIO;
     return -1;
@@ -193,16 +193,14 @@ int fsync(int fildes)
 /*
 ** dup()
 **
-** A second descriptor would keep the FILE that close() frees with the first one. As with fcntl(F_DUPFD), there is none.
+** The new descriptor has the same stream: see _fd_leave(), in stdio.c, for what closes it.
 */
 int dup(int fildes)
 {
-    if((fildes < 0) || (fildes >= _fd_count) || (_fd_list[fildes].stream == NULL)) {
-        errno = EBADF;
+    FILE* tempFile = _fd_stream(fildes);
+    if(tempFile == NULL)
         return -1;
-    }
-    errno = ENOSYS;
-    return -1;
+    return _fd_add(tempFile, (_fd_list[fildes].flags & ~(_F_FILE_DESC | _F_STREAM)));
 }
 
 /*

@@ -375,6 +375,28 @@ int    _fd_count = 0;
 
 static int _fd_find(FILE* f);
 
+// dup() makes several descriptors for one stream. Descriptor inFd is closed, or the one for which fdopen() has given the stream if inFd
+// is -1. Returns true when others still have this stream, which has to stay open for them. Otherwise, it has no descriptor any more.
+bool _fd_leave(FILE* inStream, int inFd) {
+	uint32_t tempStatus = OSCPUSaveSR(); // Another task may make the list longer.
+	int      tempCount  = 0;
+	int      i;
+	for(i = 0; i < _fd_count; i++) {
+		if(_fd_list[i].stream == inStream) {
+			tempCount++;
+			if((inFd < 0) && (_fd_list[i].flags & _F_STREAM))
+				inFd = i;
+		}
+	}
+	bool tempShared = ((tempCount > 1) && (inFd >= 0));
+	for(i = 0; i < _fd_count; i++) {
+		if((_fd_list[i].stream == inStream) && (!tempShared || (i == inFd)))
+			_fd_list[i].stream = NULL;
+	}
+	OSCPURestoreSR(tempStatus);
+	return tempShared;
+}
+
 static bool _file_is_standard(const _file_t* inFile) {
 	return ((inFile >= &_file_none[0]) && (inFile <= &_file_none[3]));
 }
@@ -384,11 +406,8 @@ int fclose(FILE* stream) {
 	if(tempFile->type == _file_type_none)
 		return 0;
 
-	uint32_t tempStatus = OSCPUSaveSR();
-	int      fd         = _fd_find(stream); // The file may come from open() and fdopen().
-	if(fd >= 0)
-		_fd_list[fd].stream = NULL;
-	OSCPURestoreSR(tempStatus);
+	if(_fd_leave(stream, -1))
+		return fflush(stream);
 
 	int res = 0;
 	if(tempFile->type == _file_type_file) {
@@ -419,8 +438,8 @@ FILE* freopen(const char* filename, const char* mode, FILE* stream) {
 	// The stream leaves its file and keeps its structure. This file is closed first: the new one may be the same, and the
 	// firmware only writes the size of a file in its folder when it closes it.
 	uint32_t tempStatus = OSCPUSaveSR();
-	int      fd         = _fd_find(stream);
-	if(fd >= 0)
+	int      fd;
+	while((fd = _fd_find(stream)) >= 0)
 		_fd_list[fd].stream = NULL;
 	OSCPURestoreSR(tempStatus);
 	if(tempFile->type == _file_type_file) {
@@ -471,6 +490,7 @@ FILE *fdopen(int fd, const char *mode) {
         default:
         	return NULL;
     }
+    _fd_list[fd].flags |= _F_STREAM;
     return _fd_list[fd].stream;
 }
 
