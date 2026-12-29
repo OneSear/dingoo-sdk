@@ -14,8 +14,21 @@ fstat() laisse la position a la fin : ok
 fstat() au milieu du fichier : ok
 fstat() laisse la position au milieu : ok
 fsync() : ok
-dup() echoue : ok
-le fichier sert encore apres dup() : ok
+dup() : un autre descripteur : ok
+   la meme position : ok
+   close() du second : ok
+   le premier sert encore : ok
+   plus le second : ok
+fdopen() du second : ok
+   fclose() ne ferme que lui : ok
+  fichier cree : h.bin 0 octets 811c9dc5
+dup(), puis close() du premier : ok
+   tout est ecrit : ok
+  fichier cree : h.bin 3 octets 1a47e90b
+   close() du dernier : ok
+   le fichier est ferme : ok
+   sa taille : ok
+le fichier sert encore ensuite : ok
   fichier cree : f.bin 10 octets f9808ff2
 fstat() d'un fichier ferme : ok
 fsync() d'un fichier ferme : ok
@@ -78,6 +91,6 @@ entiers de 64 bits : divisions et restes : ok
 entiers de 64 bits : conversions en float et en double, bits a un, zeros au debut et a la fin : ok
 fonction marquee constructor : appelee avant main() : ok
 fonction marquee destructor : appelee a la fin
-  0 images 00000000, 4 fichiers lus, 0 taches
-  memoire : 64360 octets de code et de variables, 2198 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, 6 fichiers lus, 0 taches
+  memoire : 67052 octets de code et de variables, 10133 reserves au plus, 0 a la fin en 0 blocs
   fin normale

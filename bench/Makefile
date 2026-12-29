@@ -179,6 +179,9 @@ $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,scale,start t_scale scale stubs $(LIBC),-n 6000000000,,apres)
 # Le cache vidé au hasard : une interruption peut prendre la place de n'importe quelle ligne à n'importe quel moment
 $(call test,string_cache,start t_string_all strings $(LIBC),-c -z 300,,apres)
+$(call test,playstation,start t_playstation display scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
+$(eval $(call variant_rules,apres,t_playstation,src/t_display.c,-DPSX))
+$(call test,playstation_nomxu,start t_playstation display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
 $(call test,display_cache,start t_cache display scale stubs_nolcd $(LIBC),-n 9000000000 -z 300,,apres)
 $(eval $(call variant_rules,apres,t_cache,src/t_display.c,-DZONES -DCACHE))
 $(call test,frame,$(FRAME))
@@ -559,6 +562,14 @@ $B/out/libc_memoire_ailleurs.txt: $B/apps/libc_memoire/libc_memoire.app $B/o/apr
 	$(call run_app,libc_memoire_ailleurs,$<,,)
 	@echo "  libc_memoire_ailleurs"
 
+# libc_memoire avec un firmware dont le lecteur de livres a déjà servi : malloc() ne doit pas prendre la mémoire de sa lecture à voix haute
+TESTS += libc_memoire_livre
+$(eval $(call variant_rules,apres,firmware_livre,src/firmware.c,-DBOOK=0x600DB00C))
+$B/out/libc_memoire_livre.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_livre.o
+$B/out/libc_memoire_livre.txt: $B/apps/libc_memoire/libc_memoire.app $B/o/apres/start.o $B/o/apres/firmware_livre.o $B/mipsim
+	$(call run_app,libc_memoire_livre,$<,,)
+	@echo "  libc_memoire_livre"
+
 # sdl_attente avec un firmware où le SDK ne trouve pas le compteur qui fait les ticks
 TESTS += sdl_attente_repli
 $(eval $(call variant_rules,apres,firmware_repli,src/firmware.c,-DNO_TIMER))
@@ -587,7 +598,7 @@ $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
 	$(call run_app,mxu_perdu,$<,,-x 2)
 	@echo "  mxu_perdu"
-VARIED := deux_decale libc_memoire_ailleurs sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
+VARIED := deux_decale libc_memoire_ailleurs libc_memoire_livre sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
 TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
 
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK

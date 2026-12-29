@@ -5,5 +5,5 @@ graphics.o, opt_O2_r4000 : 10832 17728 octets
 graphics.o, opt_O3_4kc : 12080 24464 octets
 graphics.o, opt_O3_unroll : 19328 60912 octets
 graphics.o, opt_gcc12_O2 : 10472 16616 octets
-graphics.o, opt_gcc12_O3 : 14456 23080 octets
+graphics.o, opt_gcc12_O3 : 14456 23064 octets
 graphics.o, opt_gcc12_O2_4kc : 10392 16536 octets

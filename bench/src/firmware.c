@@ -75,6 +75,26 @@ void* _memset(void* d, int v, size_t n) {
 #define HEAP      ((u8*)0x81025820)
 #define HEAP_SIZE (15u << 20) /* ce qui reste à l'application : le tas de la console fait 16 Mo, firmware compris */
 #define TABLE     ((u32*)0x80E80000) /* huit adresses que le firmware écrit au démarrage */
+/* Trois zones que le firmware n'emploie pas pendant une application, là où le firmware 1.22 les a. Il en désigne une adresse par
+ * deux instructions, lui et addiu, d'après lesquelles malloc() les reconnaît. Elles sont à zéro depuis l'allumage de la console, et
+ * l'application doit les rendre à zéro, sans toucher aux 32 octets qui les entourent. Avec BOOK, le lecteur de livres a déjà servi
+ * de la première : elle doit rester telle quelle. */
+#if STACK_TOP == 0x806BBEA0
+static const struct {
+	u32 code, made, start, size;
+} idle[] = {{0x8001EFB0, 0x802D6B27, 0x802D6928, 672360},  /* livres lus à voix haute */
+            {0x80125328, 0x80445EB0, 0x80445EB0, 327680},  /* écho de la musique */
+            {0x8002297C, 0x8052FEDC, 0x804FFEE0, 196608}}; /* piles des deux tâches qui jouent une vidéo */
+#define IDLES (sizeof idle / sizeof idle[0])
+#else
+#define IDLES 0 /* un firmware inconnu */
+static const struct {
+	u32 code, made, start, size;
+} idle[1];
+#endif
+#ifndef BOOK
+#define BOOK 0
+#endif
 #define USED      0x600DB10Cu
 #define FREED     0xF4EEB10Cu
 /* Comme le firmware : une table de descripteurs de 8 octets, dans l'ordre des adresses, parcourue depuis le début à chaque
@@ -99,6 +119,35 @@ static void fill(void* start, void* end, u32 value) {
 	u32* p = start;
 	for(; p < (u32*)end; p += 8)
 		p[0] = p[1] = p[2] = p[3] = p[4] = p[5] = p[6] = p[7] = value;
+}
+static void idle_begin(void) {
+	u32 i, k;
+	for(i = 0; i < IDLES; i++) {
+		u32* code = (u32*)idle[i].code;
+		code[0] = 0x3C050000 | ((idle[i].made + 0x8000) >> 16);
+		code[1] = 0x24A50000 | (idle[i].made & 0xFFFF);
+		for(k = 1; k <= 8; k++)
+			((u32*)idle[i].start)[-k] = ((u32*)(idle[i].start + idle[i].size))[k - 1] = USED + k;
+	}
+	if(BOOK && IDLES)
+		*(u32*)(idle[0].start + idle[0].size - 100 * 4) = BOOK;
+}
+static void idle_end(void) {
+	u32 i, k, used = 0, around = 0, book = 0;
+	if(BOOK && IDLES) {
+		book = *(u32*)(idle[0].start + idle[0].size - 100 * 4) != BOOK;
+		*(u32*)(idle[0].start + idle[0].size - 100 * 4) = 0;
+	}
+	for(i = 0; i < IDLES; i++) {
+		const u32 *p = (const u32*)idle[i].start, *end = (const u32*)(idle[i].start + idle[i].size);
+		for(k = 1; k <= 8; k++)
+			around += p[-k] != USED + k || end[k - 1] != USED + k;
+		for(; p != end; p++)
+			used += *p != 0;
+	}
+	check(!book, "la memoire du lecteur de livres a ete prise alors qu'elle servait");
+	check(!used, "memoire du firmware qui n'est pas rendue a zero");
+	check(!around, "ecriture autour de la memoire du firmware");
 }
 static void* fw_malloc(u32 n) {
 	u32 size = (n + OVERHEAD + 31) & ~31u, i, k, *head;
@@ -1220,6 +1269,7 @@ int main(void) {
 	table = (u32*)(base + total) <= TABLE; /* sinon, l'application l'a remplacée en se chargeant */
 	for(i = 0; table && i < 8; i++)
 		TABLE[i] = 0x80123450 + 4 * i;
+	idle_begin();
 	_memcpy(base, app + head[0x68 / 4], size);
 	for(i = 0; i < imports[0]; i++)
 		link_import(imports, i);
@@ -1267,6 +1317,7 @@ int main(void) {
 	check(!blocks, "memoire non liberee");
 	for(i = 0; table && i < 8; i++)
 		check(TABLE[i] == 0x80123450 + 4 * i, "adresses du firmware en 0x80E80000 perdues");
+	idle_end();
 	finish(0);
 	return 0;
 }

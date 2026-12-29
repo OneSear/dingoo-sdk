@@ -2,7 +2,7 @@
 modele MD2 : charge : ok
 modele construit par l'application : dessine : ok
 modele MD2 : meme dessin, entre les images 1 et 2 : ok
-ROW|fgl : modele de 128 triangles|1284019
+ROW|fgl : modele de 128 triangles|1283883
 cinq tours d'animation plus loin : ok
 fichier absent : refuse : ok
   fichier cree : abime.md2 40 octets 4f732f2d
@@ -20,5 +20,5 @@ un milliard de points : refuse : ok
   fichier cree : abime.md2 3020 octets 2a16c98c
 aucune image : refuse : ok
   0 images 00000000, 8 fichiers lus, 0 taches
-  memoire : 602180 octets de code et de variables, 10581 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 603592 octets de code et de variables, 10581 reserves au plus, 0 a la fin en 0 blocs
   fin normale

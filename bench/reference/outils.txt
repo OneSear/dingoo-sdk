@@ -28,6 +28,8 @@ avant : dossier avec une espace dans son nom : refusé, pas d'application
 apres : dossier avec une espace dans son nom : réussi, même application
 avant : nom de 116 caractères : PLANTAGE, pas d'application
 apres : nom de 116 caractères : réussi, même application
+avant : fonction privée du nom d'une fonction du firmware : réussi, application fausse
+apres : fonction privée du nom d'une fonction du firmware : réussi, même application
 fichier .elf absent, avec un ancien .bin : refusé, pas d'application
 avant : liste des fonctions du firmware absente : réussi, application fausse
 apres : liste des fonctions du firmware absente : refusé, pas d'application

@@ -79,11 +79,11 @@ fsync(fileno(f)) : ok
   apres fclose(), le numero n'est plus celui d'un fichier : ok
   et il ressert pour le fichier suivant : ok
 fileno(stdout), qui n'est pas un fichier : ok
-ROW|4096 x fputc()|461480
+ROW|4096 x fputc()|424727
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|357736
+ROW|500 x fprintf()|355917
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok
@@ -114,5 +114,5 @@ open() reprend la place rendue par fdopen() et fclose() : ok
 10 fichiers ouverts a la fois avec open() : ok
   fichier cree : erreurs2.txt 6 octets a100a12f
   0 images 00000000, 69 fichiers lus, 0 taches
-  memoire : 50332 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 51680 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
   fin normale

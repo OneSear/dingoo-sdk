@@ -1,8 +1,9 @@
 /* Contrôle, sur la console, de la mémoire que le SDK emploie en plus de celle du firmware : le banc ne l'a vue que dans un
  * simulateur, d'après la lecture des firmwares. Ce programme :
- * 1. emplit la mémoire qui va du firmware au début de l'application, et celle qui suit l'application. Il fait alors travailler le
- *    firmware pendant quelques secondes : écran, son, fichiers, dossier, touches, blocs de mémoire. Puis il regarde si une valeur
- *    a changé. Il recommence avec les valeurs contraires ;
+ * 1. emplit la mémoire qui va du firmware au début de l'application, celle qui suit l'application, et trois zones que le firmware
+ *    garde pour ses livres, sa musique et ses vidéos, sauf celles qui ont déjà servi depuis que la console est allumée. Il fait
+ *    alors travailler le firmware pendant quelques secondes : écran, son, fichiers, dossier, touches, blocs de mémoire. Puis il
+ *    regarde si une valeur a changé. Il recommence avec les valeurs contraires ;
  * 2. mesure ce que coûte la mémoire vive, que le simulateur ne fait que supposer : lire et écrire une ligne du cache, la demander
  *    en avance, la lire pendant qu'une image part vers l'écran, et les modes du cache que le manuel du processeur décrit, choisis
  *    par la table des adresses (TLB). Il note aussi les réglages laissés par le firmware, dont la mise en veille de la mémoire :
@@ -12,7 +13,8 @@
  * essai_grande.app juste après le firmware, comme une application liée avec dingoo-large.xn.
  * Dans le simulateur, SECONDS et TURNS raccourcissent les essais. */
 #include "rapport.h"
-#include "../../dingoo_sdk/src/jz4740/tlb.c" /* pour _tlb_write() : tlb_map() ne donne pas le choix du mode */
+#include "../../dingoo_sdk/src/jz4740/tlb.c"  /* pour _tlb_write() : tlb_map() ne donne pas le choix du mode */
+#include "../../dingoo_sdk/src/libc/malloc.c" /* pour la liste des trois zones ; malloc() est ensuite celui du firmware */
 #include <dirent.h>
 #include <malloc.h>
 #include <dingoo/cache.h>
@@ -225,6 +227,42 @@ static void modes(void) {
 	tlb_reset();
 }
 
+/* ---- Les trois zones du firmware ---- */
+static uint32_t idle; /* celles qui sont libres, un bit par ligne de _idle_list */
+static const char* use(uint32_t i) {
+	return _idle_list[i].size == 0x50000 ? "echo de la musique" : _idle_list[i].size == 0x30000 ? "videos" : "livres";
+}
+static void idle_look(void) {
+	uint32_t i;
+	idle = _idle_find();
+	for(i = 0; i < _IDLE_COUNT; i++)
+		if(_idle_exists(i))
+			say("Firmware, %s : %lu Ko en %08lx, %s", use(i), (unsigned long)(_idle_list[i].size / 1024),
+			    (unsigned long)_idle_list[i].start, idle >> i & 1 ? "a zero" : "DEJA SERVI, laisse");
+}
+static void idle_fill(void) {
+	uint32_t i;
+	for(i = 0; i < _IDLE_COUNT; i++)
+		if(idle >> i & 1)
+			fill(_idle_list[i].start, _idle_list[i].start + _idle_list[i].size);
+}
+static uint32_t idle_changed(void) {
+	uint32_t i, k, count = 0;
+	for(i = 0; i < _IDLE_COUNT; i++)
+		if(idle >> i & 1) {
+			k = changed(_idle_list[i].start, _idle_list[i].start + _idle_list[i].size);
+			say("%lu Ko du firmware, %s : %lu valeurs changees", (unsigned long)(_idle_list[i].size / 1024), use(i), (unsigned long)k);
+			count += k;
+		}
+	return count;
+}
+static void idle_clear(void) { /* le firmware s'attend à les trouver à zéro */
+	uint32_t i;
+	for(i = 0; i < _IDLE_COUNT; i++)
+		if(idle >> i & 1)
+			memset((void*)_idle_list[i].start, 0, _idle_list[i].size);
+}
+
 int main(void) {
 	uint32_t i, k, before = (uint32_t)_ftext, after = ((uint32_t)_end + 31) & ~31u, count = 0;
 	sound_t s = {tone, 441, 44100, 16, 2};
@@ -234,6 +272,9 @@ int main(void) {
 	say("Pile du firmware : %08lx, image : %08lx", (unsigned long)_start_stack, (unsigned long)_lcd_get_frame());
 	say("Libre : %lu Ko, plus grand bloc %lu Ko", (unsigned long)(malloc_available() / 1024),
 	    (unsigned long)(malloc_largest() / 1024));
+	_spare_stop(); /* ce programme emploie lui-même toute cette mémoire : malloc() ne doit plus la prendre */
+	_spare_step = 3;
+	idle_look();
 	settings();
 	for(i = 0; i < 441; i++)
 		tone[2 * i] = tone[2 * i + 1] = (i % 147 < 74 ? i % 147 : 147 - i % 147) * 30 - 1100;
@@ -244,14 +285,16 @@ int main(void) {
 		flip = i ? 0xFFFFFFFFu : 0;
 		fill(LOW, before);
 		fill(after, HEAP);
+		idle_fill();
 		work(SECONDS);
 		k = changed(LOW, before);
 		say("%lu Ko avant l'application : %lu valeurs changees", (unsigned long)((before - LOW) / 1024), (unsigned long)k);
 		count += k;
 		k = changed(after, HEAP);
 		say("%lu Ko apres : %lu valeurs changees", (unsigned long)((HEAP - after) / 1024), (unsigned long)k);
-		count += k;
+		count += k + idle_changed();
 	}
+	idle_clear();
 	sound_term();
 	say("%lu fichiers relus, %lu faux", (unsigned long)files, (unsigned long)wrong_files);
 	say(count || wrong_files ? "Cette memoire SERT au firmware" : "Cette memoire est bien libre");

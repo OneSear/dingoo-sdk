@@ -68,6 +68,10 @@ mkdir "mon jeu" && cp essai.elf "mon jeu"
 application "dossier avec une espace dans son nom" "mon jeu/essai.app" "$elf2app" "mon jeu/essai"
 long=$(printf 'essai_%0110d' 0) && cp essai.elf $long.elf
 application "nom de 116 caractères" $long.app "$elf2app" $long
+# Une fonction privée (static) du programme qui a le nom d'une fonction du firmware : l'application doit importer l'autre
+printf '\t.data\n\t.type OSTimeDly, @function\nOSTimeDly:\n' > prive.S
+mipsel-linux-gcc -c prive.S -o prive.o && mipsel-linux-ld -T essai.ld essai.o prive.o -o prive.elf
+application "fonction privée du nom d'une fonction du firmware" prive.app "$elf2app" prive
 cp essai.bin vieux.bin
 application "fichier .elf absent, avec un ancien .bin" vieux.app "$elf2app" vieux
 mv mini/tools/elf2app/import mini/tools/elf2app/import_ && rm -f essai.app

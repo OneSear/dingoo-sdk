@@ -20,7 +20,14 @@ static u32 blend(int way, u32 a, u32 b) {
 static bool scale_known(u32 sw, u32 dw) {
 	return sw == dw || (sw * 2 == dw && sw % 32 == 0) || (sw * 3 == dw * 2 && sw % 32 == 0) || (sw * 4 == dw * 3 && sw % 48 == 0) ||
 	       (sw * 5 == dw * 4 && sw % 64 == 0) || (sw * 5 == dw * 6 && sw % 96 == 0) || (sw * 6 == dw * 7 && sw % 112 == 0) ||
-	       (sw * 4 == dw * 5 && sw % 80 == 0);
+	       (sw * 4 == dw * 5 && sw % 80 == 0) || (sw * 5 == dw * 8 && sw % 128 == 0) || (sw == dw * 2 && sw % 64 == 0) ||
+	       (sw * 20 == dw * 23 && sw % 92 == 0) || (sw * 10 == dw * 9 && sw % 72 == 0) || (sw * 20 == dw * 19 && sw % 76 == 0) ||
+	       (sw * 20 == dw * 21 && sw % 84 == 0) || (sw * 10 == dw * 11 && sw % 88 == 0) || (sw * 5 == dw * 7 && sw % 112 == 0);
+}
+/* Celles dont les images de 8 bits ont une boucle à elles, qui part de leurs couleurs */
+static bool scale_colors_known(u32 sw, u32 dw) {
+	return scale_known(sw, dw) && (sw * 2 == dw || sw * 3 == dw * 2 || sw * 4 == dw * 3 || sw * 5 == dw * 4 || sw * 5 == dw * 6 ||
+	                               sw * 6 == dw * 7 || sw * 4 == dw * 5);
 }
 /* Les points *a et *b d'une ligne de sw points qui font le point x d'une ligne de dw points, et leur mélange */
 static int scale_point(u32 sw, u32 dw, u32 x, bool linear, u32* a, u32* b) {
@@ -30,6 +37,12 @@ static int scale_point(u32 sw, u32 dw, u32 x, bool linear, u32* a, u32* b) {
 	static const u8 w65[5][3] = {{0, 1, QUARTER}, {1, 2, QUARTER}, {2, 3, HALF}, {4, 3, QUARTER}, {5, 4, QUARTER}};
 	static const u8 w76[6][3] = {{0, 1, QUARTER}, {1, 2, QUARTER}, {2, 3, HALF}, {3, 4, HALF}, {5, 4, QUARTER}, {6, 5, QUARTER}};
 	static const u8 w54[4][3] = {{0, 1, QUARTER}, {1, 2, HALF}, {2, 3, HALF}, {4, 3, QUARTER}};
+	static const u8 w85[5][3] = {{0, 1, QUARTER}, {2, 1, QUARTER}, {3, 4, HALF}, {5, 6, QUARTER}, {7, 6, QUARTER}};
+	static const u8 w75[5][3] = {{0, 1, QUARTER}, {1, 2, HALF}, {3, 3, ONE}, {4, 5, HALF}, {6, 5, QUARTER}};
+	static const u8 w2320[20][3] = {{0, 0, ONE}, {1, 1, ONE}, {2, 3, HALF}, {3, 4, HALF}, {5, 4, QUARTER}, {6, 5, QUARTER}, {7, 7, ONE},
+	                                {8, 8, ONE}, {9, 10, QUARTER}, {10, 11, QUARTER}, {12, 11, QUARTER}, {13, 12, QUARTER}, {14, 14, ONE},
+	                                {15, 15, ONE}, {16, 17, QUARTER}, {17, 18, QUARTER}, {18, 19, HALF}, {19, 20, HALF}, {21, 21, ONE},
+	                                {22, 22, ONE}};
 	const u8* w;
 	if(sw == dw || !linear) { /* le point sous le centre, position de départ et pas en 16.16, arrondis vers le bas */
 		u32 step = (sw << 16) / dw;
@@ -40,6 +53,48 @@ static int scale_point(u32 sw, u32 dw, u32 x, bool linear, u32* a, u32* b) {
 		*a = x / 2;
 		*b = *a + 1 < sw ? *a + 1 : *a;
 		return x & 1 ? HALF : ONE;
+	}
+	if(sw == dw * 2) {
+		*a = 2 * x;
+		*b = *a + 1;
+		return HALF;
+	}
+	if(sw * 10 == dw * 9 || sw * 20 == dw * 19) { /* le point n d'un groupe est fait des points n - 1 et n de l'image */
+		u32 d = sw * 10 == dw * 9 ? 10 : 20, n = x % d, far = d == 10 ? 4 : 8;
+		x = x / d * (d - 1) + n;
+		if(n < 2 || n >= d - 2) {
+			*a = *b = n < 2 ? x : x - 1;
+			return ONE;
+		}
+		*a = n < far ? x : x - 1;
+		*b = n < far ? x - 1 : x;
+		return n < far || n >= d - far ? QUARTER : HALF;
+	}
+	if(sw * 20 == dw * 21 || sw * 10 == dw * 11) { /* des points n et n + 1 */
+		u32 d = sw * 10 == dw * 11 ? 10 : 20, n = x % d, far = d == 10 ? 4 : 8, alone = d == 10 ? 0 : 2;
+		x = x / d * (d + 1) + n;
+		if(n < alone || n >= d - alone) {
+			*a = *b = n < alone ? x : x + 1;
+			return ONE;
+		}
+		*a = n < d - far ? x : x + 1;
+		*b = n < d - far ? x + 1 : x;
+		return n < far || n >= d - far ? QUARTER : HALF;
+	}
+	if(sw * 5 == dw * 7) {
+		w = w75[x % 5];
+		x = x / 5 * 7;
+		*a = x + w[0];
+		*b = x + w[1];
+		return w[2];
+	}
+	if(sw * 5 == dw * 8 || sw * 20 == dw * 23) {
+		bool wide = sw * 5 == dw * 8;
+		w = wide ? w85[x % 5] : w2320[x % 20];
+		x = wide ? x / 5 * 8 : x / 20 * 23;
+		*a = x + w[0];
+		*b = x + w[1];
+		return w[2];
 	}
 	w = sw * 3 == dw * 2 ? w23[x % 3] : sw * 4 == dw * 3 ? w34[x % 4] : sw * 5 == dw * 4 ? w45[x % 5] : sw * 5 == dw * 6 ? w65[x % 5] :
 	    sw * 6 == dw * 7 ? w76[x % 6] : w54[x % 4];

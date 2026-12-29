@@ -34,39 +34,39 @@ SML, image : ok
 SML, decor : ok
 SML, decor : ok
 SML, image : ok
-ROW|SDL, decor fixe en tuiles 16x16, 16 bits|477399
-ROW|SDL, decor en tuiles 16x16, 16 bits|710792
-ROW|SDL, 60 images 8x8, 16 bits transparent|77999
-ROW|SDL, 30 images 16x16, 16 bits transparent|90203
-ROW|SDL, 12 images 32x32, 16 bits transparent|105656
-ROW|SDL, 8 ombres 32x32, moitie|105274
-ROW|SDL, 4 images 32x32, alpha 100|61564
-ROW|SDL, 4 images 32x32, alpha par point|80301
-ROW|SDL, 4 images 32x32, alpha par point, rouge et bleu echanges|144002
-ROW|SDL, panneau translucide 200x60|138051
-ROW|SDL, 24 barres et lignes|68886
-ROW|SDL, 32 lettres 8x8, 8 bits transparent|41381
-ROW|SDL, decor en tuiles 16x16, 8 bits|866927
-ROW|SDL, 60 images 8x8, 8 bits transparent|79354
-ROW|SDL, 30 images 16x16, 8 bits transparent|100510
-ROW|SDL, 12 images 32x32, 8 bits transparent|117585
-ROW|SDL, 4 images 32x32, 8 bits, alpha 100|152455
-ROW|SDL, decor en tuiles 16x16, 32 bits|1481243
-ROW|SDL, 30 images 16x16, 32 bits transparent|185522
-ROW|SDL_DisplayFormat(), 320x240, 24 bits|507212
-ROW|SDL_DisplayFormat(), 256x256, 32 bits|486478
-ROW|SDL_DisplayFormat(), 256x256, 32 bits, rouge et bleu echanges|486374
-ROW|SDL_DisplayFormat(), 256x256, 8 bits|319304
-ROW|SML, decor fixe en tuiles 16x16|428567
-ROW|SML, decor en tuiles 16x16|655508
-ROW|SML, 60 sprites 8x8|76103
-ROW|SML, 30 sprites 16x16|86715
-ROW|SML, 12 sprites 32x32|111835
-ROW|SML, 8 ombres 32x32, moitie|91220
-ROW|SML, 4 sprites 32x32, alpha 100|66974
-ROW|SML, panneau translucide 200x60|103515
-ROW|SML, 24 barres et lignes|64281
-ROW|SML, texte, 3 lignes de 32 lettres 8x8|107992
+ROW|SDL, decor fixe en tuiles 16x16, 16 bits|477207
+ROW|SDL, decor en tuiles 16x16, 16 bits|710819
+ROW|SDL, 60 images 8x8, 16 bits transparent|77849
+ROW|SDL, 30 images 16x16, 16 bits transparent|90252
+ROW|SDL, 12 images 32x32, 16 bits transparent|105297
+ROW|SDL, 8 ombres 32x32, moitie|105780
+ROW|SDL, 4 images 32x32, alpha 100|61637
+ROW|SDL, 4 images 32x32, alpha par point|80401
+ROW|SDL, 4 images 32x32, alpha par point, rouge et bleu echanges|143997
+ROW|SDL, panneau translucide 200x60|137413
+ROW|SDL, 24 barres et lignes|68471
+ROW|SDL, 32 lettres 8x8, 8 bits transparent|41209
+ROW|SDL, decor en tuiles 16x16, 8 bits|866406
+ROW|SDL, 60 images 8x8, 8 bits transparent|79530
+ROW|SDL, 30 images 16x16, 8 bits transparent|100302
+ROW|SDL, 12 images 32x32, 8 bits transparent|117939
+ROW|SDL, 4 images 32x32, 8 bits, alpha 100|152426
+ROW|SDL, decor en tuiles 16x16, 32 bits|1480515
+ROW|SDL, 30 images 16x16, 32 bits transparent|185301
+ROW|SDL_DisplayFormat(), 320x240, 24 bits|506313
+ROW|SDL_DisplayFormat(), 256x256, 32 bits|485766
+ROW|SDL_DisplayFormat(), 256x256, 32 bits, rouge et bleu echanges|485719
+ROW|SDL_DisplayFormat(), 256x256, 8 bits|318626
+ROW|SML, decor fixe en tuiles 16x16|427526
+ROW|SML, decor en tuiles 16x16|655187
+ROW|SML, 60 sprites 8x8|76731
+ROW|SML, 30 sprites 16x16|86704
+ROW|SML, 12 sprites 32x32|111613
+ROW|SML, 8 ombres 32x32, moitie|91148
+ROW|SML, 4 sprites 32x32, alpha 100|67009
+ROW|SML, panneau translucide 200x60|103886
+ROW|SML, 24 barres et lignes|63942
+ROW|SML, texte, 3 lignes de 32 lettres 8x8|107714
   1 images 784ffd1f, 0 fichiers lus, 1 taches
-  memoire : 1402668 octets de code et de variables, 1495905 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 1418576 octets de code et de variables, 1495905 reserves au plus, 0 a la fin en 0 blocs
   fin normale

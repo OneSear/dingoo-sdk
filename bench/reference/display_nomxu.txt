@@ -1,38 +1,38 @@
-sans etirement     : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 8dbd1cfe
-etirement simple   : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte bac274b2
-etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte c5538746
-etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 49996a33
-etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 675b5dfd
-etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte ee941306
-images d'emulateurs dans chaque format : 0 differentes de l'image RGB565 sur 77
+sans etirement     : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte f692afe9
+etirement simple   : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 1c4c15e1
+etirement lineaire : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 714686ad
+etirement lineaire : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 250421f1
+etirement lineaire : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 050bce3f
+etirement lineaire : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 2159614d
+images d'emulateurs dans chaque format : 0 differentes de l'image RGB565 sur 84
 images tournees sans changer de taille : 0 fausses sur 48
 affichage direct : adresses justes
 affichage direct impossible : refuse
 agrandissement, derniere ligne de l'image   : 640 pixels de l'ecran
 agrandissement, derniere colonne de l'image : 480 pixels de l'ecran
-ROW|RGB565 320x240|369301
-ROW|RGB565 160x120 agrandi|312878
-ROW|RGB565 256x240 agrandi|338773
-ROW|RGB565 160x120 agrandi, filtre lineaire|415080
-ROW|RGB565 640x480 reduit, filtre lineaire|1922526
-ROW|RGB565 160x144 agrandi, filtre lineaire|400746
-ROW|RGB565 320x224 agrandi, filtre lineaire|385986
-ROW|RGB565 368x240 reduit, filtre lineaire|3640232
-ROW|RGB565 512x240 reduit, filtre lineaire|3722534
-ROW|RGB565 320x240 HFLIP|706514
-ROW|RGB565 240x320 ROTATE|695310
-ROW|CLUT8 320x240|635249
-ROW|CLUT8 160x120 agrandi|475532
-ROW|RGBA5551 320x240|753173
-ROW|RGB888 320x240|1229647
-ROW|RGBA8888 320x240|1103359
-ROW|RGB565 256x224 agrandi|342338
-ROW|CLUT8 256x224 agrandi|723229
-ROW|RGBA5551 256x224 agrandi|814371
-ROW|RGB565 256x224 agrandi, filtre lineaire|413750
-ROW|CLUT8 256x224 agrandi, filtre lineaire|663741
-ROW|RGBA5551 256x224 agrandi, filtre lineaire|999402
-ROW|RGB565 240x160 agrandi|371876
-ROW|CLUT8 240x160 agrandi|675482
-ROW|RGB565 160x144 agrandi|321949
-ROW|CLUT8 160x144 agrandi|527880
+ROW|RGB565 320x240|369492
+ROW|RGB565 160x120 agrandi|312926
+ROW|RGB565 256x240 agrandi|338817
+ROW|RGB565 160x120 agrandi, filtre lineaire|414389
+ROW|RGB565 640x480 reduit, filtre lineaire|1794648
+ROW|RGB565 160x144 agrandi, filtre lineaire|399871
+ROW|RGB565 320x224 agrandi, filtre lineaire|387716
+ROW|RGB565 368x240 reduit, filtre lineaire|432039
+ROW|RGB565 512x240 reduit, filtre lineaire|606191
+ROW|RGB565 320x240 HFLIP|706582
+ROW|RGB565 240x320 ROTATE|694957
+ROW|CLUT8 320x240|636782
+ROW|CLUT8 160x120 agrandi|478450
+ROW|RGBA5551 320x240|716162
+ROW|RGB888 320x240|1227614
+ROW|RGBA8888 320x240|1100614
+ROW|RGB565 256x224 agrandi|342078
+ROW|CLUT8 256x224 agrandi|728639
+ROW|RGBA5551 256x224 agrandi|791977
+ROW|RGB565 256x224 agrandi, filtre lineaire|414798
+ROW|CLUT8 256x224 agrandi, filtre lineaire|663164
+ROW|RGBA5551 256x224 agrandi, filtre lineaire|974046
+ROW|RGB565 240x160 agrandi|370596
+ROW|CLUT8 240x160 agrandi|677137
+ROW|RGB565 160x144 agrandi|321957
+ROW|CLUT8 160x144 agrandi|530050

@@ -1,0 +1,21 @@
+ROW|premier malloc_available()|2223399
+ROW|puis malloc_largest()|7368
+place avant l'application, en Ko : 3328
+malloc_available() sans la place qui suit l'application, en Mo : 18
+chaque bloc a sa place, dans l'ordre : ok
+blocs de 1 Mo du firmware : 14
+blocs entre la fin de l'application et le tas : 5
+autant que possible : ok
+blocs avant l'application : 3
+blocs de 640, 310 et 185 Ko dans les variables du firmware : 2
+contenus : ok
+petit bloc : ok
+realloc() d'un bloc du firmware, qui est plein : ok
+contenu : ok
+tout est rendu : ok
+le firmware d'abord : ok
+puis le reste : ok
+presque tout ce qui suit l'application, en un seul bloc : ok
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 36076 octets de code et de variables, 15726134 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

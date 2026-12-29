@@ -103,6 +103,42 @@ static void texts(void) {
 
 /* ---- Fichiers ---- */
 
+/* dup() : deux descripteurs pour un fichier, ici à sa position 5 */
+static void twice(int fd) {
+	char text[4] = "";
+	int second = dup(fd), third;
+	FILE* f;
+	ok("dup() : un autre descripteur", second >= 0 && second != fd, 1);
+	ok("   la meme position", read(second, text, 1) == 1 && read(fd, text + 1, 1) == 1 ? !strcmp(text, "56") : -1, 1);
+	ok("   close() du second", close(second), 0);
+	ok("   le premier sert encore", lseek(fd, 5, SEEK_SET), 5);
+	errno = 0;
+	ok("   plus le second", read(second, text, 1) == -1 && errno == EBADF, 1);
+
+	second = dup(fd);
+	f = fdopen(second, "r");
+	ok("fdopen() du second", f ? fgetc(f) : -1, '5');
+	ok("   fclose() ne ferme que lui", fclose(f) == 0 && lseek(second, 0, SEEK_CUR) == -1 && lseek(fd, 0, SEEK_CUR) == 6, 1);
+
+	/* le premier fermé avant les autres, avec un octet qui n'est pas encore écrit */
+	third = open("h.bin", O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+	second = dup(third);
+	write(third, "a", 1);
+	close(third);
+	third = dup(second);
+	write(second, "b", 1);
+	ok("dup(), puis close() du premier", close(second) == 0 && write(third, "c", 1) == 1 && lseek(third, 0, SEEK_SET) == 0, 1);
+	memset(text, 0, sizeof text);
+	ok("   tout est ecrit", read(third, text, 3) == 3 && !strcmp(text, "abc"), 1);
+	ok("   close() du dernier", close(third), 0);
+	errno = 0;
+	ok("   le fichier est ferme", close(third) == -1 && errno == EBADF && close(second) == -1, 1);
+	f = fopen("h.bin", "rb");
+	ok("   sa taille", f && fread(text, 1, 4, f) == 3, 1);
+	fclose(f);
+	remove("h.bin");
+	lseek(fd, 5, SEEK_SET);
+}
 static void files(void) {
 	struct stat st;
 	char text[16];
@@ -123,9 +159,8 @@ static void files(void) {
 	ok("fstat() au milieu du fichier", fstat(fd, &st) == 0 ? st.st_size : -1, 10);
 	ok("fstat() laisse la position au milieu", read(fd, text, 1) == 1 ? text[0] : -1, '4');
 	ok("fsync()", fsync(fd), 0);
-	errno = 0;
-	ok("dup() echoue", dup(fd) == -1 && errno == ENOSYS, 1);
-	ok("le fichier sert encore apres dup()", read(fd, text, 1) == 1 ? text[0] : -1, '5');
+	twice(fd);
+	ok("le fichier sert encore ensuite", read(fd, text, 1) == 1 ? text[0] : -1, '5');
 	close(fd);
 	errno = 0;
 	ok("fstat() d'un fichier ferme", fstat(fd, &st) == -1 && errno == EBADF, 1);

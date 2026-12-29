@@ -1,7 +1,8 @@
 /* display_flip() : formats, tailles, retournements et filtres comparés à un modèle, puis durées (parties 4 et 6).
  * L'ancien SDK ne sait pas faire la plupart de ces images : seules les durées sont comparées.
  * Avec -DZONES : images affichées sur une partie de l'écran (DISPLAY_SIZE) ou données par paquets de lignes (display_lines).
- * Avec -DCACHE en plus : moins d'images, pour l'option -z de mipsim. */
+ * Avec -DCACHE en plus : moins d'images, pour l'option -z de mipsim.
+ * Avec -DPSX : seulement les images de la PlayStation et de l'arcade, de 256 à 640 points de large. */
 #include "modele_scale.h"
 #include <string.h>
 #include <sml/display.h>
@@ -23,6 +24,24 @@ static u32 widen(u32 v, int bits) {
 }
 static const u16* rows; /* palette de chaque ligne de l'image, quand elle change en cours de route */
 static bool no_tables;  /* display_create() n'a pas eu de mémoire pour les tables de scale.c */
+/* Couleur RGB565 d'un pixel de 16 bits */
+static u32 color16(u32 format, u32 v16) {
+	u32 r, g, b;
+	switch(format) {
+	case DISPLAY_FORMAT_RGBA5551:
+		r = widen(v16 >> 11, 5), g = widen(v16 >> 6, 5), b = widen(v16 >> 1, 5);
+		break;
+	case DISPLAY_FORMAT_ABGR1555: /* le bit le plus faible du vert reste à 0, comme avec SDL */
+		r = widen(v16, 5), g = (v16 >> 5 & 31) << 3, b = widen(v16 >> 10, 5);
+		break;
+	case DISPLAY_FORMAT_RGBA4444:
+		r = widen(v16 >> 12, 4), g = widen(v16 >> 8, 4), b = widen(v16 >> 4, 4);
+		break;
+	default:
+		return v16;
+	}
+	return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+}
 /* Couleur RGB565 d'un pixel de l'image */
 static u32 color(const display* d, int x, int y) {
 	u32 i = y * d->stride + x, r, g, b;
@@ -49,11 +68,9 @@ static u32 color(const display* d, int x, int y) {
 		r = widen(p[i] >> 6, 2), g = widen(p[i] >> 4, 2), b = widen(p[i] >> 2, 2);
 		break;
 	case DISPLAY_FORMAT_RGBA5551:
-		r = widen(v16 >> 11, 5), g = widen(v16 >> 6, 5), b = widen(v16 >> 1, 5);
-		break;
+	case DISPLAY_FORMAT_ABGR1555:
 	case DISPLAY_FORMAT_RGBA4444:
-		r = widen(v16 >> 12, 4), g = widen(v16 >> 8, 4), b = widen(v16 >> 4, 4);
-		break;
+		return color16(d->flags & 15, v16);
 	case DISPLAY_FORMAT_RGB888:
 		r = p[3 * i], g = p[3 * i + 1], b = p[3 * i + 2];
 		break;
@@ -61,6 +78,22 @@ static u32 color(const display* d, int x, int y) {
 		r = p[4 * i], g = p[4 * i + 1], b = p[4 * i + 2];
 	}
 	return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+}
+/* Mélange des pixels xa et xb d'une ligne lissée par scale.h. Une image de 16 bits qui devient plus étroite est mélangée dans son
+ * propre format, puis seulement convertie. */
+static u32 mixed(const display* d, int way, int xa, int xb, int y, int nu) {
+	static const u8 low[3][4] = {{11, 6, 1, 31}, {12, 8, 4, 15}, {10, 5, 0, 31}};
+	u32 format = d->flags & 15, i, r = 0, p, q;
+	const u16* line = (const u16*)d->buffer + y * d->stride;
+	const u8* at = format == DISPLAY_FORMAT_RGBA5551 ? low[0] : format == DISPLAY_FORMAT_RGBA4444 ? low[1] : low[2];
+	if((format != DISPLAY_FORMAT_ABGR1555 && format != DISPLAY_FORMAT_RGBA5551 && format != DISPLAY_FORMAT_RGBA4444) || d->width <= nu)
+		return blend(way, color(d, xa, y), color(d, xb, y));
+	for(i = 0; i < 3; i++) {
+		p = line[xa] >> at[i] & at[3];
+		q = line[xb] >> at[i] & at[3];
+		r |= (way == ONE ? p : way == HALF ? (p + q + 1) >> 1 : p - (p >> 2) + (q >> 2)) << at[i];
+	}
+	return color16(format, r);
 }
 /* Filtre linéaire : position dans l'image du pixel i de l'écran, partie entière et reste sur 2 * screen */
 static int first(int i, int size, int screen, int* rest) {
@@ -87,7 +120,7 @@ static bool scaled(const display* d, int nu, int nv) {
 	           (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR) &&
 	       scale_known(d->width, nu) && nv <= d->height * 2 && d->height <= nv * 2;
 }
-static const u8 bits[DISPLAY_FORMAT_LAST + 1] = {0, 4, 8, 4, 8, 8, 16, 24, 8, 16, 16, 32};
+static const u8 bits[DISPLAY_FORMAT_LAST + 1] = {0, 4, 8, 4, 8, 8, 16, 24, 8, 16, 16, 32, 16};
 /* Le pixel (x, y) de l'écran est-il juste ? */
 static bool good(const display* d, int x, int y) {
 	u32 got = mem[0][G + shift + y * W + x], f = d->flags, c[4];
@@ -119,10 +152,10 @@ static bool good(const display* d, int x, int y) {
 	if(scaled(d, nu, nv)) {
 		u32 xa, xb, ya, yb;
 		int across = scale_point(w, nu, u, true, &xa, &xb), down = scale_row(h, nv, v, true, &ya, &yb);
-		if(across == HALF && bits[d->flags & 15] == 8 && !no_tables)
+		if(across == HALF && bits[d->flags & 15] == 8 && !no_tables && scale_colors_known(w, nu))
 			across = HALVES;
-		c[0] = blend(across, color(d, xa, ya), color(d, xb, ya));
-		return got == (down == ONE ? c[0] : blend(down, c[0], blend(across, color(d, xa, yb), color(d, xb, yb))));
+		c[0] = mixed(d, across, xa, xb, ya, nu);
+		return got == (down == ONE ? c[0] : blend(down, c[0], mixed(d, across, xa, xb, yb, nu)));
 	}
 	/* moyenne de 4 pixels : erreur permise d'un niveau, plus 1/32 de l'écart entre ces pixels */
 	iu = first(u, w, nu, &fu);
@@ -198,7 +231,7 @@ static bool by_lines(const display* d) {
 }
 /* Chaque format dans chaque orientation, avec une taille au hasard, sur tout l'écran ou bien, avec zone, sur une partie de l'écran */
 static void test(const char* name, u32 mode, bool zone) {
-	static const int sizes[8] = {1, 2, 160, 240, 319, 320, 321, 640}, emu[8] = {160, 240, 256, 320, 384, 144, 192, 224};
+	static const int sizes[8] = {1, 2, 160, 240, 319, 320, 321, 640}, emu[10] = {160, 240, 256, 320, 384, 288, 304, 144, 192, 224};
 	u32 format, way, i, images = 0, wrong = 0, over = 0, sum = 0, lines = 0;
 	for(format = 1; format <= DISPLAY_FORMAT_LAST; format++)
 		for(way = 0; way < 8; way++) {
@@ -209,7 +242,7 @@ static void test(const char* name, u32 mode, bool zone) {
 			if(rnd() & 1)
 				w = sizes[rnd() % 8], h = sizes[rnd() % 8];
 			else if(zone && way == 0 && rnd() % 4)
-				w = emu[rnd() % 5], h = emu[rnd() % 8];
+				w = emu[rnd() % 7], h = emu[rnd() % 10];
 			if(!(mode & DISPLAY_STRETCH))
 				w = (w - 1) % nu + 1, h = (h - 1) % nv + 1;
 			if(zone) { /* taille au hasard, ou bien largeur d'une console pour scale.h, hauteur gardée une fois sur trois */
@@ -513,6 +546,87 @@ static void cost(const char* name, u32 w, u32 h, u32 flags) {
 	display_delete(d);
 }
 #ifndef ORIGINAL
+#ifdef PSX
+/* Les largeurs de la PlayStation et de l'arcade, dans tous les formats de plus de 4 bits, avec et sans lissage, à des hauteurs
+ * diverses : tous les points sont vérifiés, puis la même image est donnée par paquets de lignes */
+static void playstation(void) {
+	static const u16 widths[10] = {368, 384, 512, 640, 256, 288, 304, 336, 352, 448}, heights[7] = {240, 224, 256, 480, 216, 288, 121};
+	static u16 first[W * H];
+	u32 k, images = 0, wrong = 0, sliced = 0;
+	for(k = 0; k < 10 * 11; k++) {
+		int w = widths[k % 10], h = heights[k % 7], stride = rnd() & 1 ? w : w + rnd() % 9, i, x, y, side;
+		u32 format = 3 + rnd() % (DISPLAY_FORMAT_LAST - 2), mode = DISPLAY_STRETCH | (rnd() % 4 ? DISPLAY_FILTER_LINEAR : 0), bad = 0;
+		display *d, *l;
+		if(bits[format] == 4 || rnd() & 1)
+			format = DISPLAY_FORMAT_ABGR1555;
+		if(rnd() % 3 == 0)
+			mode |= DISPLAY_SIZE(rnd() & 1 ? 240 : 320, 144 + rnd() % 97);
+		else if(h <= H && rnd() % 3 == 0)
+			mode |= DISPLAY_KEEP_HEIGHT;
+		d = display_create(w, h, stride, format | mode, 0, 0);
+		if(!d) {
+			wrong++;
+			continue;
+		}
+		for(i = 0; i < stride * h * bits[format] / 32; i++)
+			((u32*)d->buffer)[i] = rnd() >> 7 ^ rnd() << 11;
+		for(i = 0; d->palette && i < 256; i++)
+			((u16*)d->palette)[i] = rnd();
+		display_flip(d);
+		for(y = 0; y < H; y++)
+			for(x = 0; x < W; x++)
+				bad += !good(d, x, y);
+		memcpy(first, mem[0] + G, sizeof first);
+		memset(mem[0] + G, 0x55, sizeof first);
+		l = display_create(w, h, stride, format | mode | DISPLAY_LINES, 0, d->palette);
+		for(y = 0; l && y < h; y += side) {
+			side = 1 + rnd() % 9;
+			side = side > h - y ? h - y : side;
+			display_lines(l, y, side, (u8*)d->buffer + y * stride * bits[format] / 8);
+		}
+		display_flip(l);
+		sliced += !l || memcmp(first, mem[0] + G, sizeof first) != 0;
+		display_delete(l);
+		display_delete(d);
+		heap_reset();
+		images++;
+		wrong += bad != 0;
+	}
+	out(1, "largeurs de la PlayStation et de l'arcade : ");
+	outu(1, wrong, 0);
+	out(1, " images fausses sur ");
+	outu(1, images, 0);
+	out(1, ", ");
+	outu(1, sliced, 0);
+	out(1, " differentes par paquets de lignes\n");
+}
+/* Une image de PlayStation, là où elle est dans une mémoire vidéo de 1 024 points de large */
+static void cost_vram(const char* name, u32 w, u32 flags) {
+	static u16 vram[1024 * H] __attribute__((aligned(32)));
+	display* d = display_create(w, H, 1024, DISPLAY_FORMAT_ABGR1555 | DISPLAY_STRETCH | flags, vram + 32, 0);
+	u32 a;
+	display_flip(d);
+	COLDRUN(a, display_flip(d));
+	row(name, a);
+	display_delete(d);
+}
+/* Une image de ses vidéos : des points de 24 bits dans la même mémoire, dont les lignes de 2 048 octets ne font pas un nombre entier de
+ * points. Il faut donc donner les lignes une par une */
+static void cost_movie(const char* name, u32 w, u32 flags) {
+	static u8 vram[2048 * H] __attribute__((aligned(32)));
+	display* d = display_create(w, H, 0, DISPLAY_FORMAT_RGB888 | DISPLAY_LINES | DISPLAY_STRETCH | flags, 0, 0);
+	u32 a, c, y;
+	display_flip(d);
+	COLD();
+	c = CYC();
+	for(y = 0; y < H; y++)
+		display_lines(d, y, 1, vram + y * 2048);
+	display_flip(d);
+	a = CYC() - c;
+	row(name, a);
+	display_delete(d);
+}
+#endif
 /* La même, donnée par paquets de 8 lignes par un émulateur qui vient de les dessiner : elles sont dans le cache */
 static void send(display* d, const void* lines) {
 	u32 y;
@@ -550,7 +664,7 @@ static void smooth(void) {
 	for(k = 0; k < 8 * 12; k++) {
 		int w = widths[k % 8][0], zw = widths[k % 8][1], zh = 100 + rnd() % 141, low = (zh + 1) / 2, h = low + rnd() % (2 * zh - low + 1);
 		u32 format = formats[rnd() % 8], mode = DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_SIZE(zw, zh), i, x, y, n, bad = 0, side = 0;
-		int left = (W - zw) / 2, top = (H - zh) / 2, stride = w + rnd() % 17;
+		int left = (W - zw) / 2, top = (H - zh) / 2, stride = rnd() & 1 ? w : w + rnd() % 17;
 		bool sliced = rnd() & 1, clut = format == DISPLAY_FORMAT_CLUT8;
 		display model, *d;
 		u8* pixels = image + rnd() % 8;
@@ -649,7 +763,7 @@ int main(void) {
 	smooth();
 	lines();
 	/* Ce que les émulateurs affichent, lissé : en plein écran, à une taille choisie, écrans verticaux de l'arcade compris, puis par
-	 * paquets de lignes. Les largeurs de 288 et de 304 points n'ont pas de boucle pour remplir l'écran. */
+	 * paquets de lignes. */
 #define SMOOTH (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR)
 #define FULL(w, h) \
 	cost("RGB565 " #w "x" #h " plein ecran, filtre lineaire", w, h, DISPLAY_FORMAT_RGB565 | SMOOTH); \
@@ -689,6 +803,32 @@ int main(void) {
 	cost_lines("par 8 lignes, CLUT8 320x224 agrandi, filtre lineaire", W, 224, DISPLAY_FORMAT_CLUT8 | SMOOTH);
 	cost_lines("par 8 lignes, RGB565 320x224, hauteur gardee", W, 224, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT);
 	cost_lines("par 8 lignes, CLUT8 320x224, hauteur gardee", W, 224, DISPLAY_FORMAT_CLUT8 | DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT);
+	return 0;
+}
+#elif defined PSX
+#define SMOOTH (DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR)
+#define WIDTH(w) \
+	cost("RGB565 " #w "x240", w, H, DISPLAY_FORMAT_RGB565 | DISPLAY_STRETCH); \
+	cost("RGB565 " #w "x240, filtre lineaire", w, H, DISPLAY_FORMAT_RGB565 | SMOOTH); \
+	cost_vram("ABGR1555 " #w "x240", w, 0); \
+	cost_vram("ABGR1555 " #w "x240, filtre lineaire", w, DISPLAY_FILTER_LINEAR)
+int main(void) {
+	playstation();
+	WIDTH(256);
+	WIDTH(320);
+	WIDTH(368);
+	WIDTH(384);
+	WIDTH(512);
+	WIDTH(640);
+	cost("RGB565 288x240, filtre lineaire", 288, H, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost("RGB565 304x240, filtre lineaire", 304, H, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost("RGB565 336x240, filtre lineaire", 336, H, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost("RGB565 352x240, filtre lineaire", 352, H, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost("RGB565 448x224, filtre lineaire", 448, 224, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost("RGB565 640x480, filtre lineaire", 640, 480, DISPLAY_FORMAT_RGB565 | SMOOTH);
+	cost_movie("RGB888 256x240, ligne par ligne, filtre lineaire", 256, DISPLAY_FILTER_LINEAR);
+	cost_movie("RGB888 320x240, ligne par ligne", 320, 0);
+	cost_movie("RGB888 640x240, ligne par ligne, filtre lineaire", 640, DISPLAY_FILTER_LINEAR);
 	return 0;
 }
 #else

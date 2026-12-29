@@ -56,12 +56,14 @@ static void at_end(void) {
 
 /* Mémoire libre : le firmware ne la donne pas, la bibliothèque la trouve en demandant des blocs. Le petit firmware a 15 Mo
  * à donner, dont la pile privée de cette application. S'y ajoutent ce qui reste entre l'application et l'écran, puis les
- * 3 328 Ko qui précèdent l'application. */
+ * 3 328 Ko qui précèdent l'application, puis trois zones de 656, 320 et 192 Ko dont le firmware ne se sert pas pendant ce temps. */
 #include <malloc.h>
 extern char _end[];
 static void memory(void) {
 	size_t largest = malloc_largest(), all = malloc_available(), spare = all - largest, room = 0x81000000u - (u32)_end;
-	void *a, *b, *c;
+	static const u32 idle[] = {656 << 10, 320 << 10, 192 << 10};
+	void *a, *b, *c[4];
+	int i;
 	char s[120];
 	sprintf(s, "malloc_largest() : %u Ko, malloc_available() : %u Ko\n", (unsigned)(largest >> 10), (unsigned)(all >> 10));
 	out(2, s);
@@ -71,9 +73,14 @@ static void memory(void) {
 	ok("  il ne reste alors que la place entre l'application et l'ecran", malloc_largest() <= room && malloc_largest() + 16384 > room, 1);
 	b = malloc(malloc_largest());
 	ok("  puis celle qui precede l'application", b != NULL && malloc_largest() <= (3328 << 10) && malloc_largest() > (3312 << 10), 1);
-	c = malloc(malloc_largest());
-	ok("  puis presque rien", c != NULL && malloc_largest() < 16384, 1);
-	free(c);
+	c[3] = malloc(malloc_largest());
+	for(i = 0; i < 3; i++) {
+		ok("  puis une zone du firmware", malloc_largest() <= idle[i] + 1000 && malloc_largest() + 1024 > idle[i], 1);
+		c[i] = malloc(malloc_largest());
+	}
+	ok("  puis presque rien", c[2] != NULL && malloc_largest() < 16384, 1);
+	for(i = 0; i < 4; i++)
+		free(c[i]);
 	free(b);
 	free(a);
 	a = malloc(4 << 20);

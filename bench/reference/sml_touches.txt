@@ -5,7 +5,7 @@ retard du firmware a l'appui, entre 20 et 23 ms : ok
 lectures ou les deux different, sur 2 200 : 45
 control_poll() : appuis vus avec l'etat du firmware : ok
 control_poll() apres control_direct(true) : appuis vus sur les broches : ok
-ROW|control_poll(), rien ne change, moyenne de 100|2393
+ROW|control_poll(), rien ne change, moyenne de 100|2398
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 33416 octets de code et de variables, 1598 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 34444 octets de code et de variables, 1598 reserves au plus, 0 a la fin en 0 blocs
   fin normale

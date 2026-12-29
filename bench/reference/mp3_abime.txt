@@ -7,5 +7,5 @@ mad_timer_string(), secondes : ok
 mad_timer_count(), negate(), abs(), compare() : ok
 mad_timer_add() 38 281 fois, mad_timer_multiply() : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 142272 octets de code et de variables, 31421 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 143268 octets de code et de variables, 31421 reserves au plus, 0 a la fin en 0 blocs
   fin normale

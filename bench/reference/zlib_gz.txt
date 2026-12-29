@@ -1,10 +1,10 @@
   fichier cree : essai.gz 0 octets 811c9dc5
   fichier cree : essai.gz 6345 octets 8f66a595
-ROW|ecriture de 100 000 octets par 3000|14838874
+ROW|ecriture de 100 000 octets par 3000|14853512
 relu par 1 : ok
 relu par 700 : ok
 relu d'un coup : ok
-ROW|lecture de 100 000 octets d'un coup|1918392
+ROW|lecture de 100 000 octets d'un coup|1920633
 positions dans le fichier compresse :
    40 positions au hasard : ok
    retour au debut, puis octet par octet : ok
@@ -47,6 +47,8 @@ gzgets(), apres la fin : ok
 gzdopen(), ecriture : ok
 gzdopen(), lecture apres 6 octets : ok
 gzrewind() : revient apres ces 6 octets : ok
+gzdopen(dup(fileno())) : ok
+   le fichier sert encore apres gzclose() : ok
 gzungetc() juste apres gzopen() : ok
    lu ensuite : ok
 gzdirect() juste apres gzopen() : ok
@@ -134,32 +136,32 @@ fichier coupe : le debut est bon : ok
   fichier cree : abime.gz 6345 octets b6361fcd
 fichier abime : erreur : ok
 memoire rendue : ok
-ROW|gzgetc(), 100 000 octets|3599692
-ROW|compress2(), niveau 1|4703301
+ROW|gzgetc(), 100 000 octets|3599454
+ROW|compress2(), niveau 1|4700504
 8386 octets
-ROW|   uncompress()|1430996
+ROW|   uncompress()|1431737
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 6|14071647
+ROW|compress2(), niveau 6|14068222
 6333 octets
-ROW|   uncompress()|1370192
+ROW|   uncompress()|1372184
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 9|18048925
+ROW|compress2(), niveau 9|18044226
 6181 octets
-ROW|   uncompress()|1368311
+ROW|   uncompress()|1370098
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
-ROW|compress2(), niveau 0|1981882
+ROW|compress2(), niveau 0|1982117
 100021 octets
-ROW|   uncompress()|948644
+ROW|   uncompress()|948046
    contenu : ok
    place trop petite : ok
    donnees coupees : ok
 memoire rendue : ok
-  0 images 00000000, 121 fichiers lus, 0 taches
-  memoire : 415328 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, 122 fichiers lus, 0 taches
+  memoire : 417380 octets de code et de variables, 15699021 reserves au plus, 0 a la fin en 0 blocs
   fin normale

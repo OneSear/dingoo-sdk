@@ -1,8 +1,8 @@
-sans etirement     : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 8dbd1cfe
-etirement simple   : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 4b6f1eac
-etirement lineaire : 0 images fausses sur 88, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 554ed8e5
+sans etirement     : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte f692afe9
+etirement simple   : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte c2cbb059
+etirement lineaire : 0 images fausses sur 96, 0 differentes par paquets de lignes, 0 pixels ecrits hors de l'ecran, empreinte 9ec7e32b
 images tournees sans changer de taille : 0 fausses sur 48
-0 images de 8 bits lissees fausses sur 96 (4259 paquets, 336 changements de palette, 18 fois sans memoire), 0 points changes autour, empreinte a93206e6
+0 images de 8 bits lissees fausses sur 96 (4379 paquets, 390 changements de palette, 18 fois sans memoire), 0 points changes autour, empreinte ad3551c7
 lignes : image entiere, bords noirs : ok
 lignes : celles qui manquent restent comme elles etaient : ok
 lignes : une ligne remplace celle que l'on a deja donnee : ok

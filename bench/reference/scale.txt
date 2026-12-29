@@ -2,7 +2,15 @@
 160 -> 240, lisse          : 0 images fausses sur 40
 240 -> 320, lisse          : 0 images fausses sur 40
 256 -> 320, lisse          : 0 images fausses sur 40
+288 -> 320, lisse          : 0 images fausses sur 40
+304 -> 320, lisse          : 0 images fausses sur 40
+336 -> 320, lisse          : 0 images fausses sur 40
+352 -> 320, lisse          : 0 images fausses sur 40
+368 -> 320, lisse          : 0 images fausses sur 40
 384 -> 320, lisse          : 0 images fausses sur 40
+448 -> 320, lisse          : 0 images fausses sur 40
+512 -> 320, lisse          : 0 images fausses sur 40
+640 -> 320, lisse          : 0 images fausses sur 40
 224 -> 192, lisse          : 0 images fausses sur 40
 240 -> 192, lisse          : 0 images fausses sur 40
 320 -> 256, lisse          : 0 images fausses sur 40
@@ -10,16 +18,26 @@
 250 -> 250, lisse          : 0 images fausses sur 40
 256 -> 320, au plus proche : 0 images fausses sur 40
 250 -> 250, au plus proche : 0 images fausses sur 40
-largeurs acceptees : 6, comme prevu
-ROW|160x144 -> 320x240|382839
-ROW|160x144 -> 240x216|290704
-ROW|240x160 -> 320x240|415943
-ROW|240x160 -> 320x213|366922
-ROW|240x224 -> 320x240|386418
-ROW|256x224 -> 320x240|399577
-ROW|256x192 -> 320x240|410521
-ROW|320x224 -> 320x240|372340
-ROW|384x224 -> 320x240|537210
-ROW|224x288 -> 192x240|458594
-ROW|224x256 -> 192x240|370998
-ROW|240x320 -> 192x240|567844
+390 largeurs acceptees, lissees, les autres refusees : 0 images fausses sur 390
+324 largeurs acceptees, au plus proche, les autres refusees : 0 images fausses sur 324
+ROW|160x144 -> 320x240|382318
+ROW|160x144 -> 240x216|288778
+ROW|240x160 -> 320x240|413846
+ROW|240x160 -> 320x213|364325
+ROW|240x224 -> 320x240|389118
+ROW|256x224 -> 320x240|401083
+ROW|256x192 -> 320x240|412090
+ROW|288x224 -> 320x240|408029
+ROW|304x224 -> 320x240|470318
+ROW|320x224 -> 320x240|375353
+ROW|336x240 -> 320x240|455841
+ROW|352x240 -> 320x240|487496
+ROW|368x240 -> 320x240|419363
+ROW|384x224 -> 320x240|538634
+ROW|448x224 -> 320x240|544001
+ROW|512x240 -> 320x240|594911
+ROW|640x240 -> 320x240|675335
+ROW|640x480 -> 320x240|1786800
+ROW|224x288 -> 192x240|455642
+ROW|224x256 -> 192x240|372392
+ROW|240x320 -> 192x240|564563

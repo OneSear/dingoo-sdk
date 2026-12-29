@@ -4,5 +4,5 @@ Lecture en continu  ok
 ov_pcm_seek(), sauts faux  ok
 ov_raw_seek(), sauts faux  ok
   0 images 00000000, 1 fichiers lus, 0 taches
-  memoire : 625824 octets de code et de variables, 128267 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 627204 octets de code et de variables, 128267 reserves au plus, 0 a la fin en 0 blocs
   fin normale

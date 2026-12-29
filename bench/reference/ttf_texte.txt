@@ -3,21 +3,21 @@ TTF_RenderUTF8_Shaded(), quatre styles : images : ok
 TTF_RenderUTF8_Blended(), quatre styles : images : ok
 trois modes avec et sans TTF_ByteSwappedUNICODE(1) : images egales : ok
 dix lignes, premier affichage : lectures de la police : ok
-ROW|dix lignes, premier affichage|5217856
+ROW|dix lignes, premier affichage|5242300
 dix lignes, affichage suivant : lectures : ok
-ROW|dix lignes, affichage suivant|173831
+ROW|dix lignes, affichage suivant|177565
 dix lignes avec TTF_SetFontStyle() : lectures : ok
-ROW|dix lignes avec TTF_SetFontStyle()|168775
+ROW|dix lignes avec TTF_SetFontStyle()|172513
 dix lignes avec des caracteres apres 255 : lectures : ok
-ROW|dix lignes avec des caracteres apres 255|115233
+ROW|dix lignes avec des caracteres apres 255|115870
 trois modes avec un crenage : images : ok
-ROW|dix lignes avec un crenage, affichage suivant|383236
+ROW|dix lignes avec un crenage, affichage suivant|386218
 lettres placees avant l'image : ecritures avant elle : ok
-ROW|une ligne de 20 lettres, Solid|20606
+ROW|une ligne de 20 lettres, Solid|20395
 une ligne de 20 lettres, Solid : assez rapide : ok
-ROW|une ligne de 20 lettres, Shaded|23849
+ROW|une ligne de 20 lettres, Shaded|23846
 une ligne de 20 lettres, Shaded : assez rapide : ok
-ROW|une ligne de 20 lettres, Blended|35071
+ROW|une ligne de 20 lettres, Blended|35859
 une ligne de 20 lettres, Blended : assez rapide : ok
 TTF_RenderGlyph_Solid() souligne, tailles 8 a 13 : images sans soulignement : ok
 TTF_RenderGlyph_Shaded() souligne, tailles 8 a 13 : images sans soulignement : ok
@@ -87,5 +87,5 @@ images de lettres de 4 bit(s), Blended, texte : points faux : ok
   lettre faite d'elle-meme : pixels differents des contours : ok
 TTF_WasInit() apres TTF_Quit() : ok
   1 images 784ffd1f, 118 fichiers lus, 0 taches
-  memoire : 362024 octets de code et de variables, 200335 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 363436 octets de code et de variables, 200335 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -304,6 +304,12 @@ int main(int argc, char** argv) {
 	gzrewind(f);
 	result("gzrewind() : revient apres ces 6 octets", gzread(f, back, 100) == 100 && !memcmp(back, data, 100), 1);
 	gzclose(f);
+	raw = fopen("milieu.bin", "rb");
+	fseek(raw, 6, SEEK_SET);
+	f = gzdopen(dup(fileno(raw)), "rb");
+	result("gzdopen(dup(fileno()))", gzread(f, back, 6000) == 5000 && !memcmp(back, data, 5000) && gzclose(f) == Z_OK, 1);
+	fseek(raw, 0, SEEK_SET);
+	result("   le fichier sert encore apres gzclose()", fread(back, 1, 6, raw) == 6 && !memcmp(back, "entete", 6) && !fclose(raw), 1);
 
 	just_opened();
 	no_memory();

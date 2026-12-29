@@ -1,9 +1,10 @@
-/* Toute la mémoire : malloc() prend d'abord celle du firmware, puis celle qui va de la fin de l'application au tas du firmware, et
- * enfin celle qui va de la fin du firmware au début de l'application. Le mini-firmware range sa mémoire comme la console (voir
- * src/firmware.c). Il vérifie à la fin que sa pile et ses huit adresses en 0x80E80000 sont toujours là.
- * libc_memoire_large est le même programme, chargé en 0x806C0000 : ces deux dernières parties n'en font plus qu'une.
+/* Toute la mémoire : malloc() prend d'abord celle du firmware, puis celle qui va de la fin de l'application au tas du firmware,
+ * puis celle qui va de la fin du firmware au début de l'application, et enfin trois zones que le firmware garde pour ses livres, sa
+ * musique et ses vidéos. Le mini-firmware range sa mémoire comme la console (voir src/firmware.c). Il vérifie à la fin que sa pile
+ * et ses huit adresses en 0x80E80000 sont toujours là, et que les trois zones sont de nouveau à zéro.
+ * libc_memoire_large est le même programme, chargé en 0x806C0000 : la deuxième partie et la troisième n'en font plus qu'une.
  * libc_memoire_ailleurs est cette application avec un firmware inconnu, dont la pile est ailleurs : malloc() ne prend rien avant
- * l'application. */
+ * l'application. libc_memoire_livre l'est avec un firmware dont le lecteur de livres a déjà servi : il garde sa zone. */
 #include "bench.h"
 #include <malloc.h>
 #include <stdio.h>
@@ -23,26 +24,38 @@ static void number(const char* what, u32 v) {
 	outu(2, v, 0);
 	out(2, "\n");
 }
-static u32* block[64];
-static void write(u32 k, u32 words) {
-	u32 i;
-	for(i = 0; i < words; i++)
-		block[k][i] = i * 0x9E3779B1u + k;
+static u32 *block[64], words[64], count;
+static bool take(u32 size) {
+	u32 i, *p = count < 64 ? malloc(size) : 0;
+	if(!p)
+		return false;
+	for(i = 0; i < size / 4; i++)
+		p[i] = i * 0x9E3779B1u + count;
+	block[count] = p;
+	words[count++] = size / 4;
+	return true;
 }
-static bool same(u32 k, u32 words) {
+static bool same(u32 k) {
 	u32 i;
-	for(i = 0; i < words && block[k][i] == i * 0x9E3779B1u + k; i++) {
+	for(i = 0; i < words[k] && block[k][i] == i * 0x9E3779B1u + k; i++) {
 	}
-	return i == words;
+	return i == words[k];
 }
 
 int main(void) {
-	u32 i, count, first = 0, after = 0, before = 0, wrong = 0, spare = HEAP - (u32)_end, low = (u32)_ftext - LOW;
-	size_t all = malloc_available(), largest = malloc_largest();
+	static const u32 sizes[] = {640 << 10, 310 << 10, 185 << 10};
+	u32 i, k, first = 0, after = 0, before = 0, last = 0, wrong = 0, spare = HEAP - (u32)_end, low = (u32)_ftext - LOW;
+	size_t all, largest;
+	k = CYC(); /* c'est là que le SDK cherche les trois zones, une seule fois : il les lit en entier */
+	all = malloc_available();
+	number("ROW|premier malloc_available()|", CYC() - k);
+	k = CYC();
+	largest = malloc_largest();
+	number("ROW|puis malloc_largest()|", CYC() - k);
 	number("place avant l'application, en Ko : ", low >> 10);
 	number("malloc_available() sans la place qui suit l'application, en Mo : ", (all - spare) >> 20);
-	for(count = 0; count < 64 && (block[count] = malloc(MEGA)) != 0; count++) {
-		u32 a = (u32)block[count];
+	while(take(MEGA)) {
+		u32 a = (u32)block[count - 1];
 		if(a > HEAP) {
 			first++;
 			wrong += after || before;
@@ -53,15 +66,19 @@ int main(void) {
 			before++;
 			wrong += a < LOW || a + MEGA > (u32)_ftext;
 		}
-		write(count, MEGA / 4);
 	}
 	ok("chaque bloc a sa place, dans l'ordre", !wrong);
 	number("blocs de 1 Mo du firmware : ", first);
 	number("blocs entre la fin de l'application et le tas : ", after);
 	ok("autant que possible", after == (spare - 2048) / (MEGA + 32));
 	number("blocs avant l'application : ", before);
+	k = count;
+	for(i = 0; i < 3; i++) /* ils finissent d'abord les restes des autres parties */
+		while(take(sizes[i]))
+			last += (u32)block[count - 1] < LOW;
+	number("blocs de 640, 310 et 185 Ko dans les variables du firmware : ", last);
 	for(i = 0; i < count; i++)
-		wrong += !same(i, MEGA / 4);
+		wrong += !same(i);
 	ok("contenus", !wrong);
 	/* des petits blocs, des textes et un fichier, quand tout est plein ou presque */
 	{
@@ -69,6 +86,8 @@ int main(void) {
 		ok("petit bloc", text && !strcmp(text, "encore de la place pour ce texte"));
 		free(text);
 	}
+	while(count > k)
+		free(block[--count]);
 	free(block[count - 1]);
 	block[count - 1] = realloc(block[0], MEGA + 4096); /* le firmware n'a pas de place pour la copie */
 	ok("realloc() d'un bloc du firmware, qui est plein", block[count - 1] && (u32)block[count - 1] < HEAP);
