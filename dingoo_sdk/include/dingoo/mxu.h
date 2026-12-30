@@ -7,7 +7,7 @@
 //	S32LDD	xr1, $5, 0			// xr1 = the word at $5
 //	Q16ADD	xr1, xr1, xr2, xr0, AA, WW	// adds the halves of xr2 to its own
 //
-// Names and operands are the ones of the manufacturer, see dingoo/jz_mxu.h. Its manual, "SIMD/DSP Instruction Set", tells what
+// Names and operands are the ones of the manufacturer, see dingoo/jz_mxu.h. Its manual, doc/jz4740/mxu_jz47xx.pdf, tells what
 // each instruction does, and bench/mipsim.c gives the same results. These are the 58 instructions that the JZ4740 has: the ones
 // that the manual marks with *1 only exist in later processors.
 //
