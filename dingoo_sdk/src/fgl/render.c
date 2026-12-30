@@ -12,10 +12,15 @@ typedef uint32_t __attribute__((may_alias)) _fgl_pair_t;
 
 // Lines to draw, one below the other. Known by render_mips.S.
 typedef struct {
-	int32_t            left[_attrib_max];       // Where a line starts.
-	int32_t            right[_attrib_max];      // Where it ends for x. For the others, what is to be added to left for that.
-	int32_t            step_left[_attrib_max];  // What left changes by from a line to the next.
-	int32_t            step_right[_attrib_max];
+	union {
+		struct {
+			int32_t left[_attrib_max];      // Where a line starts.
+			int32_t right[_attrib_max];     // Where it ends for x. For the others, what is to be added to left for that.
+			int32_t step_left[_attrib_max]; // What left changes by from a line to the next.
+			int32_t step_right[_attrib_max];
+		};
+		int32_t sides[4 * _attrib_max];     // The same ones. A pointer to left could not be used to reach the three others.
+	};
 	fgl_color_t*       row;
 	uint32_t           pitch;                   // In bytes.
 	uintptr_t          depth;                   // From a pixel to its depth, in bytes.
@@ -181,7 +186,7 @@ static int32_t _fgl_skip(_fgl_lines_t* ioLines, uint32_t inAttribs, int32_t inFr
 // The sides of a triangle, for something that is interpolated: the long one goes from the first vertex to the last one, the
 // short one has two parts.
 typedef struct {
-	int32_t* left;       // As in _fgl_lines_t.
+	int32_t* left;       // In the sides of _fgl_lines_t: _attrib_max further, right, then step_left and step_right.
 	int32_t* step;       // What left changes by along the second part of the short side. _attrib_max further, the same for right.
 	int32_t  inverse[3]; // Whole triangle, first part, second part.
 	uint32_t shift[3];
@@ -227,7 +232,7 @@ void _fgl_render_triangle(const fgl_vertex_t* const* inV, uint32_t inDepth, uint
 	_fgl_lines_t tempLines;
 	int32_t      tempStep[2 * _attrib_max];
 	_fgl_sides_t tempSides;
-	tempSides.left       = tempLines.left;
+	tempSides.left       = tempLines.sides;
 	tempSides.step       = tempStep;
 	tempSides.inverse[0] = _fgl_inverse(tempY2 - tempY0);
 	tempSides.inverse[1] = _fgl_inverse(tempY1 - tempY0);
@@ -274,7 +279,7 @@ void _fgl_render_triangle(const fgl_vertex_t* const* inV, uint32_t inDepth, uint
 	tempLines.color = tempV0->c;
 
 	_fgl_raster_t tempRaster = _fgl_raster[inDepth][inKind];
-	uint32_t      tempCount  = (tempSides.left - tempLines.left);
+	uint32_t      tempCount  = (tempSides.left - tempLines.sides);
 	uint32_t      i;
 	if(tempY1 > tempY0) {
 		int32_t tempBelow = (tempY1 < tempHeight ? tempY1 : tempHeight);

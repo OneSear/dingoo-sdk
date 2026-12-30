@@ -587,6 +587,18 @@ $B/out/sml_flux_interrompu.txt: $B/apps/sml_flux/sml_flux.app $B/o/apres/start.o
 	$(call run_app,sml_flux_interrompu,$<,,)
 	@echo "  sml_flux_interrompu"
 
+# fgl_profondeur, avec le dessin des triangles compilé autrement : -ftracer montre les pointeurs qui sortent de leur tableau
+TESTS += fgl_profondeur_trace
+$B/apps/fgl_profondeur_trace/render.o: $(SDK_apres)/src/fgl/render.c $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@$(CC412) $(APP_OPT) -mtune=r4000 -ftracer $(addprefix -I$(SDK_apres)/src,/ /fgl/include) -c $< -o $@
+$B/apps/fgl_profondeur_trace/fgl_profondeur_trace.app: $B/apps/fgl_profondeur/main.c.o $B/apps/fgl_profondeur_trace/render.o
+	@$(LD412) $^ --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) -o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app fgl_profondeur_trace
+$B/out/fgl_profondeur_trace.txt: $B/apps/fgl_profondeur_trace/fgl_profondeur_trace.app $(FIRMWARE) $B/mipsim
+	$(call run_app,fgl_profondeur_trace,$<,,)
+	@echo "  fgl_profondeur_trace"
+
 # Avec un firmware qui n'a pas mis le MXU en marche : le SDK doit donner les mêmes images et les mêmes sons sans lui
 define nomxu_rules
 $B/out/$1_nomxu.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $(FIRMWARE) $B/mipsim
@@ -599,7 +611,8 @@ $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
 	$(call run_app,mxu_perdu,$<,,-x 2)
 	@echo "  mxu_perdu"
-VARIED := deux_decale libc_memoire_ailleurs libc_memoire_livre sdl_attente_repli sml_flux_interrompu $(NOMXU:%=%_nomxu) mxu_perdu
+VARIED := deux_decale libc_memoire_ailleurs libc_memoire_livre sdl_attente_repli sml_flux_interrompu fgl_profondeur_trace \
+	$(NOMXU:%=%_nomxu) mxu_perdu
 TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
 
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK

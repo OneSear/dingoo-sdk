@@ -18,19 +18,19 @@ SDLPong :
   fin normale
 fgl_cube_demo :
   121 images 8f3fb50c, 1 fichiers lus, 0 taches
-  memoire : 146028 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 145388 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_model_demo :
   121 images bf03f2d1, 2 fichiers lus, 0 taches
-  memoire : 150476 octets de code et de variables, 743922 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 149836 octets de code et de variables, 743922 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_sphere_demo :
   121 images edc58b24, 1 fichiers lus, 0 taches
-  memoire : 147668 octets de code et de variables, 836254 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 147028 octets de code et de variables, 836254 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 fgl_sprite_demo :
   121 images 56d5c830, 1 fichiers lus, 0 taches
-  memoire : 144204 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 143564 octets de code et de variables, 342554 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 modplay_demo :
   1 images 2a2e74a3, son : 224256 octets 1cba2bd2, 1 fichiers lus, 1 taches

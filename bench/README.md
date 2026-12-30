@@ -95,7 +95,7 @@ La partie 10 de l'analyse dit comment se servir de ces cinq programmes.
 | `outils` | `elf2app`, `gcda`, `tga2sprite`, `mipstools_fix`, le Makefile et le script `install` | 3.24, 3.25, 6.3, 6.9 et 6.10 |
 | `profil` | Profil d'un programme : les fichiers que donnent le SDK et son outil `gcda`, comparés octet par octet à ceux de GCC sous Linux | 3.25 |
 | `apps` | Les 21 exemples du SDK, du lancement à la fin | 2.1 et 3.9 |
-| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli`, `mxu_perdu`, `sml_flux_interrompu`, `libc_memoire_large`, `libc_memoire_ailleurs`, `libc_memoire_livre`, `cpp_profil_appris` et les noms qui finissent par `_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.28, 6.3, 6.4 et 6.6 à 6.11 |
+| Un dossier de `apps/`, `deux_decale`, `sdl_attente_repli`, `mxu_perdu`, `sml_flux_interrompu`, `fgl_profondeur_trace`, `libc_memoire_large`, `libc_memoire_ailleurs`, `libc_memoire_livre`, `cpp_profil_appris` et les noms qui finissent par `_gcc12` | Une petite application (voir ci-dessous) | 3.11 à 3.28, 6.3, 6.4 et 6.6 à 6.12 |
 
 Le suffixe `_nopref30` désigne le SDK compilé sans les instructions `pref 30` et `pref 4`, `_nopref4` un simulateur qui ignore `pref 4`, et `_32bit` la SML compilée avec des couleurs de 32 bits. `_nomxu` désigne le même programme, lancé comme si le firmware n'avait pas mis en marche les instructions SIMD du processeur (option `-x 1` du simulateur). Ses calculs doivent donner les mêmes images et les mêmes sons. Le son de `mix_voies` change pourtant : le SDK n'essaie alors pas ces instructions, et l'application commence 10 ms plus tôt.
 
@@ -107,7 +107,7 @@ Chaque dossier de `apps/` est un test à part entière. Son nom suffit pour le l
 
 | Début du nom | Contenu |
 |---|---|
-| `fgl_` | 3D : dessins au hasard comparés à un calcul exact, textures, modèles, durées |
+| `fgl_` | 3D : dessins au hasard comparés à un calcul exact, textures, modèles, durées. `fgl_profondeur_trace` compile autrement le dessin des triangles, avec `-ftracer` : les images doivent rester justes |
 | `deux_` | Dessin 2D sur des images de jeu, avec SDL puis SML : `deux_vitesse` les compare à un modèle et les chronomètre. `deux_decale` est la même application, avec un firmware dont les blocs de mémoire commencent au milieu d'une ligne de cache |
 | `sdl_` | SDL : petits modes, conversions de formats, vidéo YUV, son, fichiers WAV et BMP, minuteries. `sdl_conversions` compare 4 608 conversions de sons à un modèle, et `sdl_autres` appelle ce que les autres laissent de côté : textes, encodages, événements filtrés. `sdl_attente` compare les attentes et les horloges à l'heure exacte ; `sdl_attente_repli` est la même application, avec un firmware où le compteur que lance le SDK n'avance pas |
 | `adpcm_` | Sons ADPCM faits par ffmpeg et par SoX, joués par SML et par SDL_mixer, et comparés aux mêmes sons en 16 bits |
