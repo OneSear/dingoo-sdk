@@ -509,12 +509,15 @@ static u32 tlb_find(u32 a, int wr) {
 static inline u32 xlat(u32 a, int wr) { return (u32)(a - 0x04000000u) < 0x7c000000u ? tlb_find(a, wr) : a; }
 
 /* MXU : les instructions SIMD du JZ4740 (« release I »), rangées dans SPECIAL2. Leurs registres vont de xr1 à xr15 ; xr0 vaut
- * toujours 0. xr16 règle l'unité : bit 0, en marche ; bit 1, arrondi de D16MULF et D16MACF. Le firmware lui donne la valeur 3.
+ * toujours 0. xr16 règle l'unité : bit 0, en marche ; bit 1, arrondi de D16MULF et D16MACF ; bit 2, une moitié juste va toujours
+ * vers le haut. Le firmware lui donne la valeur 3. D32ADD range ses retenues dans les bits 31 (xra) et 30 (xrd) : c'est ce que dit
+ * le manuel de ces instructions, mais une seule les relit, et cette puce ne l'a pas. La console les laisse donc peut-être à 0.
  * Une instruction que cette puce n'a pas, comme celles ajoutées dans le JZ4755, arrête le programme.
  * Durées : manuel de programmation, section 2.3. Il ne cite ni Q8MUL, Q8MAC, Q8MADL, D16MADL et S16MAD, comptées ici comme les
  * autres multiplications, ni Q8ACCE, Q8MAX, Q8MIN et Q8SLT, comptées comme les autres accumulations et comparaisons. */
 static u32 X[17] = {[16] = 3};
 static u64 xrdy[17];
+#define CARRIES (3u << 30)
 #define USEX(r)          \
 	do {                 \
 		if(xrdy[r] > t)  \
@@ -523,6 +526,8 @@ static u64 xrdy[17];
 
 static u32 pair(u32 high, u32 low) { return high << 16 | (low & 0xffff); }
 static u32 add32(u32 b, u32 c, int minus) { return minus ? b - c : b + c; }
+/* Retenue. Pour une soustraction, le manuel ne dit pas si elle vaut 1 avec ou sans emprunt : ici, sans */
+static u32 carry(u32 b, u32 c, int minus) { return minus ? b >= c : b + c < b; }
 static u32 add16(u32 b, u32 c, int minus) { return pair(add32(b >> 16, c >> 16, minus), add32(b, c, minus)); }
 static u32 sat8(s32 v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 /* Décalages : 0, à gauche ; 1, à droite ; 3, à droite avec le signe */
@@ -655,6 +660,10 @@ static u64 mxu(u32 x, u64 t) {
 	case 0x18: /* D32ADD */
 		A = add32(B, C, first);
 		D = add32(B, C, second);
+		if(a)
+			X[16] = (X[16] & ~(1u << 31)) | carry(B, C, first) << 31;
+		if(d)
+			X[16] = (X[16] & ~(1u << 30)) | carry(B, C, second) << 30;
 		known = !choice;
 		break;
 	case 0x19: /* D32ACC */
@@ -1314,7 +1323,7 @@ int main(int ac, char** av) {
 					die("MXU, instruction absente de cette puce", x);
 				USE(rt);
 				if(sh)
-					X[sh] = R[rt];
+					X[sh] = sh == 16 ? (X[16] & CARRIES) | (R[rt] & ~CARRIES) : R[rt]; /* les retenues ne s'écrivent pas */
 				ISSUE();
 				xrdy[sh] = sh ? t + 2 : 0;
 				break;

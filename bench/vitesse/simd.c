@@ -273,6 +273,7 @@ static void check(void) {
 		a += *a != 0;
 	}
 	say("Instructions justes : %lu sur %lu", (unsigned long)same, (unsigned long)lines);
+	bad = lines - same;
 
 	/* 3. Les bibliothèques, avec et sans */
 	say("Microsecondes                sans  avec  gain");

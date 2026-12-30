@@ -51,9 +51,11 @@ asm("	.set	noreorder\n	.data\n	.align 2\n	.globl list\nlist:\n"
 	EO("Q16ADD xr0, xr11, xr12, xr13") EO("Q16ADD xr10, xr11, xr12, xr0")
 #endif
 	"	.word 0\n	.text\n"
-	/* Donne leurs valeurs aux registres, appelle la fonction, puis relit les registres, l'avance de $6 et $5 */
+	/* Donne leurs valeurs aux registres, appelle la fonction, puis relit les registres, l'avance de $6 et $5. Avant cela, D32ADD met
+	 * ses deux retenues à 1 : si la puce les garde, elles restent dans xr16, et aucun résultat ne doit en dépendre. */
 	"	.globl	run\nrun:\n"
 	"	addiu	$29, $29, -32\n	sw	$31, 28($29)\n	sw	$4, 24($29)\n	sw	$6, 20($29)\n	lw	$8, 48($29)\n"
+	"	li	$9, -1\n	S32I2M	xr1, $9\n	D32ADD	xr1, xr1, xr1, xr2, AA\n"
 	"	.irp	n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15\n	S32LDD	xr\\n, $4, 4*\\n-4\n	.endr\n"
 	"	jalr	$8\n	nop\n	lw	$4, 24($29)\n	lw	$8, 20($29)\n"
 	"	.irp	n, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15\n	S32STD	xr\\n, $4, 4*\\n-4\n	.endr\n"
@@ -104,6 +106,8 @@ int main(void) {
 			if(a[6] == 'V') /* S32LDDV... : l'adresse doit rester un multiple de 4 */
 				index *= 4;
 			run(registers, shift, memory + 600, index, list[i].code);
+			if(a[4] == '2' && a[10] == '6') /* S32M2I xr16 : sans les deux bits de ces retenues */
+				registers[15] &= ~(3u << 30);
 			result[n].sum = (result[n].sum ^ crc(registers, sizeof registers) ^ crc(memory, sizeof memory)) * 16777619u;
 		}
 		result[n].variants++;
