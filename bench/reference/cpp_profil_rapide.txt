@@ -1,0 +1,6 @@
+resultat : 0a4dea36
+ROW|processeur, 20 000 instructions|949255
+ROW|ecran, 960 motifs et 64 objets|600739
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 127280 octets de code et de variables, 1640 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

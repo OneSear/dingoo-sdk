@@ -842,14 +842,29 @@ $(foreach a,$(GCC12),$(eval $(call gcc12_rules,$a)))
 test sdk: $(GCC12:%=$B/out/%_gcc12.txt)
 APPS += $(GCC12:%=%_gcc12)
 
-# cpp_profil_appris : cpp_profil, compilée par GCC 12 d'après un profil d'exécution (dingoo_sdk/doc/gcc12.txt)
+# cpp_profil_rapide : cpp_profil, compilée par GCC 12 avec les réglages pour la vitesse de dingoo_sdk/doc/gcc12.txt
+GCC12_FAST  := -mtune=xlr -mbranch-likely -frename-registers -fsched-pressure --param max-inline-insns-auto=60 \
+	-fprefetch-loop-arrays --param l1-cache-line-size=32 --param l1-cache-size=16 --param prefetch-latency=300 \
+	--param simultaneous-prefetches=8
+GCC12_ALONE := -finline-functions -funroll-loops -ftree-vectorize -fvect-cost-model=dynamic
+$B/apps/cpp_profil_rapide/cpp_profil_rapide.app: $(wildcard apps/cpp_profil/*) $(FULL)/.stamp Makefile
+	@mkdir -p $(@D)
+	@for f in $(PROFIL); do $(PROFIL_CXX) $(GCC12_ALONE) -c apps/cpp_profil/$$f.cpp -o $(@D)/$$f.o || exit 1; done
+	@$(PROFIL_LINK) $(PROFIL:%=$(@D)/%.o) $(APP_LIBS) $(APP_LIBS) -o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app cpp_profil_rapide
+$B/out/cpp_profil_rapide.txt: $B/apps/cpp_profil_rapide/cpp_profil_rapide.app $(FIRMWARE) $B/mipsim
+	$(call run_app,cpp_profil_rapide,$<,,)
+	@echo "  cpp_profil_rapide"
+
+# cpp_profil_appris : la même, compilée d'après un profil d'exécution, avec les mêmes réglages
 #  - $B/profil/compte/ : avec des compteurs. Elle fait tourner une autre cartouche, puis écrit GCOV00.DAT, que le petit firmware
 #    fait suivre à son image de 320×240 points ; gcda en tire les fichiers .gcda.
 #  - $B/profil/appris/ : la même application, compilée d'après ces fichiers.
 PROFIL      := main processeur ecran
-PROFIL_CXX  := $(CC12:gcc=g++) $(GCC12_OPT) $(GCC12_CPP) -fno-threadsafe-statics
+PROFIL_CXX  := $(CC12:gcc=g++) $(GCC12_OPT) $(GCC12_FAST) $(GCC12_CPP) -fno-threadsafe-statics
 PROFIL_MAKE := -fprofile-generate -fno-profile-values
-PROFIL_USE  := -fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile -Werror=coverage-mismatch
+PROFIL_USE  := -fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile -Werror=coverage-mismatch \
+	--param hot-bb-count-fraction=100000 --param tracer-min-branch-probability=80
 PROFIL_LINK := mipsel-linux-gnu-ld --no-warn-rwx-segments --gc-sections --script $(FULL)/lib/dingoo.xn -L$(FULL)/lib
 $(eval $(call variant_rules,apres,firmware_fichiers,src/firmware.c,-DKEEP_FILES -DCARD_SIZE=0x100000))
 $B/profil/compte/cpp_profil.app: $(PROFIL:%=apps/cpp_profil/%.cpp) apps/cpp_profil/machine.h $(FULL)/.stamp Makefile
@@ -878,8 +893,8 @@ $B/out/profil.txt: profil.sh $(PROFIL:%=apps/cpp_profil/%.cpp) apps/cpp_profil/m
 	@mkdir -p $(@D) $B/log && ./profil.sh $B/profil/linux $(FULL) "$(CC12:gcc=g++)" "$(PROFIL_MAKE)" > $@ 2> $B/log/profil.txt \
 		|| { cat $@ $B/log/profil.txt; false; }
 	@echo "  profil"
-.PHONY: cpp_profil_appris profil
-cpp_profil_appris profil: %: $B/out/%.txt
+.PHONY: cpp_profil_rapide cpp_profil_appris profil
+cpp_profil_rapide cpp_profil_appris profil: %: $B/out/%.txt
 	@cat $<
-test sdk: $B/out/cpp_profil_appris.txt $B/out/profil.txt
-APPS += cpp_profil_appris profil
+test sdk: $B/out/cpp_profil_rapide.txt $B/out/cpp_profil_appris.txt $B/out/profil.txt
+APPS += cpp_profil_rapide cpp_profil_appris profil
