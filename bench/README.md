@@ -138,7 +138,7 @@ Le fichier peut contenir 32 touches au plus. Sans `F`, le système demande la fe
 
 ## Ce que le petit firmware reprend du vrai
 
-Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20 et 1.22, et dans huit autres pour la mémoire et le lancement des applications. Une application qui ne marche qu'avec un firmware plus tolérant échoue donc ici aussi.
+Le petit firmware suit le firmware officiel de l'A320, lu dans ses versions 1.20 et 1.22, et dans huit autres pour la mémoire, le lancement des applications et les registres des instructions MXU. Une application qui ne marche qu'avec un firmware plus tolérant échoue donc ici aussi.
 
 | Sujet | Comportement repris |
 |---|---|

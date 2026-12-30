@@ -1176,7 +1176,7 @@ Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
 **L'ordre des lectures compte autant que les instructions.** Une partie de ce gain vient de là. Le simulateur suppose que `pref 4` charge une seule ligne à la fois : une deuxième demande faite trop tôt bloque le processeur jusqu'à la fin de la première. Les nouvelles boucles réservent donc d'abord la ligne à écrire (`pref 30`), puis demandent celles à lire, loin les unes des autres. `dingoo/mxu.h` donne cette règle.
 
-**Si le firmware ne les permet pas.** Un programme ne peut employer ces instructions que si le firmware met l'unité en marche, et s'il garde ses registres pour chaque tâche. Les versions 1.20 et 1.22 le font (lu). Pour les autres, `mxu_usable()` le vérifie une fois, avec une petite tâche qui change ces registres pendant que l'application tourne. Si la réponse est non, le SDK garde ses boucles ordinaires, et rien ne casse. Les images de 256 points de large et celles de 240×160 en RGB565 y gagnent encore ; les autres durent autant qu'avant, à 3 % près (mesuré). La Gemei A330 les garde toujours, tout comme un SDK compilé avec `-DNO_MXU`.
+**Si le firmware ne les permet pas.** Un programme ne peut employer ces instructions que si le firmware met l'unité en marche, et s'il garde ses registres pour chaque tâche. Les dix versions lues du firmware le font, toutes avec le même code. `mxu_usable()` le vérifie quand même une fois, au cas où une autre ferait autrement : une petite tâche change ces registres pendant que l'application tourne. Si la réponse est non, le SDK garde ses boucles ordinaires, et rien ne casse. Les images de 256 points de large et celles de 240×160 en RGB565 y gagnent encore ; les autres durent autant qu'avant, à 3 % près (mesuré). La Gemei A330 les garde toujours, tout comme un SDK compilé avec `-DNO_MXU`.
 
 **Exactitude.** Avec ou sans ces instructions, les images et les sons sont les mêmes, au bit près. Une seule chose a changé par rapport à la cinquième passe : le filtre des images de 256 points de large (voir [3.17](#317-servir-les-émulateurs)) sert maintenant à tous les formats, alors qu'il était réservé à RGB565. Leurs couleurs lissées diffèrent donc un peu. La septième passe l'a ensuite étendu à d'autres largeurs.
 
@@ -1184,7 +1184,7 @@ Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
 **Points de vigilance.**
 
-- **À confirmer sur console.** Toutes les instructions employées par le SDK le sont aussi par les lecteurs vidéo du constructeur, dans le firmware 1.20 (lu) : ce processeur les a donc. Leurs durées, elles, viennent du manuel et du simulateur. Un programme est prêt pour tout vérifier en une minute environ (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
+- **À confirmer sur console.** Ce processeur a bien toutes les instructions employées par le SDK : leur manuel le dit (voir la [partie 8](#8-ce-que-dit-la-documentation-du-jz4740)), et les lecteurs vidéo du constructeur s'en servent, dans le firmware 1.20 (lu). Leurs durées, elles, viennent du manuel du processeur et du simulateur. Un programme est prêt pour tout vérifier en une minute environ (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 - La vérification prend 10 ms, une seule fois : le plus souvent à la création de l'affichage ou à l'ouverture du son. Une application peut choisir ce moment en appelant elle-même `mxu_usable()`.
 - Il vaut mieux que cet appel vienne de `main()`. La vérification demande une tâche plus prioritaire que celle qui la lance : faite par une tâche de priorité 5 ou moins, elle échoue, et toute l'application se passe alors de ces instructions.
 - Aucune fonction ne garde les registres `xr1` à `xr15` : une application qui écrit elle-même ces instructions n'y laisse rien pendant un appel.
@@ -2592,8 +2592,15 @@ Les fiches techniques, le manuel de programmation et le guide de conception des 
 | Mesure des cycles (PMON) | Un registre interne sait compter les cycles, les instructions et les défauts de cache. Il est documenté pour le JZ4750, un processeur voisin. | Rien encore. S'il existe sur le JZ4740, il permettrait des mesures très précises sur console. |
 | Modes du cache | Une page de mémoire peut être écrite à travers le cache, sans cache, ou sans cache et par groupes. | Rien encore : voir la [partie 9](#9-pistes-restantes). |
 | Mise en veille de la mémoire vive | Un réglage l'endort entre deux accès. Sur batterie, le firmware le met en marche dès qu'une application attend, et ne l'arrête plus (lu). | Rien encore : voir la [partie 9](#9-pistes-restantes). |
+| Instructions MXU | Leur manuel dit ce que fait chacune, et lesquelles existent sur le JZ4740 : 58. Les 56 autres sont réservées à des processeurs plus récents. Il ne donne aucune durée. | `dingoo/mxu.h` a exactement ces 58 instructions, et le simulateur calcule comme le manuel. |
 
-Le reste ne concerne pas le SDK : le guide des cartes et les notes d'application traitent de l'alimentation, des quartz et du codec audio. Le manuel donne la durée de la plupart des instructions MXU, mais aucun de ces documents ne dit ce que fait chacune. Il a fallu le tirer d'ailleurs (voir l'[annexe D](#annexe-d-sources)).
+Le reste ne concerne pas le SDK : le guide des cartes et les notes d'application traitent de l'alimentation, des quartz et du codec audio.
+
+**Le manuel des instructions MXU.** Il a été lu en dernier, après la onzième passe : jusque-là, il avait fallu tirer d'ailleurs ce que fait chaque instruction (voir l'[annexe D](#annexe-d-sources)). Il n'apporte aucun gain, car le SDK les connaissait déjà toutes. Mais il lève des doutes :
+
+- **Les résultats sont les bons.** Les formules des 48 instructions de calcul ont été recopiées dans un programme à part, puis comparées au simulateur sur 19 millions de tirages au hasard : aucune différence. Les dix autres lisent, écrivent ou copient un registre : elles ont été comparées à la lecture.
+- **La vérification est sans risque.** Lire le réglage de l'unité est permis même quand elle est arrêtée. C'est ce que fait `mxu_usable()` pour commencer.
+- **L'essai sur console pouvait se tromper.** `D32ADD` peut laisser ses retenues dans deux bits de ce réglage, et `essai_simd.app` pouvait y voir à tort une instruction fausse. Il ignore maintenant ces deux bits. En revanche, une instruction vraiment fausse change désormais sa conclusion, ce qui n'était pas le cas.
 
 ## 9. Pistes restantes
 
@@ -2615,7 +2622,7 @@ Cinq autres dépendent de la vraie mémoire vive, que le simulateur imite trop s
 
 Les dernières demandent plus de travail :
 
-- **Boucles de secours de l'affichage.** Elles remplacent les instructions SIMD si le firmware ne les permet pas, et occupent 12 Ko dans chaque application SML. Une fois ces instructions vérifiées sur console avec `essai_simd.app`, elles pourront disparaître.
+- **Boucles de secours de l'affichage.** Elles remplacent les instructions SIMD si le firmware ne les permet pas, et occupent 12 Ko dans chaque application SML. Les dix versions lues les permettent toutes. Une fois ces instructions vérifiées sur console avec `essai_simd.app`, les boucles de secours pourront donc disparaître.
 - **Cœurs plus rapides pour la SNES, le 32X, la Neo Geo et la PlayStation.** Le SDK n'y peut plus grand-chose : c'est leur propre code qu'il faudrait réécrire ou recompiler (voir [3.23](#323-bilan-console-par-console) et [3.28](#328-essayer-la-playstation)).
 - **Gros jeux de Neo Geo.** Un cœur pourrait ne garder en mémoire que les morceaux du jeu qui servent, et lire les autres sur la carte. La table des adresses du processeur permet de le faire sans ralentir les accès (déduit, voir [3.17](#317-servir-les-émulateurs)).
 - **DMA en arrière-plan.** Maintenant que `dma_copy()` fonctionne, les grosses copies pourraient se faire pendant que le processeur calcule autre chose.
@@ -2639,7 +2646,7 @@ Les deux premières lignes sont des témoins, qui n'emploient rien du SDK : leu
 
 1. si le firmware permet ces instructions. Sinon, il s'arrête là : le SDK s'en passe alors tout seul ;
 2. combien d'entre elles font ce que croit le simulateur. Il faut 58 sur 58 ;
-3. la durée de quinze opérations sans elles, puis avec elles. Chaque ligne doit commencer par « ok » : l'image ou le son est alors le même des deux façons. Au simulateur, les gains vont de ×1,35 à ×3,73. Sur la console, l'envoi à l'écran, dont la durée est donnée à part, s'ajoute aux huit premières lignes et à la vidéo ;
+3. la durée de quinze opérations sans elles, puis avec elles. Chaque ligne doit commencer par « ok » : l'image ou le son est alors le même des deux façons. Au simulateur, les gains vont de ×1,3 à ×3,7. Sur la console, l'envoi à l'écran, dont la durée est donnée à part, s'ajoute aux huit premières lignes et à la vidéo ;
 4. la part du processeur que prennent 16 sons, puis le nombre d'images justes pendant qu'ils jouent. Il faut qu'elles le soient toutes, et que l'accord s'entende sans craquement.
 
 Tout est aussi écrit dans `essai_simd.txt`, à côté du programme. Si la console se fige, la dernière ligne de ce fichier dit sur quel essai.
@@ -3167,7 +3174,7 @@ D'autres parties ont été relues, mais peu essayées :
 
 Hors du SDK :
 
-- **Firmware :** il est fourni sans ses sources. Ses versions 1.20 et 1.22 ont été désassemblées et lues pour la quatrième passe : démarrage des applications, tâches, horloges, écran, touches, son, fichiers, mémoire et fréquences. Huit autres versions n'ont été lues que pour la mémoire et le lancement des applications. Ce que le chargeur règle avant lui (délais de la mémoire vive, largeur de son bus) reste inconnu, de même que l'émulateur GBA du constructeur, dont seuls le démarrage, le son et le vidage de cache ont été lus.
+- **Firmware :** il est fourni sans ses sources. Ses versions 1.20 et 1.22 ont été désassemblées et lues pour la quatrième passe : démarrage des applications, tâches, horloges, écran, touches, son, fichiers, mémoire et fréquences. Huit autres versions n'ont été lues que pour la mémoire, le lancement des applications et les registres des instructions MXU. Ce que le chargeur règle avant lui (délais de la mémoire vive, largeur de son bus) reste inconnu, de même que l'émulateur GBA du constructeur, dont seuls le démarrage, le son et le vidage de cache ont été lus.
 - **Émulateurs :** dix cœurs ont tourné, avec un à quatre jeux par console. Il n'y a eu aucun vrai jeu pour la PlayStation, le 32X, la Neo Geo et l'arcade, seulement des programmes écrits pour l'essai. De FB Alpha, seule la partie Neo Geo a été compilée. De MAME 2000, tous les jeux l'ont été, mais seule la carte de Pac-Man a tourné. L'essai des compilateurs et des profils n'a porté que sur ces cœurs.
 - **SDK officiel (S2DSDK) :** examiné pour ce qu'il peut apporter au nôtre, pas pour ses performances. DingKit, un autre kit cité sur les forums, est resté introuvable.
 
@@ -3178,7 +3185,7 @@ Hors du SDK :
 - [Manuel de programmation du JZ4740](https://github.com/Ingenic-community/datasheets/blob/main/JZ/4740/JZ4740_pm.pdf) : durée des instructions (section 2.3), mise en veille de la mémoire vive (3.6.7), DMA (4), horloges (5), RTC (6), compteurs (8), écran (11).
 - [Fiche technique du JZ4740](https://github.com/Ingenic-community/datasheets/blob/main/JZ/4740/JZ4740_ds_20110720.pdf) : fréquence prévue de 360 MHz.
 - [Manuel du cœur XBurst-1](https://github.com/Ingenic-community/datasheets/blob/main/Core/XBurst1_Core_PM.pdf), sections 6.4 et 6.6.2 : instruction `pref` ; sections 5.2 et 6.2 : modes du cache.
-- Instructions MXU : leur durée vient de la section 2.3 du manuel de programmation du JZ4740, et leur liste de l'en-tête du constructeur, déjà dans ce SDK (`include/dingoo/jz_mxu.h`). Ce que fait chacune a été vérifié avec QEMU 8.2.2, dont [`mxu_translate.c`](https://gitlab.com/qemu-project/qemu/-/blob/v8.2.2/target/mips/tcg/mxu_translate.c) cite le manuel du constructeur : *XBurst Instruction Set Architecture, MIPS eXtension/enhanced Unit Programming Manual*, 2 juin 2017. Aucun code n'en a été repris.
+- Instructions MXU : *SIMD/DSP Instruction Set*, d'Ingenic, révision 1.0 (avril 2006), dit ce que fait chacune et lesquelles existent sur le JZ4740. Leur durée vient de la section 2.3 du manuel de programmation du JZ4740. Leur liste venait d'abord de l'en-tête du constructeur, déjà dans ce SDK (`include/dingoo/jz_mxu.h`), et leurs résultats avaient été vérifiés avec QEMU 8.2.2, dont [`mxu_translate.c`](https://gitlab.com/qemu-project/qemu/-/blob/v8.2.2/target/mips/tcg/mxu_translate.c) cite un manuel plus récent : *XBurst Instruction Set Architecture, MIPS eXtension/enhanced Unit Programming Manual*, 2 juin 2017. Aucun code n'en a été repris.
 - [Note sur la mesure des performances](https://github.com/Ingenic-community/datasheets/blob/main/JZ/4750/internal/Pmon.pdf) : compteur de cycles du JZ4750 et réglage de `pref 30`.
 - [Programmes d'exemple de la carte Pavo](https://github.com/Ingenic-community/datasheets/tree/main/JZ/4740/RD4740_Pavo) : µC/OS-II et Linux du constructeur.
 - [Caractéristiques du JZ4740 dans le noyau Linux 3.2](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/arch/mips/include/asm/mach-jz4740/cpu-feature-overrides.h?h=v3.2) : MIPS32 R1, instruction `pref`, absence du compteur de cycles habituel.

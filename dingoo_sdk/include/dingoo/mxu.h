@@ -7,8 +7,9 @@
 //	S32LDD	xr1, $5, 0			// xr1 = the word at $5
 //	Q16ADD	xr1, xr1, xr2, xr0, AA, WW	// adds the halves of xr2 to its own
 //
-// Names and operands are the ones of the manufacturer, see dingoo/jz_mxu.h, and bench/mipsim.c tells what each instruction does.
-// These are the instructions that the JZ4740 has: documents about later processors describe more of them.
+// Names and operands are the ones of the manufacturer, see dingoo/jz_mxu.h. Its manual, "SIMD/DSP Instruction Set", tells what
+// each instruction does, and bench/mipsim.c gives the same results. These are the 58 instructions that the JZ4740 has: the ones
+// that the manual marks with *1 only exist in later processors.
 //
 // - The registers are xr1 to xr15. xr0 is always 0, and what is written to it is lost. xr16 holds the settings.
 // - An instruction waits for the results that it needs. The one of a product (D16MUL, Q8MAC, S16MAD...) comes after 3 cycles,
@@ -18,7 +19,9 @@
 // - Don't write an MXU instruction right after a branch: the programs of the manufacturer never do.
 // - The compiler doesn't know that these registers exist, and any function may change them: SDL_MixAudio() does. A computation
 //   must not leave a value in them while it calls something else. The other tasks don't matter, see mxu_usable().
-// - Bit 0 of xr16 has to stay at 1: it turns the unit on, and the firmware reads the registers at each interrupt.
+// - Bit 0 of xr16 has to stay at 1: it turns the unit on, and the firmware reads the registers at each interrupt. When bit 1 is
+//   1, D16MULF and D16MACF round to the nearest number: a half goes to the even one, or always up when bit 2 is 1. The firmware
+//   sets xr16 to 3, but D32ADD may leave its carries in the two highest bits: never compare the whole value.
 //
 // They are worth it for a computation on pixels or on sounds. Copying or filling already goes as fast as the memory does. With a
 // whole image, the order of what is asked to the cache matters as much as the instructions: first reserve the line that is going
@@ -35,9 +38,9 @@ extern "C"
 #endif
 
 // Can this program use the MXU? The firmware has to give each task a unit which is turned on, and to keep its registers while
-// other tasks and interrupts run: the versions 1.20 and 1.22 do. The first call checks it with a small task, in about 10 ms;
-// the next ones only return the answer. Compile the library c with -DNO_MXU, and it is always false. Compile all the libraries
-// with it, and an application which draws takes 7 to 11 KB less.
+// other tasks and interrupts run: the ten versions which have been read do, from 1.01 to 1.22. The first call checks it with a
+// small task, in about 10 ms; the next ones only return the answer. Compile the library c with -DNO_MXU, and it is always false.
+// Compile all the libraries with it, and an application which draws takes 7 to 11 KB less.
 #if defined(MPU_JZ4740) && !defined(NO_MXU)
 extern bool mxu_usable();
 #else
