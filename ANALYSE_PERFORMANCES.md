@@ -1,13 +1,13 @@
 # Analyse des performances du SDK Dingoo A320
 
-*Analyse et corrections du 24 au 29 décembre 2026.*
+*Analyse et corrections du 24 au 30 décembre 2026.*
 
 Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeurs aux simples détails : ses lenteurs, ses bugs et ce que la documentation du processeur nous apprend. Presque toutes les corrections proposées sont maintenant dans le SDK : les exceptions sont en [6.5](#65-limites-connues). Il reste à les essayer sur une console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 - **Avant** désigne le SDK d'origine : branche `master`, commit `74c3184`. Les numéros de ligne s'y rapportent.
 - **Après** désigne toujours le SDK actuel : branche `v2`.
 - Les chemins de fichiers partent de `dingoo_sdk/`.
-- L'analyse s'est faite en dix passes. Dans les parties propres aux neuf dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
+- L'analyse s'est faite en onze passes. Dans les parties propres aux dix dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
 
 | Passe | Parties | « Avant » y désigne |
 |---|---|---|
@@ -20,6 +20,7 @@ Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeu
 | Huitième : chercher encore de la mémoire et du temps, en comparant ce SDK aux autres | [3.24](#324-trouver-encore-de-la-mémoire) à [3.27](#327-ce-que-font-les-autres-sdk) et [6.9](#69-trouvés-lors-de-la-huitième-passe) | branche `v2`, commit `ceead14` |
 | Neuvième : essayer un émulateur de PlayStation, et reprendre ce qui restait ouvert | [3.28](#328-essayer-la-playstation) et [6.10](#610-trouvés-lors-de-la-neuvième-passe), puis la fin de [3.22](#322-afficher-les-images-de-toutes-les-consoles) et de [3.24](#324-trouver-encore-de-la-mémoire) | branche `v2`, commit `c1cd3f0` |
 | Dixième : essayer le dernier GCC, et reprendre les corrections des dernières versions des bibliothèques | [6.11](#611-trouvés-lors-de-la-dixième-passe) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `062a47d` |
+| Onzième : chercher les options de GCC qui accélèrent le plus les émulateurs | [3.29](#329-choisir-les-options-du-compilateur), les mesures de [3.25](#325-laisser-le-compilateur-apprendre-des-jeux), [6.12](#612-trouvé-lors-de-la-onzième-passe) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `1f837a6` |
 
 Les parties [3.15](#315-affiner-lhorloge-et-les-attentes) et [3.16](#316-garder-les-sons-compressés) se comparent au SDK d'origine. La première a été reprise lors de la quatrième passe.
 
@@ -81,7 +82,7 @@ Au simulateur et à 336 MHz, toutes tournent à pleine vitesse, sauf trois. La 
 La huitième passe a cherché ce que l'on pouvait encore donner aux émulateurs, en comparant ce SDK aux autres. Elle a trouvé quatre choses :
 
 - 3,25 Mo de mémoire que personne n'employait (voir [3.24](#324-trouver-encore-de-la-mémoire)) ;
-- une façon de compiler un émulateur d'après ce que font ses jeux : le cœur prend jusqu'à 20 % de temps en moins, sans toucher à ses sources (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)) ;
+- une façon de compiler un émulateur d'après ce que font ses jeux : le cœur prend jusqu'à 18 % de temps en moins, sans toucher à ses sources (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)) ;
 - un lissage qui part de la palette : un cœur qui donne au SDK ses points de 256 couleurs, sans les convertir lui-même, rend encore 5 à 17 % du processeur ;
 - des écrans verticaux d'arcade montrés debout et lissés, 2,5 à 4,1 fois plus vite (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux) pour ces deux derniers points).
 
@@ -96,6 +97,8 @@ La dixième passe a cherché ce qu'apporteraient un compilateur et des biblioth�
 
 - GCC 16.2, le dernier, ne fait pas mieux que GCC 12 pour les cœurs compilés d'après leurs jeux (voir la [partie 5](#5-ce-qui-ne-sert-à-rien)) ;
 - les dernières versions de MikMod, de libpng et de zlib corrigent des défauts que le SDK avait encore. Ils y sont maintenant corrigés aussi, avec quelques autres révélés par les essais. Dans ces essais, un fichier abîmé, une carte pleine ou un manque de mémoire ne fait plus lire ou écrire ces bibliothèques hors de leur mémoire (voir [6.11](#611-trouvés-lors-de-la-dixième-passe)).
+
+La onzième passe a cherché les options de GCC qui accélèrent le plus un émulateur. Plus de 200 réglages ont été essayés. Le meilleur mélange fait gagner 8 % de temps en moyenne aux neuf cœurs, sans toucher à leurs sources, et 12 % si le compilateur apprend aussi de leurs jeux : 23 % pour la Game Boy, 19 % pour la Neo Geo Pocket, 19 % pour la Master System et 16 % pour la NES, mais 2 % seulement pour la Mega Drive (voir [3.29](#329-choisir-les-options-du-compilateur)).
 
 **Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse, un contrôle des instructions SIMD et un examen de la mémoire sont prêts pour les vérifier : il suffit de lancer cinq programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
@@ -126,9 +129,10 @@ La dixième passe a cherché ce qu'apporteraient un compilateur et des biblioth�
 | 3.21 | Jouer un son de n'importe quelle fréquence, et régler sur lui la vitesse d'un émulateur | nouvelles fonctions, pour 0,12 % du processeur |
 | 3.22 | Afficher les images de toutes les consoles, lissées et à la taille voulue | ×1,9 à ×4,1, puis ×3,1 à ×4,2 pour les largeurs ajoutées par la neuvième passe ; 3 à 5 % du processeur en moins pour la Mega Drive |
 | 3.24 | Trouver encore de la mémoire | 4,4 Mo de plus pour `malloc()`, ou des applications de 9,25 Mo au lieu de 6 |
-| 3.25 | Compiler un émulateur d'après ses jeux | cœurs d'émulateurs : jusqu'à 20 % de temps en moins, 8 % en moyenne |
+| 3.25 | Compiler un émulateur d'après ses jeux | cœurs d'émulateurs : jusqu'à 18 % de temps en moins, 6 % en moyenne |
 | 3.26 | Donner au SDK les points de 256 couleurs, et montrer les écrans verticaux | 5 à 17 % du processeur en moins pour les cœurs à palette, écrans verticaux ×2,5 à ×4,1 |
 | 3.28 | Essayer la PlayStation | un émulateur entier tourne, à 22 à 39 images par seconde dans quatre scènes d'essai |
+| 3.29 | Choisir les options du compilateur | cœurs d'émulateurs : 8 % de temps en moins en moyenne, 12 % avec l'apprentissage de la 3.25, et jusqu'à 26 % |
 
 L'analyse a aussi révélé plus de 300 bugs, presque tous corrigés (voir la [partie 6](#6-bugs)). Les plus gênants :
 
@@ -348,7 +352,7 @@ Elle a ensuite comparé les bibliothèques à leurs versions officielles les plu
 
 La sixième passe a comparé chaque boucle nouvelle à la version en C, au bit près : 2 640 images de `display_flip()` et 500 images vidéo au hasard, neuf formats de SDL dans quatorze tailles, et 76 800 points pour chaque conversion. Ces essais ont tourné dans le simulateur, mais ils ne sont pas dans `bench/`. Ceux qui y sont passent deux fois : avec les instructions SIMD, puis sans elles.
 
-La septième passe a comparé neuf émulateurs entiers à leur version pour PC, image par image et son par son, sur 14 570 images (voir [3.23](#323-bilan-console-par-console)). La huitième les a compilés d'après leurs jeux, puis en a modifié quatre pour qu'ils donnent leurs points de 8 bits au SDK. La neuvième a comparé un émulateur de PlayStation à sa version pour Linux, sur 800 images (voir [3.28](#328-essayer-la-playstation)), et relancé les neuf autres avec le SDK final : leurs 14 870 images et leurs sons sont toujours ceux du PC. Ni ces émulateurs ni leurs jeux ne sont dans `bench/`.
+La septième passe a comparé neuf émulateurs entiers à leur version pour PC, image par image et son par son, sur 14 570 images (voir [3.23](#323-bilan-console-par-console)). La huitième les a compilés d'après leurs jeux, puis en a modifié quatre pour qu'ils donnent leurs points de 8 bits au SDK. La neuvième a comparé un émulateur de PlayStation à sa version pour Linux, sur 800 images (voir [3.28](#328-essayer-la-playstation)), et relancé les neuf autres avec le SDK final : leurs 14 870 images et leurs sons sont toujours ceux du PC. La onzième a recompilé les neuf cœurs avec les deux réglages de la [3.29](#329-choisir-les-options-du-compilateur) : leurs 15 170 images et leurs sons n'ont pas changé non plus. Ni ces émulateurs ni leurs jeux ne sont dans `bench/`.
 
 La dixième passe a de nouveau comparé trois bibliothèques à leurs dernières versions officielles. Ces essais se font sur un PC, avec un compilateur qui signale chaque accès hors de la mémoire réservée :
 
@@ -602,8 +606,8 @@ La cinquième passe en a ajouté autant, surtout pour `malloc()` et les fichiers
 | `smlgui_keyboard` | 133 004 | 114 744 | −14 % |
 | `sdl_hello_world` | 401 692 | 184 520 | −54 % |
 | `SDLPong` | 1 210 088 | 791 128 | −35 % |
-| `fgl_cube_demo` | 276 404 | 146 028 | −47 % |
-| Ensemble des 20 exemples | 4 667 784 | 3 248 952 | −30 % |
+| `fgl_cube_demo` | 276 404 | 145 388 | −47 % |
+| Ensemble des 20 exemples | 4 667 784 | 3 246 392 | −30 % |
 
 Les 150 Ko du lancement s'ajoutaient à ces chiffres. Neuf exemples sur vingt les économisent : ceux qui utilisent `fgl` ou SDL, ceux qui n'affichent rien, et `zaxxon_hello_world`, qui écrit directement dans la mémoire de l'écran. Les autres en ont besoin pour dessiner, sauf avec `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)).
 
@@ -973,7 +977,7 @@ Les valeurs d'avant sont celles du chemin général, tel qu'il était alors. `di
 #### Conseils pour écrire un émulateur
 
 - **Fréquence.** La régler au démarrage, avec `cpu_clock_set()` ou `cpu_clock_set_bus()`.
-- **Compilation.** `-O2 -mtune=r4000 -G256`, avec GCC 12. Puis compiler de nouveau d'après ce que font les jeux (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)).
+- **Compilation.** GCC 12, `-G256` et les options de la [3.29](#329-choisir-les-options-du-compilateur). Puis compiler de nouveau d'après ce que font les jeux (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)).
 - **Image.** La [3.23](#323-bilan-console-par-console) donne un réglage pour chaque console. Le plus rapide reste de dessiner dans l'écran, avec `DISPLAY_DIRECT`. Si le cœur produit des numéros de couleur, avec une seule palette pour toute l'image, les donner tels quels à `display_create()` (`DISPLAY_FORMAT_CLUT8`) : les convertir ne coûte plus rien (voir [3.19](#319-employer-les-instructions-simd)). Appeler `_lcd_set_frame()` une seule fois par image : un second appel avant la fin de l'envoi fait attendre le processeur.
 - **Son.** Le plus simple est le son en flux, qui donne aussi sa vitesse à l'émulateur (voir [3.21](#321-jouer-un-son-de-nimporte-quelle-fréquence)). Sans lui, ouvrir la sortie une seule fois, en 16 bits, à l'une des neuf fréquences : 8 000, 11 025, 12 000, 16 000, 22 050, 24 000, 32 000, 44 100 ou 48 000 Hz. L'ouverture prend 0,3 s et la fermeture 0,2 s : ne pas les faire dans la boucle de jeu. Après `waveout_close()`, cette fermeture n'a lieu que 6 s plus tard, depuis une interruption : une application qui tourne encore s'arrête alors 0,2 s, sauf si elle a rouvert la sortie entre-temps. `doc/dingoo_functions.txt` décrit chaque fonction du firmware. Donner à `waveout_write()` les échantillons d'une image à chaque image : elle endort l'émulateur quand il va trop vite.
 - **Événements du firmware.** Appeler `_sys_judge_event()` une fois par image, comme l'émulateur du constructeur : c'est là que le firmware éteint la console, signale la batterie faible ou voit une carte arriver. Tenir X pendant 0,9 s lui fait renvoyer −2 : SDL quitte alors l'application, sauf avec `SDL_putenv("DINGOO_IGNORE_OS_EVENTS=1")`. L'extinction automatique reste armée, 11 minutes sans touche par défaut.
@@ -1394,27 +1398,27 @@ Ces durées datent de la septième passe, où les cœurs donnaient des images RG
 
 **Méthode.** Neuf cœurs, au code source public, ont été compilés avec GCC 12 et ce SDK, sans toucher à leur code de calcul, puis lancés dans le simulateur. Ils ont joué à 21 jeux amateurs et à trois démonstrations. Quatre petits programmes ont été écrits pour le reste : Neo Geo, 32X, carte de Pac-Man et processeur de la SNES occupé sans arrêt. Faute de jeu amateur de Game Gear, deux jeux de Master System ont été lancés dans son mode.
 
-La huitième passe a recompilé ces cœurs d'après leurs jeux (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)). Ceux de NES, Game Boy, Master System et Mega Drive donnent en plus leurs points de 8 bits au SDK (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)).
+La huitième passe a recompilé ces cœurs d'après leurs jeux (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)). Ceux de NES, Game Boy, Master System et Mega Drive donnent en plus leurs points de 8 bits au SDK (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)). La onzième a refait tout cela avec les options de la [3.29](#329-choisir-les-options-du-compilateur).
 
 Les 15 170 images et leurs sons sont ceux des mêmes cœurs sur PC. Pour le 32X, dont le recompilateur est propre au processeur, la comparaison se fait avec le même cœur sous Linux pour MIPS. L'[annexe D](#annexe-d-sources) donne les sources. Rien de tout cela n'est dans le dépôt.
 
 **Résultat**, à 336 MHz et 60 images par seconde :
 
-| Console | Cœur | Processeur occupé, septième passe | Huitième passe | En temps réel, dans le simulateur |
-|---|---|---:|---:|---|
-| NES | QuickNES | 25 à 27 % | 15 à 16 % | pleine vitesse, toutes les images dessinées |
-| Game Boy, Game Boy Color | gnuboy | 28 à 69 % | 19 à 63 % | pleine vitesse, toutes les images dessinées |
-| Arcade : carte de Pac-Man | MAME 2000 | 30 % | 24 % | pleine vitesse, toutes les images dessinées |
-| Master System, Game Gear | SMS Plus GX | 41 à 46 % | 29 à 33 % | pleine vitesse, toutes les images dessinées |
-| Neo Geo Pocket, Neo Geo Pocket Color | RACE | 53 à 56 % | 48 à 52 % | pleine vitesse, toutes les images dessinées |
-| GBA | gpSP | 44 à 68 % | 40 à 60 % | pleine vitesse, toutes les images dessinées |
-| Mega Drive | PicoDrive | 68 à 102 % | 55 à 88 % | pleine vitesse, toutes les images dessinées ; avant, 171 sur 179 dans le jeu le plus lourd |
-| SNES | Snes9x 2002 | 45 à 130 % | 45 à 130 % | pleine vitesse ; 87 à 100 images dessinées sur 119 dans les scènes lourdes |
-| 32X, ses deux processeurs occupés sans arrêt | PicoDrive | 167 % | 163 % | 38 images par seconde |
-| Neo Geo, écran chargé de sprites | FB Alpha 2012 | 178 % | 166 % | 36 images par seconde |
+| Console | Cœur | Processeur occupé, septième passe | Huitième passe | Onzième passe | En temps réel, dans le simulateur |
+|---|---|---:|---:|---:|---|
+| NES | QuickNES | 25 à 27 % | 15 à 16 % | 15 à 16 % | pleine vitesse, toutes les images dessinées |
+| Game Boy, Game Boy Color | gnuboy | 28 à 69 % | 19 à 63 % | 18 à 55 % | pleine vitesse, toutes les images dessinées |
+| Arcade : carte de Pac-Man | MAME 2000 | 30 % | 24 % | 24 % | pleine vitesse, toutes les images dessinées |
+| Master System, Game Gear | SMS Plus GX | 41 à 46 % | 29 à 33 % | 28 à 32 % | pleine vitesse, toutes les images dessinées |
+| Neo Geo Pocket, Neo Geo Pocket Color | RACE | 53 à 56 % | 48 à 52 % | 44 à 47 % | pleine vitesse, toutes les images dessinées |
+| GBA | gpSP | 44 à 68 % | 40 à 60 % | 41 à 59 % | pleine vitesse, toutes les images dessinées |
+| Mega Drive | PicoDrive | 68 à 102 % | 55 à 88 % | 54 à 85 % | pleine vitesse, toutes les images dessinées ; avant, 171 sur 179 dans le jeu le plus lourd |
+| SNES | Snes9x 2002 | 45 à 130 % | 45 à 130 % | 43 à 129 % | pleine vitesse ; 87 à 102 images dessinées sur 119 dans les scènes lourdes |
+| 32X, ses deux processeurs occupés sans arrêt | PicoDrive | 167 % | 163 % | 162 % | 38 images par seconde |
+| Neo Geo, écran chargé de sprites | FB Alpha 2012 | 178 % | 166 % | 168 % | 35 images par seconde |
 
 - « Processeur occupé » compte le cœur, une image lissée et le son, copie du firmware comprise (estimée). Pour la Mega Drive et le 32X, l'image est donnée par paquets de lignes. Pour Pac-Man, dont l'écran est vertical, elle est tournée et n'est pas lissée ; debout et lissée, le total serait de 26 %. C'est une moyenne : une image isolée peut durer davantage, ce que rattrape l'avance du son.
-- « Pleine vitesse » veut dire sans aucun trou dans le son. Lors de la huitième passe, la scène la plus lourde de chaque console a été relancée ainsi, et toutes celles de la Mega Drive et de la SNES. La boucle est celle de la [3.21](#321-jouer-un-son-de-nimporte-quelle-fréquence), ou le saut d'images du cœur pour la SNES.
+- « Pleine vitesse » veut dire sans aucun trou dans le son. Lors de la onzième passe, la scène la plus lourde de chaque console a été relancée ainsi, et toutes celles de la Mega Drive et de la SNES. La boucle est celle de la [3.21](#321-jouer-un-son-de-nimporte-quelle-fréquence), ou le saut d'images du cœur pour la SNES.
 - Sans dessiner ses images, le 32X atteint 60 images par seconde. La Neo Geo plafonne à 51 : son émulation seule prend 6,7 millions de cycles, pour un budget de 5,6.
 
 **Ce n'est plus le SDK qui limite les trois derniers.** L'image et le son n'y prennent que 8 % du processeur. Le tableau suivant donne la part des autres fonctions du SDK dans le temps du cœur, en cours de jeu, sur 20 à 30 images de chaque scène. Il date de la septième passe :
@@ -1431,7 +1435,7 @@ Les 15 170 images et leurs sons sont ceux des mêmes cœurs sur PC. Pour le 32X
 
 `memset()` et `memcpy()` vont ici à la vitesse de la mémoire. Le gain est donc dans les cœurs : remplacer les calculs à virgule par des entiers, et ne recopier du décor que ce que les sprites couvraient (déduit). Pour les trois consoles trop lentes, il reste deux autres leviers :
 
-- **la fréquence.** À 420 MHz, avec `cpu_clock_set()`, tout va 25 % plus vite, mais le processeur n'est prévu que pour 360 (voir la [partie 8](#8-ce-que-dit-la-documentation-du-jz4740)). Toutes images dessinées, les scènes lourdes de la SNES passeraient de 46 et 52 images par seconde à 58 et 65, le 32X de 38 à 47 et la Neo Geo de 36 à 45 (calculé) ;
+- **la fréquence.** À 420 MHz, avec `cpu_clock_set()`, tout va 25 % plus vite, mais le processeur n'est prévu que pour 360 (voir la [partie 8](#8-ce-que-dit-la-documentation-du-jz4740)). Toutes images dessinées, les scènes lourdes de la SNES passeraient de 46 et 53 images par seconde à 58 et 66, le 32X de 38 à 47 et la Neo Geo de 35 à 44 (calculé) ;
 - **le cœur.** Pour la Neo Geo, il faudrait un cœur dont le processeur 68000 est écrit en assembleur MIPS ou recompilé (déduit). Celui de FB Alpha est en C.
 
 La PlayStation, essayée lors de la neuvième passe, a sa propre partie (voir [3.28](#328-essayer-la-playstation)).
@@ -1542,45 +1546,45 @@ Tous les émulateurs essayés y gagnent ces 3,25 Mo, puis 1,14 Mo avec la neuv
 
 `doc/gcc12.txt` donne la marche à suivre, en quatre étapes. Les sources ne changent pas.
 
-**Gain mesuré**, en cycles par image du cœur, sans l'affichage ni le son. Tous sont compilés avec GCC 12, `-O2` et `-mtune=r4000`. Chacun a appris sur un à trois jeux, et a été mesuré aussi sur d'autres. L'[annexe A.10](#a10-cœurs-compilés-daprès-leurs-jeux) donne le détail :
+**Gain mesuré**, en cycles par image du cœur, sans l'affichage ni le son. Tous sont compilés avec GCC 12, `-O2` et `-mtune=r4000`. Chacun a appris sur un ou deux jeux, et a été mesuré aussi sur d'autres. L'[annexe A.10](#a10-cœurs-compilés-daprès-leurs-jeux) donne le détail :
 
-| Cœur | Profil, jeux appris | Profil, autres jeux | Profil et chargement en avance, tous les jeux |
-|---|---:|---:|---:|
-| SMS Plus GX : Master System et Game Gear | −12 à −16 % | −16 à −17 % | −17 à −22 % |
-| gpSP : GBA | −9 à −15 % | −10 à −15 % | −5 à −18 % |
-| gnuboy : Game Boy et Game Boy Color | −5 à −9 % | −2 à −13 % | −1 à −11 % |
-| RACE : Neo Geo Pocket | −9 % | −8 % | −7 % |
-| QuickNES : NES | −2 % | −1 à −2 % | −7 à −9 % |
-| FB Alpha 2012 : Neo Geo | −5 % | – | −7 % |
-| Snes9x 2002 : SNES | −4 à +3 % | −1 à −6 % | −4 à +4 % |
-| MAME 2000 : carte de Pac-Man | −5 % | – | −5 % |
-| PicoDrive : Mega Drive | 0 à +1 % | −1 à 0 % | 0 à +2 % |
-| PicoDrive : 32X | – | −2 % | −3 % |
+| Cœur | Jeux appris | Autres jeux |
+|---|---:|---:|
+| SMS Plus GX : Master System et Game Gear | −15 à −17 % | −17 à −18 % |
+| gpSP : GBA | −11 à −12 % | −11 à −13 % |
+| gnuboy : Game Boy et Game Boy Color | −5 à −9 % | −1 à −12 % |
+| RACE : Neo Geo Pocket | −10 % | −7 % |
+| QuickNES : NES | −1 à −2 % | −2 % |
+| FB Alpha 2012 : Neo Geo | −5 % | – |
+| Snes9x 2002 : SNES | −4 à +2 % | 0 à +7 % |
+| MAME 2000 : carte de Pac-Man | −5 % | – |
+| PicoDrive : Mega Drive | +1 % | 0 % |
+| PicoDrive : 32X | – | −3 % |
 
-La dernière colonne ajoute `-fprefetch-loop-arrays` : les boucles demandent la mémoire d'avance, comme le fait déjà `memcpy()`. Cette option aide les cœurs qui parcourent de grands tableaux, et peut ralentir les autres. Il faut donc l'essayer cœur par cœur. `doc/gcc12.txt` donne ses réglages.
+La onzième passe a trouvé de meilleures options de compilation, qui s'ajoutent à cet apprentissage : le gain moyen passe de 6 à 12 % (voir [3.29](#329-choisir-les-options-du-compilateur)). `doc/gcc12.txt` donne les deux.
 
-Les jeux jamais appris y gagnent presque autant que les autres. Le 32X, qui n'a servi à aucun apprentissage, gagne 3 %. La Mega Drive n'y gagne presque rien. Une démo de SNES perd 3 à 4 % : elle attend dans une boucle vide, moins bien rangée qu'avant.
+Les jeux jamais appris y gagnent presque autant que les autres. La Mega Drive n'y gagne rien. Avec ces options-ci, deux démos de SNES perdent 2 et 7 % : l'une attend dans une boucle vide, moins bien rangée qu'avant, et l'autre passe par du code jamais appris, que GCC a dupliqué. Les options de la 3.29 corrigent ces deux pertes.
 
 MAME 2000 grossit tant avec ses compteurs qu'il ne tient plus dans 6 Mo. Il faut lier cette version-là avec `lib/dingoo-large.xn` (voir [3.24](#324-trouver-encore-de-la-mémoire)).
 
-**Prix.** Les fichiers `.app` grossissent de 7 à 22 %, ou de 8 à 26 % avec le chargement en avance. La version qui compte est plus lente et 1,4 à 2,4 fois plus grosse, mais elle ne sert qu'à apprendre. Une application compilée sans ces options ne grossit pas.
+**Prix.** Les fichiers `.app` grossissent de 7 à 22 %. La version qui compte est plus lente et 1,4 à 2,4 fois plus grosse, mais elle ne sert qu'à apprendre. Une application compilée sans ces options ne grossit pas.
 
 **Contrôles.**
 
 - Les fichiers que donne `gcda` sont identiques, octet pour octet, à ceux que GCC écrit lui-même sous Linux, après un puis deux lancements, avec GCC 12, 13 et 14 (test `profil`). GCC 16.2 les accepte aussi : cinq cœurs ont été compilés ainsi lors de la dixième passe.
-- Avec le profil et le chargement en avance, 30 scènes des neuf cœurs, soit 15 170 images et leurs sons, sont identiques à celles du PC. Avec le profil seul, 21 scènes ont été contrôlées, soit 9 770 images : elles le sont aussi. Celles du 32X ont été comparées au même cœur sous Linux pour MIPS.
+- Avec le profil et l'ancien réglage du chargement en avance, 30 scènes des neuf cœurs, soit 15 170 images et leurs sons, sont identiques à celles du PC. Avec le profil seul, 21 scènes ont été contrôlées, soit 9 770 images : elles le sont aussi. Celles du 32X ont été comparées au même cœur sous Linux pour MIPS. La [3.29](#329-choisir-les-options-du-compilateur) donne les contrôles des nouvelles options.
 
 **Ce qui limite ensuite ces cœurs.** Le simulateur a été relancé avec des caches qui ne coûtent rien, pour voir ce que chacun perd à attendre la mémoire :
 
-| Cœur, avec son profil | Attente du code | Attente des données |
+| Cœur, avec son profil et les options de la 3.29 | Attente du code | Attente des données |
 |---|---:|---:|
-| QuickNES | 3 à 4 % | 40 % |
-| gpSP | 6 % | 17 % |
-| FB Alpha 2012 | 1 % au plus | 15 % |
-| SMS Plus GX | 3 à 4 % | 8 à 9 % |
-| PicoDrive | 1 à 3 % | 7 à 8 % |
-| Snes9x 2002 | 1 % au plus | 3 à 11 % |
-| gnuboy, RACE | 1 % au plus | 3 à 8 % |
+| QuickNES | 2 à 3 % | 29 à 33 % |
+| gpSP | 5 à 13 % | 8 à 18 % |
+| FB Alpha 2012 | 1 % au plus | 11 % |
+| Snes9x 2002 | 0 à 2 % | 7 à 15 % |
+| PicoDrive | 1 à 4 % | 6 à 12 % |
+| SMS Plus GX | 2 à 3 % | 5 à 10 % |
+| gnuboy, RACE | 0 à 4 % | 1 à 5 % |
 
 La vitesse réelle de la mémoire compte donc beaucoup, et le simulateur ne fait que la supposer. C'est ce que mesure `essai_memoire.app`.
 
@@ -1588,7 +1592,6 @@ La vitesse réelle de la mémoire compte donc beaucoup, et le simulateur ne fait
 
 - Un jeu qui emprunte des chemins jamais appris ne perd presque rien avec `-fprofile-partial-training`. Sans cette option, une scène de SNES a pris 10,6 % de temps en plus.
 - Il faut recommencer l'apprentissage quand les sources changent.
-- Le chargement en avance dépend de l'instruction `pref`, que le simulateur imite d'après le manuel.
 
 ### 3.26 Donner au SDK les points de 256 couleurs, et montrer les écrans verticaux
 
@@ -1665,13 +1668,13 @@ Il suffit de peu de changements. PicoDrive n'en demande aucun : son interface d
 - Des bits d'un point peuvent servir à autre chose qu'à la couleur, comme une priorité : 3 pour SMS Plus GX, 2 pour PicoDrive. La palette répète alors ses couleurs pour chacune de leurs valeurs.
 - Une couleur changée en cours d'image coûte 750 cycles, ou 1 200 à 1 900 si l'image est lissée, et 60 à 130 de plus par couleur. Les jeux essayés le font 1,6 fois par image au plus.
 
-**Avec la compilation d'après les jeux.** Les deux gains ne s'ajoutent pas tout à fait : le profil accélérait surtout la conversion des couleurs, que le cœur ne fait plus. Il ne lui fait alors gagner que 3 à 6 % pour la Master System, au lieu de 12 à 17 %, et 3 à 4 % pour la NES. Le chargement en avance n'y apporte plus rien. Le tableau de la [3.23](#323-bilan-console-par-console) donne ce que l'on obtient avec les deux.
+**Avec les options de la 3.29.** Ces cœurs ont aussi été compilés d'après leurs jeux, avec les options de la [3.29](#329-choisir-les-options-du-compilateur). Leurs images n'ont pas changé, et le cœur prend 14 à 24 % de temps en moins pour la Game Boy, 7 à 10 % pour la Master System, 6 à 8 % pour la NES et 3 à 4 % pour la Mega Drive. Sauf pour la Mega Drive, c'est moins que pour les cœurs qui convertissent eux-mêmes leurs couleurs, car cette boucle profitait beaucoup de ces options. Le tableau de la [3.23](#323-bilan-console-par-console) donne ce que l'on obtient avec les deux.
 
 ### 3.27 Ce que font les autres SDK
 
 | Source | Ce qu'elle fait | Ce que cela change pour nous |
 |---|---|---|
-| SDK officiel (S2DSDK) | Il compile avec `-O` et `-G 0`, et charge ses jeux en 0x80A00000. | Rien. Le nôtre compile avec `-O2 -mtune=r4000`, permet `-G256` et sait charger plus bas. |
+| SDK officiel (S2DSDK) | Il compile avec `-O` et `-G 0`, et charge ses jeux en 0x80A00000. | Rien. Le nôtre compile avec `-O2`, permet `-G256` et sait charger plus bas. |
 | Émulateurs d'époque, dans l'archive d'un firmware brésilien | Ils sont chargés en 0x80A00000, eux aussi. Ceux de GBA, de NES et de SNES se donnent leur propre pile, à la fin de cette zone, et emploient les instructions SIMD. Un seul de la série change la fréquence du processeur. | Ces instructions et une pile privée ont donc servi sur de vraies consoles (déduit). Voir [3.17](#317-servir-les-émulateurs) et [3.19](#319-employer-les-instructions-simd). |
 | [Chaîne de compilation d'OpenDingux](https://github.com/mthuurne/opendingux-buildroot) | GCC 4.7.2, réglé pour un autre processeur MIPS (74K), sans correctif pour celui de l'A320. | Son réglage est 2 % plus lent que `-mtune=r4000` sur trois cœurs. Rien à reprendre. |
 | Mémoire d'OpenDingux | Elle est compressée quand elle manque (zram). | Propre à Linux, où le noyau et les applications se partagent les 32 Mo. Ici, une application en a déjà au moins 23 (estimé). |
@@ -1699,7 +1702,7 @@ La PlayStation manquait aux essais de la septième passe. La neuvième a compil�
 - **La mémoire suffit.** L'émulateur emploie 15,7 Mo, dont 4,7 pour lui et ses variables, sur 23 à 25 disponibles (estimé).
 - **Les sauvegardes marchent.** Une partie enregistrée puis reprise donne les mêmes images, dans les trois scènes essayées. Écrire le fichier prend 1,3 s et le relire 0,24 s, sans compter la carte.
 - **Les disques aussi**, sous forme de fichiers `.cue` et `.bin`, ou compressés (`.cbn`).
-- **Apprendre des jeux ne lui sert à rien.** Compilé d'après son profil (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)), il va de 1,3 % plus vite à 2,4 % plus lentement.
+- **Apprendre des jeux ne lui sert à rien.** Compilé d'après son profil (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)), il va de 1,3 % plus vite à 2,4 % plus lentement. Les options de la [3.29](#329-choisir-les-options-du-compilateur), sans apprentissage, lui font gagner 1 à 2 % de temps sur ces quatre scènes (onzième passe), avec les mêmes images et les mêmes sons.
 
 **Ce que cet essai a apporté au SDK.** Le format de couleurs de la PlayStation et ses largeurs (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)), `dup()`, et la correction d'`elf2app` (voir [6.10](#610-trouvés-lors-de-la-neuvième-passe)).
 
@@ -1708,6 +1711,77 @@ La PlayStation manquait aux essais de la septième passe. La neuvième a compil�
 - Aucun vrai jeu n'a été essayé, et rien n'a tourné sur une console. Un jeu du commerce peut demander plus que ces quatre scènes.
 - À 420 MHz, avec `cpu_clock_set()`, ces scènes passeraient à 28 à 48 images par seconde (calculé). La pleine vitesse demande donc de sauter des images, ce que l'émulateur sait faire (lu).
 - PCSX4ALL est sous licence GPL 2 ou plus (lu). Le SDK n'en contient rien.
+
+### 3.29 Choisir les options du compilateur
+
+**Avant.** `doc/gcc12.txt` conseillait `-O2 -mtune=r4000 -G256`, puis l'apprentissage de la [3.25](#325-laisser-le-compilateur-apprendre-des-jeux). GCC 12 a pourtant plusieurs centaines d'options et de réglages, dont peu avaient été essayés sur un émulateur.
+
+**Méthode.** Plus de 200 réglages ont été essayés, un par un puis ensemble, sur cinq à neuf cœurs. Chaque version a joué aux mêmes jeux, dont au moins la moitié n'avaient pas servi à l'apprentissage. Les caches brouillent ces mesures : lier les mêmes fichiers dans un autre ordre change la durée d'une scène de 1,7 % en moyenne, et de 17 % au pire. Les gains de chaque cœur sont donc des moyennes de trois ordres tirés au hasard, et de six pour gpSP, le cœur le plus sensible. L'effet de chaque réglage, lui, vient d'un seul ordre : il est donné aussi sans le temps passé à attendre la mémoire, qui est le seul à en dépendre.
+
+**Réglage retenu.** `doc/gcc12.txt` le donne et l'explique :
+
+```
+-O2 -mtune=xlr -mbranch-likely -frename-registers -fsched-pressure --param max-inline-insns-auto=60
+-fprefetch-loop-arrays --param l1-cache-line-size=32 --param l1-cache-size=16
+--param prefetch-latency=300 --param simultaneous-prefetches=8
+```
+
+Tant que le compilateur n'apprend pas des jeux, il faut y ajouter `-finline-functions -funroll-loops -ftree-vectorize -fvect-cost-model=dynamic`. L'apprentissage met de lui-même les trois premières en marche. Il demande à la place `--param hot-bb-count-fraction=100000 --param tracer-min-branch-probability=80`.
+
+**Gain mesuré**, en cycles par image du cœur, face à `-O2 -mtune=r4000`. C'est la moyenne des jeux essayés, que l'[annexe A.10](#a10-cœurs-compilés-daprès-leurs-jeux) détaille :
+
+| Cœur | Options seules | Apprentissage seul | Les deux |
+|---|---:|---:|---:|
+| gnuboy : Game Boy et Game Boy Color | −12 % | −7 % | −23 % |
+| RACE : Neo Geo Pocket | −7 % | −9 % | −19 % |
+| SMS Plus GX : Master System et Game Gear | −18 % | −17 % | −19 % |
+| QuickNES : NES | −16 % | −2 % | −16 % |
+| gpSP : GBA | −11 % | −12 % | −14 % |
+| MAME 2000 : carte de Pac-Man | −2 % | −5 % | −7 % |
+| FB Alpha 2012 : Neo Geo | −4 % | −5 % | −6 % |
+| PicoDrive : 32X | −2 % | −3 % | −3 % |
+| PicoDrive : Mega Drive | −1 % | +1 % | −2 % |
+| Snes9x 2002 : SNES | −3 % | +1 % | −1 % |
+| **Moyenne des neuf cœurs** | **−8 %** | **−6 %** | **−12 %** |
+
+Les options seules font donc un peu mieux que l'apprentissage seul, et ne demandent qu'une compilation. Pour la SNES et la Mega Drive, elles suffisent presque : l'apprentissage n'y ajoute rien de net.
+
+**Ce que fait chaque réglage.** La dernière colonne donne le temps que l'on perd en l'enlevant du mélange, apprentissage compris. C'est la moyenne de cinq cœurs (Game Boy, NES, Master System, Neo Geo Pocket et SNES) sur 13 scènes, dont dix jamais apprises. Entre parenthèses, la même perte sans l'attente de la mémoire :
+
+| Réglage | Ce qu'il fait | Perte sans lui |
+|---|---|---:|
+| `--param max-inline-insns-auto=60` | GCC recopie une petite fonction là où elle est appelée. Ce réglage quadruple la taille permise : les fonctions qui lisent et écrivent la mémoire de la console émulée étaient juste trop grosses. | +5,5 % (+4,1 %) |
+| `-fprefetch-loop-arrays` et ses quatre réglages | Les boucles demandent la mémoire d'avance, comme le fait déjà `memcpy()`. | +3,7 % (−0,3 %) |
+| `--param hot-bb-count-fraction=100000` | GCC ne soigne que le code assez souvent exécuté pendant l'apprentissage. Ce réglage abaisse dix fois le seuil. | +0,9 % (+0,5 %) |
+| `-mtune=xlr` au lieu de `r4000` | Il décide de l'ordre des instructions. GCC ne connaît pas le processeur de la console : c'est avec ce modèle que le code attend le moins ses propres résultats. | +0,5 % (+0,8 %) |
+| `--param tracer-min-branch-probability=80` | GCC duplique le chemin qu'il croit le plus courant. Ce réglage l'en empêche quand il ne fait que le deviner, faute de l'avoir appris. | +0,5 % (+0,4 %) |
+| `-frename-registers` | Il répartit mieux les valeurs entre les registres, et supprime des attentes. | +0,4 % (+0,5 %) |
+| `-fsched-pressure` | Il évite de déplacer une instruction quand cela obligerait à ranger un registre en mémoire. | +0,4 % (+0,3 %) |
+| `-mbranch-likely` | Il rend une sorte de branchement que le modèle `xlr` évite, et que la console exécute bien. | +0,3 % (+0,3 %) |
+
+Les deux premiers font donc presque tout le gain, le second surtout pour la NES, qui perdrait 15 % sans lui. Les autres n'apportent que 0,3 à 0,9 % chacun, mais tous dans le même sens, avec ou sans l'attente de la mémoire.
+
+**Ce que les mesures ont appris.**
+
+- **L'ancien réglage du chargement en avance dépendait du hasard.** Il supposait une mémoire qui répond en 40 cycles, comme celle du simulateur, et les boucles demandaient leurs données trop tard. Selon la place des tableaux en mémoire, le cœur de NES gagnait 10 % ou perdait 4 %. En demandant la mémoire bien plus tôt (`prefetch-latency=300`), il gagne 11 à 14 % aux huit places essayées.
+- **Tout déclarer « souvent exécuté » est un piège.** Sans limite de seuil, la Master System perdait 9 à 13 % : GCC recopiait une fonction du démarrage, puis ne savait plus si deux tableaux se recouvraient, et la boucle qui convertit les couleurs ne traitait plus deux points à la fois.
+- **Le hasard du rangement pèse autant qu'une option.** Avec les mêmes options, une scène de GBA et une de SNES ont pris 17 % de temps en plus dans un ordre des fichiers que dans un autre. Dans la première, le code se gênait lui-même dans le cache d'instructions. Dans la seconde, des variables très utilisées tombaient au même endroit du cache de données, et se chassaient l'une l'autre.
+- **Un jeu que le compilateur n'a jamais vu gagne autant que les autres.** Sur six cœurs, chaque jeu a aussi été mesuré après un apprentissage sur tous les autres, sauf lui. Le gain moyen y est de 15 %, comme avec les deux jeux habituels, dont il faisait parfois partie. Pour un jeu jamais appris, apprendre sur plus de jeux n'aide nettement que le cœur de GBA (−6 %).
+- **Après ces options, `-flto` ne sert plus.** Compiler tous les fichiers d'un coup change la durée de +0,2 % en moyenne.
+
+**Prix.** Les fichiers `.app` grossissent de 10 à 35 % avec les options seules, et de 11 à 36 % avec l'apprentissage.
+
+**Contrôles.**
+
+- Avec chacun des deux réglages, 30 scènes des neuf cœurs, soit 15 170 images et leurs sons, sont identiques à celles du PC. Celles du 32X ont été comparées au même cœur sous Linux pour MIPS.
+- Le banc compile un très petit émulateur avec ces options, sans puis avec apprentissage (`cpp_profil_rapide` et `cpp_profil_appris`). Il donne le même résultat, et son écran se dessine 2,4 à 2,6 fois plus vite.
+
+**Points de vigilance.**
+
+- **Ces réglages ont été choisis au simulateur**, qui suppose une mémoire répondant en 40 cycles. Avec 25, 60 ou 90 cycles, le gain moyen de cinq cœurs reste entre 13 et 15 %, apprentissage compris : il ne dépend donc guère de cette hypothèse. Le chargement en avance, lui, demande que la console exécute l'instruction `pref` comme le dit le manuel.
+- Une différence de 2 % sur un seul jeu ne prouve rien, pour les raisons données plus haut. Il faut comparer plusieurs jeux, et lier les fichiers dans plusieurs ordres.
+- **Chaque cœur garde ses préférences.** Sans `--param tracer-min-branch-probability=80`, FB Alpha gagne encore 1,5 %, et gpSP perd 2,1 %. Les derniers pour cent se cherchent donc cœur par cœur.
+- Les réglages valent pour GCC 12. Une autre version a d'autres valeurs par défaut, et n'a pas été essayée avec eux.
 
 ## 4. Gains secondaires
 
@@ -1797,10 +1871,10 @@ La huitième passe a mesuré, puis rejeté celles-ci, sur les cœurs d'émulateu
 
 | Piste | Résultat |
 |---|---|
-| Régler GCC 12 pour un autre processeur que `r4000` (`-mtune`, 18 essayés sur trois cœurs) | Aucun n'est meilleur en moyenne. Celui d'OpenDingux est 2 % plus lent. |
+| Régler GCC 12 pour un autre processeur que `r4000` (`-mtune`, 18 essayés sur trois cœurs) | Aucun n'est meilleur en moyenne. Celui d'OpenDingux est 2 % plus lent. Depuis, la onzième passe a trouvé mieux : `xlr`, à condition d'y ajouter `-mbranch-likely` (voir [3.29](#329-choisir-les-options-du-compilateur)). |
 | GCC 13.3 ou 14.2 au lieu de GCC 12 | De −2 à +4 % selon le cœur, sans gain d'ensemble. Les images et les sons restent les mêmes. |
 | Ranger côte à côte les fonctions les plus appelées, d'après le profil | −4 % pour la Master System, mais de −1 à +2 % pour les autres |
-| Compiler tous les fichiers d'un coup (`-flto`) | Seul, de −3 à +4 %. Après le profil et le chargement en avance, plus aucun gain. |
+| Compiler tous les fichiers d'un coup (`-flto`) | Seul, de −3 à +4 %. Après le profil, plus aucun gain. |
 | Compiler tout MAME 2000 avec `-Os` | 417 Ko de moins, mais 25 % plus lent |
 | Apprendre aussi les valeurs les plus fréquentes (`-fprofile-values`) | Pas de gain, et une instruction que ce processeur n'a pas |
 
@@ -1845,6 +1919,22 @@ Les images et les sons restent ceux du PC, sur 14 scènes. Pour les cinq cœurs 
 - le pilote de SDL envoie l'image à l'écran par DMA, pendant que l'application continue ;
 - `wav_load()` lit les données audio en un seul appel ;
 - `gfx_tex_save_tga()` prépare le fichier en mémoire avant de l'écrire.
+
+La onzième passe a mesuré, puis rejeté celles-ci, sur les cœurs d'émulateurs. Les écarts sont des moyennes de cinq à huit cœurs :
+
+| Piste | Résultat |
+|---|---|
+| Une centaine d'autres options et réglages de GCC 12, ajoutés un par un à l'apprentissage | Aucun ne gagne plus de 1,1 %, et la plupart rien. Une dizaine font perdre 1 à 4 % : il ne faut retirer ni l'ordonnancement (`-fno-schedule-insns`), ni le traitement par lots (`-fno-tree-vectorize`), ni le rangement du code (`-fno-reorder-blocks`). |
+| `-O3` au lieu de `-O2` | Sans apprentissage, −3,2 %, contre −9,9 % avec les options retenues. Avec elles et l'apprentissage, 2,8 % plus lent. |
+| `-fbuiltin`, pour que GCC remplace lui-même `memcpy()` et les fonctions de ce genre | −1,1 %, dû à une seule boucle du cœur de SNES. PicoDrive ne se compile plus. |
+| Simplifier les calculs à virgule (`-ffast-math`, puis `-fsingle-precision-constant`), sur les quatre cœurs qui en font | De −0,7 à +0,6 % : rien de net. La seconde option change en plus le son de la Neo Geo. |
+| Décrire à GCC le processeur de la console, par un greffon écrit pour l'essai | De 0 à −1,4 % selon ses réglages : pas mieux que `-mtune=xlr`, qui n'en demande pas |
+| Recopier des fonctions encore plus grosses (`max-inline-insns-auto` de 100 à 400) | Même vitesse, et du code plus gros |
+| Compiler tous les fichiers d'un coup (`-flto`), avec les options retenues | +0,2 % : aucun gain |
+| Compiler ainsi les bibliothèques du SDK | Rien à gagner : leurs boucles les plus longues sont déjà en assembleur. Avec GCC 4.1.2, seize autres réglages font gagner 0,6 % au plus au décodage MP3 et OGG, et quatre changent la durée des autres bibliothèques de −0,7 à +1,9 % en moyenne. Avec GCC 12, sans puis avec les options retenues, 314 durées baissent de 1 % en moyenne. Mais les petits sprites prennent 12 à 17 % de temps en plus, et ces options rendent les bibliothèques 77 % plus grosses. |
+| Ranger les fonctions dans l'application, pour qu'elles se gênent moins dans le cache | De −0,1 à +0,1 % en moyenne, pour trois façons de le faire : les plus utilisées ensemble, de la plus à la moins utilisée, ou chacune près de celle qui l'appelle. Dans ces essais, l'attente du code ne prenait que 1,6 % du temps. |
+| Ranger aussi les variables, pour la même raison | Inutile à essayer : avec un cache de données presque sans conflits (32 voies au lieu de 4), les cœurs n'iraient que 0,4 % plus vite en moyenne. Lier les fichiers dans trois à six ordres et garder le plus rapide fait gagner 0,5 % en moyenne, et 1,5 à 2,8 % pour gpSP. |
+| Mettre à part les morceaux de fonctions jamais exécutés (`-freorder-blocks-and-partition`) | Presque rien n'est séparé : `-fprofile-partial-training`, qui protège les jeux jamais appris, l'empêche. |
 
 ## 6. Bugs
 
@@ -2453,6 +2543,16 @@ Quatre cas plus rares sont aussi corrigés dans zlib : `deflateBound()` appelé
 
 Trois nouvelles applications du banc, `mod_limites`, `png_limites` et `zlib_limites`, vérifient ces corrections (voir l'[annexe B](#annexe-b-refaire-les-mesures)).
 
+### 6.12 Trouvé lors de la onzième passe
+
+| Fonction | Problème |
+|---|---|
+| `_fgl_render_triangle()`, `src/fgl/render.c:221` | Elle se servait d'un pointeur vers un tableau d'une structure pour atteindre les trois suivants, ce que le langage C interdit. GCC peut alors faire un calcul avant celui dont il dépend. |
+
+Les images étaient justes avec les options du SDK. L'erreur s'est vue en ajoutant `-ftracer` à GCC 4.1.2 : l'image devenait fausse dès le premier triangle. La correction ne change pas la vitesse, et `fgl_profondeur_trace` refait cet essai dans le banc.
+
+Pour chercher d'autres erreurs cachées de cette sorte, toutes les bibliothèques du SDK ont ensuite été compilées avec GCC 12, sans puis avec les options de la [3.29](#329-choisir-les-options-du-compilateur). Les 89 petites applications du banc et les exemples ont donné les mêmes résultats, aux durées et aux tailles près.
+
 ## 7. Pourquoi `memcpy` est resté lent
 
 Le `memcpy` du firmware n'était pas lent : il copie par mots, et réserve les lignes de cache avec `pref 30` (lu dans le firmware). C'est le SDK qui détournait vers sa propre version, octet par octet, les appels des applications. Ses auteurs en avaient écrit une version rapide dès avril 2010, puis l'ont désactivée faute de comprendre pourquoi elle provoquait des erreurs. Voici le déroulement, d'après l'historique du dépôt :
@@ -2511,7 +2611,7 @@ Cinq autres dépendent de la vraie mémoire vive, que le simulateur imite trop s
 - **Délais de la mémoire vive.** Le programme de démarrage de la console les choisit, et personne ne les a relevés. S'ils sont larges, ils peuvent être resserrés.
 - **Écrire l'image de l'écran sans passer par le cache.** Le processeur sait grouper ces écritures. Si elles sont aussi rapides, le cœur garderait ses propres données en cache.
 - **Envoi de l'image par paquets de 32 octets.** Le firmware l'envoie par paquets de 16 (lu). Le programme mesure ce que cet envoi coûte au processeur : s'il coûte peu, il n'y a rien à gagner.
-- **Chargement en avance.** Les réglages de la [3.25](#325-laisser-le-compilateur-apprendre-des-jeux) supposent une mémoire qui répond en 40 cycles.
+- **Chargement en avance.** Les réglages de la [3.29](#329-choisir-les-options-du-compilateur) ont été choisis avec une mémoire qui répond en 40 cycles, puis essayés de 25 à 90.
 
 Les dernières demandent plus de travail :
 
@@ -2822,10 +2922,10 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `ListDirectory` | 82 556 | 107 068 | +30 % | 83 056 | 110 672 | +33 % |
 | `MineSweeper` | 88 796 | 116 384 | +31 % | 89 520 | 120 208 | +34 % |
 | `SDLPong` | 1 210 088 | 791 128 | −35 % | 1 063 952 | 784 784 | −26 % |
-| `fgl_cube_demo` | 276 404 | 146 028 | −47 % | 178 752 | 149 872 | −16 % |
-| `fgl_model_demo` | 277 236 | 150 476 | −46 % | 179 584 | 154 320 | −14 % |
-| `fgl_sphere_demo` | 276 148 | 147 668 | −47 % | 178 496 | 151 440 | −15 % |
-| `fgl_sprite_demo` | 274 804 | 144 204 | −48 % | 177 152 | 148 048 | −16 % |
+| `fgl_cube_demo` | 276 404 | 145 388 | −47 % | 178 752 | 149 232 | −17 % |
+| `fgl_model_demo` | 277 236 | 149 836 | −46 % | 179 584 | 153 680 | −14 % |
+| `fgl_sphere_demo` | 276 148 | 147 028 | −47 % | 178 496 | 150 800 | −16 % |
+| `fgl_sprite_demo` | 274 804 | 143 564 | −48 % | 177 152 | 147 408 | −17 % |
 | `modplay_demo` | 250 712 | 163 288 | −35 % | 142 816 | 156 560 | +10 % |
 | `posix_readdir` | 69 572 | 36 112 | −48 % | 70 320 | 40 208 | −43 % |
 | `printf_replacement` | 68 260 | 34 288 | −50 % | 69 264 | 38 640 | −44 % |
@@ -2838,7 +2938,7 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `testthread` | 161 020 | 183 216 | +14 % | 128 992 | 154 288 | +20 % |
 | `tga_viewer_sim` | 130 876 | 157 644 | +20 % | 131 200 | 161 072 | +23 % |
 | `zaxxon_hello_world` | 129 636 | 99 976 | −23 % | 130 768 | 104 400 | −20 % |
-| Ensemble | 4 667 784 | 3 248 952 | −30 % | 3 511 824 | 3 214 880 | −8 % |
+| Ensemble | 4 667 784 | 3 246 392 | −30 % | 3 511 824 | 3 212 320 | −9 % |
 
 Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`. `sml_resource_demo` est un nouvel exemple : il n'a pas d'équivalent dans le SDK d'origine.
 
@@ -2872,10 +2972,10 @@ Ils gardent leurs propres Makefiles. `bench/run.sh origine` refait ces mesures. 
 | `ListDirectory` | 4 942 690 | 696 150 | ×7,1 | 1 379 586 | 736 392 | ×1,87 |
 | `MineSweeper` | 1 180 773 | 624 583 | ×1,89 | 1 378 856 | 735 765 | ×1,87 |
 | `SDLPong` | 2 598 102 | 831 854 | ×3,1 | 25 188 291 | 9 879 452 | ×2,5 |
-| `fgl_cube_demo` | 3 641 457 | 1 479 564 | ×2,5 | 5 767 189 | 1 690 645 | ×3,4 |
-| `fgl_model_demo` | 7 974 825 | 3 252 274 | ×2,5 | 93 211 327 | 5 277 945 | ×17,7 |
-| `fgl_sphere_demo` | 5 180 909 | 2 478 720 | ×2,1 | 35 794 972 | 8 204 047 | ×4,4 |
-| `fgl_sprite_demo` | 2 816 907 | 971 400 | ×2,9 | 5 355 578 | 1 480 662 | ×3,6 |
+| `fgl_cube_demo` | 3 641 457 | 1 480 558 | ×2,5 | 5 767 189 | 1 692 404 | ×3,4 |
+| `fgl_model_demo` | 7 974 825 | 3 257 365 | ×2,4 | 93 211 327 | 5 286 773 | ×17,6 |
+| `fgl_sphere_demo` | 5 180 909 | 2 477 546 | ×2,1 | 35 794 972 | 8 212 336 | ×4,4 |
+| `fgl_sprite_demo` | 2 816 907 | 970 283 | ×2,9 | 5 355 578 | 1 480 966 | ×3,6 |
 | `modplay_demo` | – | – | – | 10 007 201 | 2 170 411 | ×4,6 |
 | `sdl_hello_world` | 1 118 072 | 375 957 | ×3,0 | 4 895 492 | 1 328 777 | ×3,7 |
 | `sml_audio_demo` | – | – | – | 1 828 024 | 850 292 | ×2,1 |
@@ -2930,83 +3030,83 @@ C'est celui à lancer sur la console (voir la [partie 10](#10-ce-qui-reste-à-va
 | 100 sprites de 32×32 | 11 456 | 1 655 | ×6,9 |
 | 10 textes | 1 400 | 348,8 | ×4,0 |
 | 100 rectangles | 7 452 | 1 953 | ×3,8 |
-| 100 lignes | 1 854 | 1 641 | ×1,13 |
-| 50 triangles | 3 095 | 2 249 | ×1,38 |
+| 100 lignes | 1 854 | 1 649 | ×1,12 |
+| 50 triangles | 3 095 | 2 247 | ×1,38 |
 | Une image de jeu en 2D | 17 017 | 3 003 | ×5,7 |
-| Une image d'une sphère en 3D | 15 015 | 6 874 | ×2,2 |
+| Une image d'une sphère en 3D | 15 015 | 6 938 | ×2,2 |
 | 1 000 `malloc()` et `free()` | 42 242 | 13 814 | ×3,1 |
-| `memcpy()` de 64 Ko | 1 663 | 464,5 | ×3,6 |
+| `memcpy()` de 64 Ko | 1 663 | 465,6 | ×3,6 |
 | `memset()` de 64 Ko | 1 021 | 217,4 | ×4,7 |
-| 100 petits `memcpy()` | 50,3 | 24,9 | ×2,0 |
-| 20 `sprintf()` | 4 550 | 76,3 | ×60 |
-| 768 calculs en `float` | 531,0 | 89,6 | ×5,9 |
+| 100 petits `memcpy()` | 50,3 | 26,3 | ×1,91 |
+| 20 `sprintf()` | 4 550 | 76,5 | ×59 |
+| 768 calculs en `float` | 531,0 | 91,9 | ×5,8 |
 | 256 divisions en `float` | 370,1 | 49,6 | ×7,5 |
-| 16 `sin()` et `sqrt()` | 643,7 | 26,6 | ×24 |
+| 16 `sin()` et `sqrt()` | 643,7 | 26,4 | ×24 |
 | 2 s de MP3 | 280 280 | 108 609 | ×2,6 |
 | 2 s d'OGG | 340 340 | 129 129 | ×2,6 |
 | Image PNG de 320×240 | 18 101 | 5 947 | ×3,0 |
 | Image TGA de 320×240 | 94 094 | 4 838 | ×19,4 |
 | SDL : voile transparent de 128×128 | 1 378 | 526,8 | ×2,6 |
 | SDL : halo de 128×128, transparence par point | 2 022 | 1 610 | ×1,26 |
-| SDL : un texte | 455,0 | 117,5 | ×3,9 |
+| SDL : un texte | 455,0 | 113,6 | ×4,0 |
 | SDL : 4 sons mélangés | 889,8 | 157,4 | ×5,7 |
 | Lire un fichier de 256 Ko | 6 807 | 6 652 | ×1,02 |
-| Lire 1 000 fois 16 octets | 981,4 | 639,6 | ×1,53 |
+| Lire 1 000 fois 16 octets | 981,4 | 629,5 | ×1,56 |
 
 Le simulateur ne compte pas le temps que mettent la carte et le vrai firmware : les deux dernières lignes seront plus longues sur la console. La ligne des 100 petits `memcpy()` va de 23 à 27 µs selon la seule place du code en mémoire (mesuré).
 
 ### A.10 Cœurs compilés d'après leurs jeux
 
-Cycles par image du cœur, sans l'affichage ni le son, en pleine partie (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)). « Appris » désigne un jeu qui a servi à compter les chemins.
+Cycles par image du cœur, sans l'affichage ni le son, en pleine partie. « Appris » désigne un jeu qui a servi à compter les chemins (voir [3.25](#325-laisser-le-compilateur-apprendre-des-jeux)), et les options sont celles de la [3.29](#329-choisir-les-options-du-compilateur) :
 
-| Cœur | Jeu | Sans profil | Avec le profil | Et chargement en avance |
-|---|---|---:|---:|---:|
-| SMS Plus GX | Astro Force (appris) | 2 135 605 | 1 798 886 | 1 684 756 |
-| SMS Plus GX | Silver Valley, en mode Game Gear (appris) | 2 025 198 | 1 784 011 | 1 685 427 |
-| SMS Plus GX | Waimanu | 2 059 105 | 1 709 452 | 1 616 119 |
-| SMS Plus GX | Waimanu, en mode Game Gear | 1 815 565 | 1 529 098 | 1 451 615 |
-| gpSP | Anguna (appris) | 2 738 993 | 2 499 667 | 2 589 045 |
-| gpSP | Goodboy Advance (appris) | 2 589 798 | 2 193 604 | 2 390 483 |
-| gpSP | Holy Hell | 3 351 889 | 2 860 149 | 2 741 847 |
-| gpSP | Another World | 1 967 608 | 1 771 256 | 1 786 734 |
-| gnuboy | Blastah (appris) | 3 400 811 | 3 218 697 | 3 233 941 |
-| gnuboy | Geometrix (appris) | 1 638 210 | 1 495 155 | 1 515 634 |
-| gnuboy | µCity | 1 115 555 | 971 521 | 989 680 |
-| gnuboy | Initial D | 3 334 229 | 3 274 779 | 3 300 648 |
-| RACE | Q*bert (appris) | 2 519 753 | 2 302 077 | 2 331 006 |
-| RACE | Last Resort | 2 699 144 | 2 489 191 | 2 515 512 |
-| QuickNES | Nova the Squirrel (appris) | 1 055 315 | 1 034 857 | 969 842 |
-| QuickNES | Roulette (appris) | 881 573 | 866 493 | 805 122 |
-| QuickNES | Nomolos | 991 933 | 973 145 | 907 498 |
-| QuickNES | Owlia | 1 077 413 | 1 062 370 | 997 908 |
-| FB Alpha 2012 | programme écrit pour l'essai, écran chargé de sprites (appris) | 9 538 424 | 9 030 897 | 8 864 111 |
-| Snes9x 2002 | démo « Axel F » (appris) | 2 108 407 | 2 178 470 | 2 192 001 |
-| Snes9x 2002 | démo de perspective (appris) | 3 731 120 | 3 596 013 | 3 596 521 |
-| Snes9x 2002 | écran de sélection (appris) | 6 264 241 | 6 071 441 | 6 018 428 |
-| Snes9x 2002 | niveau en mode 7 | 6 861 150 | 6 817 230 | 6 777 793 |
-| Snes9x 2002 | programme écrit pour l'essai, processeur occupé | 2 239 966 | 2 113 975 | 2 143 179 |
-| MAME 2000 | programme écrit pour l'essai (appris) | 1 010 342 | 957 423 | 957 388 |
-| PicoDrive | Cave Story (appris) | 3 686 567 | 3 673 275 | 3 707 166 |
-| PicoDrive | Papi Commando Remix (appris) | 3 816 793 | 3 860 189 | 3 858 998 |
-| PicoDrive | Old Towers | 3 933 431 | 3 890 211 | 3 940 129 |
-| PicoDrive | TGU II | 5 459 498 | 5 463 506 | 5 546 968 |
-| PicoDrive | 32X, programme écrit pour l'essai | 8 915 168 | 8 734 114 | 8 660 838 |
+| Cœur | Jeu | `-O2 -mtune=r4000` | Options de la 3.29 | Apprentissage | Les deux |
+|---|---|---:|---:|---:|---:|
+| SMS Plus GX | Astro Force (appris) | 2 121 436 | 1 738 325 | 1 765 913 | 1 726 863 |
+| SMS Plus GX | Silver Valley, en mode Game Gear (appris) | 2 047 256 | 1 740 187 | 1 738 886 | 1 704 941 |
+| SMS Plus GX | Waimanu | 2 052 614 | 1 647 393 | 1 683 926 | 1 629 390 |
+| SMS Plus GX | Waimanu, en mode Game Gear | 1 803 033 | 1 465 218 | 1 494 599 | 1 447 321 |
+| gpSP | Anguna (appris) | 3 075 188 | 2 730 090 | 2 731 566 | 2 607 157 |
+| gpSP | Goodboy Advance (appris) | 2 623 152 | 2 505 439 | 2 319 038 | 2 398 172 |
+| gpSP | Holy Hell | 3 303 170 | 2 778 901 | 2 887 218 | 2 682 857 |
+| gpSP | Another World | 1 980 584 | 1 769 788 | 1 758 148 | 1 694 851 |
+| gnuboy | Blastah (appris) | 3 378 303 | 2 990 135 | 3 204 501 | 2 485 863 |
+| gnuboy | Geometrix (appris) | 1 643 574 | 1 430 324 | 1 498 305 | 1 267 170 |
+| gnuboy | µCity | 1 110 322 | 911 132 | 973 429 | 858 334 |
+| gnuboy | Initial D | 3 346 561 | 3 185 490 | 3 318 586 | 2 744 116 |
+| RACE | Q*bert (appris) | 2 546 872 | 2 369 218 | 2 281 198 | 2 047 602 |
+| RACE | Last Resort | 2 971 306 | 2 785 959 | 2 758 371 | 2 412 905 |
+| QuickNES | Nova the Squirrel (appris) | 1 060 633 | 902 219 | 1 037 153 | 889 508 |
+| QuickNES | Roulette (appris) | 883 049 | 735 213 | 870 409 | 735 451 |
+| QuickNES | Nomolos | 955 549 | 802 337 | 936 861 | 797 847 |
+| QuickNES | Owlia | 1 078 315 | 914 136 | 1 060 753 | 909 264 |
+| FB Alpha 2012 | programme écrit pour l'essai, écran chargé de sprites (appris) | 9 582 798 | 9 247 168 | 9 099 505 | 8 991 208 |
+| Snes9x 2002 | démo « Axel F » (appris) | 2 134 451 | 2 081 075 | 2 173 825 | 2 046 409 |
+| Snes9x 2002 | écran de sélection (appris) | 6 264 088 | 5 980 271 | 6 037 066 | 5 948 156 |
+| Snes9x 2002 | démo de perspective | 3 736 406 | 3 612 345 | 3 996 803 | 3 651 528 |
+| Snes9x 2002 | niveau en mode 7 | 6 841 757 | 6 699 949 | 6 898 209 | 6 830 891 |
+| Snes9x 2002 | programme écrit pour l'essai, processeur occupé | 2 180 555 | 2 159 397 | 2 181 135 | 2 300 878 |
+| MAME 2000 | programme écrit pour l'essai (appris) | 1 003 820 | 984 687 | 952 282 | 938 526 |
+| PicoDrive | Cave Story (appris) | 3 720 936 | 3 679 533 | 3 750 396 | 3 617 350 |
+| PicoDrive | Papi Commando Remix (appris) | 3 769 730 | 3 696 922 | 3 811 271 | 3 687 448 |
+| PicoDrive | Old Towers | 3 877 276 | 3 862 374 | 3 888 415 | 3 817 637 |
+| PicoDrive | TGU II | 5 409 980 | 5 294 621 | 5 428 971 | 5 296 581 |
+| PicoDrive | 32X, programme écrit pour l'essai | 9 005 598 | 8 805 076 | 8 748 660 | 8 765 212 |
 
 Place des applications sur la carte, en octets :
 
-| Cœur | Sans profil | Pour compter | Avec le profil | Et chargement en avance |
+| Cœur | `-O2 -mtune=r4000` | Options de la 3.29 | Apprentissage | Les deux |
 |---|---:|---:|---:|---:|
-| SMS Plus GX | 254 032 | 509 808 | 274 288 | 277 808 |
-| gpSP | 1 104 176 | 1 862 384 | 1 240 112 | 1 287 920 |
-| gnuboy | 225 968 | 341 872 | 258 864 | 264 432 |
-| RACE | 285 488 | 516 816 | 311 280 | 314 000 |
-| QuickNES | 1 159 280 | 1 648 208 | 1 239 280 | 1 250 736 |
-| FB Alpha 2012 | 1 710 448 | 3 128 496 | 1 875 056 | 1 877 808 |
-| Snes9x 2002 | 633 616 | 1 137 808 | 693 776 | 695 760 |
-| MAME 2000 | 2 492 720 | 5 907 056 | 2 881 552 | 2 917 520 |
-| PicoDrive | 1 159 568 | 2 148 240 | 1 420 464 | 1 462 896 |
+| SMS Plus GX | 271 440 | 312 368 | 291 248 | 307 248 |
+| gpSP | 1 121 456 | 1 453 424 | 1 261 872 | 1 357 168 |
+| gnuboy | 243 152 | 309 264 | 275 824 | 293 008 |
+| RACE | 302 928 | 345 296 | 328 112 | 336 208 |
+| QuickNES | 1 176 688 | 1 385 488 | 1 257 776 | 1 404 528 |
+| FB Alpha 2012 | 1 727 856 | 1 905 968 | 1 892 016 | 1 949 264 |
+| Snes9x 2002 | 650 992 | 802 192 | 708 560 | 757 776 |
+| MAME 2000 | 2 509 872 | 2 978 512 | 2 898 256 | 3 045 968 |
+| PicoDrive | 1 177 840 | 1 588 112 | 1 439 248 | 1 602 896 |
 
-Ces mesures datent de la huitième passe. Avec le SDK de la neuvième, chaque application prend 17 Ko de plus (voir [A.8](#a8-mémoire-occupée-par-les-exemples)), et les cœurs sans profil gardent les mêmes durées, à 3 % près.
+Ces mesures datent de la onzième passe, et remplacent celles de la huitième. Les cycles sont des moyennes de trois ordres des fichiers à l'édition de liens, tirés au hasard, et de six pour gpSP.
 
 ## Annexe B. Refaire les mesures
 
@@ -3031,6 +3131,8 @@ Celles de la partie [3.24](#324-trouver-encore-de-la-mémoire) viennent de l'app
 Pour la neuvième passe, les nouvelles largeurs et les images PlayStation de la [3.22](#322-afficher-les-images-de-toutes-les-consoles) viennent des tests `scale` et `playstation`. Leurs valeurs d'avant ont été mesurées avec les mêmes images et le SDK du commit `c1cd3f0`. Les applications `libc_manques` et `zlib_gz` essaient `dup()`, et le test `outils` la correction d'`elf2app`. L'essai de la [3.28](#328-essayer-la-playstation) demande l'émulateur cité dans l'[annexe D](#annexe-d-sources) et deux programmes écrits pour l'occasion : il n'est pas dans `bench/`.
 
 Pour la dixième passe, `mod_limites`, `png_limites` et `zlib_limites` vérifient les corrections de la [6.11](#611-trouvés-lors-de-la-dixième-passe). Avec le SDK du commit `062a47d`, la première s'arrête sur une adresse invalide pendant les essais de morceaux qui ont trop de motifs. La deuxième trouve trois valeurs fausses, puis s'arrête de même. La troisième en trouve 44 sur 111. Leurs valeurs attendues viennent de libpng 1.6.59 et de zlib 1.4. Les comparaisons sur PC et les mesures de GCC 16.2 ne sont pas dans `bench/`.
+
+Pour la onzième passe, `cpp_profil_rapide` et `cpp_profil_appris` compilent un très petit émulateur avec les options de la [3.29](#329-choisir-les-options-du-compilateur), sans puis avec apprentissage. `fgl_profondeur_trace` vérifie la correction de la [6.12](#612-trouvé-lors-de-la-onzième-passe) : avec le SDK du commit `1f837a6`, elle annonce trois images fausses. Les mesures des neuf cœurs demandent, comme avant, les cœurs et les jeux de l'[annexe D](#annexe-d-sources).
 
 Depuis la quatrième passe, le petit firmware qui lance les applications (`bench/src/firmware.c`) suit le firmware officiel, lu dans ses versions 1.20 et 1.22 : pas du système de 10,01 ms, tâches lancées avec la pile et le registre `gp` que le vrai leur donne, touches relues toutes les 20 ms, neuf fréquences de son et deux buffers, modes d'ouverture des fichiers, mémoire de 15 Mo où `malloc()` parcourt la liste des blocs, image de l'écran juste avant elle depuis la septième passe, mémoire libre avant l'application depuis la huitième, trois zones de ses variables à zéro depuis la neuvième, cache de données vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu, et traduit les adresses inférieures à 0x80000000 comme le processeur. Les mesures de [3.15](#315-affiner-lhorloge-et-les-attentes) et de [3.17](#317-servir-les-émulateurs) viennent des tests `clock`, `string` et `hw`, et des applications `sdl_attente`, `libc_code`, `sml_256`, `sml_touches`, `sml_tlb`, `libc_pile`, `libc_gp` et `libc_gp_256`.
 

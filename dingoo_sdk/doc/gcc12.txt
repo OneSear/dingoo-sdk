@@ -18,7 +18,7 @@ packages, with the same version of GCC. The results:
 GCC 13.3 and 14.2, the packages gcc-13-mipsel-linux-gnu and gcc-14-mipsel-linux-gnu of Ubuntu 24.04, do the same with
 these nine cores. They are neither better nor worse: from 2% quicker to 4% slower, depending on the core.
 GCC 16.2, compiled from its source code, was tried with eight of them: the same pictures and sounds again. The cores are
-2% quicker on average, and up to 8%, but 1% slower on average once the compiler has learned from the games (see part 3).
+2% quicker on average, and up to 8%, but 1% slower on average once the compiler has learned from the games (see part 4).
 It needs "-std=gnu17 -fpermissive" in C and "-std=gnu++11 -fpermissive" in C++, since the languages it uses by default
 refuse older code. Ubuntu no longer has any GCC for this processor after its version 25.04.
 GCC 12 is still the one to use. Part 5 of ANALYSE_PERFORMANCES.md compares the speed of the compilers.
@@ -73,7 +73,57 @@ A newer compiler calls functions that GCC 4.1.2 never calls. The libraries of th
 
 
 
-3 - LETTING THE COMPILER LEARN FROM THE GAMES
+3 - THE OPTIONS FOR SPEED
+
+An emulator spends its time in its own code, and "-O2" alone is not the best that GCC 12 can do with it. More than 200
+settings were measured on the nine cores above, in the simulator of the bench. These ones gave the best results. In the
+Makefile of a sample, they go in CC_OPTS and CPP_OPTS, instead of "-O2":
+
+	-O2 -mtune=xlr -mbranch-likely -frename-registers -fsched-pressure --param max-inline-insns-auto=60
+	-fprefetch-loop-arrays --param l1-cache-line-size=32 --param l1-cache-size=16
+	--param prefetch-latency=300 --param simultaneous-prefetches=8
+
+Add these ones too, as long as the compiler does not learn from the games (part 4 replaces them):
+
+	-finline-functions -funroll-loops -ftree-vectorize -fvect-cost-model=dynamic
+
+What it gives, in cycles per picture, against "-O2 -mtune=r4000" alone. These are averages over several games, with the
+files linked in several orders:
+
+	                              These options     Learning alone          Both
+	Game Boy (gnuboy)                      -12%                -7%          -23%
+	Neo Geo Pocket (RACE)                   -7%                -9%          -19%
+	Master System (SMS Plus)               -18%               -17%          -19%
+	NES (QuickNES)                         -16%                -2%          -16%
+	Game Boy Advance (gpSP)                -11%               -12%          -14%
+	Pac-Man (MAME 2000)                     -2%                -5%           -7%
+	Neo Geo (FB Alpha)                      -4%                -5%           -6%
+	Mega Drive, 32X (PicoDrive)             -2%                 0%           -2%
+	Super Nintendo (Snes9x)                 -3%                 1%           -1%
+	Average                                 -8%                -6%          -12%
+
+The pictures and the sounds stay the same. The applications grow by 10 to 36%. What these options do:
+
+	- "max-inline-insns-auto" is the size up to which GCC copies a function where it is called: 15 with "-O2". The
+	  functions which read and write the memory of the emulated console are often a little larger. This one brings the
+	  most. 30 is not enough, and 100 or 400 bring nothing more.
+	- "-mtune=xlr" is for the order of the instructions. GCC does not know the processor of the console, and with this
+	  one the code waits the least for its own results. "-mbranch-likely" gives back the branches that it avoids.
+	- "-fprefetch-loop-arrays": the loops ask for the memory ahead, as memcpy() does. Keep these values. With a latency
+	  of 40, the one of the simulator, the NES gained 10% or lost 4%, depending on where the linker had put its arrays:
+	  the loops asked too late. With 300, it gains 11 to 14% wherever they are.
+
+These ones were tried too. They bring nothing more, or make the cores slower: "-O3", "-Os", "-flto", "-fipa-pta",
+"-fweb", "-mno-check-zero-division" and larger values of "max-inline-insns-auto". Sorting the functions in the
+application by how much they are used changes nothing either.
+
+When you compare two settings, a difference of 2% on one game means nothing: linking the same .o files in another order
+moves the code and the variables, and can change more than that. Compare several games, and several orders of the files.
+For the final application, the fastest of six orders was worth 2 or 3% to gpSP, and next to nothing to most others.
+
+
+
+4 - LETTING THE COMPILER LEARN FROM THE GAMES
 
 An emulator spends its time in a few paths of a large code that the compiler can't guess. GCC can count them while the
 application runs, then compile it again for these paths. The SDK has what it takes to do so without Linux on the console:
@@ -96,20 +146,18 @@ the functions that count (libc.a), and the tool gcda, which "make tools" compile
 	4. Delete the .o files, not the .gcda files, and compile again with the usual options, the usual -G, and:
 
 		-fprofile-use -fprofile-correction -fprofile-partial-training -Wno-missing-profile
+		--param hot-bb-count-fraction=100000 --param tracer-min-branch-probability=80
 
-What it gives, in cycles per picture on the simulator of the bench, against "-O2 -mtune=r4000" alone:
+Part 3 tells what it gives: these are averages, over games it has learned from and over other ones, which gain about as
+much. The pictures and the sounds stay the same. A few things to know:
 
-	Master System (SMS Plus)        -15%        Pac-Man (MAME 2000)         -5%
-	Game Boy Advance (gpSP)         -12%        Super Nintendo (Snes9x)     -2%
-	Neo Geo Pocket (RACE)            -8%        NES (QuickNES)              -2%
-	Game Boy (gnuboy)                -7%        Mega Drive (PicoDrive)       0%
-	Neo Geo (FB Alpha)               -5%
-
-These are averages, over games it has learned from and over other ones, which gain about as much. A program that does
-little more than wait can lose 3%. The pictures and the sounds stay the same. A few things to know:
-
-	- Learn from several games. "-fprofile-partial-training" makes the compiler treat what never ran as usual: without
-	  it, it makes these paths small and slow, and a game which was not played can lose 10%.
+	- Learn from several games, and from the parts of the emulator that they use the most. A game which was not played
+	  gains as much as the others, as long as the same code draws it. "-fprofile-partial-training" makes the compiler
+	  treat what never ran as usual: without it, it makes these paths small and slow, and a game can lose 10%.
+	- "hot-bb-count-fraction": GCC only takes care of the speed of what ran often enough. This value makes the threshold
+	  ten times lower. Don't remove it with a much larger value: the Master System lost 9 to 13%.
+	- "tracer-min-branch-probability": GCC copies the path that it believes to be the most common. This value keeps it
+	  from doing so where it only guesses, in the code which never ran.
 	- The sources, their paths in the commands and the other options must stay the same from the step 1 to the step 4.
 	  Otherwise GCC stops with the error "coverage-mismatch": count again or, for a small change, add
 	  "-Wno-error=coverage-mismatch", and the functions which changed are compiled as usual.
@@ -117,21 +165,9 @@ little more than wait can lose 3%. The pictures and the sounds stay the same. A 
 	  clears the counters when the game begins, and the second one writes them when it ends.
 	- GCC 12, 13, 14 and 16 are supported. GCC 4.1.2 writes other files, which gcda doesn't read.
 
-Two other options are worth trying on each emulator, with a measure, since they help some of them and not the others:
-
-	- "-fprefetch-loop-arrays --param l1-cache-line-size=32 --param l1-cache-size=16 --param simultaneous-prefetches=2
-	  --param prefetch-latency=40": the loops ask for the memory ahead, as memcpy() does. Added to the profile: NES
-	  -6.5%, Master System -5%, Neo Geo -2%; nothing changes for MAME and the Super Nintendo, the others lose 1 or 2%.
-	- "-flto" for all the files: the compiler sees them all at once. Join them, then link all.o alone as usual:
-
-		mipsel-linux-gnu-gcc -flto -r -flinker-output=nolto-rel -nostdlib (the usual options) -o all.o *.o
-
-	  Added to the profile: Game Boy and Master System -3%, NES and Neo Geo Pocket +2%. It brings nothing more with the
-	  previous option.
 
 
-
-4 - LIMITS
+5 - LIMITS
 
 The newer compilers store the addresses of the functions to call before main() and at the end in the sections
 .init_array and .fini_array, where GCC 4.1.2 uses .ctors and .dtors. The script of the linker (lib/dingoo.xn) keeps
