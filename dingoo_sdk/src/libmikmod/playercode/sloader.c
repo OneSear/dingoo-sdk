@@ -521,6 +521,14 @@ BOOL SL_LoadSamples(void)
 	return ok;
 }
 
+/* Drops the samples that wait for SL_LoadSamples(), when their module is given up */
+void SL_ForgetSamples(void)
+{
+	FreeSampleList(musiclist);
+	FreeSampleList(sndfxlist);
+	musiclist=sndfxlist=NULL;
+}
+
 void SL_Sample16to8(SAMPLOAD* s)
 {
 	s->outfmt &= ~SF_16BITS;

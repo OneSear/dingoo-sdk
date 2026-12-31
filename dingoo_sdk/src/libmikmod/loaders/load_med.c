@@ -682,6 +682,7 @@ BOOL MED_Load(BOOL curious)
 			(t < me->i_ext_entries) && (me->i_ext_entrsz >= 40)) {
 			MEDINSTINFO ii;
 
+			memset(&ii, 0, sizeof(ii));	/* the file may be cut there */
 			_mm_fseek(modreader, me->iinfo + t * me->i_ext_entrsz, SEEK_SET);
 			_mm_read_UBYTES(ii.name, 40, modreader);
 			q->samplename = DupStr((char*)ii.name, 40, 1);

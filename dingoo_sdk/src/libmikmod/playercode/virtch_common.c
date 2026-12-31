@@ -272,7 +272,14 @@ void VC1_Exit(void)
 {
 	if(vc_tickbuf) free(vc_tickbuf);
 	if(vinf) free(vinf);
-	if(Samples) free(Samples);
+	if(Samples) {
+		int t;
+
+		/* the ones of the modules that are still loaded */
+		for(t=0;t<MAXSAMPLEHANDLES;t++)
+			if(Samples[t]) free(Samples[t]);
+		free(Samples);
+	}
 
 	vc_tickbuf = NULL;
 	vinf = NULL;

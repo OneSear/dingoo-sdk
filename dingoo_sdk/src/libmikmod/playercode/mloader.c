@@ -80,9 +80,10 @@ void _mm_registerloader(MLOADER* ldr)
 {
 	MLOADER *cruise=firstloader;
 
+	/* The same one twice would close the list on itself */
 	if(cruise) {
-		while(cruise->next) cruise = cruise->next;
-		cruise->next=ldr;
+		while(cruise!=ldr && cruise->next) cruise = cruise->next;
+		if(cruise!=ldr) cruise->next=ldr;
 	} else
 		firstloader=ldr; 
 }
@@ -252,7 +253,10 @@ static BOOL ML_LoadSamples(void)
 	int u;
 
 	for(u=of.numsmp,s=of.samples;u;u--,s++)
-		if(s->length) SL_RegisterSample(s,MD_MUSIC,modreader);
+		if((s->length)&&(!SL_RegisterSample(s,MD_MUSIC,modreader))) {
+			SL_ForgetSamples();
+			return 0;
+		}
 
 	return 1;
 }
@@ -479,6 +483,7 @@ MODULE* Player_LoadGeneric_internal(MREADER *reader,int maxchan,BOOL curious)
 	}
 
 	if(!(mf=ML_AllocUniMod())) {
+		SL_ForgetSamples();
 		ML_FreeEx(&of);
 		_mm_rewind(modreader);_mm_iobase_revert();
 		if(_mm_errorhandler) _mm_errorhandler();
@@ -504,6 +509,7 @@ MODULE* Player_LoadGeneric_internal(MREADER *reader,int maxchan,BOOL curious)
 		if(maxchan<mf->numchn) mf->flags |= UF_NNA;
 
 		if(MikMod_SetNumVoices_internal(maxchan,-1)) {
+			SL_ForgetSamples();
 			_mm_iobase_revert();
 			Player_Free(mf);
 			return NULL;

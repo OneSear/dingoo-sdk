@@ -396,8 +396,8 @@ static void LoadMidiString(MREADER* modreader,CHAR* dest)
 {
 	CHAR *cur,*last;
 
+	memset(dest,0,33); /* there may be 32 characters without an end */
 	_mm_read_UBYTES(dest,32,modreader);
-	dest[32]=0; /* there may be 32 characters without an end */
 	cur=last=dest;
 	/* remove blanks and uppercase all */
 	while(*last) {
@@ -525,9 +525,11 @@ BOOL IT_Load(BOOL curious)
 		of.modtype=strdup(IT_Version[mh->cmwt<0x214?2:3]);
 	else {
 		of.modtype     = strdup(IT_Version[mh->cmwt<0x214?0:1]);
-		of.modtype[mh->cmwt<0x214?15:26] = (mh->cwt>>8)+'0';
-		of.modtype[mh->cmwt<0x214?17:28] = ((mh->cwt>>4)&0xf)+'0';
-		of.modtype[mh->cmwt<0x214?18:29] = ((mh->cwt)&0xf)+'0';
+		if(of.modtype) {
+			of.modtype[mh->cmwt<0x214?15:26] = (mh->cwt>>8)+'0';
+			of.modtype[mh->cmwt<0x214?17:28] = ((mh->cwt>>4)&0xf)+'0';
+			of.modtype[mh->cmwt<0x214?18:29] = ((mh->cwt)&0xf)+'0';
+		}
 	}
 
 	if(mh->flags&8)

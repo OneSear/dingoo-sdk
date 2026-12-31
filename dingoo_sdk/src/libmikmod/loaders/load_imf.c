@@ -612,17 +612,21 @@ BOOL IMF_Load(BOOL curious)
 		for(u=0;u<ih.numsmp;u++,s++) {
 			/* allocate more room for sample information if necessary */
 			if(of.numsmp+u==wavcnt) {
+				ULONG *morewav;
+
 				wavcnt+=IMF_SMPINCR;
-				if(!(nextwav=realloc(nextwav,wavcnt*sizeof(ULONG)))) {
+				morewav=realloc(nextwav,wavcnt*sizeof(ULONG));
+				if(morewav) {
+					nextwav=morewav;
+					s=realloc(wh,wavcnt*sizeof(IMFWAVHEADER));
+				}
+				if((!morewav)||(!s)) {
+					if(nextwav) free(nextwav);
 					if(wh) free(wh);
 					_mm_errno=MMERR_OUT_OF_MEMORY;
 					return 0;
 				}
-				if(!(wh=realloc(wh,wavcnt*sizeof(IMFWAVHEADER)))) {
-					free(nextwav);
-					_mm_errno=MMERR_OUT_OF_MEMORY;
-					return 0;
-				}
+				wh=s;
 				s=wh+(wavcnt-IMF_SMPINCR);
 			}
 

@@ -295,7 +295,7 @@ BOOL S3M_Load(BOOL curious)
 		else tracker--;
 	}
 	of.modtype = strdup(S3M_Version[tracker]);
-	if(tracker<NUMTRACKERS) {
+	if((tracker<NUMTRACKERS)&&(of.modtype)) {
 		of.modtype[numeric[tracker]] = ((mh->tracker>>8) &0xf)+'0';
 		of.modtype[numeric[tracker]+2] = ((mh->tracker>>4)&0xf)+'0';
 		of.modtype[numeric[tracker]+3] = ((mh->tracker)&0xf)+'0';

@@ -101,7 +101,10 @@ static char* readstring(void)
 	
 	len=_mm_read_I_UWORD(modreader);
 	if(len) {
-		s=_mm_malloc(len+1);
+		if(!(s=_mm_malloc(len+1))) {
+			_mm_fseek(modreader,len,SEEK_CUR);
+			return NULL;
+		}
 		_mm_read_UBYTES(s,len,modreader);
 		s[len]=0;
 	}
@@ -429,10 +432,11 @@ static BOOL loadinstr5(void)
 			/* Allocate more room for sample information if necessary */
 			if(of.numsmp==wavcnt) {
 				wavcnt+=UNI_SMPINCR;
-				if(!(wh=realloc(wh,wavcnt*sizeof(UNISMP05)))) {
+				if(!(s=realloc(wh,wavcnt*sizeof(UNISMP05)))) {
 					_mm_errno=MMERR_OUT_OF_MEMORY;
-					return 0;
+					return 0; /* UNI_Cleanup() frees the smaller one */
 				}
+				wh=s;
 				s=wh+(wavcnt-UNI_SMPINCR);
 			}
 
@@ -597,7 +601,10 @@ BOOL UNI_Load(BOOL curious)
 		oldtype=readstring();
 	if(oldtype) {
 		int len=strlen(oldtype)+20;
-		if(!(modtype=_mm_malloc(len))) return 0;
+		if(!(modtype=_mm_malloc(len))) {
+			free(oldtype);
+			return 0;
+		}
 #ifdef HAVE_SNPRINTF
 		snprintf(modtype,len,"%s (was %s)",(universion>=0x100)?"APlayer":"MikCvt2",oldtype);
 #else

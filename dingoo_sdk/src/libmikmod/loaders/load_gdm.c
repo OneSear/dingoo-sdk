@@ -391,9 +391,11 @@ BOOL GDM_Load(BOOL curious)
 
 	/* now we fill */
 	of.modtype=strdup(GDM_Version);
-	of.modtype[18]=mh->majorver+'0';
-	of.modtype[20]=mh->minorver/10+'0';
-	of.modtype[21]=mh->minorver%10+'0';
+	if(of.modtype) {
+		of.modtype[18]=mh->majorver+'0';
+		of.modtype[20]=mh->minorver/10+'0';
+		of.modtype[21]=mh->minorver%10+'0';
+	}
 	of.songname=DupStr(mh->songname,32,0);
 	of.numpat=mh->patternnum+1;
 	of.reppos=0;

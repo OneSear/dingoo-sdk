@@ -210,6 +210,7 @@ extern void      SL_Sample16to8(SAMPLOAD*);
 extern void      SL_SampleSigned(SAMPLOAD*);
 extern void      SL_SampleUnsigned(SAMPLOAD*);
 extern BOOL      SL_LoadSamples(void);
+extern void      SL_ForgetSamples(void);
 extern SAMPLOAD* SL_RegisterSample(SAMPLE*,int,MREADER*);
 extern BOOL      SL_Load(void*,SAMPLOAD*,ULONG);
 extern BOOL      SL_Init(SAMPLOAD*);

@@ -91,7 +91,7 @@ static BOOL LoadModuleHeader(MODULEHEADER *mh)
 {
 	int t,u;
 
-	_mm_read_string(mh->songname,20,modreader);
+	if(!_mm_read_string(mh->songname,20,modreader)) return 0;
 	mh->songname[20]=0;	/* just in case */
 
 	/* sanity check : title should contain printable characters and a bunch
@@ -104,7 +104,7 @@ static BOOL LoadModuleHeader(MODULEHEADER *mh)
 	for(t=0;t<15;t++) {
 		MSAMPINFO *s=&mh->samples[t];
 
-		_mm_read_string(s->samplename,22,modreader);
+		if(!_mm_read_string(s->samplename,22,modreader)) return 0;
 		s->samplename[22]=0;	/* just in case */
 		s->length   =_mm_read_M_UWORD(modreader);
 		s->finetune =_mm_read_UBYTE(modreader);

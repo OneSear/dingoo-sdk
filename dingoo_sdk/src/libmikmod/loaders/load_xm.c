@@ -155,6 +155,9 @@ BOOL XM_Init(void)
 void XM_Cleanup(void)
 {
 	_mm_free(mh);
+	_mm_free(nextwav);
+	_mm_free(wh);
+	s=NULL;
 }
 
 static int XM_ReadNote(XMNOTE* n)
@@ -581,17 +584,19 @@ static BOOL LoadInstruments(void)
 				for(u=0;u<ih.numsmp;u++,s++) {
 					/* Allocate more room for sample information if necessary */
 					if(of.numsmp+u==wavcnt) {
+						ULONG *morewav;
+
 						wavcnt+=XM_SMPINCR;
-						if(!(nextwav=realloc(nextwav,wavcnt*sizeof(ULONG)))){
-							if(wh) { free(wh);wh=NULL; }
+						morewav=realloc(nextwav,wavcnt*sizeof(ULONG));
+						if(morewav) {
+							nextwav=morewav;
+							s=realloc(wh,wavcnt*sizeof(XMWAVHEADER));
+						}
+						if((!morewav)||(!s)) { /* XM_Cleanup() frees the others */
 							_mm_errno = MMERR_OUT_OF_MEMORY;
 							return 0;
 						}
-						if(!(wh=realloc(wh,wavcnt*sizeof(XMWAVHEADER)))) {
-							free(nextwav);nextwav=NULL;
-							_mm_errno = MMERR_OUT_OF_MEMORY;
-							return 0;
-						}
+						wh=s;
 						s=wh+(wavcnt-XM_SMPINCR);
 					}
 

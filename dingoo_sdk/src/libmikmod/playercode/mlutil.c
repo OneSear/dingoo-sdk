@@ -76,8 +76,11 @@ static int noteindexcount=0;
 int *AllocLinear(void)
 {
 	if(of.numsmp>noteindexcount) {
+		int *larger=realloc(noteindex,of.numsmp*sizeof(int));
+
+		if(!larger) return NULL;
+		noteindex=larger;
 		noteindexcount=of.numsmp;
-		noteindex=realloc(noteindex,noteindexcount*sizeof(int));
 	}
 	return noteindex;
 }

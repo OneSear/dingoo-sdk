@@ -202,8 +202,9 @@ void _mm_registerdriver(struct MDRIVER* drv)
 	/* don't register a MISSING() driver */
 	if ((drv->Name) && (drv->Version)) {
 		if (cruise) {
-			while (cruise->next) cruise = cruise->next;
-			cruise->next = drv;
+			/* The same one twice would close the list on itself */
+			while (cruise != drv && cruise->next) cruise = cruise->next;
+			if (cruise != drv) cruise->next = drv;
 		} else
 			firstdriver = drv; 
 	}
@@ -250,7 +251,7 @@ SWORD MD_SampleLoad(SAMPLOAD* s, int type)
 	else if(type==MD_SNDFX)
 		type=(md_mode & DMODE_SOFT_SNDFX)?MD_SOFTWARE:MD_HARDWARE;
 
-	SL_Init(s);
+	if(!SL_Init(s)) return -1;
 	result=md_driver->SampleLoad(s,type);
 	SL_Exit(s);
 
@@ -641,18 +642,19 @@ BOOL MikMod_SetNumVoices_internal(int music, int sfx)
 	LimitHardVoices(md_driver->HardVoiceLimit);
 	LimitSoftVoices(md_driver->SoftVoiceLimit);
 
-	if(md_driver->SetNumVoices()) {
+	if(md_sngchn+md_sfxchn)
+		md_sample=(SAMPLE**)_mm_calloc(md_sngchn+md_sfxchn,sizeof(SAMPLE*));
+	if(md_sfxchn)
+		sfxinfo = (UBYTE *)_mm_calloc(md_sfxchn,sizeof(UBYTE));
+
+	if(((md_sngchn+md_sfxchn)&&!md_sample)||(md_sfxchn&&!sfxinfo)||
+	   md_driver->SetNumVoices()) {
 		MikMod_Exit_internal();
 		if(_mm_errno)
 			if(_mm_errorhandler!=NULL) _mm_errorhandler();
 		md_numchn = md_softchn = md_hardchn = md_sfxchn = md_sngchn = 0;
 		return 1;
 	}
-
-	if(md_sngchn+md_sfxchn)
-		md_sample=(SAMPLE**)_mm_calloc(md_sngchn+md_sfxchn,sizeof(SAMPLE*));
-	if(md_sfxchn)
-		sfxinfo = (UBYTE *)_mm_calloc(md_sfxchn,sizeof(UBYTE));
 
 	/* make sure the player doesn't start with garbage */
 	for(t=oldchn;t<md_numchn;t++)  Voice_Stop_internal(t);
