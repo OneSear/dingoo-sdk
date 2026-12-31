@@ -32,9 +32,7 @@ extern void (*_stdio_cleanup)(void); // from stdio.c
 jmp_buf _libc_exit_jmp_buf;
 int     _libc_exit_status;
 
-typedef void (*_atexit_func_t)(void);
-extern uintptr_t       _atexit_count;
-extern _atexit_func_t* _atexit_table;
+extern void _atexit_run(void); // from stdlib.c
 
 // From dingoo.xn. The functions of the objects that have an init_priority are before __CTOR_LIST__, the first to call being
 // the last one, and after __DTOR_PRIORITY__.
@@ -166,10 +164,13 @@ int AppMain(wchar_t* respath, void* unknown) {
 	uintptr_t tempAnsiLen;
 	for(tempAnsiLen = 0; tempAnsiPath[tempAnsiLen] != '\0'; tempAnsiLen++);
 	char* tempPath = malloc(tempAnsiLen + 1);
-	if(tempPath == NULL)
+	if(tempPath != NULL)
+		strcpy(tempPath, __to_locale_ansi((wchar_t*)respath));
+	if((tempPath == NULL) || (_app_path_init(tempPath) == NULL)) {
+		free(tempPath);
+		_memsys_cleanup();
 		return EXIT_FAILURE;
-	strcpy(tempPath, __to_locale_ansi((wchar_t*)respath));
-	_app_path_init(tempPath);
+	}
 
 	char* tempArgs[2] = { tempPath, NULL };
 
@@ -190,10 +191,7 @@ int AppMain(wchar_t* respath, void* unknown) {
 	}
 
 	// Do atexit stuff.
-	while(_atexit_count > 0)
-		_atexit_table[--_atexit_count]();
-	free(_atexit_table);
-	_atexit_table = NULL;
+	_atexit_run();
 
 	// invoke C++ destructors, in the reverse order of the constructors
 	while(tempDtor > __DTOR_LIST__)

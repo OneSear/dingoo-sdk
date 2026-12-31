@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 #include <setjmp.h>
 #include <ctype.h>
 #include <limits.h>
@@ -16,8 +17,12 @@ extern int     _libc_exit_status;
 
 
 typedef void (*_atexit_func_t)(void);
-uintptr_t       _atexit_count = 0;
-_atexit_func_t* _atexit_table = NULL;
+
+// The first functions need no memory from the firmware: atexit() can't fail for as many as the C standard asks for.
+#define _ATEXIT_FIRST 32
+static _atexit_func_t  _atexit_first[_ATEXIT_FIRST];
+static _atexit_func_t* _atexit_table = _atexit_first;
+static uintptr_t       _atexit_count = 0;
 
 
 void _abort() {
@@ -30,13 +35,27 @@ void exit(int status) {
 }
 
 int atexit(void (*func)(void)) {
-	_atexit_func_t* tempRealloc = (_atexit_func_t*)realloc(_atexit_table, (sizeof(_atexit_func_t) * (_atexit_count + 1)));
-	if(tempRealloc == NULL)
-		return -1;
-	_atexit_table = tempRealloc;
-	_atexit_table[_atexit_count] = (_atexit_func_t)func;
-	_atexit_count++;
+	// The table has room for the first functions, then for twice the last power of two.
+	if((_atexit_count >= _ATEXIT_FIRST) && ((_atexit_count & (_atexit_count - 1)) == 0)) {
+		_atexit_func_t* tempTable = (_atexit_func_t*)malloc(sizeof(_atexit_func_t) * (_atexit_count << 1));
+		if(tempTable == NULL)
+			return -1;
+		memcpy(tempTable, _atexit_table, (sizeof(_atexit_func_t) * _atexit_count));
+		if(_atexit_table != _atexit_first)
+			free(_atexit_table);
+		_atexit_table = tempTable;
+	}
+	_atexit_table[_atexit_count++] = func;
 	return 0;
+}
+
+// Calls these functions, the last one first. Any of them may call exit(): entry_point.c then calls the ones that are left.
+void _atexit_run(void) {
+	while(_atexit_count > 0)
+		_atexit_table[--_atexit_count]();
+	if(_atexit_table != _atexit_first)
+		free(_atexit_table);
+	_atexit_table = _atexit_first;
 }
 
 
