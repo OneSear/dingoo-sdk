@@ -1,13 +1,13 @@
 # Analyse des performances du SDK Dingoo A320
 
-*Analyse et corrections du 24 au 30 décembre 2026.*
+*Analyse et corrections du 24 au 31 décembre 2026.*
 
 Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeurs aux simples détails : ses lenteurs, ses bugs et ce que la documentation du processeur nous apprend. Presque toutes les corrections proposées sont maintenant dans le SDK : les exceptions sont en [6.5](#65-limites-connues). Il reste à les essayer sur une console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 - **Avant** désigne le SDK d'origine : branche `master`, commit `74c3184`. Les numéros de ligne s'y rapportent.
 - **Après** désigne toujours le SDK actuel : branche `v2`.
 - Les chemins de fichiers partent de `dingoo_sdk/`.
-- L'analyse s'est faite en onze passes. Dans les parties propres aux dix dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
+- L'analyse s'est faite en douze passes. Dans les parties propres aux onze dernières, **Avant** désigne le SDK au début de la passe, numéros de ligne compris :
 
 | Passe | Parties | « Avant » y désigne |
 |---|---|---|
@@ -21,6 +21,7 @@ Ce document rassemble tout ce que l'analyse du SDK a révélé, des points majeu
 | Neuvième : essayer un émulateur de PlayStation, et reprendre ce qui restait ouvert | [3.28](#328-essayer-la-playstation) et [6.10](#610-trouvés-lors-de-la-neuvième-passe), puis la fin de [3.22](#322-afficher-les-images-de-toutes-les-consoles) et de [3.24](#324-trouver-encore-de-la-mémoire) | branche `v2`, commit `c1cd3f0` |
 | Dixième : essayer le dernier GCC, et reprendre les corrections des dernières versions des bibliothèques | [6.11](#611-trouvés-lors-de-la-dixième-passe) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `062a47d` |
 | Onzième : chercher les options de GCC qui accélèrent le plus les émulateurs | [3.29](#329-choisir-les-options-du-compilateur), les mesures de [3.25](#325-laisser-le-compilateur-apprendre-des-jeux), [6.12](#612-trouvé-lors-de-la-onzième-passe) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `1f837a6` |
+| Douzième : lire les firmwares en entier, et en tirer ce qui ménage la mémoire vive | [3.30](#330-ménager-la-mémoire-vive) et la fin de la [partie 5](#5-ce-qui-ne-sert-à-rien) | branche `v2`, commit `608cfce` |
 
 Les parties [3.15](#315-affiner-lhorloge-et-les-attentes) et [3.16](#316-garder-les-sons-compressés) se comparent au SDK d'origine. La première a été reprise lors de la quatrième passe.
 
@@ -60,10 +61,10 @@ Un programme entier ne fait pas que dessiner : le gain y est plus petit. Voici 
 | Programme | SDK d'origine | SDK corrigé | Gain |
 |---|---:|---:|---:|
 | `SDLPong`, une image | 7,7 ms | 2,5 ms | ×3,1 |
-| Modèle 3D animé, une image | 23,7 ms | 9,7 ms | ×2,5 |
+| Modèle 3D animé, une image | 23,7 ms | 9,7 ms | ×2,4 |
 | `AstroLander`, une image | 5,2 ms | 2,1 ms | ×2,4 |
 | Les 13 exemples qui animent une image | 2,9 à 23,7 ms | 1,1 à 9,7 ms | ×1,8 à ×3,1 |
-| Modèle 3D animé, du lancement à la première image | 277 ms | 15,7 ms | ×17,6 |
+| Modèle 3D animé, du lancement à la première image | 279 ms | 15,8 ms | ×17,7 |
 | Cœur d'émulateur SNES, niveau en mode 7 | 33 images/s | 39 images/s | ×1,17 |
 | Le même, avec les réglages conseillés en [3.17](#317-servir-les-émulateurs) | 33 images/s | 45 images/s | ×1,37 |
 
@@ -100,6 +101,8 @@ La dixième passe a cherché ce qu'apporteraient un compilateur et des biblioth�
 
 La onzième passe a cherché les options de GCC qui accélèrent le plus un émulateur. Plus de 200 réglages ont été essayés. Le meilleur mélange fait gagner 8 % de temps en moyenne aux neuf cœurs, sans toucher à leurs sources, et 12 % si le compilateur apprend aussi de leurs jeux : 23 % pour la Game Boy, 19 % pour la Neo Geo Pocket, 19 % pour la Master System et 16 % pour la NES, mais 2 % seulement pour la Mega Drive (voir [3.29](#329-choisir-les-options-du-compilateur)).
 
+La douzième passe a lu les firmwares plus à fond, jusqu'au programme qui règle la mémoire vive à l'allumage. Celle-ci perd du temps chaque fois qu'une copie va et vient entre deux de ses pages, ce que fait presque toujours l'affichage d'une image. Les grandes copies partent donc maintenant par paquets. D'après ces réglages, l'affichage d'une image RGB565 de 320 points de large prend 18 à 26 % de temps en moins (voir [3.30](#330-ménager-la-mémoire-vive)).
+
 **Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse, un contrôle des instructions SIMD et un examen de la mémoire sont prêts pour les vérifier : il suffit de lancer cinq programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 ### Ce qui a été amélioré
@@ -124,7 +127,7 @@ La onzième passe a cherché les options de GCC qui accélèrent le plus un ému
 | 3.16 | Garder les sons compressés | quatre fois moins de mémoire vive et de place sur la carte |
 | 3.17 | Servir les émulateurs | cache vidé par zone 16 fois plus vite, image de 256 points agrandie 2 à 7 fois plus vite, `memset()` −35 à −54 % sur leurs blocs |
 | 3.18 | Chasser les derniers gains | `malloc()` et `free()` 80 fois plus vite avec 1 000 blocs, textes de SDL −22 à −50 %, images transparentes de 16 bits ×4 à ×8, musique WAV −27 à −73 % |
-| 3.19 | Employer les instructions SIMD du processeur | images à palette ×1,24 à ×8,4, vidéo YV12 ×2,1, sons ×1,13 à ×1,83 |
+| 3.19 | Employer les instructions SIMD du processeur | images à palette ×1,24 à ×8,3, vidéo YV12 ×2,1, sons ×1,13 à ×1,83 |
 | 3.20 | Employer la mémoire que rien n'occupait | 3 à 5 Mo de plus pour la plupart des émulateurs |
 | 3.21 | Jouer un son de n'importe quelle fréquence, et régler sur lui la vitesse d'un émulateur | nouvelles fonctions, pour 0,12 % du processeur |
 | 3.22 | Afficher les images de toutes les consoles, lissées et à la taille voulue | ×1,9 à ×4,1, puis ×3,1 à ×4,2 pour les largeurs ajoutées par la neuvième passe ; 3 à 5 % du processeur en moins pour la Mega Drive |
@@ -133,6 +136,7 @@ La onzième passe a cherché les options de GCC qui accélèrent le plus un ému
 | 3.26 | Donner au SDK les points de 256 couleurs, et montrer les écrans verticaux | 5 à 17 % du processeur en moins pour les cœurs à palette, écrans verticaux ×2,5 à ×4,1 |
 | 3.28 | Essayer la PlayStation | un émulateur entier tourne, à 22 à 39 images par seconde dans quatre scènes d'essai |
 | 3.29 | Choisir les options du compilateur | cœurs d'émulateurs : 8 % de temps en moins en moyenne, 12 % avec l'apprentissage de la 3.25, et jusqu'à 26 % |
+| 3.30 | Ménager la mémoire vive | grandes copies : 18 à 27 % de temps en moins, images RGB565 de 320 points : 18 à 26 % (calculé d'après les réglages lus) |
 
 L'analyse a aussi révélé plus de 300 bugs, presque tous corrigés (voir la [partie 6](#6-bugs)). Les plus gênants :
 
@@ -265,7 +269,7 @@ Ces nouveautés sont facultatives :
 - Il a ensuite tourné dans `mipsim`, un simulateur écrit pour cette analyse et conservé dans le dossier [`bench/`](bench/README.md). Celui-ci compte les cycles d'après le manuel du JZ4740 : durée des instructions, caches, prédiction de branchement.
 - Chaque test est lancé deux fois : avec le SDK d'origine, puis avec le SDK corrigé.
 - Les 129 programmes de test que QEMU peut lancer y donnent les mêmes résultats (pixels, sons, textes). Cela valide les calculs, pas les durées.
-- Quatre-vingt-six petites applications vérifient les corrections faites depuis la deuxième passe et mesurent leurs gains. Elles sont compilées comme de vraies applications, puis lancées par un petit programme qui joue le rôle du firmware. La plupart échouaient avant : résultat faux, plantage, blocage ou refus de compiler.
+- Quatre-vingt-dix petites applications vérifient les corrections faites depuis la deuxième passe et mesurent leurs gains. Elles sont compilées comme de vraies applications, puis lancées par un petit programme qui joue le rôle du firmware. La plupart échouaient avant : résultat faux, plantage, blocage ou refus de compiler.
 - Les durées en millisecondes supposent un processeur à 336 MHz, sa fréquence au démarrage.
 - L'application de test écrite par les auteurs du SDK réussit tous ses essais.
 - Les 21 exemples du SDK, dont un nouveau, vont jusqu'au bout avec le même petit firmware. Voici comment les 20 exemples d'origine se comparent à ce qu'ils donnaient avec le SDK d'origine :
@@ -287,10 +291,10 @@ Les fonctions réécrites ont été comparées au résultat exact, ou à une ver
 
 | Domaine | Essais |
 |---|---|
-| Mémoire et textes | environ 1 500 essais au hasard pour chacune des vingt fonctions, puis 78 592 sur les petites tailles et tous les alignements |
+| Mémoire et textes | environ 1 500 essais au hasard pour chacune des vingt fonctions, puis 78 592 sur les petites tailles et tous les alignements, et 400 copies de 7 à 41 Ko |
 | `malloc()` | 40 000 appels au hasard, 12 000 autres dans la mémoire ajoutée par `malloc_add()`, et deux tâches qui prennent et rendent des blocs en même temps |
 | Dessin | 1 800 dessins au hasard, puis 86 229 autour des bords exacts d'une petite image, et 34 560 pour les nouvelles fonctions |
-| Affichage | 576 images : tous les formats, plusieurs tailles, tous les retournements et filtres. Puis 576 autres à une taille choisie. Chacune est donnée entière, puis par paquets de lignes. S'y ajoutent 110 images de la PlayStation et de l'arcade, sept tailles d'images d'émulateurs dans douze formats, 800 agrandissements ou réductions par `sml/scale.h`, et une image pour chacune des 714 largeurs que ses fonctions acceptent |
+| Affichage | 576 images : tous les formats, plusieurs tailles, tous les retournements et filtres. Puis 576 autres à une taille choisie. Chacune est donnée entière, puis par paquets de lignes. S'y ajoutent 110 images de la PlayStation et de l'arcade, sept tailles d'images d'émulateurs dans douze formats, 800 agrandissements ou réductions par `sml/scale.h`, 128 grandes images qui gardent leur largeur, et une image pour chacune des 714 largeurs que ses fonctions acceptent |
 | SDL | 14 sortes de copies d'images, toutes les conversions entre 16 formats, 271 913 points de grandes images, 1 200 images copiées sur elles-mêmes, 5 formats vidéo, 200 dessins avec et sans RLE, 3 584 mélanges et 4 608 conversions de sons |
 | Son | 6 180 mixages, 12 sortes de sons joués, et 14 fréquences pour le son en flux |
 | ADPCM | les 256 octets possibles pour chacun des 89 pas du décodeur (113 920 essais), 600 blocs lus en morceaux au hasard, deux vrais fichiers |
@@ -376,8 +380,8 @@ La dixième passe a de nouveau comparé trois bibliothèques à leurs dernières
 
 ### 2.3 Limites
 
-- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain sur l'image type va de ×3,9 à ×8,3, ou de ×5,6 à ×11,2 avec `DISPLAY_DIRECT`. L'essai de vitesse de la [partie 10](#10-ce-qui-reste-à-valider-sur-console) mesurera la vraie valeur.
-- **Instructions `pref 30` et `pref 4`.** Elles sont documentées pour ce processeur, mais leur effet n'a pas été mesuré sur console. Sans `pref 4`, l'image type prendrait 4,2 ms au lieu de 3,6, ou 2,9 au lieu de 2,5 avec `DISPLAY_DIRECT`. Sans les deux, elle prendrait 5,2 et 3,4 ms.
+- **Mémoire vive.** Sa vitesse réelle est la plus grande inconnue. Le simulateur suppose 40 cycles pour charger une ligne de cache et 36 pour la réécrire. Selon l'hypothèse retenue, le gain sur l'image type va de ×3,9 à ×8,3, ou de ×5,6 à ×11,2 avec `DISPLAY_DIRECT`. L'essai de vitesse de la [partie 10](#10-ce-qui-reste-à-valider-sur-console) mesurera la vraie valeur. Ces prix sont aussi les mêmes pour toutes les adresses, ce qui n'est pas le cas de la vraie mémoire : seule l'option `-b` du simulateur en tient compte, et seule la [3.30](#330-ménager-la-mémoire-vive) l'emploie.
+- **Instructions `pref 30` et `pref 4`.** Elles sont documentées pour ce processeur, mais leur effet n'a pas été mesuré sur console. Sans `pref 4`, l'image type prendrait 4,5 ms au lieu de 3,6, ou 3,1 au lieu de 2,5 avec `DISPLAY_DIRECT`. Sans les deux, elle prendrait 5,2 et 3,4 ms.
 - **Instructions SIMD.** Le manuel du JZ4740 donne la durée de la plupart, mais pas de `Q8MUL` ni de `Q8MAC`, que le SDK emploie : le simulateur les compte comme les autres multiplications. Rien n'a été mesuré sur console.
 - **Image type.** Elle est artificielle. Le gain porte sur le dessin, pas sur la logique du jeu.
 - **Audio.** Les décodeurs ont été mesurés sur deux secondes de son stéréo à 44,1 kHz.
@@ -398,21 +402,23 @@ La dixième passe a de nouveau comparé trois bibliothèques à leurs dernières
 - `pref 30` réserve chaque ligne de cache avant de l'écrire : le processeur ne lit plus en mémoire des données qu'il va écraser ;
 - `pref 4`, dans `memcpy`, charge la suite de la source pendant que la copie continue.
 
+À partir de 8 Ko, les lignes sont réservées huit par huit, pour ménager la mémoire vive (voir [3.30](#330-ménager-la-mémoire-vive)).
+
 **Gain mesuré**, en cycles :
 
 | Opération | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `memcpy`, une image (153 600 octets) | 1 305 842 | 356 717 | ×3,7 |
-| `memcpy`, 4 096 octets en cache | 24 694 | 2 868 | ×8,6 |
-| `memset`, une image | 806 643 | 160 801 | ×5,0 |
+| `memcpy`, une image (153 600 octets) | 1 305 842 | 356 941 | ×3,7 |
+| `memcpy`, 4 096 octets en cache | 24 694 | 2 871 | ×8,6 |
+| `memset`, une image | 806 643 | 160 750 | ×5,0 |
 | `memset`, 4 096 octets en cache | 16 457 | 1 538 | ×10,7 |
-| Copie SDL opaque, 320×240 | 1 314 995 | 362 326 | ×3,6 |
-| Copie SDL opaque, 32×32 | 13 395 | 4 138 | ×3,2 |
+| Copie SDL opaque, 320×240 | 1 314 995 | 362 555 | ×3,6 |
+| Copie SDL opaque, 32×32 | 13 395 | 4 141 | ×3,2 |
 
 **Points de vigilance.**
 
 - La copie doit toujours progresser vers l'avant : `memmove` en dépend quand les deux zones se chevauchent.
-- `pref 30` efface le contenu de la ligne de cache. Le code ne l'utilise donc que pour des lignes entièrement réécrites, et jamais quand la source commence moins de 32 octets après la destination.
+- `pref 30` efface le contenu de la ligne de cache. Le code ne l'utilise donc que pour des lignes entièrement réécrites, et jamais quand la source commence moins de 32 octets après la destination, ou moins de 256 quand elles sont réservées par huit.
 - `pref 4` ne doit jamais viser une adresse après la fin de la source : un transfert DMA est peut-être en train d'y écrire.
 - D'autres processeurs MIPS donnent un autre sens à `pref 30`. Pour s'en passer, il suffit de compiler le SDK avec `-DNO_PREF30`. L'option `-DNO_PREF4` retire l'autre instruction.
 
@@ -426,12 +432,12 @@ La dixième passe a de nouveau comparé trois bibliothèques à leurs dernières
 
 | Dessin | Emplacement | Avant | Après | Gain |
 |---|---|---:|---:|---:|
-| Fond 320×240 | `src/sml/graphics.c:785` | 3 236 068 | 357 701 | ×9,0 |
+| Fond 320×240 | `src/sml/graphics.c:785` | 3 236 068 | 357 886 | ×9,0 |
 | Tuile 32×32 | `src/sml/graphics.c:785` | 38 969 | 3 981 | ×9,8 |
 | Sprite 32×32, en forme de disque | `src/sml/sprite.c:258` | 45 032 | 4 398 | ×10,2 |
 | Rectangle plein 100×50 | `src/sml/graphics.c:541` | 86 028 | 8 064 | ×10,7 |
 | Contour de rectangle 100×50 | `src/sml/graphics.c:511` | 5 021 | 1 008 | ×5,0 |
-| Triangle plein de 100×100 | `src/sml/graphics.c:771` | 21 290 | 12 255 | ×1,7 |
+| Triangle plein de 100×100 | `src/sml/graphics.c:771` | 21 290 | 12 095 | ×1,8 |
 | Texte, 13 caractères 8×8 | `src/sml/graphics.c:894` | 33 751 | 9 089 | ×3,7 |
 | Effacement de l'écran | `src/sml/graphics.c:64` | 354 873 | 161 686 | ×2,2 |
 
@@ -510,7 +516,7 @@ Le dépôt contient un précédent. Le commit `88bcc55` a regroupé les écritur
 
 Ces écarts sont inaudibles. Les deux dernières lignes sont des variantes que le SDK n'utilise pas : `-DOPT_SPEED`, prévue pour aller plus vite, est maintenant plus lente.
 
-**Sortie en 16 bits.** `mad_synth_frame()` donne des valeurs de 32 bits, que l'application doit encore arrondir, borner et entrelacer. La nouvelle fonction `mad_synth_frame_s16()` écrit directement ce qu'attend la sortie audio : la synthèse d'une trame passe de 178 310 à 193 745 cycles, conversion comprise.
+**Sortie en 16 bits.** `mad_synth_frame()` donne des valeurs de 32 bits, que l'application doit encore arrondir, borner et entrelacer. La nouvelle fonction `mad_synth_frame_s16()` écrit directement ce qu'attend la sortie audio : la synthèse d'une trame passe de 178 279 à 193 635 cycles, conversion comprise.
 
 **Portée.** Seules les applications qui appellent libmad directement en profitent. SDL_mixer est compilé sans le MP3 (`src/SDL/Makefile:50`), et aucun exemple du SDK n'utilise libmad.
 
@@ -554,12 +560,12 @@ display* tempDisplay = display_create(320, 240, 0, (DISPLAY_FORMAT_RGB565 | DISP
 
 | Opération | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Image de jeu | 3 516 290 | 1 114 124 | ×3,2 |
-| Image de jeu avec `SDL_RLEACCEL`, fond décalé d'un pixel | 6 334 009 | 1 116 671 | ×5,7 |
-| Sprite 32×32 transparent | 12 222 | 5 752 | ×2,1 |
+| Image de jeu | 3 516 290 | 1 113 592 | ×3,2 |
+| Image de jeu avec `SDL_RLEACCEL`, fond décalé d'un pixel | 6 334 009 | 1 115 473 | ×5,7 |
+| Sprite 32×32 transparent | 12 222 | 5 755 | ×2,1 |
 | Sprite 32×32 translucide | 23 941 | 16 097 | ×1,5 |
-| Sprite 32×32 transparent et translucide | 106 598 | 18 429 | ×5,8 |
-| `SDL_MixAudio()`, 500 valeurs au volume maximal | 17 120 | 3 066 | ×5,6 |
+| Sprite 32×32 transparent et translucide | 106 598 | 18 432 | ×5,8 |
+| `SDL_MixAudio()`, 500 valeurs au volume maximal | 17 120 | 3 063 | ×5,6 |
 
 L'image de jeu réunit un fond plein écran, 40 tuiles, 30 sprites transparents, 10 sprites translucides, 8 images de 32 bits et 24 lettres.
 
@@ -601,12 +607,12 @@ La cinquième passe en a ajouté autant, surtout pour `malloc()` et les fichiers
 
 | Exemple | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `sml_sprite_demo` | 85 596 | 112 864 | +32 % |
-| `sml_audio_demo` | 192 020 | 113 472 | −41 % |
-| `smlgui_keyboard` | 133 004 | 114 744 | −14 % |
-| `sdl_hello_world` | 401 692 | 184 520 | −54 % |
-| `SDLPong` | 1 210 088 | 791 128 | −35 % |
-| `fgl_cube_demo` | 276 404 | 145 388 | −47 % |
+| `sml_sprite_demo` | 85 596 | 113 504 | +33 % |
+| `sml_audio_demo` | 192 020 | 114 112 | −41 % |
+| `smlgui_keyboard` | 133 004 | 115 352 | −13 % |
+| `sdl_hello_world` | 401 692 | 184 904 | −54 % |
+| `SDLPong` | 1 210 088 | 791 480 | −35 % |
+| `fgl_cube_demo` | 276 404 | 146 028 | −47 % |
 | Ensemble des 20 exemples | 4 667 784 | 3 246 392 | −30 % |
 
 Les 150 Ko du lancement s'ajoutaient à ces chiffres. Neuf exemples sur vingt les économisent : ceux qui utilisent `fgl` ou SDL, ceux qui n'affichent rien, et `zaxxon_hello_world`, qui écrit directement dans la mémoire de l'écran. Les autres en ont besoin pour dessiner, sauf avec `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)).
@@ -628,9 +634,9 @@ Les fichiers `.app` perdent 8 % au total. L'[annexe A.8](#a8-mémoire-occupée-
 | Fonctions | Dessin mesuré | Image | Sprite en forme de disque |
 |---|---|---:|---:|
 | `gfx_tex_draw_flip()` et `sprite_draw_flip()` | Miroir, 32×32 | 4 749 | 4 934 |
-| `gfx_tex_draw_scaled()` et `sprite_draw_scaled()` | Zoom, de 32×32 à 64×64 | 25 032 | 31 382 |
+| `gfx_tex_draw_scaled()` et `sprite_draw_scaled()` | Zoom, de 32×32 à 64×64 | 24 996 | 31 382 |
 | `gfx_tex_draw_alpha()` et `sprite_draw_alpha()` | Transparence de 128 sur 255, 32×32 | 9 266 | 9 578 |
-| Les mêmes | Autre transparence, 32×32 | 12 738 | 14 091 |
+| Les mêmes | Autre transparence, 32×32 | 12 841 | 14 091 |
 
 `gfx_rect_fill_draw_alpha()` assombrit tout l'écran en 1,2 ms avec une transparence de 128, et en 1,9 ms avec une autre. `gfx_circle_draw()` et `gfx_circle_fill_draw()` tracent des cercles et des disques.
 
@@ -697,12 +703,12 @@ Chaque application prend aussi 161 Ko de moins. Un modèle animé en prend enco
 
 | Travail | Cycles, avant | Après | Part du processeur, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|
-| Morceau de 4 voies | 88 065 980 | 7 629 206 | 26,2 % | 2,3 % | ×11,5 |
-| Morceau de 8 voies | 165 891 270 | 10 818 533 | 49,4 % | 3,2 % | ×15,3 |
-| Morceau de 16 voies | 321 378 029 | 19 050 957 | 95,6 % | 5,7 % | ×16,9 |
-| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 449 519 | 12,1 % | 1,6 % | ×7,5 |
+| Morceau de 4 voies | 88 065 980 | 7 671 524 | 26,2 % | 2,3 % | ×11,5 |
+| Morceau de 8 voies | 165 891 270 | 10 862 009 | 49,4 % | 3,2 % | ×15,3 |
+| Morceau de 16 voies | 321 378 029 | 19 092 688 | 95,6 % | 5,7 % | ×16,8 |
+| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 452 932 | 12,1 % | 1,6 % | ×7,5 |
 
-Le mélange de 4 voies avec panoramique est onze fois plus rapide : 131 318 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 755 686 cycles au lieu de 6 526 854.
+Le mélange de 4 voies avec panoramique est onze fois plus rapide : 130 966 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 757 245 cycles au lieu de 6 526 854.
 
 **Exactitude.** Le son des musiques change un peu : l'écart reste sous 1 dB jusqu'à 7 kHz, et sous 4 dB au-delà. Celui du panoramique diffère d'une unité au plus sur 65 536.
 
@@ -722,14 +728,14 @@ Le mélange de 4 voies avec panoramique est onze fois plus rapide : 131 318 c
 | PNG 128×96, filtre Paeth | 6 601 870 | 3 782 717 | ×1,7 |
 | PNG 128×96, filtres variés | 4 373 238 | 2 572 794 | ×1,7 |
 | Dessin d'un PNG transparent 32×32, sans conversion | 157 866 | 36 619 | ×4,3 |
-| Dix lignes de texte, premier affichage | 7 763 004 | 5 242 300 | ×1,5 |
-| Dix lignes de texte avec `TTF_SetFontStyle()` | 22 345 995 | 172 513 | ×129,5 |
-| Dix lignes de texte avec des caractères après 255 | 6 050 377 | 115 870 | ×52,2 |
-| `SDL_SoftStretch()`, de 160×120 à 320×240 | 1 398 911 | 282 066 | ×5,0 |
-| `SDL_SoftStretch()`, de 256×224 à 320×240 | 1 553 822 | 387 939 | ×4,0 |
-| `SDL_SoftStretch()`, de 320×200 à 320×240 | 1 643 013 | 376 290 | ×4,4 |
-| `SDL_LoadBMP()`, 320×240 en 16 couleurs | 6 950 339 | 691 981 | ×10,0 |
-| `SDL_LoadBMP()`, 320×240 en 2 couleurs | 3 584 816 | 464 519 | ×7,7 |
+| Dix lignes de texte, premier affichage | 7 763 004 | 5 219 349 | ×1,5 |
+| Dix lignes de texte avec `TTF_SetFontStyle()` | 22 345 995 | 168 121 | ×132,9 |
+| Dix lignes de texte avec des caractères après 255 | 6 050 377 | 113 011 | ×53,5 |
+| `SDL_SoftStretch()`, de 160×120 à 320×240 | 1 398 911 | 282 622 | ×4,9 |
+| `SDL_SoftStretch()`, de 256×224 à 320×240 | 1 553 822 | 388 039 | ×4,0 |
+| `SDL_SoftStretch()`, de 320×200 à 320×240 | 1 643 013 | 376 620 | ×4,4 |
+| `SDL_LoadBMP()`, 320×240 en 16 couleurs | 6 950 339 | 692 025 | ×10,0 |
+| `SDL_LoadBMP()`, 320×240 en 2 couleurs | 3 584 816 | 464 693 | ×7,7 |
 
 La décompression de zlib seule prend 38 à 51 % de temps en moins, selon la taille des morceaux demandés.
 
@@ -758,25 +764,25 @@ La décompression de zlib seule prend 38 à 51 % de temps en moins, selon la ta
 | 3D | `fgl_model_demo`, par image | 45,4 ms | 20,5 ms | −55 % |
 | 3D | `fgl_cube_demo`, par image | 6,6 ms | 5,0 ms | −24 % |
 | 3D | `fgl_sprite_demo`, par image | 3,2 ms | 2,9 ms | −10 % |
-| SML | Décor en tuiles de 16×16, fixe | 729 869 | 427 526 | −41 % |
-| SML | Le même, qui défile | 752 893 | 655 187 | −13 % |
+| SML | Décor en tuiles de 16×16, fixe | 729 869 | 429 106 | −41 % |
+| SML | Le même, qui défile | 752 893 | 655 274 | −13 % |
 | SML | Dix triangles de 100 pixels | 250 249 | 204 026 | −18 % |
-| SDL | Décor en tuiles de 16×16, fixe | 814 513 | 477 207 | −41 % |
-| SDL | Le même, qui défile | 849 148 | 710 819 | −16 % |
-| SDL | 30 images transparentes 16×16 en 32 bits | 495 198 | 185 301 | −63 % |
-| SDL | `SDL_DisplayFormat()`, image 320×240 en 24 bits | 5 268 925 | 506 313 | −90 % |
-| SDL | Vidéo YV12 en plein écran | 2 388 459 | 623 875 | −74 % |
+| SDL | Décor en tuiles de 16×16, fixe | 814 513 | 477 629 | −41 % |
+| SDL | Le même, qui défile | 849 148 | 710 011 | −16 % |
+| SDL | 30 images transparentes 16×16 en 32 bits | 495 198 | 185 400 | −63 % |
+| SDL | `SDL_DisplayFormat()`, image 320×240 en 24 bits | 5 268 925 | 506 509 | −90 % |
+| SDL | Vidéo YV12 en plein écran | 2 388 459 | 624 045 | −74 % |
 | Images | `IMG_Load()`, PNG 320×240 en 24 bits | 12 442 701 | 7 568 626 | −39 % |
 | Images | `IMG_Load()`, PNG 320×240 en 256 couleurs | 3 397 543 | 2 195 826 | −35 % |
-| Images | TGA 320×240, avec SML | 4 025 347 | 1 646 794 | −59 % |
+| Images | TGA 320×240, avec SML | 4 025 347 | 1 646 896 | −59 % |
 | Textes | SDL_ttf, 20 lettres déjà vues | 38 403 | 24 949 | −35 % |
 | Son | MP3 à 128 kbit/s, par trame | 791 208 | 471 410 | −40 % |
 | Son | OGG, par échantillon stéréo | 958 | 477 | −50 % |
-| Son | `modplay`, 4 voies, une seconde à 44,1 kHz | 4 170 471 | 2 660 853 | −36 % |
-| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 19 050 957 | −38 % |
-| Son | Mixeur de SML, 8 sons de 8 bits à 22 050 Hz | 1 132 918 | 470 494 | −58 % |
+| Son | `modplay`, 4 voies, une seconde à 44,1 kHz | 4 170 471 | 2 660 349 | −36 % |
+| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 19 092 688 | −38 % |
+| Son | Mixeur de SML, 8 sons de 8 bits à 22 050 Hz | 1 132 918 | 470 451 | −58 % |
 | Bibliothèque C | `sprintf()` avec `"%d"` | 908 | 332 | −63 % |
-| Bibliothèque C | `fgets()`, 4 000 octets | 158 772 | 43 119 | −73 % |
+| Bibliothèque C | `fgets()`, 4 000 octets | 158 772 | 43 852 | −72 % |
 | Bibliothèque C | `qsort()`, 1 000 entiers | 551 852 | 398 928 | −28 % |
 | Compression | `uncompress()`, 200 Ko | 4 010 952 | 2 616 996 | −35 % |
 | Calculs | `sin()` et `sinf()` | 2 737 et 204 | 338 et 88 | −88 % et −57 % |
@@ -869,7 +875,7 @@ Un émulateur de SNES, de Mega Drive ou de PlayStation demande à la console tou
 |---|---|---|
 | Rythme du système | Les pas viennent de l'horloge temps réel, à 99,9 par seconde. Aucun compteur du processeur ne les produit. | L'horloge fine a dû être refaite (voir [3.15](#315-affiner-lhorloge-et-les-attentes)). |
 | Charge de fond | L'application tourne dans la tâche principale du firmware. Aucune tâche plus prioritaire ne se réveille : il ne reste que l'interruption des pas. | 0,35 à 2 % du processeur (estimé). Rien à gagner en arrêtant des tâches. |
-| Affichage | `_lcd_set_frame()` ne recopie rien : elle fait envoyer à l'écran l'unique image, toujours à la même adresse. Rien ne signale le début d'une image. | `DISPLAY_DIRECT` est le chemin le moins cher. On ne peut pas éviter tout déchirement de l'image. |
+| Affichage | `_lcd_set_frame()` ne recopie rien : elle fait envoyer à l'écran l'unique image, dont l'adresse est dans une variable (voir [3.30](#330-ménager-la-mémoire-vive)). Rien ne signale le début d'une image. | `DISPLAY_DIRECT` est le chemin le moins cher. On ne peut pas éviter tout déchirement de l'image. |
 | Son | Deux buffers seulement. `waveout_write()` endort l'application quand ils sont pris. Neuf fréquences existent ; toute autre est jouée à 8 000 Hz, sans erreur. | Un appel par image suffit, et il cadence l'émulateur. |
 | Touches | `_kbd_get_status()` donne un état que le firmware relit 20 ms après le premier appui, puis toutes les 20 ms. | Jusqu'à 20 ms de retard, évitables en lisant les broches. |
 | Caches | Les deux fonctions du firmware parcourent tout le cache. Le firmware les appelle lui-même à chaque image envoyée et à chaque buffer de son. | Sans effet mesurable pour un émulateur, mais lourd pour un recompilateur, qui vide le cache après chaque bloc traduit. |
@@ -932,25 +938,25 @@ Ce qu'ajoute la sortie de l'image et du son, sans le travail du firmware, sur la
 
 | Rendre exécutable un bloc de code de 256 octets | Cycles | Puis relire 8 Ko de données |
 |---|---:|---:|
-| Les deux fonctions du firmware | 8 084 | 12 717 |
+| Les deux fonctions du firmware | 8 128 | 12 717 |
 | `cacheflush()` sur la zone | 499 | 2 320 |
 
 **`memset()`.** Le chemin qui réserve les lignes de cache au lieu de les lire en mémoire ne commençait qu'au-delà de 512 octets, et un bloc de 512 octets le manquait de 8 octets. Il commence maintenant à 160 octets.
 
 | `memset()` | Avant | Après |
 |---|---:|---:|
-| 256 octets hors du cache | 523 cycles | 341 cycles |
-| 512 octets hors du cache | 926 cycles | 426 cycles |
+| 256 octets hors du cache | 523 cycles | 338 cycles |
+| 512 octets hors du cache | 926 cycles | 432 cycles |
 | 256 octets déjà en cache | 243 cycles | 258 cycles |
 
 **Image de 256 points de large.** C'est la largeur des images de la SNES et de la Mega Drive en mode réduit. `display_flip()` les agrandit à 320 points par un chemin dédié, et `scale_256_nearest()` et `scale_256_linear()` (`sml/scale.h`) font de même pour un programme qui écrit lui-même dans l'écran, ou qui dessine avec SDL. Cinq points en sortent pour quatre lus. Le filtre mélange chaque couleur de deux points voisins dans les proportions un quart, une moitié ou trois quarts. `DISPLAY_KEEP_HEIGHT` n'étire que la largeur : les 224 lignes d'une image de SNES restent nettes, entre deux bandes noires.
 
 | `display_flip()` d'une image de 256×224, hors envoi à l'écran | Avant | Après |
 |---|---:|---:|
-| `DISPLAY_STRETCH` | 692 141 cycles | 341 514 cycles |
-| `DISPLAY_STRETCH` et `DISPLAY_FILTER_LINEAR` | 3 037 261 cycles | 413 303 cycles |
-| `scale_256_nearest()` seule, vers 320×224 | – | 304 128 cycles |
-| `scale_256_linear()` seule, vers 320×224 | – | 361 413 cycles |
+| `DISPLAY_STRETCH` | 692 141 cycles | 342 069 cycles |
+| `DISPLAY_STRETCH` et `DISPLAY_FILTER_LINEAR` | 3 037 261 cycles | 413 673 cycles |
+| `scale_256_nearest()` seule, vers 320×224 | – | 304 009 cycles |
+| `scale_256_linear()` seule, vers 320×224 | – | 360 737 cycles |
 
 Les valeurs d'avant sont celles du chemin général, tel qu'il était alors. `display_flip()` le suit encore pour une image retournée. Depuis la sixième passe, le chemin dédié sert à tous les formats, et plus seulement à RGB565. À 336 MHz, l'image filtrée prenait 9,0 ms, plus de la moitié d'une image à 60 images par seconde. Elle en prend 1,2. La septième passe a donné la même vitesse aux images des autres consoles (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)).
 
@@ -1024,7 +1030,7 @@ La cinquième passe a repris tout le SDK avec une règle : une modification n'e
 | Avec 100 autres blocs | 2 598 | 253 | ×10,3 |
 | Avec 1 000 autres blocs | 20 841 | 253 | ×82,4 |
 | Avec 4 000 autres blocs | 164 490 | 253 | ×650 |
-| Remplacer 1 000 fois un objet parmi 200, au hasard | 4 201 940 | 323 253 | ×13,0 |
+| Remplacer 1 000 fois un objet parmi 200, au hasard | 4 201 940 | 320 236 | ×13,1 |
 
 | Mémoire prise par un bloc de | 8 octets | 16 octets | 40 octets | 120 octets | 250 octets |
 |---|---:|---:|---:|---:|---:|
@@ -1035,14 +1041,14 @@ Les textes de SDL en profitent, car chaque image de texte demande plusieurs peti
 
 | Opération de SDL_ttf | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Dix lignes, premier affichage | 5 567 082 | 5 242 300 | −6 % |
-| Dix lignes, affichages suivants | 270 444 | 177 565 | −34 % |
-| Dix lignes avec `TTF_SetFontStyle()` | 267 212 | 172 513 | −35 % |
-| Dix lignes avec des caractères après 255 | 223 323 | 115 870 | −48 % |
-| Dix lignes d'une police avec crénage | 495 095 | 386 218 | −22 % |
-| Une ligne de 20 lettres, `TTF_RenderText_Solid()` | 30 381 | 20 395 | −33 % |
-| Une ligne de 20 lettres, `TTF_RenderText_Shaded()` | 36 960 | 23 846 | −35 % |
-| Une ligne de 20 lettres, `TTF_RenderText_Blended()` | 46 601 | 35 859 | −23 % |
+| Dix lignes, premier affichage | 5 567 082 | 5 219 349 | −6 % |
+| Dix lignes, affichages suivants | 270 444 | 173 590 | −36 % |
+| Dix lignes avec `TTF_SetFontStyle()` | 267 212 | 168 121 | −37 % |
+| Dix lignes avec des caractères après 255 | 223 323 | 113 011 | −49 % |
+| Dix lignes d'une police avec crénage | 495 095 | 385 509 | −22 % |
+| Une ligne de 20 lettres, `TTF_RenderText_Solid()` | 30 381 | 20 011 | −34 % |
+| Une ligne de 20 lettres, `TTF_RenderText_Shaded()` | 36 960 | 24 265 | −34 % |
+| Une ligne de 20 lettres, `TTF_RenderText_Blended()` | 46 601 | 34 747 | −25 % |
 
 #### Images
 
@@ -1050,10 +1056,10 @@ Les textes de SDL en profitent, car chaque image de texte demande plusieurs peti
 
 | Dessin vers l'écran | ARGB 4444, avant | Après | ARGB 1555, avant | Après | En 32 bits, pour comparer |
 |---|---:|---:|---:|---:|---:|
-| 320×240, points au hasard | 8 654 599 | 1 874 642 | 7 598 995 | 1 166 169 | 1 735 644 |
-| 32×32, points au hasard | 112 896 | 26 849 | 98 587 | 17 024 | 24 371 |
-| Disque de 64×64 | 504 636 | 68 304 | 493 959 | 61 962 | 65 175 |
-| Disque de 16×16 | 34 087 | 7 919 | 30 275 | 5 932 | 6 816 |
+| 320×240, points au hasard | 8 654 599 | 1 874 633 | 7 598 995 | 1 166 025 | 1 735 661 |
+| 32×32, points au hasard | 112 896 | 26 839 | 98 587 | 16 935 | 24 411 |
+| Disque de 64×64 | 504 636 | 68 370 | 493 959 | 61 842 | 65 245 |
+| Disque de 16×16 | 34 087 | 7 961 | 30 275 | 5 788 | 6 936 |
 
 **Conseil.** Convertir les images PNG transparentes en ARGB 4444 avec `SDL_ConvertSurface()` divise leur mémoire par deux. Leur dessin ne prend que 5 à 19 % de temps en plus. En ARGB 1555, où un point est opaque ou invisible, il en prend 6 à 33 % de moins.
 
@@ -1061,11 +1067,11 @@ Les textes de SDL en profitent, car chaque image de texte demande plusieurs peti
 
 | Surface de 320×240 en 16 bits, déplacée de | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 8 lignes vers le bas | 1 217 729 | 348 896 | ×3,5 |
-| 8 points vers la droite | 1 227 930 | 349 438 | ×3,5 |
-| 1 ligne vers le bas et 1 point vers la droite | 1 246 885 | 356 715 | ×3,5 |
+| 8 lignes vers le bas | 1 217 729 | 349 143 | ×3,5 |
+| 8 points vers la droite | 1 227 930 | 349 355 | ×3,5 |
+| 1 ligne vers le bas et 1 point vers la droite | 1 246 885 | 356 555 | ×3,5 |
 
-Vers le haut ou vers la gauche, rien ne change : 347 304 et 350 430 cycles.
+Vers le haut ou vers la gauche, rien ne change : 347 422 et 350 396 cycles.
 
 #### Sons et musiques
 
@@ -1073,29 +1079,29 @@ Vers le haut ou vers la gauche, rien ne change : 347 304 et 350 430 cycles.
 
 | Son dans le fichier | Avant | Après | Gain | Mémoire gardée, avant | Après |
 |---|---:|---:|---:|---:|---:|
-| 22 kHz, stéréo, 16 bits | 179 308 | 96 079 | −46 % | 32 Ko | 32 Ko |
-| 44 kHz, stéréo, 16 bits | 314 413 | 216 460 | −31 % | 32 Ko | 16 Ko |
-| 44 kHz, mono, 16 bits | 712 582 | 260 551 | −63 % | 64 Ko | 32 Ko |
-| 11 kHz, mono, 8 bits | 2 307 674 | 1 883 898 | −18 % | 256 Ko | 256 Ko |
+| 22 kHz, stéréo, 16 bits | 179 308 | 96 418 | −46 % | 32 Ko | 32 Ko |
+| 44 kHz, stéréo, 16 bits | 314 413 | 216 984 | −31 % | 32 Ko | 16 Ko |
+| 44 kHz, mono, 16 bits | 712 582 | 261 254 | −63 % | 64 Ko | 32 Ko |
+| 11 kHz, mono, 8 bits | 2 307 674 | 1 884 027 | −18 % | 256 Ko | 256 Ko |
 
 Une fréquence trop haute est maintenant réduite d'abord : les filtres suivants ont moins de travail. Le son est converti là où il a été chargé, et la place en trop est rendue.
 
 | Musique WAV avec SDL_mixer, 1 000 échantillons | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 16 bits, mono, 22 kHz | 16 393 | 5 436 | −67 % |
-| 16 bits, stéréo, 44 kHz | 28 761 | 7 929 | −72 % |
-| IMA ADPCM, mono | 40 340 | 28 141 | −30 % |
-| IMA ADPCM, stéréo | 76 527 | 55 687 | −27 % |
+| 16 bits, mono, 22 kHz | 16 393 | 5 476 | −67 % |
+| 16 bits, stéréo, 44 kHz | 28 761 | 7 969 | −72 % |
+| IMA ADPCM, mono | 40 340 | 28 162 | −30 % |
+| IMA ADPCM, stéréo | 76 527 | 55 695 | −27 % |
 
 | Chargement ou retour en arrière | Avant | Après | Gain |
 |---|---:|---:|---:|
-| IT de 20 motifs, avec MikMod | 4 630 229 | 2 665 212 | −42 % |
-| XM de 60 instruments, avec MikMod | 3 284 372 | 1 711 177 | −48 % |
-| `test.mod`, avec MikMod | 7 833 913 | 7 439 298 | −5 % |
-| `test.mod`, avec modplay | 2 878 776 | 2 755 686 | −4 % |
-| OGG, ouverture | 1 738 641 | 1 582 074 | −9 % |
-| OGG, retour au début | 272 564 | 104 355 | −62 % |
-| OGG, déplacement au hasard | 1 083 133 | 1 046 138 | −3 % |
+| IT de 20 motifs, avec MikMod | 4 630 229 | 2 666 144 | −42 % |
+| XM de 60 instruments, avec MikMod | 3 284 372 | 1 720 692 | −48 % |
+| `test.mod`, avec MikMod | 7 833 913 | 7 440 967 | −5 % |
+| `test.mod`, avec modplay | 2 878 776 | 2 757 245 | −4 % |
+| OGG, ouverture | 1 738 641 | 1 582 960 | −9 % |
+| OGG, retour au début | 272 564 | 104 658 | −62 % |
+| OGG, déplacement au hasard | 1 083 133 | 1 045 209 | −4 % |
 
 - Pour le XM, le nombre de lectures passe de 12 328 à 5 427, ce qui compte plus encore sur la carte SD.
 - Une musique OGG qui recommence relit 5 Ko de la carte au lieu de 14.
@@ -1105,11 +1111,11 @@ Une fréquence trop haute est maintenant réduite d'abord : les filtres suivant
 
 | Opération | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `gzgetc()`, 100 000 octets | 5 778 425 | 3 601 493 | −38 % |
-| Icône de Windows de 32×32 en 256 couleurs, chargement | 221 959 | 78 615 | −65 % |
-| Icône de Windows de 32×32 en 32 bits, chargement | 80 729 | 41 842 | −48 % |
-| `SDL_PollEvent()`, sans événement | 8 398 | 6 668 | −21 % |
-| `control_poll()` | 2 862 | 2 398 | −16 % |
+| `gzgetc()`, 100 000 octets | 5 778 425 | 3 604 353 | −38 % |
+| Icône de Windows de 32×32 en 256 couleurs, chargement | 221 959 | 78 910 | −64 % |
+| Icône de Windows de 32×32 en 32 bits, chargement | 80 729 | 42 121 | −48 % |
+| `SDL_PollEvent()`, sans événement | 8 398 | 6 707 | −20 % |
+| `control_poll()` | 2 862 | 2 407 | −16 % |
 | `uint32_log2()`, 1 024 appels | 37 510 | 12 388 | −67 % |
 
 **Prix.** Une application prend 2,8 à 6,7 Ko de plus, dont 2,7 pour `malloc()` : c'est 3 % sur l'ensemble des exemples. S'y ajoutent jusqu'à 15 Ko de mémoire réservée d'avance, selon ses blocs. Ouvrir une police prend 5 000 à 6 000 cycles de plus, soit 0,02 ms. Convertir une image d'ARGB 4444 en 32 bits prend 15 % de plus, au chargement.
@@ -1130,47 +1136,47 @@ La sixième passe est partie d'une question : que peut-on encore gagner en écr
 
 | `display_flip()`, selon l'image | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Palette de 256 couleurs, 320×240 | 628 270 | 366 648 | ×1,71 |
-| Palette, 256×224 agrandie (SNES, Mega Drive) | 848 249 | 328 117 | ×2,6 |
-| La même, avec filtre | 3 230 811 | 386 367 | ×8,4 |
-| Palette, 160×144 agrandie (Game Boy, Game Gear) | 510 911 | 248 543 | ×2,1 |
-| Palette, 240×160 agrandie (GBA) | 660 808 | 535 756 | ×1,23 |
-| RGBA5551, 320×240 | 745 472 | 392 059 | ×1,90 |
-| RGBA5551, 256×224 agrandie | 1 241 180 | 510 051 | ×2,4 |
-| RGB888, 320×240 | 1 220 533 | 512 803 | ×2,4 |
-| RGBA8888, 320×240 | 1 106 118 | 572 928 | ×1,93 |
-| RGB565, 512×240 réduite, avec filtre | 3 677 104 | 606 191 | ×6,1 |
+| Palette de 256 couleurs, 320×240 | 628 270 | 366 647 | ×1,71 |
+| Palette, 256×224 agrandie (SNES, Mega Drive) | 848 249 | 330 235 | ×2,6 |
+| La même, avec filtre | 3 230 811 | 387 327 | ×8,3 |
+| Palette, 160×144 agrandie (Game Boy, Game Gear) | 510 911 | 248 546 | ×2,1 |
+| Palette, 240×160 agrandie (GBA) | 660 808 | 535 248 | ×1,23 |
+| RGBA5551, 320×240 | 745 472 | 390 873 | ×1,91 |
+| RGBA5551, 256×224 agrandie | 1 241 180 | 513 699 | ×2,4 |
+| RGB888, 320×240 | 1 220 533 | 512 810 | ×2,4 |
+| RGBA8888, 320×240 | 1 106 118 | 572 924 | ×1,93 |
+| RGB565, 512×240 réduite, avec filtre | 3 677 104 | 606 224 | ×6,1 |
 
-Les images de 256 points de large doivent une partie de leur gain à une meilleure méthode, qui sert aussi sans ces instructions : chaque ligne est d'abord convertie, puis agrandie par la boucle écrite pour RGB565 (voir [3.17](#317-servir-les-émulateurs)). Sans elles, l'image à palette de 256×224 prend 728 639 cycles, ou 663 164 avec le filtre, et celle en RGBA5551 en prend 791 977. Les autres lignes du tableau, sauf la dernière, doivent tout leur gain aux nouvelles boucles. Les images lissées aux largeurs courantes, de 160 à 640 points, ne passent plus par elles : la septième passe et la neuvième leur en ont donné de plus rapides, en C ordinaire (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)), d'où le gain de la dernière ligne. La huitième a refait celles à palette avec ces instructions, d'où le ×8,4 du tableau (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)).
+Les images de 256 points de large doivent une partie de leur gain à une meilleure méthode, qui sert aussi sans ces instructions : chaque ligne est d'abord convertie, puis agrandie par la boucle écrite pour RGB565 (voir [3.17](#317-servir-les-émulateurs)). Sans elles, l'image à palette de 256×224 prend 730 419 cycles, ou 664 097 avec le filtre, et celle en RGBA5551 en prend 792 634. Les autres lignes du tableau, sauf la dernière, doivent tout leur gain aux nouvelles boucles. Les images lissées aux largeurs courantes, de 160 à 640 points, ne passent plus par elles : la septième passe et la neuvième leur en ont donné de plus rapides, en C ordinaire (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)), d'où le gain de la dernière ligne. La huitième a refait celles à palette avec ces instructions, d'où le ×8,4 du tableau (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)).
 
-Une image RGB565 sans filtre ne demande aucun calcul, et garde à peu près sa durée. Seule celle de 240×160 y gagne beaucoup : 370 596 cycles au lieu de 549 985. C'est du code ordinaire, en C, qui recopie maintenant ses points deux par deux. Un cœur d'émulateur qui sort du RGB565 n'y gagne donc rien, comme celui de l'annexe [A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk) (mesuré). En 256×224 agrandie, une image à palette est même la plus rapide de toutes : 328 117 cycles, contre 342 078 en RGB565, car elle prend deux fois moins de mémoire.
+Une image RGB565 sans filtre ne demande aucun calcul, et garde à peu près sa durée. Seule celle de 240×160 y gagne beaucoup : 370 118 cycles au lieu de 549 985. C'est du code ordinaire, en C, qui recopie maintenant ses points deux par deux. Un cœur d'émulateur qui sort du RGB565 n'y gagne donc rien, comme celui de l'annexe [A.9](#a9-les-mêmes-programmes-avec-les-deux-sdk) (mesuré). En 256×224 agrandie, une image à palette est même la plus rapide de toutes : 330 235 cycles, contre 342 627 en RGB565, car elle prend deux fois moins de mémoire.
 
 | SDL : 320×240 vers le format de l'écran | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Image de 24 bits | 810 865 | 512 098 | ×1,58 |
-| Image de 32 bits | 836 319 | 572 960 | ×1,46 |
-| Image de 8 bits, à palette | 542 484 | 349 013 | ×1,55 |
-| Image RGB 555 | 672 243 | 374 962 | ×1,79 |
+| Image de 24 bits | 810 865 | 512 362 | ×1,58 |
+| Image de 32 bits | 836 319 | 571 780 | ×1,46 |
+| Image de 8 bits, à palette | 542 484 | 348 958 | ×1,55 |
+| Image RGB 555 | 672 243 | 374 904 | ×1,79 |
 | Image BGR 555, l'ordre de la SNES et de la PlayStation | 1 365 598 | 375 986 | ×3,6 |
-| Vidéo YV12 ou IYUV | 1 297 913 | 623 875 | ×2,1 |
+| Vidéo YV12 ou IYUV | 1 297 913 | 624 045 | ×2,1 |
 
 | Transparence | Avant | Après | Gain |
 |---|---:|---:|---:|
-| `gfx_tex_draw_alpha()`, un quart, 320×240 | 1 167 357 | 703 967 | ×1,66 |
-| `gfx_tex_draw_alpha()`, un quart, 32×32 | 15 144 | 12 738 | ×1,19 |
-| Panneau translucide de 200×60 avec SDL | 169 412 | 137 413 | ×1,23 |
+| `gfx_tex_draw_alpha()`, un quart, 320×240 | 1 167 357 | 705 349 | ×1,66 |
+| `gfx_tex_draw_alpha()`, un quart, 32×32 | 15 144 | 12 841 | ×1,18 |
+| Panneau translucide de 200×60 avec SDL | 169 412 | 137 871 | ×1,23 |
 
 | Sons | Avant | Après | Gain |
 |---|---:|---:|---:|
-| SML, 8 voies stéréo à 48 000 Hz | 283 692 | 174 127 | ×1,63 |
-| SML, 8 voies stéréo à 44 100 Hz | 580 151 | 316 822 | ×1,83 |
-| SML, 8 voies mono à 22 050 Hz | 447 585 | 365 952 | ×1,22 |
-| SML, 8 voies mono à 22 050 Hz, en ADPCM | 554 813 | 490 261 | ×1,13 |
-| `SDL_MixAudio()`, 500 valeurs, volume maximal | 3 915 | 3 066 | ×1,28 |
-| `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 5 943 | 3 385 | ×1,76 |
-| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 745 | ×1,44 |
-| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 19 050 957 | ×1,11 |
-| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 629 206 | ×1,07 |
+| SML, 8 voies stéréo à 48 000 Hz | 283 692 | 174 218 | ×1,63 |
+| SML, 8 voies stéréo à 44 100 Hz | 580 151 | 316 737 | ×1,83 |
+| SML, 8 voies mono à 22 050 Hz | 447 585 | 365 909 | ×1,22 |
+| SML, 8 voies mono à 22 050 Hz, en ADPCM | 554 813 | 490 218 | ×1,13 |
+| `SDL_MixAudio()`, 500 valeurs, volume maximal | 3 915 | 3 063 | ×1,28 |
+| `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 5 943 | 3 391 | ×1,75 |
+| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 731 | ×1,44 |
+| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 19 092 688 | ×1,11 |
+| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 671 524 | ×1,06 |
 
 Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
@@ -1251,9 +1257,9 @@ while(running) {
 
 | Son du cœur | Joué à | Mono | Stéréo |
 |---|---:|---:|---:|
-| 32 000 Hz | 32 000 Hz | 1 109 | 2 345 |
+| 32 000 Hz | 32 000 Hz | 1 112 | 2 345 |
 | 32 768 Hz | 32 000 Hz | 10 653 | 15 139 |
-| 65 536 Hz | 48 000 Hz | 16 541 | 30 204 |
+| 65 536 Hz | 48 000 Hz | 16 547 | 30 204 |
 
 Dans un émulateur entier, à l'une des neuf fréquences, tout le code du SDK qui sert au son prend 6 700 cycles par image, soit 0,12 % du processeur. S'y ajoute la copie que fait le firmware, environ 25 000 cycles (estimé).
 
@@ -1304,15 +1310,15 @@ Les écrans verticaux datent de la huitième passe (voir [3.26](#326-donner-au-s
 
 | Image | RGB565, avant | Après | Gain | Palette, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|---:|
-| 160×144 : Game Boy, Game Gear | 1 206 646 | 399 757 | ×3,0 | 1 311 379 | 344 232 | ×3,8 |
-| 160×152 : Neo Geo Pocket | 1 242 139 | 393 533 | ×3,2 | 1 355 979 | 339 868 | ×4,0 |
-| 240×160 : GBA | 1 336 907 | 430 367 | ×3,1 | 1 459 181 | 384 330 | ×3,8 |
-| 240×224 : NES sans ses bords | 1 664 359 | 401 434 | ×4,1 | 1 862 450 | 359 734 | ×5,2 |
-| 256×192 : Master System | 425 822 | 427 419 | ×1,00 | 626 849 | 360 216 | ×1,74 |
-| 256×224 : SNES | 411 579 | 413 251 | ×1,00 | 663 946 | 355 699 | ×1,87 |
-| 320×200 | 783 902 | 394 854 | ×1,99 | 1 052 341 | 410 034 | ×2,6 |
-| 320×224 : Mega Drive, 32X | 783 978 | 387 642 | ×2,0 | 1 083 487 | 405 057 | ×2,7 |
-| 384×224 : arcade | 1 831 030 | 552 438 | ×3,3 | 2 149 150 | 442 066 | ×4,9 |
+| 160×144 : Game Boy, Game Gear | 1 206 646 | 400 501 | ×3,0 | 1 311 379 | 345 111 | ×3,8 |
+| 160×152 : Neo Geo Pocket | 1 242 139 | 394 100 | ×3,2 | 1 355 979 | 340 784 | ×4,0 |
+| 240×160 : GBA | 1 336 907 | 431 855 | ×3,1 | 1 459 181 | 384 780 | ×3,8 |
+| 240×224 : NES sans ses bords | 1 664 359 | 402 376 | ×4,1 | 1 862 450 | 359 901 | ×5,2 |
+| 256×192 : Master System | 425 822 | 427 244 | ×1,00 | 626 849 | 361 213 | ×1,74 |
+| 256×224 : SNES | 411 579 | 412 467 | ×1,00 | 663 946 | 356 731 | ×1,86 |
+| 320×200 | 783 902 | 401 124 | ×1,95 | 1 052 341 | 410 513 | ×2,6 |
+| 320×224 : Mega Drive, 32X | 783 978 | 391 351 | ×2,0 | 1 083 487 | 405 734 | ×2,7 |
+| 384×224 : arcade | 1 831 030 | 551 619 | ×3,3 | 2 149 150 | 443 300 | ×4,8 |
 
 Les images de 256 points avaient déjà leur boucle : en RGB565, elles gardent leur durée. Celles à palette doivent une partie de leur gain à la huitième passe (voir [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux)). Sans filtre, les autres durées ne changent pas.
 
@@ -1322,42 +1328,42 @@ Le filtre est celui des images de 256 points : chaque point de l'écran mélang
 
 | Image lissée en plein écran | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 288×224 : arcade | 1 766 613 | 421 539 | ×4,2 |
-| 304×224 : Neo Geo | 1 747 064 | 483 806 | ×3,6 |
-| 336×240 : arcade | 1 680 763 | 468 429 | ×3,6 |
-| 352×240 : arcade | 1 709 913 | 500 279 | ×3,4 |
-| 368×240 : PlayStation | 1 756 566 | 432 050 | ×4,1 |
-| 448×224 : arcade | 1 907 658 | 557 353 | ×3,4 |
-| 512×240 : PlayStation | 1 953 228 | 605 023 | ×3,2 |
-| 640×240 : PlayStation | 2 115 449 | 684 123 | ×3,1 |
-| 640×480 | 1 921 351 | 1 796 187 | ×1,07 |
+| 288×224 : arcade | 1 766 613 | 420 769 | ×4,2 |
+| 304×224 : Neo Geo | 1 747 064 | 482 952 | ×3,6 |
+| 336×240 : arcade | 1 680 763 | 468 544 | ×3,6 |
+| 352×240 : arcade | 1 709 913 | 500 369 | ×3,4 |
+| 368×240 : PlayStation | 1 756 566 | 432 178 | ×4,1 |
+| 448×224 : arcade | 1 907 658 | 556 417 | ×3,4 |
+| 512×240 : PlayStation | 1 953 228 | 605 247 | ×3,2 |
+| 640×240 : PlayStation | 2 115 449 | 684 240 | ×3,1 |
+| 640×480 | 1 921 351 | 1 791 103 | ×1,07 |
 
-Une image à palette y gagne aussi : 666 439 cycles au lieu de 2 011 260 en 288×224 (×3,0), et 758 353 au lieu de 2 017 703 en 304×224 (×2,7).
+Une image à palette y gagne aussi : 667 815 cycles au lieu de 2 011 260 en 288×224 (×3,0), et 759 319 au lieu de 2 017 703 en 304×224 (×2,7).
 
-**Une image plus large que l'écran va plus vite avec le filtre que sans lui.** En 512×240, elle prend 605 023 cycles lissée, et 816 719 sinon : sans filtre, une boucle générale choisit les points un par un. Pour ces images, `DISPLAY_FILTER_LINEAR` est donc toujours le bon choix.
+**Une image plus large que l'écran va plus vite avec le filtre que sans lui.** En 512×240, elle prend 605 247 cycles lissée, et 816 671 sinon : sans filtre, une boucle générale choisit les points un par un. Pour ces images, `DISPLAY_FILTER_LINEAR` est donc toujours le bon choix.
 
 **Images de la PlayStation.** Sa mémoire vidéo range les couleurs sur 15 bits, le rouge dans les bits de poids faible. SML ne connaissait pas cet ordre : l'émulateur devait d'abord convertir toute l'image. `DISPLAY_FORMAT_ABGR1555` lit les points là où ils sont, les convertit avec les instructions SIMD et les lisse, une ligne après l'autre. « Avant » compte ici une conversion en C ordinaire, puis `display_flip()` :
 
 | Image de 240 lignes, BGR 555 | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 256 points, lissée | 1 192 519 | 679 984 | ×1,75 |
-| 320 points | 1 340 463 | 394 011 | ×3,4 |
-| 368 points, lissée | 2 875 262 | 734 379 | ×3,9 |
-| 384 points, lissée | 1 711 220 | 872 958 | ×1,96 |
-| 512 points, lissée | 3 577 382 | 956 768 | ×3,7 |
-| 640 points, lissée | 4 169 891 | 985 200 | ×4,2 |
+| 256 points, lissée | 1 192 519 | 682 059 | ×1,75 |
+| 320 points | 1 340 463 | 394 009 | ×3,4 |
+| 368 points, lissée | 2 875 262 | 736 092 | ×3,9 |
+| 384 points, lissée | 1 711 220 | 875 918 | ×1,95 |
+| 512 points, lissée | 3 577 382 | 957 675 | ×3,7 |
+| 640 points, lissée | 4 169 891 | 986 006 | ×4,2 |
 
-Sans les instructions SIMD, ces images prennent 757 937 à 1 387 627 cycles : c'est toujours moins qu'avant. Les vidéos de la PlayStation, en 24 bits, ont des lignes de 2 048 octets, un nombre que trois ne divise pas. Il faut donc les donner ligne par ligne à `display_lines()`, avec `DISPLAY_FORMAT_RGB888` : 904 790 cycles en 320×240.
+Sans les instructions SIMD, ces images prennent 757 977 à 1 390 587 cycles : c'est toujours moins qu'avant. Les vidéos de la PlayStation, en 24 bits, ont des lignes de 2 048 octets, un nombre que trois ne divise pas. Il faut donc les donner ligne par ligne à `display_lines()`, avec `DISPLAY_FORMAT_RGB888` : 903 791 cycles en 320×240.
 
 **Taille à l'écran.** `DISPLAY_SIZE(largeur, hauteur)` agrandit l'image dans une partie de l'écran seulement. Elle garde ainsi sa forme. Le noir autour n'est dessiné qu'une fois, et non à chaque image.
 
 | Image | Plein écran | Taille choisie | Durée |
 |---|---:|---|---:|
-| 160×144 | 399 757 | `DISPLAY_SIZE(240, 216)` | 332 663 |
-| 160×152 | 393 533 | `DISPLAY_SIZE(240, 228)` | 348 697 |
-| 240×160 | 430 367 | `DISPLAY_SIZE(320, 213)` | 380 561 |
-| 288×224 | 421 539 | `DISPLAY_SIZE(288, 240)` | 349 645 |
-| 304×224 : Neo Geo | 483 806 | `DISPLAY_SIZE(304, 240)` | 400 568 |
+| 160×144 | 400 501 | `DISPLAY_SIZE(240, 216)` | 333 884 |
+| 160×152 | 394 100 | `DISPLAY_SIZE(240, 228)` | 349 501 |
+| 240×160 | 431 855 | `DISPLAY_SIZE(320, 213)` | 382 024 |
+| 288×224 | 420 769 | `DISPLAY_SIZE(288, 240)` | 351 255 |
+| 304×224 : Neo Geo | 482 952 | `DISPLAY_SIZE(304, 240)` | 405 436 |
 
 Étirer à tout l'écran une image de 288 ou de 304 points prend un cinquième de temps en plus que de lui garder sa largeur, soit 1,3 à 1,5 % du processeur.
 
@@ -1524,7 +1530,7 @@ Tous les émulateurs essayés y gagnent ces 3,25 Mo, puis 1,14 Mo avec la neuv
 | L'écho du lecteur de musique | 320 Ko |
 | Les images du lecteur de vidéos | 192 Ko |
 
-`malloc()` les prend en dernier, quand il ne reste rien ailleurs, et seulement à trois conditions : l'image de l'écran est à sa place habituelle, deux instructions du firmware donnent bien l'adresse de la zone, et tout y est encore à zéro, donc rien ne s'en est servi depuis l'allumage. Quand l'application se termine, il les remet à zéro. `libc_memoire` y trouve trois blocs de plus, de 640, 310 et 185 Ko, et `essai_memoire.app` dispose de 25 572 Ko au lieu de 24 421.
+`malloc()` les prend en dernier, quand il ne reste rien ailleurs, et seulement à trois conditions : l'image de l'écran est à sa place habituelle, deux instructions du firmware donnent bien l'adresse de la zone, et tout y est encore à zéro, donc rien ne s'en est servi depuis l'allumage. Quand l'application se termine, il les remet à zéro. `libc_memoire` y trouve trois blocs de plus, de 640, 310 et 185 Ko, et `essai_memoire.app` dispose de 25 567 Ko au lieu de 24 421.
 
 **Prix.** Environ 300 octets de code, puis 1 Ko avec la neuvième passe. `malloc()` et `free()` gardent leur vitesse, à 3 % près. Reconnaître les trois zones prend 6,6 ms, une seule fois, quand le reste de la mémoire est épuisé ou au premier appel à `malloc_available()`.
 
@@ -1609,24 +1615,24 @@ Les jeux d'arcade à l'écran vertical, eux, passaient par le filtre général, 
 
 | Image de 256 couleurs, lissée | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 160×144 en plein écran : Game Boy, Game Gear | 521 512 | 344 232 | ×1,52 |
-| La même, sur 240×216 | 428 036 | 280 234 | ×1,53 |
-| 240×160 sur 320×213 : arcade | 532 627 | 334 065 | ×1,59 |
-| 240×224 : NES sans ses bords | 608 175 | 359 734 | ×1,69 |
-| 256×192 : Master System | 643 318 | 360 216 | ×1,79 |
-| 256×224 : Mega Drive en mode réduit | 659 034 | 355 699 | ×1,85 |
-| 320×224 : Mega Drive | 408 656 | 405 057 | ×1,01 |
-| 384×224 : arcade | 887 830 | 442 066 | ×2,0 |
-| Par 8 lignes, 160×144 sur 240×216 | 436 284 | 278 481 | ×1,57 |
-| Par 8 lignes, 240×224 | 618 669 | 327 028 | ×1,89 |
-| Par 8 lignes, 256×192 | 652 684 | 360 004 | ×1,81 |
-| Par 8 lignes, 320×224 | 356 469 | 352 406 | ×1,01 |
+| 160×144 en plein écran : Game Boy, Game Gear | 521 512 | 345 111 | ×1,51 |
+| La même, sur 240×216 | 428 036 | 280 653 | ×1,53 |
+| 240×160 sur 320×213 : arcade | 532 627 | 334 283 | ×1,59 |
+| 240×224 : NES sans ses bords | 608 175 | 359 901 | ×1,69 |
+| 256×192 : Master System | 643 318 | 361 213 | ×1,78 |
+| 256×224 : Mega Drive en mode réduit | 659 034 | 356 731 | ×1,85 |
+| 320×224 : Mega Drive | 408 656 | 405 734 | ×1,01 |
+| 384×224 : arcade | 887 830 | 443 300 | ×2,0 |
+| Par 8 lignes, 160×144 sur 240×216 | 436 284 | 279 019 | ×1,56 |
+| Par 8 lignes, 240×224 | 618 669 | 327 337 | ×1,89 |
+| Par 8 lignes, 256×192 | 652 684 | 361 211 | ×1,81 |
+| Par 8 lignes, 320×224 | 356 469 | 351 857 | ×1,01 |
 
 | Écran vertical | RGB565, avant | Après | Gain | Palette, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|---:|
-| 224×288 debout, sur 192×240 | 1 309 917 | 469 200 | ×2,8 | 1 578 647 | 380 460 | ×4,1 |
-| 240×320 debout, sur 192×240 | 1 436 933 | 573 437 | ×2,5 | 1 754 753 | 455 722 | ×3,9 |
-| 224×288 tournée | 628 449 | 372 636 | ×1,69 | 558 072 | 331 971 | ×1,68 |
+| 224×288 debout, sur 192×240 | 1 309 917 | 469 563 | ×2,8 | 1 578 647 | 380 925 | ×4,1 |
+| 240×320 debout, sur 192×240 | 1 436 933 | 572 563 | ×2,5 | 1 754 753 | 454 760 | ×3,9 |
+| 224×288 tournée | 628 449 | 375 371 | ×1,67 | 558 072 | 334 569 | ×1,67 |
 
 « Par 8 lignes » désigne l'envoi par paquets avec `display_lines()`. Les images RGB565 lissées y gagnent aussi un peu, 1 à 8 % : les lignes moyennes se calculent plus vite.
 
@@ -1783,6 +1789,93 @@ Les deux premiers font donc presque tout le gain, le second surtout pour la NES,
 - **Chaque cœur garde ses préférences.** Sans `--param tracer-min-branch-probability=80`, FB Alpha gagne encore 1,5 %, et gpSP perd 2,1 %. Les derniers pour cent se cherchent donc cœur par cœur.
 - Les réglages valent pour GCC 12. Une autre version a d'autres valeurs par défaut, et n'a pas été essayée avec eux.
 
+### 3.30 Ménager la mémoire vive
+
+La douzième passe a lu les firmwares plus à fond : la version 1.22, décompilée en entier, la 1.20-pof, une version modifiée de la 1.20, et le programme de démarrage que contient l'outil de réparation de la console. « Avant » désigne ici le SDK au début de cette passe.
+
+**Ce que dit le programme de démarrage.** C'est lui qui règle la mémoire vive quand la console s'allume (lu) :
+
+| Réglage | Valeur | Durée pour le processeur |
+|---|---|---:|
+| Fréquence | 112 MHz, pour 336 au processeur | – |
+| Largeur | 32 bits | – |
+| Bancs | quatre, de 8 Mo chacun | – |
+| Ouvrir une page de 2 Ko | 3 cycles de la mémoire | 9 cycles |
+| En fermer une autre avant | 3 cycles de plus | 18 cycles en tout |
+
+Chaque banc ne garde ouverte que la dernière page employée. Lire ou écrire une ligne de cache prend donc plus de temps quand l'accès précédent, dans le même banc, visait une autre page. Voici ce que contiennent ces bancs :
+
+| Banc | Début | Contenu |
+|---|---|---|
+| 0 | 0x80000000 | le firmware |
+| 1 | 0x80800000 | l'application |
+| 2 | 0x81000000 | l'image de l'écran, puis le début de la mémoire de `malloc()` |
+| 3 | 0x81800000 | la fin de la mémoire de `malloc()` |
+
+L'image que dessine une application vient de `malloc()` : elle est presque toujours dans le même banc que celle de l'écran. Or, pendant une copie, chaque ligne réservée dans le cache en chasse une autre, déjà écrite, qui doit partir en mémoire. La copie allait donc sans cesse d'une page à l'autre : une ligne lue ici, une ligne écrite là.
+
+**Correction.** Les lignes partent maintenant par paquets :
+
+- `memcpy()` et `memmove()`, à partir de 8 Ko, réservent huit lignes d'un coup avant d'en copier huit : celles que cela chasse partent ensemble (`src/libc/mips32_string.S`) ;
+- `display_flip()` copie en un seul appel une image de 320 points dont les lignes se suivent ;
+- les boucles de `src/sml/scale.c` réservent d'avance toute la ligne de l'écran, quand l'image garde sa largeur et compte au moins 8 192 points.
+
+`gfx_tex_draw()` et SDL passent par `memcpy()` pour une image entière : ils en profitent aussi.
+
+**Gain mesuré** par l'application `sml_bancs`, avec l'option `-b` du simulateur, qui compte ces changements de page :
+
+| Opération, dans un même banc | Avant | Après | Écart |
+|---|---:|---:|---:|
+| `memcpy()` de 16 Ko | 39 257 | 32 035 | −18 % |
+| `memcpy()` de 64 Ko | 212 063 | 157 194 | −26 % |
+| `memcpy()` de 144 Ko | 500 106 | 366 109 | −27 % |
+| `gfx_tex_draw()`, décor de 320×240 | 523 172 | 383 398 | −27 % |
+| `SDL_BlitSurface()`, image de 320×240 | 523 503 | 383 845 | −27 % |
+| `display_flip()`, 320×240, RGB565 | 561 754 | 417 412 | −26 % |
+| `display_flip()`, 320×224, RGB565 | 542 430 | 404 350 | −25 % |
+| `display_flip()`, 320×224, RGB565, lissée | 556 784 | 459 237 | −18 % |
+| `display_flip()`, 256×224, RGB565, lissée | 511 115 | 509 528 | −0,3 % |
+| `display_flip()`, 320×224, palette, lissée | 463 697 | 464 929 | +0,3 % |
+
+- D'un banc à l'autre, rien ne change : 346 750 cycles au lieu de 346 746 pour 144 Ko.
+- Avec le prix fixe qu'emploient toutes les autres mesures de ce document, `display_flip()` varie de −0,6 à +1,6 %, et une copie de 8 Ko ou moins perd 13 cycles au plus.
+- Avec de vrais cœurs, l'affichage de la Mega Drive y gagne 1,45 % du processeur. Celui de la SNES, de la Master System et de la Neo Geo Pocket ne change pas : leurs images n'ont pas 320 points de large, ou viennent d'une palette.
+
+**L'image de l'écran peut changer de place.** Le firmware garde son adresse dans une seule variable, relue à chaque envoi. C'est vrai dans les dix versions lues et dans la 1.20-pof, et le code de `lcd_get_frame()` dit où est cette variable. Rien n'oblige donc cette image à rester dans le banc de `malloc()`. Les 384 Ko réservés à la sortie télé, par exemple, sont dans celui du firmware. Voici ce que cela donnerait en plus :
+
+| `display_flip()` | À sa place | Dans le banc du firmware | Écart |
+|---|---:|---:|---:|
+| 320×240, RGB565 | 417 412 | 398 274 | −5 % |
+| 320×240, `DISPLAY_FORMAT_ABGR1555` | 561 141 | 423 543 | −25 % |
+| 256×224, RGB565, étirée | 492 365 | 390 999 | −21 % |
+| 256×224, RGB565, lissée | 509 528 | 445 321 | −13 % |
+| 240×160, RGB565, lissée | 516 114 | 474 441 | −8 % |
+| 256×224, palette, lissée | 431 578 | 411 297 | −5 % |
+| 160×144, palette, lissée | 393 138 | 382 429 | −3 % |
+
+Avec les deux changements, les vrais cœurs gagneraient 2,4 % du processeur pour la Mega Drive, 1,1 % pour la SNES, 0,85 % pour la Master System et 0,4 % pour la Neo Geo Pocket. **Le SDK ne le fait pas encore**, car il faut écrire dans une variable du firmware, puis la remettre en quittant. `essai_memoire.app` l'essaie d'abord sur la console, pendant deux secondes (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
+
+**Ce que ces firmwares apprennent d'autre :**
+
+| Sujet | Fait (lu) | Ce que cela change pour nous |
+|---|---|---|
+| Version 1.20-pof, de novembre 2009 | Six fichiers sur 1 224 diffèrent de la 1.20 : des textes, deux animations et des réglages par défaut. Aucune instruction ne change. | Rien : ce qui vaut pour la 1.20 vaut pour elle. |
+| Version 1.22 | 26 fonctions sont nouvelles ou différentes depuis la 1.20 : chargement des modules, contrôle de la console, mémoire flash, menus. L'écran, le son, les horloges, les tâches, la mémoire, les touches et la carte SD n'ont pas changé. | Rien : les deux se comportent de la même façon pour une application. |
+| Neo Geo du constructeur | Cet émulateur ne garde en mémoire qu'une partie du jeu, par blocs de 64 Ko. Il lit les autres sur la carte pendant la partie, quand ils servent. | Cette façon de faire a donc déjà servi sur de vraies consoles (voir la [partie 9](#9-pistes-restantes)). |
+| Mise en veille de la mémoire vive | Le programme de démarrage la laisse arrêtée. | C'est bien le firmware seul qui la met en marche (voir la [partie 9](#9-pistes-restantes)). |
+
+**Exactitude.** 200 copies et 200 déplacements de 7 à 41 Ko, à toutes les adresses, donnent le bon résultat, y compris quand le cache est vidé à des moments quelconques (`string_all` et `string_cache`). 128 grandes images qui gardent leur largeur ne changent rien autour d'elles (`scale`). Les 17 images de `sml_bancs` sont les mêmes aux deux places de l'écran.
+
+**Prix.** Environ 350 octets de code dans chaque application, et 640 si elle affiche avec SML.
+
+**Points de vigilance.**
+
+- **Rien de cela n'a tourné sur une console.** Le prix d'un changement de page est calculé d'après les réglages du programme de démarrage, et une console jamais réparée en a peut-être un autre. `essai_memoire.app` affiche les réglages réels, et mesure ce prix pour de vrai.
+- Changer de page ne coûte que pour ce qui passe par la mémoire vive. Le calcul d'un émulateur, dont les données restent surtout dans le cache, n'y gagne rien.
+- Une copie dont la source commence moins de 256 octets après la destination garde l'ancienne façon de faire. Réserver huit lignes d'avance effacerait la suite de la source.
+- Si le son vide le cache au milieu d'un paquet, les lignes réservées partent en mémoire encore vides, puis reçoivent leurs points. Cela ne peut se voir que si l'image d'avant est encore en route vers l'écran : au pire 320 points noirs, une seule fois, au lieu de 16 avant (déduit).
+- Si la console ignorait `pref 4`, une grande copie prendrait 6 à 15 % de temps en moins qu'avant, d'après ces réglages. Mais elle en prendrait 8 à 20 % de plus si changer de page ne coûtait rien.
+
 ## 4. Gains secondaires
 
 Tous sont appliqués. Sauf mention contraire, les effets sont mesurés.
@@ -1796,8 +1889,8 @@ Tous sont appliqués. Sauf mention contraire, les effets sont mesurés.
 | `sprintf()` et sa famille, `src/libc/snprintf.c:238` | Plusieurs allocations par appel, nombres à virgule calculés en `double` | Une seule lecture du format, sans allocation, avec des entiers | `"%d"` : 332 cycles au lieu de 5 822 ; `"%.2f"` : 985 au lieu de 45 469 |
 | `malloc()` et `free()`, `src/libc/malloc.c` | Chaque appel parcourait la liste de tous les blocs du firmware, et une table de 4 Ko était toujours réservée pour `memalign()` | Petits blocs découpés par le SDK, et une table créée au premier besoin | ×1,4 à ×650, selon le nombre de blocs (voir [3.18](#318-chasser-les-derniers-gains)) |
 | `SDL_GetTicks()` | Formule en `double` | En entiers | 264 cycles au lieu de 1 753, avec une horloge plus fine (voir [3.15](#315-affiner-lhorloge-et-les-attentes)) |
-| `fgetc()` et `fgets()`, `src/libc/stdio.c:543` | Deux appels au firmware par caractère lu | Buffer de lecture de 512 octets | 17 appels au lieu de 8 001 pour lire 4 000 octets, ×4,9 et ×12,5 en temps processeur |
-| Mise à jour d'une partie de l'écran avec SDL | Pixels recopiés un par un | Lignes entières | ×11,3 pour une zone de 100×100 |
+| `fgetc()` et `fgets()`, `src/libc/stdio.c:543` | Deux appels au firmware par caractère lu | Buffer de lecture de 512 octets | 17 appels au lieu de 8 001 pour lire 4 000 octets, ×4,9 et ×12,7 en temps processeur |
+| Mise à jour d'une partie de l'écran avec SDL | Pixels recopiés un par un | Lignes entières | ×11,2 pour une zone de 100×100 |
 | Étirement filtré, `src/sml/display.c:89` | Table de 64 Ko | Calcul sans table | ×4,0 |
 | Tables de `src/sml/fixmath.c` | 96 Ko, soit six fois le cache de données du processeur | 4 Ko | Les autres données restent en cache plus longtemps (déduit) |
 | Délai du son, `src/sml/sound.c:26` | Trois buffers de 43 ms : plus d'un dixième de seconde de retard possible | `sound_buffer_size_set()` peut les réduire à 21 ms | Meilleure réactivité, à essayer sur console |
@@ -1935,6 +2028,16 @@ La onzième passe a mesuré, puis rejeté celles-ci, sur les cœurs d'émulateur
 | Ranger les fonctions dans l'application, pour qu'elles se gênent moins dans le cache | De −0,1 à +0,1 % en moyenne, pour trois façons de le faire : les plus utilisées ensemble, de la plus à la moins utilisée, ou chacune près de celle qui l'appelle. Dans ces essais, l'attente du code ne prenait que 1,6 % du temps. |
 | Ranger aussi les variables, pour la même raison | Inutile à essayer : avec un cache de données presque sans conflits (32 voies au lieu de 4), les cœurs n'iraient que 0,4 % plus vite en moyenne. Lier les fichiers dans trois à six ordres et garder le plus rapide fait gagner 0,5 % en moyenne, et 1,5 à 2,8 % pour gpSP. |
 | Mettre à part les morceaux de fonctions jamais exécutés (`-freorder-blocks-and-partition`) | Presque rien n'est séparé : `-fprofile-partial-training`, qui protège les jeux jamais appris, l'empêche. |
+
+La douzième passe a mesuré, puis rejeté celles-ci, pour ménager la mémoire vive (voir [3.30](#330-ménager-la-mémoire-vive)) :
+
+| Piste | Résultat |
+|---|---|
+| Demander aussi la source par paquets de huit lignes | Jusqu'à 55 % plus lent pour les copies moyennes : le processeur attend alors les lectures au lieu de travailler pendant qu'elles se font. |
+| Réserver les lignes de l'écran par quatre au lieu de huit | 86 à 104 cycles par ligne au lieu de 82 |
+| Réserver par paquets dès 512 octets | 6,5 % plus lent pour une image de 160×120 agrandie : ses données sont encore dans le cache. |
+| Réserver toute la ligne de l'écran quand il y a un calcul à faire (lissage, palette, couleurs de 15 bits) | 1 à 2 % de temps en moins si l'on compte les changements de page, mais 10 à 15 % de plus sinon |
+| Mettre les variables d'un émulateur dans un autre banc, n'envoyer qu'une partie de l'image à l'écran, ou ne vider le cache qu'une fois par image | Moins de 0,35 % du processeur |
 
 ## 6. Bugs
 
@@ -2584,7 +2687,7 @@ Les fiches techniques, le manuel de programmation et le guide de conception des 
 | Sujet | Ce que dit la documentation | Ce que le SDK en fait |
 |---|---|---|
 | Instruction `pref` | Elle est documentée pour le cœur XBurst-1, celui du JZ4740. `pref 30` réserve une ligne de cache sans lire la mémoire. Les autres variantes, comme `pref 4`, chargent une ligne en avance sans bloquer le processeur. | Les copies s'en servent (voir [3.1](#31-copier-et-remplir-la-mémoire-par-mots)), et presque toutes les boucles d'image et de son depuis la troisième passe. |
-| Vitesse de la mémoire vive | D'après les chronogrammes du manuel, lire ou écrire une ligne de cache prend 10 à 15 cycles de mémoire. Si la mémoire tourne au tiers de la fréquence du processeur, cela fait 30 à 45 cycles de ce dernier (déduit). | L'hypothèse du simulateur, 40 et 36 cycles, est donc réaliste. |
+| Vitesse de la mémoire vive | D'après les chronogrammes du manuel, lire ou écrire une ligne de cache prend 10 à 15 cycles de mémoire. Elle tourne au tiers de la fréquence du processeur (lu) : cela fait 30 à 45 cycles de ce dernier (déduit). | L'hypothèse du simulateur, 40 et 36 cycles, est donc réaliste. Mais changer de page coûte 9 à 18 cycles de plus (voir [3.30](#330-ménager-la-mémoire-vive)). |
 | Fréquence | Le processeur est prévu pour 360 MHz, mais la console démarre à 336 MHz. Son horloge interne ne doit pas dépasser 500 MHz. | `cpu_clock_set(360000000)` apporte 7 % sans dépasser la fréquence prévue. Au-delà de 500 MHz, la fonction refuse. |
 | Horloges, mémoire et DMA | Les registres ont des limites et un mode d'emploi précis. | Une quinzaine de bugs corrigés (voir le tableau « Matériel » en [6.1](#61-confirmés-par-lexécution)) |
 | Horloge temps réel (RTC) | Elle tient un compteur de secondes. | `time()` la lit. |
@@ -2612,10 +2715,11 @@ Trois réglages feraient encore gagner du temps, mais chacun a une contrepartie.
 | Garder le fichier de police entier en mémoire avec SDL_ttf | 18 % de temps en moins pour les 20 premières lettres | 58 Ko de mémoire vive pour la police de `SDLPong` |
 | Ne plus contrôler les données des PNG (CRC) | 7 à 11 % de temps en moins | Un fichier abîmé pourrait s'afficher de travers au lieu d'être refusé |
 
-Cinq autres dépendent de la vraie mémoire vive, que le simulateur imite trop simplement pour les départager. `essai_memoire.app` donne de quoi trancher (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)) :
+Six autres dépendent de la vraie mémoire vive, que le simulateur imite trop simplement pour les départager. `essai_memoire.app` donne de quoi trancher (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)) :
 
+- **Déplacer l'image de l'écran** dans un autre banc de la mémoire vive. L'affichage prendrait 3 à 25 % de temps en moins, soit 0,4 à 1,1 % du processeur pour un émulateur (voir [3.30](#330-ménager-la-mémoire-vive)).
 - **Mise en veille de la mémoire vive.** Chaque accès y paie peut-être un réveil. Si c'est le cas, le SDK peut l'arrêter après chaque attente.
-- **Délais de la mémoire vive.** Le programme de démarrage de la console les choisit, et personne ne les a relevés. S'ils sont larges, ils peuvent être resserrés.
+- **Délais de la mémoire vive.** Le programme de démarrage compte 3 cycles pour ouvrir une page, et 3 pour en fermer une (lu). Descendre à 2 reprendrait un tiers du temps perdu à changer de page. Mais une mémoire trop pressée se trompe sans prévenir : c'est déconseillé.
 - **Écrire l'image de l'écran sans passer par le cache.** Le processeur sait grouper ces écritures. Si elles sont aussi rapides, le cœur garderait ses propres données en cache.
 - **Envoi de l'image par paquets de 32 octets.** Le firmware l'envoie par paquets de 16 (lu). Le programme mesure ce que cet envoi coûte au processeur : s'il coûte peu, il n'y a rien à gagner.
 - **Chargement en avance.** Les réglages de la [3.29](#329-choisir-les-options-du-compilateur) ont été choisis avec une mémoire qui répond en 40 cycles, puis essayés de 25 à 90.
@@ -2624,10 +2728,10 @@ Les dernières demandent plus de travail :
 
 - **Boucles de secours de l'affichage.** Elles remplacent les instructions SIMD si le firmware ne les permet pas, et occupent 12 Ko dans chaque application SML. Les dix versions lues les permettent toutes. Une fois ces instructions vérifiées sur console avec `essai_simd.app`, les boucles de secours pourront donc disparaître.
 - **Cœurs plus rapides pour la SNES, le 32X, la Neo Geo et la PlayStation.** Le SDK n'y peut plus grand-chose : c'est leur propre code qu'il faudrait réécrire ou recompiler (voir [3.23](#323-bilan-console-par-console) et [3.28](#328-essayer-la-playstation)).
-- **Gros jeux de Neo Geo.** Un cœur pourrait ne garder en mémoire que les morceaux du jeu qui servent, et lire les autres sur la carte. La table des adresses du processeur permet de le faire sans ralentir les accès (déduit, voir [3.17](#317-servir-les-émulateurs)).
+- **Gros jeux de Neo Geo.** Un cœur pourrait ne garder en mémoire que les morceaux du jeu qui servent, et lire les autres sur la carte. L'émulateur du constructeur fait ainsi, par blocs de 64 Ko (lu). La table des adresses du processeur permet de le faire sans ralentir les accès (déduit, voir [3.17](#317-servir-les-émulateurs)).
 - **DMA en arrière-plan.** Maintenant que `dma_copy()` fonctionne, les grosses copies pourraient se faire pendant que le processeur calcule autre chose.
 - **Overclocking.** L'exemple `sml_overclock` propose 336, 360, 400 et 430 MHz. Au-delà de 360 MHz, le processeur sort de ses spécifications : ce choix joue sur la stabilité et l'autonomie, il doit donc revenir à l'utilisateur. La mémoire suit : avec ces quatre réglages, elle tourne au tiers de la fréquence du processeur, soit de 112 à 143 MHz. La fonction du firmware accepte jusqu'à 420 MHz. `cpu_clock_set_bus()` permet de ne pousser que le processeur (voir [3.17](#317-servir-les-émulateurs)).
-- **Images SDL à convertir.** SDL dessine maintenant vite les images qui ne sont pas au format de l'écran. Mais une image convertie avec `SDL_DisplayFormat()` reste deux fois plus rapide : 90 252 cycles au lieu de 185 301 pour 30 images de 16×16.
+- **Images SDL à convertir.** SDL dessine maintenant vite les images qui ne sont pas au format de l'écran. Mais une image convertie avec `SDL_DisplayFormat()` reste deux fois plus rapide : 90 396 cycles au lieu de 185 400 pour 30 images de 16×16.
 - **IPU.** Cette unité matérielle redimensionne les images, mais n'accepte que du YUV en entrée et ne peut pas agrandir plus de deux fois. Elle servirait à la vidéo, pas aux jeux.
 
 ## 10. Ce qui reste à valider sur console
@@ -2655,19 +2759,27 @@ Tout est aussi écrit dans `essai_simd.txt`, à côté du programme. Si la conso
 
 1. si la mémoire que le SDK emploie en plus est vraiment libre, y compris les trois zones prises aux variables du firmware (voir [3.24](#324-trouver-encore-de-la-mémoire)) : le programme la remplit, fait travailler le firmware, puis la relit. Il faut « Cette memoire est bien libre » ;
 2. les réglages laissés par le firmware : horloges, mémoire vive, mise en veille ;
-3. ce que coûte la mémoire vive, en cycles pour 32 octets.
+3. ce que coûte la mémoire vive, en cycles pour 32 octets ;
+4. ce que coûte un changement de page, puis si l'image de l'écran peut changer de place (voir [3.30](#330-ménager-la-mémoire-vive)). Une phrase s'affiche alors pendant deux secondes depuis ce nouvel endroit, et le programme remet tout en ordre. Si le code du firmware n'est pas celui qu'il attend, il ne touche à rien.
 
-Voici ce que donne le simulateur, qui suppose 40 cycles pour lire une ligne de cache et 36 pour la réécrire :
+Voici ce que donne le simulateur, qui suppose 40 cycles pour lire une ligne de cache et 36 pour la réécrire. La dernière colonne ajoute les changements de page, d'après les réglages lus dans le programme de démarrage (option `-b`) :
 
-| Pour une ligne de 32 octets, en cycles | Hors du cache | Dans le cache |
-|---|---:|---:|
-| Lire un mot | 44,1 | 4,1 |
-| Lire huit mots | 51,1 | 10,9 |
-| Écrire un mot | 76,1 | 4,1 |
-| Écrire huit mots | 78,9 | 39,1 |
-| La réserver (`pref 30`), puis écrire huit mots | 40,0 | 40,0 |
-| Calculer, puis la lire | 108,0 | 68,2 |
-| La demander (`pref 0`), calculer, puis la lire | 69,1 | – |
+| Pour une ligne de 32 octets, en cycles | Dans le cache | Hors du cache | Avec les changements de page |
+|---|---:|---:|---:|
+| Lire un mot | 4,1 | 44,1 | 44,6 |
+| Lire huit mots | 10,9 | 51,1 | 51,8 |
+| Écrire un mot | 4,1 | 76,1 | 112,4 |
+| Écrire huit mots | 39,1 | 78,9 | 112,4 |
+| La réserver (`pref 30`), puis écrire huit mots | 40,0 | 40,0 | 40,4 |
+| Calculer, puis la lire | 68,2 | 108,0 | 109,1 |
+| La demander (`pref 0`), calculer, puis la lire | – | 69,1 | 69,1 |
+| Copier dans un même banc, une ligne à la fois | – | 76,1 | 112,4 |
+| La même copie, par paquets de huit lignes | – | 76,1 | 81,8 |
+| Copier d'un banc à l'autre | – | 76,1 | 77,6 |
+| `memcpy()` vers l'image de l'écran, à sa place | – | 75,7 | 81,7 |
+| `memcpy()` vers l'image de l'écran, dans le banc du firmware | – | 75,7 | 77,2 |
+
+Si les deux copies dans un même banc prennent le même temps, changer de page ne coûte rien et la [3.30](#330-ménager-la-mémoire-vive) n'apporte rien. Si l'écart est de 30 cycles, ses gains sont ceux annoncés. Le réglage de la mémoire, sur la ligne « Horloges », doit être `059a3211`, ou `059e3211` si la mise en veille est en marche (déduit).
 
 Un écart avec ces valeurs dit si les gains annoncés seront plus grands ou plus petits : plus la mémoire est lente, plus les corrections du SDK comptent. Tout est aussi écrit dans `essai_memoire.txt` et `essai_grande.txt`.
 
@@ -2702,7 +2814,7 @@ Les autres essais, dans l'ordre conseillé :
 | 25. `freopen()` de `stderr`, puis couper la console pendant que l'application tourne | Chaque message doit être sur la carte. | Le fichier contient tout ce qui a été écrit |
 | 26. `SDL_OpenAudio()` à 20 000 Hz | Elle doit prendre 22 050 Hz. | Un son un peu plus aigu, et non deux fois trop grave |
 | 27. Une image de 256×224 avec `DISPLAY_STRETCH`, avec et sans `DISPLAY_FILTER_LINEAR` | Le chemin est nouveau. | Image entière, nette puis lissée, sans point égaré |
-| 28. Mesurer la durée de `_lcd_set_frame()`, la mémoire libre au lancement et le temps pris par chaque pas du système | Ces trois valeurs sont estimées : 4,8 ou 9,6 ms, 12,5 à 15 Mo, 0,35 à 2 % du processeur. | Les valeurs réelles. `essai_memoire.app` donne déjà la deuxième. |
+| 28. Mesurer la durée de `_lcd_set_frame()`, la mémoire libre au lancement et le temps pris par chaque pas du système | Ces trois valeurs sont estimées : 4,8 ou 9,6 ms, 12,5 à 15 Mo, 0,35 à 2 % du processeur. | Les valeurs réelles. `essai_memoire.app` donne déjà les deux premières. |
 | 29. Une application qui prend et rend des milliers de petits blocs pendant plusieurs minutes, avec du son | `malloc()` découpe maintenant lui-même les petits blocs. | Aucun plantage, et `malloc_available()` revient à la même valeur |
 | 30. Écrire un fichier, puis lui donner avec `rename()` le nom d'un fichier qui existe, plusieurs fois | Le SDK met l'ancien fichier de côté, renomme le nouveau, puis efface l'ancien. | Le nouveau contenu à chaque fois, et aucun fichier dont le nom finit par `~0` |
 | 31. Une musique WAV, puis un OGG, en boucle avec SDL_mixer | Le retour au début a été réécrit. | Aucun blanc entre deux tours |
@@ -2716,6 +2828,7 @@ Les autres essais, dans l'ordre conseillé :
 | 39. Une application de plus de 6 Mo, liée avec `lib/dingoo-large.xn` | Le firmware n'a sans doute jamais chargé une application à cette adresse. | Elle démarre, et la console retourne normalement au menu |
 | 40. Une image de 256 couleurs de 256×224, lissée, dont la palette change à chaque image, puis une de 224×288 avec `DISPLAY_SIZE(192, 240)` | Les boucles et les tables de la [3.26](#326-donner-au-sdk-les-points-de-256-couleurs-et-montrer-les-écrans-verticaux) sont nouvelles. | Images entières, couleurs justes, sans point égaré |
 | 41. Une image PlayStation (`DISPLAY_FORMAT_ABGR1555`) de 512×240, puis des images de 304×224 et de 368×240, toutes lissées | Ce format et ces largeurs sont nouveaux (voir [3.22](#322-afficher-les-images-de-toutes-les-consoles)). | Images entières, sans point égaré, où le rouge et le bleu ne sont pas échangés |
+| 42. Une image RGB565 de 320×240, puis une de 320×224 lissée, par `display_flip()` | Leurs lignes partent maintenant par paquets (voir [3.30](#330-ménager-la-mémoire-vive)). | Images entières, sans point égaré, et moins de temps qu'avec le SDK du commit `608cfce` |
 
 En cas de problème avec la première application :
 
@@ -2737,13 +2850,13 @@ Sauf mention contraire, les valeurs sont en cycles.
 
 | Opération | Avant | Après | Gain | Après, sans `pref 30` |
 |---|---:|---:|---:|---:|
-| `memcpy`, 153 600 octets hors cache | 1 305 842 | 356 717 | ×3,7 | 593 970 |
-| `memcpy`, 4 096 octets en cache | 24 694 | 2 868 | ×8,6 | 2 603 |
-| `memcpy`, 640 octets en cache | 3 958 | 560 | ×7,1 | 511 |
-| `memcpy`, 640 octets, source décalée de 2 | 3 917 | 776 | ×5,0 | 727 |
+| `memcpy`, 153 600 octets hors cache | 1 305 842 | 356 941 | ×3,7 | 593 970 |
+| `memcpy`, 4 096 octets en cache | 24 694 | 2 871 | ×8,6 | 2 603 |
+| `memcpy`, 640 octets en cache | 3 958 | 563 | ×7,0 | 511 |
+| `memcpy`, 640 octets, source décalée de 2 | 3 917 | 773 | ×5,1 | 727 |
 | `memcpy`, 32 octets | 304 | 189 | ×1,6 | 187 |
 | `memcpy`, 8 octets | 163 | 128 | ×1,3 | 128 |
-| `memset`, 153 600 octets hors cache | 806 643 | 160 801 | ×5,0 | 351 990 |
+| `memset`, 153 600 octets hors cache | 806 643 | 160 750 | ×5,0 | 351 990 |
 | `memset`, 4 096 octets en cache | 16 457 | 1 538 | ×10,7 | 1 403 |
 | `memmove` vers l'arrière, 4 096 octets | 32 884 | 3 458 | ×9,5 | 3 458 |
 | `memcmp`, 1 024 octets égaux | 11 334 | 1 563 | ×7,3 | 1 563 |
@@ -2756,22 +2869,22 @@ Sans `pref 30`, `memcpy` se passe aussi de `pref 4`.
 | Version | Cycles | Temps à 336 MHz | Gain |
 |---|---:|---:|---:|
 | Avant | 7 195 533 | 21,4 ms | – |
-| Après | 1 217 812 | 3,6 ms | ×5,9 |
-| Après, sans `pref 4` | 1 396 855 | 4,2 ms | ×5,2 |
-| Après, sans `pref 30` ni `pref 4` | 1 748 206 | 5,2 ms | ×4,1 |
-| Après, avec `DISPLAY_DIRECT` | 850 700 | 2,5 ms | ×8,5 |
-| Après, avec `DISPLAY_DIRECT`, sans `pref 4` | 988 502 | 2,9 ms | ×7,3 |
-| Après, avec `DISPLAY_DIRECT`, sans `pref 30` ni `pref 4` | 1 147 714 | 3,4 ms | ×6,3 |
+| Après | 1 217 687 | 3,6 ms | ×5,9 |
+| Après, sans `pref 4` | 1 501 480 | 4,5 ms | ×4,8 |
+| Après, sans `pref 30` ni `pref 4` | 1 747 794 | 5,2 ms | ×4,1 |
+| Après, avec `DISPLAY_DIRECT` | 850 607 | 2,5 ms | ×8,5 |
+| Après, avec `DISPLAY_DIRECT`, sans `pref 4` | 1 040 692 | 3,1 ms | ×6,9 |
+| Après, avec `DISPLAY_DIRECT`, sans `pref 30` ni `pref 4` | 1 147 342 | 3,4 ms | ×6,3 |
 
 Le gain dépend de la vitesse supposée de la mémoire vive :
 
 | Chargement et réécriture d'une ligne de cache | Avant | Après | Gain | Après, avec `DISPLAY_DIRECT` | Gain |
 |---|---:|---:|---:|---:|---:|
-| 0 cycle (mémoire instantanée) | 6 156 311 | 557 103 | ×11,1 | 455 895 | ×13,5 |
-| 25 et 20 cycles | 6 802 839 | 823 551 | ×8,3 | 605 956 | ×11,2 |
-| 40 et 36 cycles (hypothèse retenue) | 7 195 533 | 1 217 812 | ×5,9 | 850 700 | ×8,5 |
-| 60 et 50 cycles | 7 763 192 | 1 712 797 | ×4,5 | 1 181 540 | ×6,6 |
-| 80 et 60 cycles | 8 328 246 | 2 157 145 | ×3,9 | 1 480 948 | ×5,6 |
+| 0 cycle (mémoire instantanée) | 6 156 311 | 564 314 | ×10,9 | 459 502 | ×13,4 |
+| 25 et 20 cycles | 6 802 839 | 823 801 | ×8,3 | 606 198 | ×11,2 |
+| 40 et 36 cycles (hypothèse retenue) | 7 195 533 | 1 217 687 | ×5,9 | 850 607 | ×8,5 |
+| 60 et 50 cycles | 7 763 192 | 1 712 672 | ×4,5 | 1 181 467 | ×6,6 |
+| 80 et 60 cycles | 8 328 246 | 2 156 957 | ×3,9 | 1 480 832 | ×5,6 |
 
 Les fonctions qui pèsent le plus :
 
@@ -2786,27 +2899,27 @@ Les fonctions qui pèsent le plus :
 | Après | 477 | 6,3 % |
 | Après, compilé avec `-O3` | 468 | 6,1 % |
 | Après, compilé avec GCC 12 et `-O2` | 478 | 6,3 % |
-| Après, compilé avec GCC 12 et `-O3` | 471 | 6,2 % |
+| Après, compilé avec GCC 12 et `-O3` | 470 | 6,2 % |
 
 | Mixeur, pour un buffer de 43 ms | Avant | Après | Gain | Part du processeur, après |
 |---|---:|---:|---:|---:|
-| 1 voie stéréo | 67 917 | 11 551 | ×5,9 | 0,1 % |
-| 8 voies stéréo | 731 554 | 174 127 | ×4,2 | 1,2 % |
-| 8 voies mono | 722 461 | 279 741 | ×2,6 | 2,0 % |
-| 8 voies mono, en 8 bits à 22 050 Hz | refusé | 470 494 | – | 3,3 % |
-| 8 voies mono, en 16 bits à 22 050 Hz | refusé | 365 952 | – | 2,6 % |
-| 8 voies stéréo, en 8 bits à 44 100 Hz | refusé | 639 764 | – | 4,5 % |
-| 8 voies stéréo, en 16 bits à 44 100 Hz | refusé | 316 822 | – | 2,2 % |
-| 1 voie mono, en ADPCM à 22 050 Hz | refusé | 68 593 | – | 0,5 % |
-| 8 voies mono, en ADPCM à 22 050 Hz | refusé | 490 261 | – | 3,4 % |
-| 1 voie stéréo, en ADPCM à 44 100 Hz | refusé | 120 713 | – | 0,8 % |
+| 1 voie stéréo | 67 917 | 11 604 | ×5,9 | 0,1 % |
+| 8 voies stéréo | 731 554 | 174 218 | ×4,2 | 1,2 % |
+| 8 voies mono | 722 461 | 279 698 | ×2,6 | 2,0 % |
+| 8 voies mono, en 8 bits à 22 050 Hz | refusé | 470 451 | – | 3,3 % |
+| 8 voies mono, en 16 bits à 22 050 Hz | refusé | 365 909 | – | 2,6 % |
+| 8 voies stéréo, en 8 bits à 44 100 Hz | refusé | 639 721 | – | 4,5 % |
+| 8 voies stéréo, en 16 bits à 44 100 Hz | refusé | 316 737 | – | 2,2 % |
+| 1 voie mono, en ADPCM à 22 050 Hz | refusé | 68 553 | – | 0,5 % |
+| 8 voies mono, en ADPCM à 22 050 Hz | refusé | 490 218 | – | 3,4 % |
+| 1 voie stéréo, en ADPCM à 44 100 Hz | refusé | 120 706 | – | 0,8 % |
 
 Les sons de 16 bits à 48 000 Hz restent donc les moins coûteux. Tous les autres sont convertis pendant le mixage.
 
 | Musique WAV avec SDL_mixer, pour 1 000 échantillons | En 16 bits | En ADPCM |
 |---|---:|---:|
-| Mono, à 22 050 Hz | 5 436 | 28 141 |
-| Stéréo, à 44 100 Hz | 7 929 | 55 687 |
+| Mono, à 22 050 Hz | 5 476 | 28 162 |
+| Stéréo, à 44 100 Hz | 7 969 | 55 695 |
 
 Les fonctions qui pèsent le plus dans chaque décodeur :
 
@@ -2831,15 +2944,15 @@ Les fonctions qui pèsent le plus dans chaque décodeur :
 
 | Compilateur et options | Avant | Après | Après, avec `DISPLAY_DIRECT` | `graphics.o` avant, en octets | `graphics.o` après, en octets |
 |---|---:|---:|---:|---:|---:|
-| GCC 4.1.2, `-O2 -mtune=r4000` (réglage actuel du SDK) | 6 960 091 | 1 218 260 | 851 256 | 10 832 | 17 728 |
-| GCC 4.1.2, `-O2` | 7 195 090 | 1 218 495 | 851 416 | 11 120 | 17 952 |
-| GCC 4.1.2, `-O3` (réglage d'origine) | 7 195 493 | 1 217 256 | 850 335 | 12 080 | 24 464 |
-| GCC 4.1.2, `-O3 -mtune=4kc` | 7 195 493 | 1 217 256 | 850 335 | 12 080 | 24 464 |
-| GCC 4.1.2, `-O3 -funroll-loops` | 7 214 072 | 1 309 295 | 942 367 | 19 328 | 60 912 |
-| GCC 4.1.2, `-Os` | 6 902 714 | 1 315 274 | 947 925 | 9 856 | 15 712 |
-| GCC 12, `-O2` | 6 398 358 | 1 246 435 | 879 449 | 10 472 | 16 616 |
-| GCC 12, `-O2 -mtune=4kc` | 6 393 652 | 1 249 482 | 882 413 | 10 392 | 16 536 |
-| GCC 12, `-O3` | 6 618 893 | 1 225 682 | 858 858 | 14 456 | 23 064 |
+| GCC 4.1.2, `-O2 -mtune=r4000` (réglage actuel du SDK) | 6 960 091 | 1 218 079 | 851 158 | 10 832 | 17 728 |
+| GCC 4.1.2, `-O2` | 7 195 090 | 1 218 416 | 851 333 | 11 120 | 17 952 |
+| GCC 4.1.2, `-O3` (réglage d'origine) | 7 195 493 | 1 217 231 | 850 255 | 12 080 | 24 464 |
+| GCC 4.1.2, `-O3 -mtune=4kc` | 7 195 493 | 1 217 231 | 850 255 | 12 080 | 24 464 |
+| GCC 4.1.2, `-O3 -funroll-loops` | 7 214 072 | 1 309 207 | 942 325 | 19 328 | 60 912 |
+| GCC 4.1.2, `-Os` | 6 902 714 | 1 315 359 | 948 148 | 9 856 | 15 712 |
+| GCC 12, `-O2` | 6 398 358 | 1 246 583 | 879 635 | 10 472 | 16 616 |
+| GCC 12, `-O2 -mtune=4kc` | 6 393 652 | 1 249 708 | 882 636 | 10 392 | 16 536 |
+| GCC 12, `-O3` | 6 618 893 | 1 225 834 | 859 084 | 14 456 | 23 064 |
 
 Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne sont pas aux mêmes adresses. Après, `graphics.o` contient aussi les nouvelles fonctions : l'éditeur de liens retire celles dont l'application ne se sert pas.
 
@@ -2847,13 +2960,13 @@ Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne son
 
 | Opération SDL | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Copie opaque, 320×240 | 1 314 995 | 362 326 | ×3,6 |
+| Copie opaque, 320×240 | 1 314 995 | 362 555 | ×3,6 |
 | Remplissage, 200×100 | 95 784 | 43 275 | ×2,2 |
-| `SDL_UpdateRects()`, zone de 100×100 | 891 831 | 78 424 | ×11,4 |
-| `SDL_Flip()`, avec `SDL_DOUBLEBUF` | 19 757 | 20 104 | aucun |
-| `SDL_Flip()`, sans `SDL_DOUBLEBUF` | 19 726, mais l'écran scintille | 384 789 | – |
-| `SDL_MixAudio()`, 500 valeurs, volume maximal | 17 120 | 3 066 | ×5,6 |
-| `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 17 120 | 3 385 | ×5,1 |
+| `SDL_UpdateRects()`, zone de 100×100 | 891 831 | 79 359 | ×11,2 |
+| `SDL_Flip()`, avec `SDL_DOUBLEBUF` | 19 757 | 20 122 | aucun |
+| `SDL_Flip()`, sans `SDL_DOUBLEBUF` | 19 726, mais l'écran scintille | 384 806 | – |
+| `SDL_MixAudio()`, 500 valeurs, volume maximal | 17 120 | 3 063 | ×5,6 |
+| `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 17 120 | 3 391 | ×5,0 |
 
 | Copie d'un sprite de 32×32 avec SDL | Avant | Après | Gain |
 |---|---:|---:|---:|
@@ -2861,26 +2974,26 @@ Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne son
 | 8 bits, transparente | 15 208 | 9 660 | ×1,6 |
 | 8 bits, translucide | 80 738 | 43 835 | ×1,8 |
 | 8 bits, transparente et translucide | 68 409 | 36 930 | ×1,9 |
-| 16 bits, opaque | 13 359 | 4 904 | ×2,7 |
-| 16 bits, transparente | 12 222 | 5 752 | ×2,1 |
+| 16 bits, opaque | 13 359 | 4 901 | ×2,7 |
+| 16 bits, transparente | 12 222 | 5 755 | ×2,1 |
 | 16 bits, transparente, RLE | 12 012 | 5 338 | ×2,3 |
 | 16 bits, translucide | 23 941 | 16 097 | ×1,5 |
-| 16 bits, transparente et translucide | 106 598 | 18 429 | ×5,8 |
-| 16 bits, transparente et translucide, RLE | 21 400 | 14 625 | ×1,5 |
+| 16 bits, transparente et translucide | 106 598 | 18 432 | ×5,8 |
+| 16 bits, transparente et translucide, RLE | 21 400 | 14 580 | ×1,5 |
 | 32 bits, opaque | 15 622 | 12 600 | ×1,24 |
-| 32 bits, transparente | 57 341 | 19 785 | ×2,9 |
+| 32 bits, transparente | 57 341 | 19 797 | ×2,9 |
 | 32 bits, transparence propre à chaque pixel | 25 918 | 20 740 | ×1,2 |
-| 32 bits, transparence propre à chaque pixel, RLE | 22 458 | 18 543 | ×1,2 |
+| 32 bits, transparence propre à chaque pixel, RLE | 22 458 | 18 540 | ×1,2 |
 
 | Image de jeu SDL | Avant | Après | Avant, avec `SDL_RLEACCEL` | Après, avec `SDL_RLEACCEL` |
 |---|---:|---:|---:|---:|
-| Fond de 320×240 | 1 312 475 | 358 355 | 1 312 355 | 358 813 |
-| 40 tuiles 16×16 | 209 516 | 64 367 | 209 508 | 64 590 |
-| 30 sprites 32×32 transparents | 544 038 | 288 171 | 2 766 619 | 288 936 |
-| 10 sprites 32×32 transparents et translucides | 1 123 335 | 194 581 | 846 320 | 194 906 |
-| 8 images 32×32 de 32 bits | 273 520 | 165 185 | 1 145 852 | 165 227 |
-| 24 lettres 8×8 de 8 bits | 53 406 | 43 463 | 53 353 | 44 196 |
-| Image complète | 3 516 290 | 1 114 124 | 6 334 009 | 1 116 671 |
+| Fond de 320×240 | 1 312 475 | 358 388 | 1 312 355 | 358 778 |
+| 40 tuiles 16×16 | 209 516 | 64 294 | 209 508 | 64 278 |
+| 30 sprites 32×32 transparents | 544 038 | 288 300 | 2 766 619 | 288 562 |
+| 10 sprites 32×32 transparents et translucides | 1 123 335 | 194 364 | 846 320 | 194 776 |
+| 8 images 32×32 de 32 bits | 273 520 | 164 909 | 1 145 852 | 165 016 |
+| 24 lettres 8×8 de 8 bits | 53 406 | 43 335 | 53 353 | 44 062 |
+| Image complète | 3 516 290 | 1 113 592 | 6 334 009 | 1 115 473 |
 
 Avec `SDL_RLEACCEL`, le fond est aussi décalé d'un pixel en mémoire : cela ne ralentit plus sa copie.
 
@@ -2894,28 +3007,28 @@ Avec `SDL_RLEACCEL`, le fond est aussi décalé d'un pixel en mémoire : cela n
 
 | `display_flip()`, selon l'image | Avant | Après |
 |---|---:|---:|
-| 320×240, RGB565 | 605 502 | 369 037 |
+| 320×240, RGB565 | 605 502 | 369 261 |
 | 320×240, RGB565, avec `DISPLAY_DIRECT` | – | 2 976 |
-| 160×120 agrandie | 1 104 602 | 312 926 |
-| 256×240 agrandie | 1 220 935 | 338 817 |
-| 160×120 agrandie, avec filtre | 8 145 280 | 414 389 |
-| 640×480 réduite, avec filtre | faux | 1 794 648 |
-| Retournée (`DISPLAY_HFLIP`) | aucun affichage | 706 582 |
-| Tournée (`DISPLAY_ROTATE`) | aucun affichage | 375 153 |
-| Palette de 256 couleurs (CLUT8) | faux | 366 648 |
-| Palette de 256 couleurs, 160×120 agrandie | faux | 242 789 |
-| RGBA5551 | non mesuré | 392 059 |
-| RGB888 | faux | 512 803 |
-| RGBA8888 | faux | 572 928 |
+| 160×120 agrandie | 1 104 602 | 313 224 |
+| 256×240 agrandie | 1 220 935 | 338 858 |
+| 160×120 agrandie, avec filtre | 8 145 280 | 414 982 |
+| 640×480 réduite, avec filtre | faux | 1 789 674 |
+| Retournée (`DISPLAY_HFLIP`) | aucun affichage | 706 635 |
+| Tournée (`DISPLAY_ROTATE`) | aucun affichage | 375 229 |
+| Palette de 256 couleurs (CLUT8) | faux | 366 647 |
+| Palette de 256 couleurs, 160×120 agrandie | faux | 243 173 |
+| RGBA5551 | non mesuré | 390 873 |
+| RGB888 | faux | 512 810 |
+| RGBA8888 | faux | 572 924 |
 
 Les parties [3.19](#319-employer-les-instructions-simd) et [3.22](#322-afficher-les-images-de-toutes-les-consoles) donnent les durées des images d'émulateurs, dans plusieurs tailles et plusieurs formats.
 
 | Lecture de 4 000 octets | Avant | Après | Appels au firmware, avant | Appels au firmware, après |
 |---|---:|---:|---:|---:|
-| `fgetc()` | 586 393 | 120 729 | 8 001 | 17 |
-| `fgets()` | 557 185 | 43 119 | 8 001 | 17 |
-| `fread()` de 2 octets | 318 378 | 106 683 | 4 001 | 17 |
-| `fread()` de 4 000 octets | 35 267 | 7 990 | 2 | 2 |
+| `fgetc()` | 586 393 | 120 826 | 8 001 | 17 |
+| `fgets()` | 557 185 | 43 852 | 8 001 | 17 |
+| `fread()` de 2 octets | 318 378 | 106 740 | 4 001 | 17 |
+| `fread()` de 4 000 octets | 35 267 | 8 029 | 2 | 2 |
 
 Ces durées ne comptent presque rien pour le firmware : sur console, c'est surtout le nombre d'appels qui compte (déduit).
 
@@ -2925,26 +3038,26 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 
 | Exemple | Mémoire vive, avant | Après | Gain | Fichier `.app`, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|---:|
-| `AstroLander` | 244 292 | 178 196 | −27 % | 121 552 | 156 688 | +29 % |
-| `ListDirectory` | 82 556 | 107 068 | +30 % | 83 056 | 110 672 | +33 % |
-| `MineSweeper` | 88 796 | 116 384 | +31 % | 89 520 | 120 208 | +34 % |
-| `SDLPong` | 1 210 088 | 791 128 | −35 % | 1 063 952 | 784 784 | −26 % |
-| `fgl_cube_demo` | 276 404 | 145 388 | −47 % | 178 752 | 149 232 | −17 % |
-| `fgl_model_demo` | 277 236 | 149 836 | −46 % | 179 584 | 153 680 | −14 % |
-| `fgl_sphere_demo` | 276 148 | 147 028 | −47 % | 178 496 | 150 800 | −16 % |
-| `fgl_sprite_demo` | 274 804 | 143 564 | −48 % | 177 152 | 147 408 | −17 % |
-| `modplay_demo` | 250 712 | 163 288 | −35 % | 142 816 | 156 560 | +10 % |
-| `posix_readdir` | 69 572 | 36 112 | −48 % | 70 320 | 40 208 | −43 % |
-| `printf_replacement` | 68 260 | 34 288 | −50 % | 69 264 | 38 640 | −44 % |
-| `sdl_hello_world` | 401 692 | 184 520 | −54 % | 258 656 | 180 976 | −30 % |
-| `sml_audio_demo` | 192 020 | 113 472 | −41 % | 94 416 | 117 296 | +24 % |
-| `sml_mixer_demo` | 221 268 | 148 004 | −33 % | 98 736 | 126 704 | +28 % |
-| `sml_overclock` | 93 804 | 119 672 | +28 % | 94 560 | 123 472 | +31 % |
-| `sml_sprite_demo` | 85 596 | 112 864 | +32 % | 86 352 | 116 720 | +35 % |
-| `smlgui_keyboard` | 133 004 | 114 744 | −14 % | 133 680 | 118 512 | −11 % |
-| `testthread` | 161 020 | 183 216 | +14 % | 128 992 | 154 288 | +20 % |
-| `tga_viewer_sim` | 130 876 | 157 644 | +20 % | 131 200 | 161 072 | +23 % |
-| `zaxxon_hello_world` | 129 636 | 99 976 | −23 % | 130 768 | 104 400 | −20 % |
+| `AstroLander` | 244 292 | 178 772 | −27 % | 121 552 | 156 688 | +29 % |
+| `ListDirectory` | 82 556 | 107 676 | +30 % | 83 056 | 110 672 | +33 % |
+| `MineSweeper` | 88 796 | 116 992 | +32 % | 89 520 | 120 208 | +34 % |
+| `SDLPong` | 1 210 088 | 791 480 | −35 % | 1 063 952 | 784 784 | −26 % |
+| `fgl_cube_demo` | 276 404 | 146 028 | −47 % | 178 752 | 149 232 | −17 % |
+| `fgl_model_demo` | 277 236 | 150 476 | −46 % | 179 584 | 153 680 | −14 % |
+| `fgl_sphere_demo` | 276 148 | 147 700 | −47 % | 178 496 | 150 800 | −16 % |
+| `fgl_sprite_demo` | 274 804 | 144 204 | −48 % | 177 152 | 147 408 | −17 % |
+| `modplay_demo` | 250 712 | 163 928 | −35 % | 142 816 | 156 560 | +10 % |
+| `posix_readdir` | 69 572 | 36 464 | −48 % | 70 320 | 40 208 | −43 % |
+| `printf_replacement` | 68 260 | 34 640 | −49 % | 69 264 | 38 640 | −44 % |
+| `sdl_hello_world` | 401 692 | 184 904 | −54 % | 258 656 | 180 976 | −30 % |
+| `sml_audio_demo` | 192 020 | 114 112 | −41 % | 94 416 | 117 296 | +24 % |
+| `sml_mixer_demo` | 221 268 | 148 644 | −33 % | 98 736 | 126 704 | +28 % |
+| `sml_overclock` | 93 804 | 120 280 | +28 % | 94 560 | 123 472 | +31 % |
+| `sml_sprite_demo` | 85 596 | 113 504 | +33 % | 86 352 | 116 720 | +35 % |
+| `smlgui_keyboard` | 133 004 | 115 352 | −13 % | 133 680 | 118 512 | −11 % |
+| `testthread` | 161 020 | 183 824 | +14 % | 128 992 | 154 288 | +20 % |
+| `tga_viewer_sim` | 130 876 | 158 284 | +21 % | 131 200 | 161 072 | +23 % |
+| `zaxxon_hello_world` | 129 636 | 100 360 | −23 % | 130 768 | 104 400 | −20 % |
 | Ensemble | 4 667 784 | 3 246 392 | −30 % | 3 511 824 | 3 212 320 | −9 % |
 
 Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`. `sml_resource_demo` est un nouvel exemple : il n'a pas d'équivalent dans le SDK d'origine.
@@ -2975,24 +3088,24 @@ Ils gardent leurs propres Makefiles. `bench/run.sh origine` refait ces mesures. 
 
 | Exemple | Une image, avant | Après | Gain | Du lancement à la première image, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|---:|
-| `AstroLander` | 1 762 749 | 720 054 | ×2,4 | 1 679 184 | 812 800 | ×2,1 |
-| `ListDirectory` | 4 942 690 | 696 150 | ×7,1 | 1 379 586 | 736 392 | ×1,87 |
-| `MineSweeper` | 1 180 773 | 624 583 | ×1,89 | 1 378 856 | 735 765 | ×1,87 |
-| `SDLPong` | 2 598 102 | 831 854 | ×3,1 | 25 188 291 | 9 879 452 | ×2,5 |
-| `fgl_cube_demo` | 3 641 457 | 1 480 558 | ×2,5 | 5 767 189 | 1 692 404 | ×3,4 |
-| `fgl_model_demo` | 7 974 825 | 3 257 365 | ×2,4 | 93 211 327 | 5 286 773 | ×17,6 |
-| `fgl_sphere_demo` | 5 180 909 | 2 477 546 | ×2,1 | 35 794 972 | 8 212 336 | ×4,4 |
-| `fgl_sprite_demo` | 2 816 907 | 970 283 | ×2,9 | 5 355 578 | 1 480 966 | ×3,6 |
-| `modplay_demo` | – | – | – | 10 007 201 | 2 170 411 | ×4,6 |
-| `sdl_hello_world` | 1 118 072 | 375 957 | ×3,0 | 4 895 492 | 1 328 777 | ×3,7 |
-| `sml_audio_demo` | – | – | – | 1 828 024 | 850 292 | ×2,1 |
-| `sml_mixer_demo` | – | – | – | 1 896 273 | 927 341 | ×2,0 |
-| `sml_overclock` | 1 233 422 | 614 896 | ×2,0 | 1 378 361 | 735 539 | ×1,87 |
-| `sml_sprite_demo` | 1 098 023 | 566 984 | ×1,94 | 1 378 519 | 735 297 | ×1,87 |
-| `smlgui_keyboard` | 960 708 | 538 859 | ×1,78 | 1 378 829 | 735 774 | ×1,87 |
-| `testthread` | 1 050 192 | 557 057 | ×1,89 | 1 454 944 | 817 200 | ×1,78 |
-| `tga_viewer_sim` | 1 389 351 | 603 863 | ×2,3 | 1 379 570 | 736 689 | ×1,87 |
-| `zaxxon_hello_world` | – | – | – | 430 163 | 417 914 | ×1,03 |
+| `AstroLander` | 1 762 951 | 720 636 | ×2,4 | 1 679 365 | 812 988 | ×2,1 |
+| `ListDirectory` | 4 759 795 | 696 465 | ×6,8 | 1 379 658 | 736 690 | ×1,87 |
+| `MineSweeper` | 1 182 771 | 625 828 | ×1,89 | 1 378 937 | 735 835 | ×1,87 |
+| `SDLPong` | 2 597 553 | 831 639 | ×3,1 | 25 201 095 | 9 850 351 | ×2,6 |
+| `fgl_cube_demo` | 3 641 131 | 1 480 683 | ×2,5 | 5 717 662 | 1 691 780 | ×3,4 |
+| `fgl_model_demo` | 7 974 501 | 3 258 515 | ×2,4 | 93 610 957 | 5 293 713 | ×17,7 |
+| `fgl_sphere_demo` | 5 181 098 | 2 477 580 | ×2,1 | 35 794 750 | 8 217 131 | ×4,4 |
+| `fgl_sprite_demo` | 2 816 850 | 970 627 | ×2,9 | 5 307 215 | 1 481 257 | ×3,6 |
+| `modplay_demo` | – | – | – | 10 009 184 | 2 172 163 | ×4,6 |
+| `sdl_hello_world` | 1 118 280 | 375 663 | ×3,0 | 4 895 489 | 1 329 044 | ×3,7 |
+| `sml_audio_demo` | – | – | – | 1 828 507 | 850 053 | ×2,2 |
+| `sml_mixer_demo` | – | – | – | 1 896 501 | 930 777 | ×2,0 |
+| `sml_overclock` | 1 233 760 | 614 047 | ×2,0 | 1 378 410 | 735 921 | ×1,87 |
+| `sml_sprite_demo` | 1 098 828 | 567 723 | ×1,94 | 1 378 606 | 735 249 | ×1,88 |
+| `smlgui_keyboard` | 960 723 | 538 705 | ×1,78 | 1 378 936 | 735 768 | ×1,87 |
+| `testthread` | 1 050 666 | 558 662 | ×1,88 | 1 455 027 | 817 377 | ×1,78 |
+| `tga_viewer_sim` | 1 389 375 | 603 564 | ×2,3 | 1 379 692 | 736 767 | ×1,87 |
+| `zaxxon_hello_world` | – | – | – | 430 304 | 417 907 | ×1,03 |
 
 Un tiret désigne un exemple qui n'affiche qu'une image. `ListDirectory` n'en affiche que deux. Il manque `posix_readdir` et `printf_replacement`, qui n'affichent rien.
 
@@ -3035,30 +3148,30 @@ C'est celui à lancer sur la console (voir la [partie 10](#10-ce-qui-reste-à-va
 | Écran d'une seule couleur | 1 082 | 512,0 | ×2,1 |
 | Décor de 320×240 | 9 581 | 1 088 | ×8,8 |
 | 100 sprites de 32×32 | 11 456 | 1 655 | ×6,9 |
-| 10 textes | 1 400 | 348,8 | ×4,0 |
+| 10 textes | 1 400 | 349,4 | ×4,0 |
 | 100 rectangles | 7 452 | 1 953 | ×3,8 |
-| 100 lignes | 1 854 | 1 649 | ×1,12 |
-| 50 triangles | 3 095 | 2 247 | ×1,38 |
+| 100 lignes | 1 854 | 1 641 | ×1,13 |
+| 50 triangles | 3 080 | 2 247 | ×1,37 |
 | Une image de jeu en 2D | 17 017 | 3 003 | ×5,7 |
-| Une image d'une sphère en 3D | 15 015 | 6 938 | ×2,2 |
-| 1 000 `malloc()` et `free()` | 42 242 | 13 814 | ×3,1 |
+| Une image d'une sphère en 3D | 15 015 | 6 874 | ×2,2 |
+| 1 000 `malloc()` et `free()` | 42 442 | 13 881 | ×3,1 |
 | `memcpy()` de 64 Ko | 1 663 | 465,6 | ×3,6 |
 | `memset()` de 64 Ko | 1 021 | 217,4 | ×4,7 |
-| 100 petits `memcpy()` | 50,3 | 26,3 | ×1,91 |
-| 20 `sprintf()` | 4 550 | 76,5 | ×59 |
-| 768 calculs en `float` | 531,0 | 91,9 | ×5,8 |
+| 100 petits `memcpy()` | 50,1 | 24,5 | ×2,0 |
+| 20 `sprintf()` | 4 550 | 76,3 | ×60 |
+| 768 calculs en `float` | 531,0 | 89,6 | ×5,9 |
 | 256 divisions en `float` | 370,1 | 49,6 | ×7,5 |
-| 16 `sin()` et `sqrt()` | 643,7 | 26,4 | ×24 |
+| 16 `sin()` et `sqrt()` | 645,8 | 26,4 | ×24 |
 | 2 s de MP3 | 280 280 | 108 609 | ×2,6 |
 | 2 s d'OGG | 340 340 | 129 129 | ×2,6 |
 | Image PNG de 320×240 | 18 101 | 5 947 | ×3,0 |
 | Image TGA de 320×240 | 94 094 | 4 838 | ×19,4 |
-| SDL : voile transparent de 128×128 | 1 378 | 526,8 | ×2,6 |
+| SDL : voile transparent de 128×128 | 1 378 | 528,2 | ×2,6 |
 | SDL : halo de 128×128, transparence par point | 2 022 | 1 610 | ×1,26 |
-| SDL : un texte | 455,0 | 113,6 | ×4,0 |
+| SDL : un texte | 455,0 | 117,6 | ×3,9 |
 | SDL : 4 sons mélangés | 889,8 | 157,4 | ×5,7 |
 | Lire un fichier de 256 Ko | 6 807 | 6 652 | ×1,02 |
-| Lire 1 000 fois 16 octets | 981,4 | 629,5 | ×1,56 |
+| Lire 1 000 fois 16 octets | 971,8 | 625,6 | ×1,55 |
 
 Le simulateur ne compte pas le temps que mettent la carte et le vrai firmware : les deux dernières lignes seront plus longues sur la console. La ligne des 100 petits `memcpy()` va de 23 à 27 µs selon la seule place du code en mémoire (mesuré).
 
@@ -3141,7 +3254,9 @@ Pour la dixième passe, `mod_limites`, `png_limites` et `zlib_limites` vérifien
 
 Pour la onzième passe, `cpp_profil_rapide` et `cpp_profil_appris` compilent un très petit émulateur avec les options de la [3.29](#329-choisir-les-options-du-compilateur), sans puis avec apprentissage. `fgl_profondeur_trace` vérifie la correction de la [6.12](#612-trouvé-lors-de-la-onzième-passe) : avec le SDK du commit `1f837a6`, elle annonce trois images fausses. Les mesures des neuf cœurs demandent, comme avant, les cœurs et les jeux de l'[annexe D](#annexe-d-sources).
 
-Depuis la quatrième passe, le petit firmware qui lance les applications (`bench/src/firmware.c`) suit le firmware officiel, lu dans ses versions 1.20 et 1.22 : pas du système de 10,01 ms, tâches lancées avec la pile et le registre `gp` que le vrai leur donne, touches relues toutes les 20 ms, neuf fréquences de son et deux buffers, modes d'ouverture des fichiers, mémoire de 15 Mo où `malloc()` parcourt la liste des blocs, image de l'écran juste avant elle depuis la septième passe, mémoire libre avant l'application depuis la huitième, trois zones de ses variables à zéro depuis la neuvième, cache de données vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu, et traduit les adresses inférieures à 0x80000000 comme le processeur. Les mesures de [3.15](#315-affiner-lhorloge-et-les-attentes) et de [3.17](#317-servir-les-émulateurs) viennent des tests `clock`, `string` et `hw`, et des applications `sdl_attente`, `libc_code`, `sml_256`, `sml_touches`, `sml_tlb`, `libc_pile`, `libc_gp` et `libc_gp_256`.
+Pour la douzième passe, les durées de la [3.30](#330-ménager-la-mémoire-vive) viennent de l'application `sml_bancs`, lancée avec l'option `-b` du simulateur. Leurs valeurs d'avant ont été mesurées avec cette même application, liée au SDK du commit `608cfce`. Les tests `string_all`, `string_cache` et `scale` contrôlent les grandes copies et les grandes images.
+
+Depuis la quatrième passe, le petit firmware qui lance les applications (`bench/src/firmware.c`) suit le firmware officiel, lu dans ses versions 1.20 et 1.22 : pas du système de 10,01 ms, tâches lancées avec la pile et le registre `gp` que le vrai leur donne, touches relues toutes les 20 ms, neuf fréquences de son et deux buffers, modes d'ouverture des fichiers, mémoire de 15 Mo où `malloc()` parcourt la liste des blocs, image de l'écran juste avant elle depuis la septième passe, mémoire libre avant l'application depuis la huitième, trois zones de ses variables à zéro depuis la neuvième, image de l'écran que l'on peut déplacer depuis la douzième, cache de données vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu, et traduit les adresses inférieures à 0x80000000 comme le processeur. Les mesures de [3.15](#315-affiner-lhorloge-et-les-attentes) et de [3.17](#317-servir-les-émulateurs) viennent des tests `clock`, `string` et `hw`, et des applications `sdl_attente`, `libc_code`, `sml_256`, `sml_touches`, `sml_tlb`, `libc_pile`, `libc_gp` et `libc_gp_256`.
 
 Le simulateur utilise les paramètres suivants :
 
@@ -3154,6 +3269,8 @@ Le simulateur utilise les paramètres suivants :
 | Caches d'instructions et de données | 16 Ko chacun, 4 voies, lignes de 32 octets |
 | Chargement d'une ligne de cache | 40 cycles (hypothèse) |
 | Réécriture d'une ligne de cache | 36 cycles (hypothèse) |
+| Changement de page dans un banc de la mémoire vive | rien, ou avec l'option `-b` 9 cycles pour ouvrir une page, et 18 s'il faut d'abord en fermer une autre (calculé d'après les réglages lus) |
+| Rafraîchissement de la mémoire vive | rien, ou avec l'option `-b` 36 cycles, tous les 5 952, qui ferment aussi toutes les pages (calculé) |
 | Chargement en avance par `pref 4` | une ligne à la fois, sans bloquer le processeur (hypothèse) |
 | Réservation par `pref 30` | attend la mémoire si la ligne remplacée doit être réécrite (hypothèse) |
 | Instructions MXU | résultat disponible après 1 cycle, 2 pour une lecture ou un minimum, 3 pour un produit et 4 vers un registre ordinaire |
@@ -3174,7 +3291,7 @@ D'autres parties ont été relues, mais peu essayées :
 
 Hors du SDK :
 
-- **Firmware :** il est fourni sans ses sources. Ses versions 1.20 et 1.22 ont été désassemblées et lues pour la quatrième passe : démarrage des applications, tâches, horloges, écran, touches, son, fichiers, mémoire et fréquences. Huit autres versions n'ont été lues que pour la mémoire, le lancement des applications et les registres des instructions MXU. Ce que le chargeur règle avant lui (délais de la mémoire vive, largeur de son bus) reste inconnu, de même que l'émulateur GBA du constructeur, dont seuls le démarrage, le son et le vidage de cache ont été lus.
+- **Firmware :** il est fourni sans ses sources. Ses versions 1.20 et 1.22 ont été désassemblées et lues pour la quatrième passe : démarrage des applications, tâches, horloges, écran, touches, son, fichiers, mémoire et fréquences. La 1.22 a été décompilée en entier pour la douzième, et la 1.20-pof comparée à la 1.20. Huit autres versions n'ont été lues que pour la mémoire, le lancement des applications, les registres des instructions MXU et l'image de l'écran. Du programme de démarrage, seuls les réglages des horloges et de la mémoire vive ont été lus. Des émulateurs du constructeur, celui de GBA l'a été pour le démarrage, le son et le vidage de cache, et celui de Neo Geo pour la lecture des gros jeux.
 - **Émulateurs :** dix cœurs ont tourné, avec un à quatre jeux par console. Il n'y a eu aucun vrai jeu pour la PlayStation, le 32X, la Neo Geo et l'arcade, seulement des programmes écrits pour l'essai. De FB Alpha, seule la partie Neo Geo a été compilée. De MAME 2000, tous les jeux l'ont été, mais seule la carte de Pac-Man a tourné. L'essai des compilateurs et des profils n'a porté que sur ces cœurs.
 - **SDK officiel (S2DSDK) :** examiné pour ce qu'il peut apporter au nôtre, pas pour ses performances. DingKit, un autre kit cité sur les forums, est resté introuvable.
 
@@ -3198,7 +3315,7 @@ Hors du SDK :
 - [Pilote de la carte SD du noyau OpenDingux](https://github.com/mthuurne/opendingux-kernel/blob/jz-3.0/drivers/mmc/host/jz4740_mmc.c) : 24 MHz au plus sur l'A320.
 - [Discussion sur l'overclocking](https://pyra-handheld.com/boards/threads/new-improved-overclocker-application.49581) : rapport entre fréquence du processeur et fréquence de la mémoire.
 - [Copie du SDK officiel S2DSDK](https://github.com/minexew/soft3d-re/tree/8f2783b4d51e8ad4bc975d6c6b5ea7b05446859b/Other/S2DSDK) : lancement d'une application, fichiers rangés dans le `.app` et fonctions de dessin.
-- [Firmwares de l'A320](https://dl.openhandhelds.org/cgi-bin/dingoo.cgi?0,0,0,0,42), dans l'archive d'OpenHandhelds : les dix versions lues lors des huitième et neuvième passes. Seuls des faits en ont été tirés, aucun code.
+- [Firmwares de l'A320](https://dl.openhandhelds.org/cgi-bin/dingoo.cgi?0,0,0,0,42), dans l'archive d'OpenHandhelds : les dix versions lues lors des huitième et neuvième passes, puis, lors de la douzième, les émulateurs du constructeur, la 1.20-pof et le programme de démarrage, qui sont dans l'[outil de réparation](https://dl.openhandhelds.org/cgi-bin/dingoo.cgi?0,0,0,0,42,110). Seuls des faits en ont été tirés, aucun code.
 - [Chaîne de compilation d'OpenDingux](https://github.com/mthuurne/opendingux-buildroot), commit `bfdb08d`.
 - Dépôt d'origine du SDK, [issue 64](https://github.com/flatmush/dingoo-sdk/issues/64) (scintillement de SDL) et [issue 60](https://github.com/flatmush/dingoo-sdk/issues/60) (trigonométrie).
 
@@ -3212,11 +3329,12 @@ Hors du SDK :
 - [Code source de la bibliothèque 3D `fgl`](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/fgl/source-archive.zip), révision 17, dans l'archive de Google Code (projet `code.google.com/p/fgl`).
 - Versions officielles comparées lors de la cinquième passe, prises dans les archives d'Ubuntu avec les correctifs de Debian et d'Ubuntu : SDL 1.2.15, SDL_image 1.2.12, SDL_mixer 1.2.12, SDL_ttf 2.0.11, zlib 1.3.1, libpng 1.2.44 à 1.2.54, FreeType 2.4.12, libmikmod 3.3.11.1, Tremor (libvorbisidec 1.2.1) et libopenmpt 0.8.10.
 - Versions officielles comparées lors de la dixième passe : libmikmod 3.3.17, libpng 1.6.59, [zlib 1.4](https://github.com/madler/zlib), FreeType 2.15.0, libmad 0.16.5, Tremor (2018), SDL 1.2.15, SDL_image 1.2.12, SDL_mixer 1.2.12 et SDL_ttf 2.0.11.
+- [Ghidra 11.4.2](https://github.com/NationalSecurityAgency/ghidra), le décompilateur qui a servi à lire les firmwares lors de la douzième passe.
 - GCC 16.2, compilé depuis ses sources officielles pour la mesure de la [partie 5](#5-ce-qui-ne-sert-à-rien).
 
 **Émulateurs essayés**
 
-Ces cœurs et ces jeux ont servi aux mesures des quatre dernières passes. Aucun n'a été repris dans le SDK.
+Ces cœurs et ces jeux ont servi aux mesures depuis la septième passe. Aucun n'a été repris dans le SDK.
 
 - [QuickNES](https://github.com/libretro/quicknes_core), [gnuboy](https://github.com/rofl0r/gnuboy), [SMS Plus GX](https://github.com/libretro/smsplus-gx), [RACE](https://github.com/libretro/race), [gpSP](https://github.com/libretro/gpsp), [PicoDrive](https://github.com/notaz/picodrive), [Snes9x 2002](https://github.com/libretro/snes9x2002), [FB Alpha 2012, partie Neo Geo](https://github.com/libretro/fbalpha2012_neogeo) et [MAME 2000](https://github.com/libretro/mame2000-libretro), dans leur dernière version au 28 décembre 2026.
 - [PCSX4ALL](https://github.com/jbd1986/pcsx4all), commit `41fd9b9`, pour la PlayStation. Les deux programmes lancés avec lui ont été écrits pour l'occasion.
