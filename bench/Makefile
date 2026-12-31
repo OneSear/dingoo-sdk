@@ -498,11 +498,13 @@ APP_OPT  := $(ARCH) -O2 -fno-builtin -ffunction-sections -fdata-sections -w -Isr
             $(addprefix -I$(FULL)/include,/ /SDL /mikmod /png /zlib /freetype2 /stlport)
 APP_LIBS := $(addprefix -l,SDL tremor mikmod freetype png z modplay mad smlgui fgl pthread m sml c jz4740 gcc stdc++)
 TESTS    += $(APPS)
-# Fichiers montrés, en plus de ceux du dossier, aux applications dont le nom commence par adpcm_, mod_, ogg_ ou ttf_
+# Fichiers montrés, en plus de ceux du dossier, aux applications dont le nom commence par adpcm_, mod_, ogg_, pannes_ ou ttf_
 SHOWN_adpcm := media/ffmpeg.wav media/sox.wav
 SHOWN_mod := $(SDK_apres)/samples/modplay_demo/test.mod
 SHOWN_ogg := media/t.ogg
 SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf
+SHOWN_pannes := $(wildcard media/*.wav media/t.*) $(addprefix $(SDK_apres)/samples/,modplay_demo/test.mod SDLPong/bounce.wav \
+	SDLPong/Share-TechMono.ttf sml_sprite_demo/font.tga sml_sprite_demo/sprite0.tga fgl_model_demo/model.md2 fgl_model_demo/skin.tga)
 # Options de mipsim
 SIM_sdl_double  := -l
 SIM_sdl_relance := -l
@@ -519,6 +521,10 @@ APP_SCRIPT_libc_memoire_large := dingoo-large
 $B/apps/libc_memoire_large/main.c.o: apps/libc_memoire/main.c
 APP_LD_sml_flux     := --wrap=waveout_write
 APP_LD_zlib_limites := --wrap=write
+# pannes_* : les demandes de toutes les bibliothèques passent par src/pannes.h, qui les refuse une à une
+$(foreach a,$(filter pannes_%,$(APPS)),$(eval APP_LD_$a := $(addprefix --wrap=,_malloc _realloc calloc memalign OSSemCreate \
+	OSSemDel OSTaskCreate waveout_open waveout_close fsys_fopen fsys_fclose fsys_fread fsys_fwrite fsys_fseek fsys_ftell fsys_feof \
+	fsys_ferror)))
 $B/apps/%.c.o: apps/%.c $(FULL)/.stamp $(wildcard src/*.h) Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(if $(APP_OPT_$(*D)),$(filter-out -G0,$(APP_OPT)) $(APP_OPT_$(*D)),$(APP_OPT)) -c $< -o $@

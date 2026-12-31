@@ -134,6 +134,35 @@ static void memory_files(void) {
 	ok("fmemopen(\"a\") : ecriture", fwrite("ab", 1, 2, f), 2);
 	fclose(f);
 	same("fmemopen(\"a\") : contenu", b, "01234ab");
+
+	/* Le contenu s'arrête à ce qui a été écrit, et son dernier octet est suivi d'un zéro s'il y a la place */
+	memset(b, '#', sizeof b);
+	f = fmemopen(b, 10, "w+");
+	ok("fmemopen(\"w+\") : rien a lire", fgetc(f), EOF);
+	ok("fmemopen(\"w+\") : ecriture", fprintf(f, "%d", 1234), 4);
+	fflush(f);
+	same("fmemopen(\"w+\") : contenu", b, "1234");
+	rewind(f);
+	memset(c, 0, sizeof c);
+	ok("fmemopen(\"w+\") : lecture de ce qui a ete ecrit", fseek(f, -2, SEEK_END) * 100 + fgetc(f) * 10 + fgetc(f), '3' * 10 + '4');
+	ok("fmemopen(\"w+\") : rien apres", fgetc(f) == EOF && feof(f), 1);
+	ok("fmemopen(\"w+\") : position apres le contenu", fseek(f, 7, SEEK_SET) * 100 + fgetc(f), EOF);
+	ok("fmemopen(\"w+\") : position apres le tampon", fseek(f, 11, SEEK_SET), -1);
+	fclose(f);
+	memcpy(b, "0123456789#", 12);
+	f = fmemopen(b, 10, "a+");
+	setbuf(f, NULL);
+	ok("fmemopen(\"a+\") : tampon deja plein", fwrite("ab", 1, 2, f) + ftell(f), 10);
+	fclose(f);
+	same("fmemopen(\"a+\") : tampon intact", b, "0123456789#");
+	b[4] = 0;
+	f = fmemopen(b, 10, "a+");
+	rewind(f);
+	ok("fmemopen(\"a+\") : lecture du debut", fgetc(f), '0');
+	fseek(f, 1, SEEK_SET);
+	fputs("xy", f);
+	fclose(f);
+	same("fmemopen(\"a+\") : ecriture a la fin", b, "0123xy");
 }
 
 static void many_files(void) {

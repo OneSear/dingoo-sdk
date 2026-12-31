@@ -1,0 +1,10 @@
+affichages : memoire 10 dont 4 sans effet ok,
+images et police : memoire 21 dont 13 sans effet ok, fichier 4 dont 3 sans effet ok, lecture 17 ok, ecriture 2 ok, carte 23 ok
+sprites : memoire 19 dont 9 sans effet ok, fichier 3 dont 2 sans effet ok, lecture 4 ok, ecriture 2 ok, carte 9 ok
+sons : memoire 11 dont 5 sans effet ok, semaphore 1 ok, tache 2 ok, sortie audio 1 ok, fichier 2 dont 2 sans effet ok, lecture 4 ok, carte 10 ok
+son en continu : memoire 2 ok, semaphore 1 ok, tache 1 ok, sortie audio 1 ok,
+clavier : memoire 4 dont 1 sans effet ok,
+3D : memoire 19 dont 4 sans effet ok, fichier 2 dont 2 sans effet ok, lecture 30 ok, carte 30 ok
+  114 images 186ed6be, son : 499712 octets 63514cc2, 993 fichiers lus, 150 taches
+  memoire : 368700 octets de code et de variables, 642349 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

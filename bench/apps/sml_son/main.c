@@ -155,10 +155,13 @@ static void* replace(void* function, void* other) {
 }
 static void* (*real_open)(waveout_args*);
 static int (*real_write)(waveout_inst*, char*, int);
-static u32 opened, rate, written;
+extern OS_STK* _audio_thread_stack; /* pile de la tâche du son, 4 Ko */
+static u32 opened, rate, channels, written, small_stack;
 static void* my_open(waveout_args* args) {
 	opened++;
 	rate = args->sample_rate;
+	channels = args->channel;
+	small_stack = (u32)&args - (u32)_audio_thread_stack < 4096;
 	return real_open(args);
 }
 static int my_write(waveout_inst* inst, char* data, int size) {
@@ -168,6 +171,7 @@ static int my_write(waveout_inst* inst, char* data, int size) {
 static int16_t block[4096];
 static u32 block_size, block_rate;
 static void fill(void) { mtaudio_buffer_set(block, block_size, 2, 30, block_rate); }
+static void fill_mono(void) { mtaudio_buffer_set(block, block_size, 1, 30, block_rate); }
 /* Octets donnés au firmware en une demi-seconde, pour des blocs de size octets */
 static u32 played(u32 size, u32 hz) {
 	block_size = size;
@@ -191,6 +195,18 @@ static void alone(void) {
 	check("blocs de 3 ms : debit tenu, sans attendre le pas suivant du systeme", n >= 84000 && n <= 100000, 1);
 	n = played(1024, 37800);
 	check("37 800 Hz, que la console ne sait pas jouer : frequence la plus proche", rate, 32000);
+	/* La tâche du son demande un premier bloc avant la fin de mtaudio_init(), qui a ouvert la sortie pour deux voies. */
+	opened = written = 0;
+	block_size = 1024;
+	block_rate = 22050;
+	mtaudio_init(fill_mono, 22050);
+	OSTimeDly(50);
+	mtaudio_term();
+	check("blocs a une voie : la sortie est rouverte pour une voie", opened == 2 && channels == 1, 1);
+	/* une demi-seconde à 22 050 Hz : 22 050 octets, plus les deux buffers du firmware */
+	check("blocs a une voie : joues a la bonne vitesse", written >= 20000 && written <= 27000, 1);
+	/* waveout_open() peut occuper 22 Ko de pile quand la batterie est faible */
+	check("la sortie n'est pas rouverte sur la petite pile de la tache", small_stack, 0);
 	replace(waveout_open, real_open);
 	replace(waveout_write, real_write);
 }

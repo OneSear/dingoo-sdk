@@ -34,8 +34,8 @@ S16MSB vers U16LSB : 128 conversions, somme 31cdb5e1, ok
 S16MSB vers S16LSB : 128 conversions, somme 3d17d882, ok
 S16MSB vers U16MSB : 128 conversions, somme 14603e8f, ok
 S16MSB vers S16MSB : 128 conversions, somme f1f308c2, ok
-ROW|toutes ces conversions|9904392
+ROW|toutes ces conversions|9899803
 conversions qui demandent plus de place que le son avant et apres : 428
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 126800 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 122672 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
   fin normale

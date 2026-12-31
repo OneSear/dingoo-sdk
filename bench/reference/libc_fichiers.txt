@@ -79,11 +79,11 @@ fsync(fileno(f)) : ok
   apres fclose(), le numero n'est plus celui d'un fichier : ok
   et il ressert pour le fichier suivant : ok
 fileno(stdout), qui n'est pas un fichier : ok
-ROW|4096 x fputc()|424649
+ROW|4096 x fputc()|449193
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|357509
+ROW|500 x fprintf()|360017
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok
@@ -100,6 +100,17 @@ fmemopen("r+") : ecriture : ok
 fmemopen("r+") : contenu : ok
 fmemopen("a") : ecriture : ok
 fmemopen("a") : contenu : ok
+fmemopen("w+") : rien a lire : ok
+fmemopen("w+") : ecriture : ok
+fmemopen("w+") : contenu : ok
+fmemopen("w+") : lecture de ce qui a ete ecrit : ok
+fmemopen("w+") : rien apres : ok
+fmemopen("w+") : position apres le contenu : ok
+fmemopen("w+") : position apres le tampon : ok
+fmemopen("a+") : tampon deja plein : ok
+fmemopen("a+") : tampon intact : ok
+fmemopen("a+") : lecture du debut : ok
+fmemopen("a+") : ecriture a la fin : ok
   fichier cree : 0 1 octets 350ca8af
   fichier cree : 1 1 octets 340ca71c
   fichier cree : 2 1 octets 370cabd5
@@ -114,5 +125,5 @@ open() reprend la place rendue par fdopen() et fclose() : ok
 10 fichiers ouverts a la fois avec open() : ok
   fichier cree : erreurs2.txt 6 octets a100a12f
   0 images 00000000, 69 fichiers lus, 0 taches
-  memoire : 52064 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 53788 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
   fin normale

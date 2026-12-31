@@ -12,6 +12,6 @@ avant : volume 20 % pendant un son  : 30 sur 30
 avant : sound_term pendant un son : rapide
 avant : apres une nouvelle ouverture    : 5001 valeurs fausses sur 10002
 avant : sound_term pendant une pause    : BLOQUE
-apres : jump to 00000000, ra=00403898
+apres : jump to 00000000, ra=00403968
 apres : SIM ERROR: bad pc (unresolved symbol?) pc=00000000 arg=00000000 insn=00000000
 apres : rc=99

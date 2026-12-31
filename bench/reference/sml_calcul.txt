@@ -47,5 +47,5 @@ ROW|fix16_tan x1024|101202
 ROW|uint32_log2 x1024|12388
 fract32_create(0, 1) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 73816 octets de code et de variables, 5746 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 74388 octets de code et de variables, 5750 reserves au plus, 0 a la fin en 0 blocs
   fin normale

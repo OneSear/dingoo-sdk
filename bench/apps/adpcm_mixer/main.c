@@ -126,6 +126,34 @@ static void compare(const char* name, int rate, int sides, int frames) {
 	Mix_FreeMusic(music[1]);
 	Mix_CloseAudio();
 }
+/* À demi-volume, la musique est lue puis mélangée par morceaux : en 16 bits, un bloc aussi grand que le tampon de 32 768
+ * échantillons, ou que le reste de ce son de 100 000 octets, dépasserait la pile de la tâche du son, qui a 64 Ko. */
+static void half_volume(const char* name) {
+	static const int frames[] = {333, 4096, 32768};
+	static u8 large[44 + 100000];
+	const Sint16* good = (const Sint16*)(large + 44);
+	int f, k, i;
+	read_file(name);
+	memcpy(large, plain, plain_size);
+	memcpy(large + plain_size, plain + 44, sizeof large - plain_size);
+	put(large + 40, sizeof large - 44, 4);
+	for(f = 0; f < 3; f++) {
+		Mix_OpenAudio(44100, AUDIO_S16SYS, 2, frames[f]);
+		Mix_SetPostMix(after_mix, NULL);
+		Mix_VolumeMusic(MIX_MAX_VOLUME / 2);
+		for(k = 0; k < 2; k++) {
+			Mix_Music* music = k ? Mix_LoadMUS(name) : Mix_LoadMUS_RW(SDL_RWFromMem(large, sizeof large));
+			int wrong = 0, n = play(music, 1, 0), count = (k ? plain_size - 44 : sizeof large - 44) / 2;
+			for(i = 0; i < TAKE; i++)
+				wrong += sound[0][i] != (i < count ? good[i] / 2 : 0);
+			sprintf(line, "%s, %s, a demi-volume, tampon de %d : ", name, k ? "ADPCM" : "16 bits", frames[f]);
+			out(2, line);
+			check(n < count ? "REFUSE" : "valeurs fausses", wrong, 0);
+			Mix_FreeMusic(music);
+		}
+		Mix_CloseAudio();
+	}
+}
 /* Un fichier modifié : le nombre de valeurs jouées, ou -1 s'il est refusé. Un tampon vide de plus peut s'y ajouter à la fin. */
 static int damaged(int size) {
 	Mix_Music* music = Mix_LoadMUS_RW(SDL_RWFromMem(file, size));
@@ -238,6 +266,7 @@ int main(int argc, char** argv) {
 	compare("sox.wav", 44100, 2, 4096);
 	compare("sox.wav", 44100, 2, 333);
 	compare("sox.wav", 11025, 1, 512);
+	half_volume("sox.wav");
 	errors();
 	speed("ffmpeg.wav", 22050, 1);
 	speed("sox.wav", 44100, 2);

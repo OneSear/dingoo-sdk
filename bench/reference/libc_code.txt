@@ -23,8 +23,8 @@ ROW|cacheflush() de 1024 octets|1413
 ROW|cacheflush() de 1024 octets, puis relire 8 Ko de donnees|2320
 ROW|cacheflush() de 4096 octets|5445
 ROW|cacheflush() de 4096 octets, puis relire 8 Ko de donnees|2320
-ROW|__dcache_writeback_all() et __icache_invalidate_all()|8128
+ROW|__dcache_writeback_all() et __icache_invalidate_all()|8080
 ROW|__dcache_writeback_all() et __icache_invalidate_all(), puis relire 8 Ko de donnees|12717
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 43624 octets de code et de variables, 288374 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 43940 octets de code et de variables, 288374 reserves au plus, 0 a la fin en 0 blocs
   fin normale

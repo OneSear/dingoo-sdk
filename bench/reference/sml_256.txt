@@ -45,39 +45,39 @@ taille choisie : tour de l'image dessine une fois : ok
 taille choisie : tour de l'image redessine pour une zone moins large : ok
 ligne par ligne : image juste, tour dessine une fois : ok
 ligne par ligne : tour redessine apres un autre ecran : ok
-ROW|256x224 recopie sans changer de taille, memcpy() par ligne|298598
-ROW|256x224 -> 320x224, plus proche|304009
-ROW|256x224 -> 320x224, lisse|360737
-ROW|256x224 -> 320x240, plus proche|328834
-ROW|256x224 -> 320x240, lisse|401275
-ROW|256x240 -> 320x240, plus proche|324746
-ROW|256x240 -> 320x240, lisse|385466
-ROW|256x192 -> 320x240, plus proche|317568
-ROW|256x192 -> 320x240, lisse|413054
-ROW|256x224 -> 320x224, plus proche, image a une adresse impaire|304067
-ROW|256x224 -> 320x224, lisse, image a une adresse impaire|360969
-ROW|256x224 -> 320x224, plus proche, ecran a 8 octets d'une ligne de cache|316051
-ROW|256x224 -> 320x224, lisse, ecran a 8 octets d'une ligne de cache|372314
-ROW|256x224 -> 320x224, plus proche, ecran au milieu d'un mot|470494
-ROW|256x224 -> 320x224, lisse, ecran au milieu d'un mot|610438
-ROW|_lcd_set_frame() du mini-firmware, retire des durees de display_flip()|1299155
-ROW|display_flip(), 256x224 sans etirement|410742
-ROW|display_flip(), 256x224 DISPLAY_STRETCH|342069
-ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|413673
-ROW|display_flip(), 256x240 sans etirement|428693
-ROW|display_flip(), 256x240 DISPLAY_STRETCH|338894
-ROW|display_flip(), 256x240 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|400185
-ROW|display_flip(), 256x192 sans etirement|376650
-ROW|display_flip(), 256x192 DISPLAY_STRETCH|332902
-ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|427312
-ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|316735
-ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|373998
-ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|272780
-ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|323539
-ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_VFLIP|676391
-ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP (filtre d'avant)|1658467
-ROW|display_flip(), 256x448 DISPLAY_STRETCH|380154
-ROW|display_flip(), 320x240|369750
+ROW|256x224 recopie sans changer de taille, memcpy() par ligne|299932
+ROW|256x224 -> 320x224, plus proche|304007
+ROW|256x224 -> 320x224, lisse|360996
+ROW|256x224 -> 320x240, plus proche|329121
+ROW|256x224 -> 320x240, lisse|401569
+ROW|256x240 -> 320x240, plus proche|324744
+ROW|256x240 -> 320x240, lisse|385765
+ROW|256x192 -> 320x240, plus proche|318512
+ROW|256x192 -> 320x240, lisse|412737
+ROW|256x224 -> 320x224, plus proche, image a une adresse impaire|304085
+ROW|256x224 -> 320x224, lisse, image a une adresse impaire|360885
+ROW|256x224 -> 320x224, plus proche, ecran a 8 octets d'une ligne de cache|316025
+ROW|256x224 -> 320x224, lisse, ecran a 8 octets d'une ligne de cache|372685
+ROW|256x224 -> 320x224, plus proche, ecran au milieu d'un mot|467940
+ROW|256x224 -> 320x224, lisse, ecran au milieu d'un mot|606981
+ROW|_lcd_set_frame() du mini-firmware, retire des durees de display_flip()|1299197
+ROW|display_flip(), 256x224 sans etirement|411567
+ROW|display_flip(), 256x224 DISPLAY_STRETCH|342243
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|412480
+ROW|display_flip(), 256x240 sans etirement|429654
+ROW|display_flip(), 256x240 DISPLAY_STRETCH|338548
+ROW|display_flip(), 256x240 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|399535
+ROW|display_flip(), 256x192 sans etirement|377631
+ROW|display_flip(), 256x192 DISPLAY_STRETCH|332944
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR|426874
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|316496
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|373885
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT|272434
+ROW|display_flip(), 256x192 DISPLAY_STRETCH | DISPLAY_KEEP_HEIGHT | DISPLAY_FILTER_LINEAR|323264
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_VFLIP|673896
+ROW|display_flip(), 256x224 DISPLAY_STRETCH | DISPLAY_FILTER_LINEAR | DISPLAY_VFLIP (filtre d'avant)|1658757
+ROW|display_flip(), 256x448 DISPLAY_STRETCH|378961
+ROW|display_flip(), 320x240|369533
   129 images a60dde7c, 0 fichiers lus, 1 taches
-  memoire : 1020800 octets de code et de variables, 24237 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 1021084 octets de code et de variables, 24237 reserves au plus, 0 a la fin en 0 blocs
   fin normale

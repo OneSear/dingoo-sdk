@@ -35,6 +35,12 @@ static void check(bool ok, const char* text) {
 	if(!ok && !problem)
 		problem = text;
 }
+static bool starts(const char* a, const char* b) {
+	while(*b)
+		if(*a++ != *b++)
+			return false;
+	return true;
+}
 static bool same(const char* a, const char* b) {
 	for(; *a && *a == *b; a++, b++) {
 	}
@@ -878,6 +884,8 @@ static void show(int n) {
 	new_file[n].shown = true;
 	new_file[n].shown_size = size;
 	new_file[n].shown_crc = sum;
+	if(starts(new_file[n].name, "muet")) /* écrit des centaines de fois : voir pannes.h */
+		return;
 	out(2, "  fichier cree : ");
 	out(2, new_file[n].name);
 	out(2, " ");

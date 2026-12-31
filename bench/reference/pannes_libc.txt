@@ -1,0 +1,12 @@
+fichiers : memoire 8 dont 5 sans effet ok, fichier 3 dont 2 sans effet ok, lecture 1 ok, ecriture 1 ok, carte 6 ok
+fichiers en memoire : memoire 3 ok,
+textes : memoire 3 dont 1 sans effet ok,
+dossier : memoire 2 dont 1 sans effet ok,
+projection : memoire 6 dont 1 sans effet ok, fichier 1 dont 1 sans effet ok, lecture 1 ok, carte 5 dont 1 sans effet ok
+threads : memoire 4 ok, semaphore 4 ok, tache 6 ok,
+compression : memoire 6 ok,
+fichier compresse : memoire 22 dont 6 sans effet ok, fichier 4 dont 3 sans effet ok, lecture 1 ok, ecriture 1 ok, carte 7 ok
+images PNG : memoire 42 ok,
+  0 images 00000000, 184 fichiers lus, 102 taches
+  memoire : 244132 octets de code et de variables, 295961 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

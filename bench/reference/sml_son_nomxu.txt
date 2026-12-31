@@ -30,7 +30,10 @@ mtaudio_buffer_set() avant mtaudio_init() : une seule ouverture de la sortie du 
 blocs de 23 ms a 44 100 Hz : debit tenu : ok
 blocs de 3 ms : debit tenu, sans attendre le pas suivant du systeme : ok
 37 800 Hz, que la console ne sait pas jouer : frequence la plus proche : ok
+blocs a une voie : la sortie est rouverte pour une voie : ok
+blocs a une voie : joues a la bonne vitesse : ok
+la sortie n'est pas rouverte sur la petite pile de la tache : ok
 sound_play() sans sound_init() : ok
-  0 images 00000000, son : 400128 octets d9130366, 0 fichiers lus, 11 taches
-  memoire : 210052 octets de code et de variables, 86742 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, son : 423680 octets 0036a366, 0 fichiers lus, 12 taches
+  memoire : 209608 octets de code et de variables, 107174 reserves au plus, 0 a la fin en 0 blocs
   fin normale

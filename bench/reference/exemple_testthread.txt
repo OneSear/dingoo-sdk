@@ -1,3 +1,3 @@
   62 images 09608920, 0 fichiers lus, 0 taches
-  memoire : 183824 octets de code et de variables, 190113 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 184400 octets de code et de variables, 190109 reserves au plus, 0 a la fin en 0 blocs
   fin normale

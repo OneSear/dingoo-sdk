@@ -1,12 +1,12 @@
   fichier cree : journal.txt 28880 octets 800c1fe3
 carte lente : lignes justes : 400 sur 400 et 400 sur 400, lignes abimees : 0 : ok
-  fichier cree : journal.txt 552412 octets 1a3144bf
-interruption a chaque instruction : lignes justes : 9576 sur 9576 et 5216 sur 5216, lignes abimees : 0 : ok
+  fichier cree : journal.txt 552096 octets f191e10f
+interruption a chaque instruction : lignes justes : 9576 sur 9576 et 5208 sur 5208, lignes abimees : 0 : ok
   fichier cree : a.txt 1 octets e40c292c
   fichier cree : b.txt 1 octets e70c2de5
 deux fopen() a la fois : fichiers connus : 2500 fois sur 2500 : ok
 deux open() a la fois : fichiers ecrits et fermes : 5000 fois sur 5000 : ok
 malloc() et free() dans les deux : octets abimes : 0, plus de 10 000 interruptions : ok
   0 images 00000000, 25002 fichiers lus, 5 taches
-  memoire : 88240 octets de code et de variables, 53401 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 88620 octets de code et de variables, 53401 reserves au plus, 0 a la fin en 0 blocs
   fin normale

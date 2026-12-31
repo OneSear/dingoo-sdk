@@ -58,6 +58,11 @@ int fsys_flush_cache(void* f) {
 	file_calls++;
 	return 0;
 }
+int fsys_ferror(void* f) {
+	(void)f;
+	file_calls++;
+	return 0;
+}
 void fsys_clearerr(void* f) { (void)f; }
 /* stdio.c coupe les interruptions quand il change le tampon d'un fichier */
 u32 OSCPUSaveSR(void) { return 0; }

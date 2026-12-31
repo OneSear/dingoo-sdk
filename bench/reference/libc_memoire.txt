@@ -1,5 +1,5 @@
-ROW|premier malloc_available()|2224608
-ROW|puis malloc_largest()|7282
+ROW|premier malloc_available()|2224442
+ROW|puis malloc_largest()|7286
 place avant l'application, en Ko : 3328
 malloc_available() sans la place qui suit l'application, en Mo : 19
 chaque bloc a sa place, dans l'ordre : ok
@@ -17,5 +17,5 @@ le firmware d'abord : ok
 puis le reste : ok
 presque tout ce qui suit l'application, en un seul bloc : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 36460 octets de code et de variables, 15726134 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 36776 octets de code et de variables, 15726134 reserves au plus, 0 a la fin en 0 blocs
   fin normale
