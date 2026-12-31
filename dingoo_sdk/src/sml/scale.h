@@ -100,6 +100,7 @@ typedef struct {
 	uint8_t   linear;    /*!< is it smoothed? */
 	uint8_t   state;     /*!< for scale_lines() only */
 	uint8_t   aligned;   /*!< for scale_lines() only */
+	uint8_t   far;       /*!< for scale_lines() only */
 	const struct _scale_loop_t* loop; /*!< for scale_lines() only */
 } scale_image;
 

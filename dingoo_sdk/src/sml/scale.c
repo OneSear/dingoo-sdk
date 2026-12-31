@@ -19,8 +19,10 @@
 typedef struct {
 	uint32_t half;
 	uint32_t quarter;
+	bool     far; // Is the image too large to be in the cache?
 } _scale_masks_t;
-static const _scale_masks_t _scale_rgb565 = { _SCALE_HALF_MASK, _SCALE_QUARTER_MASK };
+static const _scale_masks_t _scale_rgb565[2] = { { _SCALE_HALF_MASK, _SCALE_QUARTER_MASK, false }, { _SCALE_HALF_MASK, _SCALE_QUARTER_MASK, true } };
+#define _SCALE_FAR 8192 // Pixels from which it is.
 // Average of two colors, rounded up.
 #define _scale_half(inA, inB)    (((inA) | (inB)) - ((((inA) ^ (inB)) & tempHalf) >> 1))
 // A quarter of a color, rounded down, and what is left when it is taken away: three quarters, rounded up. A quarter of one
@@ -999,7 +1001,17 @@ _SCALE_LINES(_scale_lines_7_5, 112, 80, (void)0,
 		__word_at(outDest, 7) = h; \
 	} while(0)
 
-_SCALE_LINES(_scale_lines_1_1, 16, 16, (void)0, _scale_copy_16(_prepare_last(0); _fetch(0)))
+// This takes less time than reading a line from memory. When that has to be done, the whole line of the destination is reserved
+// first: what this sends from the cache to memory then goes there at once, instead of between two reads. The memory loses time
+// each time it goes from a place to another one of the same quarter.
+_SCALE_LINES(_scale_lines_1_1, 16, 16,
+	if(inMasks->far) { \
+		uint8_t* tempWhole = tempLine; \
+		uint8_t* tempStop  = (uint8_t*)(((uintptr_t)outDest + tempSize) & ~(uintptr_t)(DCACHE_LINE_SIZE - 1)); \
+		for(; tempWhole != tempStop; tempWhole += DCACHE_LINE_SIZE) \
+			_scale_prepare(tempWhole, 0); \
+	},
+	_scale_copy_16(_prepare_last(0); _fetch(0)))
 
 
 
@@ -1122,6 +1134,7 @@ bool scale_begin(scale_image* outImage, uint16_t* outDest, int32_t inDestPitch, 
 	outImage->pos       = 0;
 	outImage->step      = 0x10000;
 	outImage->state     = 0;
+	outImage->far       = false;
 	outImage->linear    = inLinear;
 	outImage->loop      = tempLoop;
 	// Can the loop write each line where it goes?
@@ -1162,9 +1175,9 @@ static void _scale_make_moved(const scale_image* inImage, uint8_t* outDest, cons
 static inline void _scale_make(const scale_image* inImage, uint8_t* outDest, const uint8_t* inSrc, int32_t inSrcPitch, uint32_t inCount, int32_t inAfter) {
 	const struct _scale_loop_t* tempLoop = inImage->loop;
 	if(inImage->aligned && ((((uintptr_t)inSrc | (uintptr_t)inSrcPitch) & tempLoop->align) == 0))
-		tempLoop->lines((fastmem_half_t*)outDest, inImage->destPitch, (const fastmem_half_t*)inSrc, inSrcPitch, inImage->srcWidth, inCount, inAfter, &_scale_rgb565);
+		tempLoop->lines((fastmem_half_t*)outDest, inImage->destPitch, (const fastmem_half_t*)inSrc, inSrcPitch, inImage->srcWidth, inCount, inAfter, &_scale_rgb565[inImage->far]);
 	else
-		_scale_make_moved(inImage, outDest, inSrc, inSrcPitch, inCount, &_scale_rgb565);
+		_scale_make_moved(inImage, outDest, inSrc, inSrcPitch, inCount, &_scale_rgb565[0]);
 }
 
 // The average of two lines of the destination, at even addresses. outDest may be inA.
@@ -1240,6 +1253,7 @@ static void _scale_lines_any(scale_image* ioImage, const uint16_t* inSrc, int32_
 	uint32_t       tempPos   = ioImage->pos;
 	uint32_t       tempStep  = ioImage->step;
 	uint32_t       tempLeft  = ioImage->destLines;
+	ioImage->far  = ((inCount * ioImage->srcWidth) >= _SCALE_FAR);
 	ioImage->line = tempEnd;
 	while(tempLine != tempEnd) {
 		if(ioImage->state == _SCALE_MIX) {
@@ -1351,7 +1365,7 @@ void scale_256_linear(uint16_t* outDest, int32_t inDestPitch, uint32_t inDestLin
 // are inHalf and inQuarter. inAfter is the distance in bytes to the line that will be read next, or 0.
 void _scale_line_masks(const scale_image* inImage, uint16_t* outLine, const uint16_t* inSrc, int32_t inAfter, uint32_t inHalf, uint32_t inQuarter) {
 	const struct _scale_loop_t* tempLoop  = inImage->loop;
-	_scale_masks_t              tempMasks = { inHalf, inQuarter };
+	_scale_masks_t              tempMasks = { inHalf, inQuarter, false };
 	if(((uintptr_t)inSrc & tempLoop->align) == 0)
 		tempLoop->lines((fastmem_half_t*)outLine, 0, (const fastmem_half_t*)inSrc, 0, inImage->srcWidth, 1, inAfter, &tempMasks);
 	else

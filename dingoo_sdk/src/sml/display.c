@@ -1527,6 +1527,11 @@ void* display_flip(display* inDisplay) {
 				}
 #endif
 			}
+			if((tempWay == LINE_COPY) && (tempAxisY.step == 0x10000) && (tempPitch == (SCREEN_WIDTH * 2)) && (tempAxisX.count == SCREEN_WIDTH)) {
+				// The lines follow each other in both images.
+				memcpy(tempDest, &tempSrc[(tempPos >> 16) * tempPitch], (tempAxisY.count * tempPitch));
+				tempAxisY.count = 0;
+			}
 			for(j = 0; j < tempAxisY.count; j++, tempDest += SCREEN_WIDTH, tempPos += tempAxisY.step) {
 				// When a line of the image makes several ones of the screen, the next ones are copies.
 				if(!tempLinear && (j != 0) && ((tempPos >> 16) == ((tempPos - tempAxisY.step) >> 16))) {

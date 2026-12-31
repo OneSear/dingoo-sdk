@@ -107,6 +107,9 @@
 /*
  * Large copies: the lines of the destination are reserved in the cache, not read from memory, and those of the source are
  * asked for in advance. Goes to the label "small" if a line that would be reserved could still hold bytes to copy.
+ * Reserving a line often sends an older one to memory, which keeps only the last row used open in each of its 4 banks of 8 MB:
+ * going back and forth between two rows of the same bank would lose time for every line. When the source is too large to be in
+ * the cache, the lines are therefore reserved 8 at a time.
  * The number of bytes is in a2, whose last 5 bits then tell how many are left.
  */
 	.macro	copy_large read, small
@@ -122,7 +125,29 @@
 	subu	a0, a0, t8
 	subu	a1, a1, t8
 	addu	a2, a2, t8
-	addiu	t9, a2, -DCACHE_FETCH_AHEAD
+	srl	t8, a2, 13		/* from half the size of the cache, by groups of 8 lines */
+	beqz	t8, 3f
+	subu	t8, a1, a0
+	sltiu	t8, t8, 8 * DCACHE_LINE_SIZE
+	bnez	t8, 3f
+	srl	t8, a2, 8
+	sll	t8, t8, 8
+	addu	t8, a1, t8
+	addiu	t8, t8, -256		/* t8 = end of the groups: 256 to 511 bytes are left */
+2:	pref	30, 0(a0)
+	pref	30, 32(a0)
+	pref	30, 64(a0)
+	pref	30, 96(a0)
+	pref	30, 128(a0)
+	pref	30, 160(a0)
+	pref	30, 192(a0)
+	pref	30, 224(a0)
+	addiu	t9, a1, 256
+	copy_blocks \read, 0, 1
+	bne	a1, t8, 2b
+	andi	t9, a2, 255
+	addiu	a2, t9, 256
+3:	addiu	t9, a2, -DCACHE_FETCH_AHEAD
 	srl	t9, t9, 5
 	sll	t9, t9, 5
 	addu	t9, a1, t9
