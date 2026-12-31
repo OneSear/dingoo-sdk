@@ -58,7 +58,8 @@ int main(int argc, char** argv) {
 
 	sound_wav = wav_load("test.wav");
 
-	mtaudio_init(sound_thread,48000);
+	if(sound_wav != NULL)
+		mtaudio_init(sound_thread,48000);
 
 	gfx_render_target_clear(gfx_color_rgb(0x00, 0x00, 0x00));
 	draw_sine_wave(0x00010000);

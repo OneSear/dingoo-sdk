@@ -65,8 +65,10 @@ int main(int argc, char** argv) {
   modplay_init(&mod);
   bool loaded = modplay_loadmod("test.mod", &mod);
   
-	if(loaded)
+	if(loaded) {
+		mtaudio_buffer_set(NULL, 0, 1, 30, 22050); // The output is opened for one channel at once.
 		mtaudio_init(sound_thread,22050);
+	}
 
 	gfx_render_target_clear(loaded ? COLOR_BLACK : COLOR_RED); // Red: test.mod could not be read.
 	draw_sine_wave(0x00010000);

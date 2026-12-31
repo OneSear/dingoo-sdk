@@ -76,6 +76,8 @@ SFont_Font* SFont_InitFont(SDL_Surface* Surface)
 	return NULL;
 
     Font = (SFont_Font *) malloc(sizeof(SFont_Font));
+    if (Font == NULL)
+	return NULL;
     Font->Surface = Surface;
 
     SDL_LockSurface(Surface);

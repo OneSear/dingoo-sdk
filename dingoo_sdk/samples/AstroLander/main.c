@@ -61,9 +61,10 @@ int main(int argc, char** argv) {
 	// Initialize fgl
 	gameDisplayTex = (fgl_texture*)malloc(sizeof(fgl_texture));
 	if(gameDisplayTex == NULL) {
-		control_term();
-		display_delete(gameDisplay);
+		sound_term();
 		gfx_term();
+		display_delete(gameDisplay);
+		control_term();
 		return ref;
 	}
 	gameDisplayTex->width    = gameDisplay->stride;
@@ -105,6 +106,8 @@ int main(int argc, char** argv) {
 	gameScores = scoreListLoad("scores.dat");
 
 	gameTimer   = timer_create();
+	if((gameSplash == NULL) || (gameTimer == NULL))
+		gameRunning = false;
 
 	int32_t tempOffX = 0;
 	int32_t tempOffY = 0;
@@ -169,7 +172,7 @@ int main(int argc, char** argv) {
 								control_lock(timer_resolution / 4);
 								break;
 							}
-							if((gameShip == NULL) || gameShip->dead || ((gameShip->fuel <= 1) && (gameShip->avg_vel < (1 << 14)))) {
+							if((gameShip == NULL) || (gameLevel == NULL) || gameShip->dead || ((gameShip->fuel <= 1) && (gameShip->avg_vel < (1 << 14)))) {
 								gameModeSub = GAME_MODE_GAME_CRASHED;
 							}
 							break;
@@ -283,13 +286,19 @@ int main(int argc, char** argv) {
 	scoreListSave("scores.dat", gameScores);
 	scoreListDelete(gameScores);
 
+	shipDelete(gameShip);
 	levelDelete(gameLevel);
+	backgroundDelete(gameBackground);
 	timer_delete(gameTimer);
 	gfx_tex_delete(gameSplash);
 	gfx_font_delete(gameFont);
 
 	sound_term();
 	gfx_term();
+	#ifdef FGL_BONUS_GRAPHICS
+	fgl_draw_buffer_set(NULL);
+	free(gameDisplayTex);
+	#endif
 	display_delete(gameDisplay);
 	control_term();
 

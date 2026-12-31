@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
 		OSTimeDly(1);
 
 		control_poll();
-		if(control_just_pressed(CONTROL_BUTTON_A))
+		if(control_just_pressed(CONTROL_BUTTON_A) && (sound_wav != NULL))
 			sound_play(*sound_wav, false);
 		if(control_check(CONTROL_BUTTON_START).pressed)
 			break;

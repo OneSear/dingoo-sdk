@@ -97,10 +97,10 @@ ship* shipCreate(int32_t inX, int32_t inY) {
 	tempShip->exploding = false;
 	tempShip->dead = false;
 
-	if((_shipThrustRefCount == 0) || (_shipThrustSound == NULL)) {
+	if(_shipThrustSound == NULL)
 		_shipThrustSound = wav_load("thrust.wav");
-		_shipBoostSound  = wav_load("boost.wav");
-	}
+	if(_shipBoostSound == NULL)
+		_shipBoostSound = wav_load("boost.wav");
 	_shipThrustRefCount++;
 
 	tempShip->partsys = particle_system_create();
@@ -214,13 +214,13 @@ bool shipDamage(ship* inShip, int32_t inVelocity) {
 }
 
 bool shipTick(ship* inShip, level* inLevel) {
-	if(inShip == NULL)
+	if((inShip == NULL) || (inLevel == NULL))
 		return false;
 
 	bool tempOut = false;
 
 	if(!inShip->exploding) {
-		int32_t  tempGravity  = (inLevel == NULL ? (1 << 12) : inLevel->gravity);
+		int32_t  tempGravity  = inLevel->gravity;
 		int32_t  tempWind     = 0;
 		fract32_t  tempFriction = fract32_create(127, 128);
 
@@ -278,7 +278,7 @@ bool shipTick(ship* inShip, level* inLevel) {
 		inShip->vel_x += tempThrustX;
 		inShip->vel_y += tempThrustY;
 
-		if((inShip->thrust_power > 0) && (_shipThrustLoop == 0))
+		if((inShip->thrust_power > 0) && (_shipThrustLoop == 0) && (_shipThrustSound != NULL))
 			_shipThrustLoop = sound_play(*_shipThrustSound, true);
 		else if((inShip->thrust_power == 0) && (_shipThrustLoop != 0)){
 			sound_stop(_shipThrustLoop);

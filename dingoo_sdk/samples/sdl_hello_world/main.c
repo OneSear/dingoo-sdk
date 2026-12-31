@@ -68,6 +68,8 @@ int main(int argc, char *argv[])
     Font = SFont_InitFont(font_bitmap_surface);
     if(!Font) {
         fprintf(stderr, "An error occured while setting up font.");
+        SDL_FreeSurface(font_bitmap_surface);
+        SDL_Quit();
         exit(1);
     }
     

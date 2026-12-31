@@ -427,8 +427,10 @@ int main(int argc, char** argv) {
 	control_init();
 
 	gameDisplay = display_create(320, 240, 320, (DISPLAY_FORMAT_RGB565 | DISPLAY_FILTER_NEAREST | DISPLAY_BUFFER_STATIC), NULL, NULL);
-	if(gameDisplay == NULL)
+	if(gameDisplay == NULL) {
+		control_term();
 		return EXIT_FAILURE;
+	}
 
 	gfx_init(gameDisplay);
 	gfx_render_target_clear(gfx_color_rgb(0x00, 0x00, 0x00));
@@ -437,6 +439,8 @@ int main(int argc, char** argv) {
 	fontDefault = gfx_font_load("font.tga", COLOR_BLACK);
 
 	gameTimer = timer_create();
+	if(gameTimer == NULL)
+		gameRunning = false; // Without it, the loop below would wait forever.
 	gameLevel = 1;
 	levelCreate();
 

@@ -159,6 +159,8 @@ int main(int argc, char** argv) {
 	loadImage(appImagePath);
 
 	appTimer = timer_create();
+	if(appTimer == NULL)
+		appRunning = false; // Without it, the loop below would wait forever.
 
 	uint32_t tempTick  = 0;
 	uint32_t tempPauseOS = 0;

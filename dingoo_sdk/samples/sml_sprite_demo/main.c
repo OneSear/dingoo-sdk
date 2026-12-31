@@ -59,23 +59,25 @@ int main(int argc, char** argv) {
 	FILE* tempFile = fopen("sprite.spt", "rb");
 	if(tempFile == NULL) {
 		tempSprite = sprite_load_from_tga("sprite0.tga", gfx_color_rgb(0xFF, 0x00, 0xFF));
-		if(tempSprite == NULL)
-			return EXIT_SUCCESS;
-		for(i = 1; true; i++) {
+		for(i = 1; tempSprite != NULL; i++) {
 			sprintf(tempString, "sprite%i.tga", i);
 			tempSpriteBmp = gfx_tex_load_tga(tempString);
 			if(tempSpriteBmp == NULL)
 				break;
-			tempSprite = sprite_frame_add_bitmap(tempSprite, tempSpriteBmp->address, gfx_color_rgb(0xFF, 0x00, 0xFF));
+			sprite* tempSpriteAdd = sprite_frame_add_bitmap(tempSprite, tempSpriteBmp->address, gfx_color_rgb(0xFF, 0x00, 0xFF));
 			gfx_tex_delete(tempSpriteBmp);
+			if(tempSpriteAdd == NULL)
+				break;
+			tempSprite = tempSpriteAdd;
 		}
 		sprite_save(tempSprite, "sprite.spt");
 	} else {
 		fclose(tempFile);
 		tempSprite = sprite_load("sprite.spt");
 	}
-
 	gameTimer = timer_create();
+	if((tempSprite == NULL) || (gameTimer == NULL))
+		gameRunning = false;
 
 	uint32_t tempTick    = 0;
 	uint32_t tempPauseOS = 0;
@@ -123,6 +125,7 @@ int main(int argc, char** argv) {
 	}
 
 	timer_delete(gameTimer);
+	sprite_delete(tempSprite);
 	gfx_font_delete(gameFont);
 
 	gfx_term();

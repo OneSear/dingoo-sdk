@@ -42,9 +42,15 @@ int main(int argc, char** argv) {
 	appTimer = timer_create();
 
 	fgl_texture* tempDispTex = fgl_texture_create(320, 240);
-	display* appDisplay = display_create(320, 240, 320, (DISPLAY_FILTER_NEAREST | DISPLAY_FORMAT_RGB565), tempDispTex->data, NULL);
-	if(appDisplay == NULL)
+	display* appDisplay = NULL;
+	if(tempDispTex != NULL)
+		appDisplay = display_create(320, 240, 320, (DISPLAY_FILTER_NEAREST | DISPLAY_FORMAT_RGB565), tempDispTex->data, NULL);
+	if(appDisplay == NULL) {
+		fgl_texture_delete(tempDispTex);
+		timer_delete(appTimer);
+		control_term();
 		return EXIT_FAILURE;
+	}
 
 	fgl_draw_buffer_set(tempDispTex);
 	fgl_texture* tempRenderTarget = fgl_draw_buffer_get();
@@ -73,6 +79,8 @@ int main(int argc, char** argv) {
 
 	fgl_model* tempModel = fgl_model_load_md2("model.md2");
 	fgl_texture* tempTexture = fgl_texture_load_tga("skin.tga");
+	if(tempModel == NULL)
+		appRunning = false;
 
 	fgl_texture_bind(tempTexture);
 	fgl_enable(FGL_TEXTURE_2D);
@@ -128,5 +136,6 @@ int main(int argc, char** argv) {
 	timer_delete(appTimer);
 	control_term();
 	display_delete(appDisplay);
+	fgl_texture_delete(tempDispTex);
 	return EXIT_SUCCESS;
 }

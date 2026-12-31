@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
 
 	appFont = gfx_font_load("font.tga", COLOR_BLACK);
 	appTimer = timer_create();
+	if(appTimer == NULL)
+		appRunning = false; // Without it, the loop below would wait forever.
 
 	char tempString[256];
 
