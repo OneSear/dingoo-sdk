@@ -11,7 +11,7 @@ uint32_t   _control_duration[32] = {
 	0, 0, 0, 0, 0, 0, 0, 0
 };
 uint32_t   _control_repeat = (timer_resolution / 4);
-timer*     _control_timer  = NULL;
+timer      _control_timer; // Not allocated: control_init() can neither fail, nor lose it when it is called again.
 uint32_t   _control_lock   = 0;
 bool       _control_direct = false;
 
@@ -33,16 +33,14 @@ void control_init() {
 	_control_read(_control_status);
 	_control_status[1] = _control_status[0];
 	_control_lock = 0;
-	_control_timer = timer_create();
+	timer_delta(&_control_timer);
 }
 
 void control_term() {
-	timer_delete(_control_timer);
-	_control_timer = NULL;
 }
 
 void control_poll() {
-	uint32_t tempDelta = timer_delta(_control_timer);
+	uint32_t tempDelta = timer_delta(&_control_timer);
 	if(tempDelta < _control_lock) {
 		_control_lock -= tempDelta;
 		return;

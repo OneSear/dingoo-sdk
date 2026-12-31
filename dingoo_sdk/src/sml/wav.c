@@ -39,130 +39,124 @@ void wav_error(const char* inError, const uint32_t inNumber) {
 	// TODO - Report error somehow.
 }
 
-sound_t* _wav_load(FILE* tempFile) {
-	if(tempFile == NULL) {
-		wav_error("Unable to open file.", 2);
-		return NULL;
-	}
-
-	fseek(tempFile, 0, SEEK_END);
-	uint32_t tempLen = ftell(tempFile);
-	fseek(tempFile, 0, SEEK_SET);
-
-	sound_t* tempOut = NULL;
+// Finds the format, then the samples: there may be other chunks around them, which are skipped. The file is left at the first
+// sample.
+static bool _wav_header_read(FILE* inFile, wavFmtChunk* outFmt, uint32_t* outFact, uint32_t* outSize) {
+	fseek(inFile, 0, SEEK_END);
+	uint32_t tempLen = ftell(inFile);
+	fseek(inFile, 0, SEEK_SET);
 
 	wavRiffChunk tempRiffChunk;
-	if((fread(&tempRiffChunk, sizeof(tempRiffChunk), 1, tempFile) != 1) || (strncmp(tempRiffChunk.wrcChunkID, "RIFF", 4) != 0)) {
+	if((fread(&tempRiffChunk, sizeof(tempRiffChunk), 1, inFile) != 1) || (strncmp(tempRiffChunk.wrcChunkID, "RIFF", 4) != 0)) {
 		wav_error("Not RIFF file.", 3);
-		goto wav_load_end;
+		return false;
 	}
 	if(strncmp(tempRiffChunk.wrcFormat, "WAVE", 4) != 0) {
 		wav_error("Not wave file.", 4);
-		goto wav_load_end;
+		return false;
 	}
 
-	// The format comes before the data. There may be other chunks around them, which are skipped.
-	wavFmtChunk  tempFmtChunk;
-	wavDataChunk tempDataChunk;
 	bool         tempFmtFound = false;
-	uint32_t     tempFact     = 0xFFFFFFFF;
-	uint32_t     tempLeft;
-	while(true) {
-		if(fread(&tempDataChunk, sizeof(tempDataChunk), 1, tempFile) != 1) {
-			wav_error("No data chunk detected.", 8);
-			goto wav_load_end;
+	wavDataChunk tempChunk;
+	while(fread(&tempChunk, sizeof(tempChunk), 1, inFile) == 1) {
+		uint32_t tempLeft = (tempLen - ftell(inFile));
+		if(strncmp(tempChunk.wdcSubchunk2ID, "data", 4) == 0) {
+			if(!tempFmtFound) {
+				wav_error("No fmt chunk detected.", 6);
+				return false;
+			}
+			*outSize = (tempChunk.wdcSubchunk2Size > tempLeft ? tempLeft : tempChunk.wdcSubchunk2Size); // Truncated file: keep what there is.
+			return true;
 		}
-		tempLeft = (tempLen - ftell(tempFile));
-		if(strncmp(tempDataChunk.wdcSubchunk2ID, "data", 4) == 0)
+		if(tempChunk.wdcSubchunk2Size >= tempLeft)
 			break;
-		if(tempDataChunk.wdcSubchunk2Size >= tempLeft) {
-			wav_error("No data chunk detected.", 8);
-			goto wav_load_end;
-		}
 
-		uint32_t tempSkip = (tempDataChunk.wdcSubchunk2Size + (tempDataChunk.wdcSubchunk2Size & 1)); // Chunks have an even size.
-		if((strncmp(tempDataChunk.wdcSubchunk2ID, "fmt ", 4) == 0) && (tempSkip >= 16)) {
-			fread(&tempFmtChunk.wfcAudioFormat, 16, 1, tempFile);
-			tempFmtFound = true;
+		uint32_t tempSkip = (tempChunk.wdcSubchunk2Size + (tempChunk.wdcSubchunk2Size & 1)); // Chunks have an even size.
+		if((strncmp(tempChunk.wdcSubchunk2ID, "fmt ", 4) == 0) && (tempSkip >= 16)) {
+			tempFmtFound = (fread(&outFmt->wfcAudioFormat, 16, 1, inFile) == 1);
 			tempSkip    -= 16;
-		} else if((strncmp(tempDataChunk.wdcSubchunk2ID, "fact", 4) == 0) && (tempSkip >= 4)) {
-			fread(&tempFact, 4, 1, tempFile);
+		} else if((strncmp(tempChunk.wdcSubchunk2ID, "fact", 4) == 0) && (tempSkip >= 4)) {
+			if(fread(outFact, 4, 1, inFile) != 1)
+				break;
 			tempSkip -= 4;
 		}
 		if(tempSkip != 0)
-			fseek(tempFile, tempSkip, SEEK_CUR);
+			fseek(inFile, tempSkip, SEEK_CUR);
 	}
 
-	if(!tempFmtFound) {
-		wav_error("No fmt chunk detected.", 6);
-		goto wav_load_end;
-	}
+	wav_error("No data chunk detected.", 8);
+	return false;
+}
 
-	if(tempDataChunk.wdcSubchunk2Size > tempLeft)
-		tempDataChunk.wdcSubchunk2Size = tempLeft; // Truncated file: keep what there is.
-
-	// An IMA ADPCM sound stays as it is: sound_play() decodes it. The fact chunk tells where it ends in the last block.
-	if((tempFmtChunk.wfcAudioFormat == 0x11) && (tempFmtChunk.wfcBitsPerSample == 4)) {
-		uint32_t tempCount = adpcm_sample_count(tempDataChunk.wdcSubchunk2Size, tempFmtChunk.wfcBlockAlign, tempFmtChunk.wfcNumChannels);
-		if(tempCount == 0) {
-			wav_error("Invalid IMA ADPCM format.", 12);
-			goto wav_load_end;
-		}
-
-		tempOut = (sound_t*)malloc(sizeof(sound_t) + tempDataChunk.wdcSubchunk2Size);
-		if(tempOut == NULL) {
-			wav_error("Unable to allocate wav buffer.", 11);
-			goto wav_load_end;
-		}
-		tempOut->sample_data  = (int16_t*)((uintptr_t)tempOut + sizeof(sound_t));
-		tempOut->sample_count = ((tempFact != 0) && (tempFact < tempCount) ? tempFact : tempCount);
-		tempOut->sample_rate  = tempFmtChunk.wfcSampleRate;
-		tempOut->sample_bits  = 4;
-		tempOut->channels     = tempFmtChunk.wfcNumChannels;
-		tempOut->block_size   = tempFmtChunk.wfcBlockAlign;
-		fread(tempOut->sample_data, 1, tempDataChunk.wdcSubchunk2Size, tempFile);
-		goto wav_load_end;
-	}
-
-	if(tempFmtChunk.wfcAudioFormat != 1) {
-		wav_error("Incompatible audio format.", 7);
-		goto wav_load_end;
-	}
-	if((tempFmtChunk.wfcBitsPerSample == 0) || (tempFmtChunk.wfcBitsPerSample > 32) || (tempFmtChunk.wfcBitsPerSample & 7)) {
-		wav_error("Incompatible number of bits.", 9);
-		goto wav_load_end;
-	}
-	if((tempFmtChunk.wfcBlockAlign == 0) || (tempFmtChunk.wfcBlockAlign < ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3))) {
-		wav_error("Invalid block align value in format chunk.", 10);
-		goto wav_load_end;
-	}
-
-	uint32_t tempSampleCount = (tempDataChunk.wdcSubchunk2Size / tempFmtChunk.wfcBlockAlign);
-	uint32_t tempSampleSize = ((tempFmtChunk.wfcBitsPerSample * tempFmtChunk.wfcNumChannels) >> 3);
-	uint32_t tempSampleSkip = tempFmtChunk.wfcBlockAlign - tempSampleSize;
-
-	tempOut = (sound_t*)malloc(sizeof(sound_t) + (tempSampleCount * tempSampleSize));
+// Makes a sound, with room for its samples right after it.
+static sound_t* _wav_sound_create(const wavFmtChunk* inFmt, uint32_t inCount, uint32_t inSize) {
+	sound_t* tempOut = (sound_t*)malloc(sizeof(sound_t) + inSize);
 	if(tempOut == NULL) {
 		wav_error("Unable to allocate wav buffer.", 11);
-		goto wav_load_end;
+		return NULL;
 	}
 	tempOut->sample_data  = (int16_t*)((uintptr_t)tempOut + sizeof(sound_t));
-	tempOut->sample_count = tempSampleCount;
-	tempOut->sample_rate  = tempFmtChunk.wfcSampleRate;
-	tempOut->sample_bits  = tempFmtChunk.wfcBitsPerSample;
-	tempOut->channels     = tempFmtChunk.wfcNumChannels;
+	tempOut->sample_count = inCount;
+	tempOut->sample_rate  = inFmt->wfcSampleRate;
+	tempOut->sample_bits  = inFmt->wfcBitsPerSample;
+	tempOut->channels     = inFmt->wfcNumChannels;
 	tempOut->block_size   = 0;
+	return tempOut;
+}
+
+// The card was removed: the samples that are missing would be heard as noise.
+static sound_t* _wav_read_failed(sound_t* inSound) {
+	wav_error("Unable to read the samples.", 13);
+	free(inSound);
+	return NULL;
+}
+
+// An IMA ADPCM sound stays as it is: sound_play() decodes it. The fact chunk tells where it ends in the last block.
+static sound_t* _wav_adpcm_read(FILE* inFile, const wavFmtChunk* inFmt, uint32_t inFact, uint32_t inSize) {
+	uint32_t tempCount = adpcm_sample_count(inSize, inFmt->wfcBlockAlign, inFmt->wfcNumChannels);
+	if(tempCount == 0) {
+		wav_error("Invalid IMA ADPCM format.", 12);
+		return NULL;
+	}
+
+	sound_t* tempOut = _wav_sound_create(inFmt, ((inFact != 0) && (inFact < tempCount) ? inFact : tempCount), inSize);
+	if(tempOut == NULL)
+		return NULL;
+	tempOut->block_size = inFmt->wfcBlockAlign;
+	if(fread(tempOut->sample_data, 1, inSize, inFile) != inSize)
+		return _wav_read_failed(tempOut);
+	return tempOut;
+}
+
+// The samples of the file may be larger than they need to be: what comes after each of them is skipped.
+static sound_t* _wav_pcm_read(FILE* inFile, const wavFmtChunk* inFmt, uint32_t inSize) {
+	uint32_t tempSampleSize = ((inFmt->wfcBitsPerSample * inFmt->wfcNumChannels) >> 3);
+	if((inFmt->wfcBitsPerSample == 0) || (inFmt->wfcBitsPerSample > 32) || (inFmt->wfcBitsPerSample & 7)) {
+		wav_error("Incompatible number of bits.", 9);
+		return NULL;
+	}
+	if((inFmt->wfcBlockAlign == 0) || (inFmt->wfcBlockAlign < tempSampleSize)) {
+		wav_error("Invalid block align value in format chunk.", 10);
+		return NULL;
+	}
+
+	uint32_t tempSampleCount = (inSize / inFmt->wfcBlockAlign);
+	uint32_t tempSampleSkip  = (inFmt->wfcBlockAlign - tempSampleSize);
+	sound_t* tempOut         = _wav_sound_create(inFmt, tempSampleCount, (tempSampleCount * tempSampleSize));
+	if(tempOut == NULL)
+		return NULL;
 
 	uint32_t i;
-	uint8_t* tempSamplePtr;
-	if(tempSampleSkip > 0) {
-		tempSamplePtr = (uint8_t*)tempOut->sample_data;
-		for(i = 0; i < tempSampleCount; i++, tempSamplePtr += tempSampleSize) {
-			fread(tempSamplePtr, tempSampleSize, 1, tempFile);
-			fseek(tempFile, tempSampleSkip, SEEK_CUR);
-		}
+	uint8_t* tempSamplePtr = (uint8_t*)tempOut->sample_data;
+	if(tempSampleSkip == 0) {
+		if(fread(tempSamplePtr, tempSampleSize, tempSampleCount, inFile) != tempSampleCount)
+			return _wav_read_failed(tempOut);
 	} else {
-		fread(tempOut->sample_data, tempSampleSize, tempSampleCount, tempFile);
+		for(i = 0; i < tempSampleCount; i++, tempSamplePtr += tempSampleSize) {
+			if(fread(tempSamplePtr, tempSampleSize, 1, inFile) != 1)
+				return _wav_read_failed(tempOut);
+			fseek(inFile, tempSampleSkip, SEEK_CUR);
+		}
 	}
 
 	// The sounds have 8 or 16 bits: only the high 16 bits of the larger values are kept.
@@ -174,9 +168,28 @@ sound_t* _wav_load(FILE* tempFile) {
 			*(tempDest++) = (tempSamplePtr[0] | (tempSamplePtr[1] << 8));
 		tempOut->sample_bits = 16;
 	}
+	return tempOut;
+}
 
-wav_load_end:
-	fclose(tempFile);
+static sound_t* _wav_load(FILE* inFile) {
+	if(inFile == NULL) {
+		wav_error("Unable to open file.", 2);
+		return NULL;
+	}
+
+	wavFmtChunk tempFmt;
+	uint32_t    tempSize, tempFact = 0;
+	sound_t*    tempOut  = NULL;
+	if(_wav_header_read(inFile, &tempFmt, &tempFact, &tempSize)) {
+		if((tempFmt.wfcAudioFormat == 0x11) && (tempFmt.wfcBitsPerSample == 4))
+			tempOut = _wav_adpcm_read(inFile, &tempFmt, tempFact, tempSize);
+		else if(tempFmt.wfcAudioFormat == 1)
+			tempOut = _wav_pcm_read(inFile, &tempFmt, tempSize);
+		else
+			wav_error("Incompatible audio format.", 7);
+	}
+
+	fclose(inFile);
 	return tempOut;
 }
 

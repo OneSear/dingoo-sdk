@@ -618,6 +618,18 @@ void _sound_callback() {
 
 
 
+// What sound_init() leaves behind when it fails, before the mixer has started.
+static bool _sound_init_failed() {
+	uint8_t tempError;
+	free(_sound_mixer_thread_stack);
+	_sound_mixer_thread_stack = NULL;
+	_sound_closing = true; // The task of mtaudio.c may already wait for a buffer.
+	mtaudio_term();
+	OSSemDel(_sound_sources_semaphore, OS_DEL_NO_PEND, &tempError);
+	_sound_sources_semaphore = NULL;
+	return false;
+}
+
 bool sound_init() {
 	if(_sound_ready)
 		sound_term();
@@ -633,46 +645,30 @@ bool sound_init() {
 	if(_sound_sources_semaphore == NULL)
 		return false;
 
-	uint8_t tempError;
-	if(!mtaudio_init(_sound_callback,48000)) {
-		OSSemDel(_sound_sources_semaphore, OS_DEL_NO_PEND, &tempError);
-		_sound_sources_semaphore = NULL;
-		return false;
-	}
+	if(!mtaudio_init(_sound_callback,48000))
+		return _sound_init_failed();
+	if(!_sound_atexit && (atexit(sound_term) != 0)) // After the one of mtaudio.c: the last one is called first.
+		return _sound_init_failed();
+	_sound_atexit = true;
 
 	(void)mxu_usable(); // The answer takes a while: this task finds it rather than the mixer.
 	_sound_mixer_thread_stack_size = 1024;
 	_sound_mixer_thread_stack = (OS_STK*)malloc(_sound_mixer_thread_stack_size * sizeof(OS_STK));
-	if(_sound_mixer_thread_stack == NULL) {
-		_sound_closing = true;
-		mtaudio_term();
-		OSSemDel(_sound_sources_semaphore, OS_DEL_NO_PEND, &tempError);
-		_sound_sources_semaphore = NULL;
-		return false;
-	}
+	if(_sound_mixer_thread_stack == NULL)
+		return _sound_init_failed();
 
 	uint8_t j;
 	for(i = 6;; i++) {
 		j = os_task_create(_sound_mixer_thread, NULL, _sound_mixer_thread_stack, _sound_mixer_thread_stack_size, i);
 		if(j == OS_NO_ERR)
 			break;
-		if(j >= OS_PRIO_INVALID) {
-			free(_sound_mixer_thread_stack);
-			_sound_mixer_thread_stack = NULL;
-			_sound_closing = true;
-			mtaudio_term();
-			OSSemDel(_sound_sources_semaphore, OS_DEL_NO_PEND, &tempError);
-			_sound_sources_semaphore = NULL;
-			return false;
-		}
+		if(j >= OS_PRIO_INVALID)
+			return _sound_init_failed();
 	}
 	_sound_mixer_thread_id = i;
 
 	_sound_ready = true;
-	if(!_sound_atexit && (atexit(sound_term) != 0))
-		sound_term();
-	_sound_atexit = true;
-	return _sound_ready;
+	return true;
 }
 
 void sound_term() {

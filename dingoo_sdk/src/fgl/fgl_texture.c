@@ -94,6 +94,10 @@ fgl_texture* fgl_texture_load_tga(const char* inPath) {
 			for(i = 0; i < tempWidth; i++, tempPtr += tempByPP)
 				tempDest[tempHFlip ? (tempWidth - 1 - i) : i] = (((tempPtr[2] & 0xF8) << 8) | ((tempPtr[1] & 0xFC) << 3) | (tempPtr[0] >> 3));
 		}
+		if(ferror(tempFile)) { // The card was removed: this is not a truncated file.
+			fgl_texture_delete(tempTexture);
+			tempTexture = NULL;
+		}
 	}
 
 	free(tempLine);

@@ -355,6 +355,9 @@ void gfx_render_target_swap() {
 
 
 gfx_texture* gfx_tex_allocate(uint32_t width, uint32_t height) {
+	if((height != 0) && (width > ((0x40000000 / sizeof(gfx_color)) / height))) // From a damaged file: its size may not fit in 32 bits.
+		return NULL;
+
 	uint32_t     tempSize    = (width * height * sizeof(gfx_color));
 	uint32_t     tempAlign   = (tempSize >= IMAGE_ALIGN_MIN ? (DCACHE_LINE_SIZE - 1) : 0);
 	gfx_texture* tempTexture = (gfx_texture*)malloc(sizeof(gfx_texture) + tempAlign + tempSize);
@@ -515,6 +518,10 @@ static gfx_texture* _gfx_tga_read(FILE* inFile) {
 	}
 
 	free(tempBlock);
+	if(ferror(inFile)) { // The card was removed: not the same as a truncated file, which is shown as it is.
+		gfx_tex_delete(tempTexture);
+		return NULL;
+	}
 	return tempTexture;
 }
 

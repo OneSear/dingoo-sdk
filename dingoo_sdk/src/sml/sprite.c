@@ -66,7 +66,8 @@ sprite* sprite_frame_add_bitmap(sprite* inSprite, uint16_t* inBitmap, gfx_color 
 	if((inSprite == NULL) || (inBitmap == NULL))
 		return NULL;
 
-	uint16_t* tempFrame = (uint16_t*)malloc(inSprite->width * inSprite->height * 4);
+	// At worst, there are two chunks for two pixels: one that is transparent, and one that is not.
+	uint16_t* tempFrame = (uint16_t*)malloc((inSprite->width * inSprite->height * 3) + 4);
 	if(tempFrame == NULL)
 		return NULL;
 
@@ -117,25 +118,34 @@ uintptr_t sprite_frame_len(sprite* inSprite, uint16_t inFrame) {
 
 
 
+// Whether the chunks of a frame cover the sprite exactly: those of a damaged file could be drawn anywhere in memory.
+static bool _sprite_frame_valid(const uint16_t* inData, uint32_t inLen, uint32_t inPixels) {
+	uint32_t i = 0, tempPixels = 0;
+	while((i < inLen) && (tempPixels < inPixels)) {
+		uint32_t tempChunk = inData[i++];
+		tempPixels += (tempChunk & 0x7FFF);
+		if((tempChunk & 0x8000) != 0)
+			i += (tempChunk & 0x7FFF);
+	}
+	return ((i <= inLen) && (tempPixels == inPixels));
+}
+
 sprite* _sprite_load(FILE* tempFile) {
 	if(tempFile == NULL)
 		return NULL;
 
-	char tempMagic[8];
-	fread(tempMagic, 1, 8, tempFile);
-	if(strcmp(tempMagic, "dsprite") != 0) {
+	struct {
+		char     magic[8];
+		uint16_t width, height, frames, pad;
+	} tempHeader;
+	if((fread(&tempHeader, sizeof(tempHeader), 1, tempFile) != 1) || (memcmp(tempHeader.magic, "dsprite", 8) != 0)) {
 		fclose(tempFile);
 		return NULL;
 	}
 
-	uint16_t tempWidth, tempHeight, tempFrames;
-	fread(&tempWidth, 2, 1, tempFile);
-	fread(&tempHeight, 2, 1, tempFile);
-	fread(&tempFrames, 2, 1, tempFile);
-
-	fseek(tempFile, 2, SEEK_CUR);
-
-	sprite* tempSprite = sprite_create(tempWidth, tempHeight);
+	uint16_t tempFrames = tempHeader.frames;
+	uint32_t tempPixels = (tempHeader.width * tempHeader.height);
+	sprite*  tempSprite = sprite_create(tempHeader.width, tempHeader.height);
 	if(tempSprite == NULL) {
 		fclose(tempFile);
 		return NULL;
@@ -146,20 +156,13 @@ sprite* _sprite_load(FILE* tempFile) {
 	uint16_t* tempFrame;
 	sprite* tempSpriteAdd;
 	for(i = 0; i < tempFrames; i++) {
-		fread(&tempFrameLen, 4, 1, tempFile);
-		tempFrame = (uint16_t*)malloc(tempFrameLen << 1);
-		if(tempFrame == NULL) {
-			sprite_delete(tempSprite);
-			fclose(tempFile);
-			return NULL;
-		}
-		if(fread(tempFrame, 2, tempFrameLen, tempFile) != tempFrameLen) {
-			free(tempFrame);
-			sprite_delete(tempSprite);
-			fclose(tempFile);
-			return NULL;
-		}
-		tempSpriteAdd = sprite_frame_add(tempSprite, tempFrame);
+		tempFrame = NULL;
+		if((fread(&tempFrameLen, 4, 1, tempFile) == 1) && (tempFrameLen < 0x40000000) && ((tempFrameLen >> 1) <= tempPixels))
+			tempFrame = (uint16_t*)malloc(tempFrameLen << 1);
+		tempSpriteAdd = NULL;
+		if((tempFrame != NULL) && (fread(tempFrame, 2, tempFrameLen, tempFile) == tempFrameLen)
+			&& _sprite_frame_valid(tempFrame, tempFrameLen, tempPixels))
+			tempSpriteAdd = sprite_frame_add(tempSprite, tempFrame);
 		if(tempSpriteAdd == NULL) {
 			free(tempFrame);
 			sprite_delete(tempSprite);
