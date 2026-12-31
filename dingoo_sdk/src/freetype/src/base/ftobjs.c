@@ -1084,14 +1084,15 @@
     if ( FT_ALLOC( face, clazz->face_object_size ) )
       goto Fail;
 
+    /* `done_face' needs these, whatever fails next */
+    face->driver   = driver;
+    face->memory   = memory;
+    face->stream   = stream;
+
     if ( FT_NEW( internal ) )
       goto Fail;
 
     face->internal = internal;
-
-    face->driver   = driver;
-    face->memory   = memory;
-    face->stream   = stream;
 
 #ifdef FT_CONFIG_OPTION_INCREMENTAL
     {
@@ -1974,6 +1975,7 @@
       /* check each font driver for an appropriate format */
       cur   = library->modules;
       limit = cur + library->num_modules;
+      error = FT_Err_Unknown_File_Format;  /* if there is no driver */
 
 
       for ( ; cur < limit; cur++ )
@@ -2151,7 +2153,10 @@
     goto Exit;
 
   Fail:
-    FT_Done_Face( face );
+    if ( node )
+      FT_Done_Face( face );    /* face must be in the driver's list */
+    else if ( face )
+      destroy_face( face->memory, face, face->driver );
 
   Exit:
     FT_TRACE4(( "FT_Open_Face: Return %d\n", error ));
@@ -4032,6 +4037,10 @@
       if ( renderer->raster )
         renderer->clazz->raster_class->raster_done( renderer->raster );
     }
+
+    /* the library must not keep it */
+    if ( library->auto_hinter == module )
+      library->auto_hinter = NULL;
 
     FT_FREE( module );
     goto Exit;

@@ -88,6 +88,14 @@ enum tga_type {
 #define LE16(p) ((p)[0] + ((p)[1] << 8))
 #define SETLE16(p, v) ((p)[0] = (v), (p)[1] = (v) >> 8)
 
+/* A cut file is shown as it is. This tells whether the file really ends there,
+   or cannot be read any more. */
+static int EndTGA(SDL_RWops *src)
+{
+    int here = SDL_RWtell(src);
+    return here >= 0 && SDL_RWseek(src, 0, RW_SEEK_END) == here;
+}
+
 /* Compressed images are read by blocks */
 typedef struct {
     SDL_RWops *src;
@@ -312,7 +320,15 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 	    Uint8 *pal = malloc(palsiz), *p = pal;
 	    SDL_Color *colors = img->format->palette->colors;
 	    img->format->palette->ncolors = ncols;
-	    SDL_RWread(src, pal, palsiz, 1);
+	    if(!pal && palsiz) {
+		error = "Out of memory";
+		goto error;
+	    }
+	    if(palsiz && !SDL_RWread(src, pal, palsiz, 1)) {
+		free(pal);
+		error = "Error reading TGA data";
+		goto error;
+	    }
 	    for(i = 0; i < ncols; i++) {
 		switch(hdr.cmap_bits) {
 		case 15:
@@ -391,8 +407,12 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 		    out = FillTGA(out, pixel, n, bpp);
 		}
 	    }
-	    if(x)	/* The file is cut */
-		break;
+	    if(x) {	/* The file is cut */
+		if(EndTGA(src))
+		    break;
+		error = "Error reading TGA data";
+		goto error;
+	    }
 	    SwapTGA(dst, w, bpp);
 	    dst += lstep;
 	}
@@ -402,8 +422,13 @@ SDL_Surface *IMG_LoadTGA_RW(SDL_RWops *src)
 	for(i = 0; i < h; i++) {
 	    int size = SDL_RWread(src, dst, 1, w * bpp);
 
-	    if(size < w * bpp)
+	    if(size < w * bpp) {
+		if(!EndTGA(src)) {
+		    error = "Error reading TGA data";
+		    goto error;
+		}
 		memset(dst + size, 0, w * bpp - size);
+	    }
 	    SwapTGA(dst, w, bpp);
 	    dst += lstep;
 	}

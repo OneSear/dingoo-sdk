@@ -222,7 +222,24 @@ Exit:
     if ( error )
       FT_Done_Memory( memory );
     else
+    {
+      const FT_Module_Class* const*  cur   = FT_DEFAULT_MODULES_GET;
+      FT_UInt                        count = 0;
+
+
       FT_Add_Default_Modules( *alibrary );
+
+      /* Without one of these modules, for lack of memory, fonts would not */
+      /* be opened, or their glyphs would be empty.                        */
+      while ( *cur++ )
+        count++;
+      if ( (*alibrary)->num_modules < count )
+      {
+        FT_Done_FreeType( *alibrary );
+        *alibrary = 0;
+        error     = FT_Err_Out_Of_Memory;
+      }
+    }
 
     return error;
   }

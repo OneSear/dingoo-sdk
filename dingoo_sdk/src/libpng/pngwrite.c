@@ -914,13 +914,7 @@ png_destroy_write_struct(png_structpp png_ptr_ptr, png_infopp info_ptr_ptr)
    png_debug(1, "in png_destroy_write_struct");
 
    if (png_ptr_ptr != NULL)
-   {
       png_ptr = *png_ptr_ptr;
-#ifdef PNG_USER_MEM_SUPPORTED
-      free_fn = png_ptr->free_fn;
-      mem_ptr = png_ptr->mem_ptr;
-#endif
-   }
 
 #ifdef PNG_USER_MEM_SUPPORTED
    if (png_ptr != NULL)
@@ -1190,6 +1184,13 @@ png_set_filter_heuristics(png_structp png_ptr, int heuristic_method,
 
    png_ptr->num_prev_filters = (png_byte)num_weights;
    png_ptr->heuristic_method = (png_byte)heuristic_method;
+
+   /* The tables below are only read with weights.  This function is called
+    * by png_create_write_struct(), before the application can catch errors:
+    * no memory must be asked for with the default method.
+    */
+   if (heuristic_method != PNG_FILTER_HEURISTIC_WEIGHTED)
+      return;
 
    if (num_weights > 0)
    {
