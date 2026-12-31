@@ -55,6 +55,10 @@ void* mmap(void* addr, size_t length, int prot, int flags, int fildes, off_t off
 		ssize_t tempDone = -1;
 		if((tempPos >= 0) && (lseek(fildes, offset, SEEK_SET) >= 0)) {
 			tempDone = read(fildes, tempMem, length);
+			if((tempDone >= 0) && ((size_t)tempDone < length) && (lseek(fildes, 0, SEEK_END) != (offset + tempDone))) {
+				tempDone = -1; // This was not the end of the file: the card was removed.
+				errno    = EIO;
+			}
 			lseek(fildes, tempPos, SEEK_SET);
 		}
 		if(tempDone < 0) { // errno tells why.

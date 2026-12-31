@@ -28,6 +28,7 @@ typedef struct {
 	void*        data;
 	bool         eof;
 	bool         error;        // Some bytes of the buffer could not be written.
+	bool         failed;       // The card could not be read. The firmware does not remember it, unlike a card that was removed.
 	bool         append;       // The writes always go to the end of the file.
 	bool         buffer_none;  // Asked by setbuf(stream, NULL). ungetc() may still allocate a buffer.
 	bool         buffer_alloc; // Allocated by _file_buffer_get(), not given to setbuf().
@@ -40,9 +41,11 @@ typedef struct {
 	size_t       buffer_len;   // Number of bytes read from the file.
 } _file_t;
 
-// A file in memory is its own buffer, so that it is read like the others. If it is only written, buffer_len is buffer_pos.
+// A file in memory is its own buffer, so that it is read like the others. buffer_len is buffer_pos when there is nothing to
+// read there: the file is only written, or the position is after its contents.
 typedef struct {
-	size_t size;
+	size_t size; // Size of the buffer.
+	size_t used; // Size of the contents: nobody has written the bytes that come after them.
 	bool   read, write;
 } _file_mem_t;
 
@@ -97,6 +100,13 @@ static inline bool _file_buffer_add(_file_t* inFile, const void* inPtr, size_t i
 	return tempRoom;
 }
 
+// Changes the position in a file in memory.
+static void _file_mem_move(_file_t* inFile, size_t inPos) {
+	_file_mem_t* tempFileMem = (_file_mem_t*)inFile->data;
+	inFile->buffer_pos = inPos;
+	inFile->buffer_len = (tempFileMem->read && (inPos < tempFileMem->used) ? tempFileMem->used : inPos);
+}
+
 // Writes the bytes that were waiting in the buffer.
 static bool _file_buffer_flush(_file_t* inFile) {
 	uint32_t tempStatus = OSCPUSaveSR();
@@ -145,7 +155,10 @@ static size_t _file_read(_file_t* inFile, void* outPtr, size_t inLength) {
 	if(fsys_feof((FILE*)inFile->data))
 		return 0;
 	int tempRead = fsys_fread(outPtr, 1, inLength, (FILE*)inFile->data);
-	return (tempRead > 0 ? tempRead : 0);
+	if(tempRead > 0)
+		return tempRead;
+	inFile->failed = true; // This was not the end of the file.
+	return 0;
 }
 
 
@@ -257,6 +270,7 @@ static FILE* _file_open_resource(const char* inName, const char* inMode) {
 		tempFile = (_file_t*)fmemopen(NULL, (tempSize + 1), "r"); // The file may be empty.
 	if(tempFile != NULL) {
 		((_file_mem_t*)tempFile->data)->size = tempSize;
+		((_file_mem_t*)tempFile->data)->used = tempSize;
 		tempFile->buffer_len = tempSize;
 		if(tempSize != 0)
 			dl_res_get_data(tempResource, tempFile->buffer, 1, tempSize);
@@ -580,21 +594,19 @@ int fseek(FILE* stream, long int offset, int origin) {
 		if(origin == FSYS_SEEK_CUR)
 			offset -= tempAhead;
 		int pos = fsys_fseek((FILE*)tempFile->data, offset, origin);
+		if(pos < 0) { // The card was removed.
+			errno = EIO;
+			return -1;
+		}
 		if((origin == FSYS_SEEK_END) && (offset < 0) && fsys_feof((FILE*)tempFile->data)) {
 			fsys_fseek((FILE*)tempFile->data, tempFrom, FSYS_SEEK_SET);
 			errno = EINVAL;
 			return -1;
 		}
-		//we can detect success only when SET mode
-		if(origin == FSYS_SEEK_SET) {
-			if(pos != offset)
-				return -1;
-			tempFile->eof = false;
-			return 0; // Fix for non-standard behavior
-		} else {
-			tempFile->eof = false;
-			return 0;
-		}
+		if((origin == FSYS_SEEK_SET) && (pos != offset)) // The firmware does not go past the end of the file.
+			return -1;
+		tempFile->eof = false;
+		return 0;
 	}
 
 	if(tempFile->type == _file_type_mem) {
@@ -609,7 +621,7 @@ int fseek(FILE* stream, long int offset, int origin) {
 				tempOffset = tempFile->buffer_pos + offset;
 				break;
 			case SEEK_END:
-				tempOffset = tempFileMem->size + offset;
+				tempOffset = tempFileMem->used + offset;
 				break;
 			default:
 				return -1;
@@ -620,9 +632,7 @@ int fseek(FILE* stream, long int offset, int origin) {
 			return -1;
 		}
 
-		tempFile->buffer_pos = tempOffset;
-		if(!tempFileMem->read)
-			tempFile->buffer_len = tempOffset;
+		_file_mem_move(tempFile, tempOffset);
 		tempFile->eof = false;
 		return 0;
 	}
@@ -661,7 +671,7 @@ int ferror(FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file)
-		return (tempFile->error ? 1 : fsys_ferror((FILE*)tempFile->data));
+		return ((tempFile->error || tempFile->failed) ? 1 : fsys_ferror((FILE*)tempFile->data));
 
 	return 0;
 }
@@ -773,6 +783,8 @@ static size_t _file_write_now(const void* ptr, size_t size, size_t count, _file_
 
 	if((tempFile->type == _file_type_mem) && ((_file_mem_t*)tempFile->data)->write) {
 		_file_mem_t* tempFileMem  = (_file_mem_t*)tempFile->data;
+		if(tempFile->append)
+			tempFile->buffer_pos = tempFileMem->used;
 		size_t       tempMaxCount = ((tempFileMem->size - tempFile->buffer_pos) / size);
 		if(count > tempMaxCount) {
 			count = tempMaxCount;
@@ -781,8 +793,12 @@ static size_t _file_write_now(const void* ptr, size_t size, size_t count, _file_
 
 		memcpy(&tempFile->buffer[tempFile->buffer_pos], ptr, (size * count));
 		tempFile->buffer_pos += (size * count);
-		if(!tempFileMem->read)
-			tempFile->buffer_len = tempFile->buffer_pos;
+		if(tempFile->buffer_pos > tempFileMem->used) {
+			tempFileMem->used = tempFile->buffer_pos;
+			if(tempFileMem->used < tempFileMem->size)
+				tempFile->buffer[tempFileMem->used] = '\0'; // What the file holds is a string, if there is room for its end.
+		}
+		_file_mem_move(tempFile, tempFile->buffer_pos);
 		return count;
 	}
 
@@ -838,8 +854,9 @@ void clearerr(FILE *stream) {
 		fsys_clearerr((FILE*)tempFile->data);
 #endif
 
-	tempFile->eof   = false;
-	tempFile->error = false;
+	tempFile->eof    = false;
+	tempFile->error  = false;
+	tempFile->failed = false;
 }
 
 void rewind(FILE *stream) {
@@ -920,17 +937,24 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 		free(tempFile);
 		return NULL;
 	}
+	if((buf == NULL) && (size != 0))
+		tempFile->buffer[0] = '\0'; // 'a' looks for the end of the text.
 
 	tempFileMem->size  = size;
+	tempFileMem->used  = size;
 	tempFileMem->read  = (strpbrk(mode, "r+") != NULL);
 	tempFileMem->write = (strpbrk(mode, "wa+") != NULL); // "rw" has always been accepted here.
 
+	size_t tempPos = 0;
 	if(strchr(mode, 'a') != NULL) {
 		uint8_t* tempEnd = (uint8_t*)memchr(tempFile->buffer, '\0', size);
-		if(tempEnd != NULL)
-			tempFile->buffer_pos = (tempEnd - tempFile->buffer);
+		tempPos          = (tempEnd != NULL ? (size_t)(tempEnd - tempFile->buffer) : size);
+		tempFileMem->used = tempPos;
+		tempFile->append  = true;
+	} else if(strchr(mode, 'r') == NULL) {
+		tempFileMem->used = 0; // 'w' empties the file.
 	}
-	tempFile->buffer_len = (tempFileMem->read ? size : tempFile->buffer_pos);
+	_file_mem_move(tempFile, tempPos);
 
 	return (FILE*)tempFile;
 }
@@ -1017,9 +1041,7 @@ __attribute__((weak)) int ungetc(int c, FILE* stream) {
 	if(tempFile->type == _file_type_mem) {
 		if((tempFile->buffer_pos == 0) || (tempFile->buffer[tempFile->buffer_pos - 1] != (uint8_t)c))
 			return EOF;
-		tempFile->buffer_pos--;
-		if(!((_file_mem_t*)tempFile->data)->read)
-			tempFile->buffer_len--;
+		_file_mem_move(tempFile, (tempFile->buffer_pos - 1));
 	} else {
 		if(!_file_buffer_get(tempFile) || !_file_buffer_flush(tempFile))
 			return EOF;
