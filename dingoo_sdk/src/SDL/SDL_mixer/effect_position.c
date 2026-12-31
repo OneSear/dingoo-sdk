@@ -1474,8 +1474,8 @@ int Mix_SetPosition(int channel, Sint16 angle, Uint8 distance);
 int Mix_SetPanning(int channel, Uint8 left, Uint8 right)
 {
     Mix_EffectFunc_t f = NULL;
-    int channels;
-    Uint16 format;
+    int channels = 0;
+    Uint16 format = 0;
     position_args *args = NULL;
     int retval = 1;
 
@@ -1539,9 +1539,9 @@ int Mix_SetPanning(int channel, Uint8 left, Uint8 right)
 int Mix_SetDistance(int channel, Uint8 distance)
 {
     Mix_EffectFunc_t f = NULL;
-    Uint16 format;
+    Uint16 format = 0;
     position_args *args = NULL;
-    int channels;
+    int channels = 0;
     int retval = 1;
 
     Mix_QuerySpec(NULL, &format, &channels);
@@ -1585,8 +1585,8 @@ int Mix_SetDistance(int channel, Uint8 distance)
 int Mix_SetPosition(int channel, Sint16 angle, Uint8 distance)
 {
     Mix_EffectFunc_t f = NULL;
-    Uint16 format;
-    int channels;
+    Uint16 format = 0;
+    int channels = 0;
     position_args *args = NULL;
     Sint16 room_angle = 0;
     int retval = 1;

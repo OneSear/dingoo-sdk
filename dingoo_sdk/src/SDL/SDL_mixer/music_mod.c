@@ -49,9 +49,14 @@ static int music_swap16;
 /* MikMod takes about 39 KB as soon as it is initialized, and most of the
    programs do not play any MOD: this only happens with their first song */
 static int mikmod_started = 0;
+static int mikmod_ready = 0;	/* The audio is open: MikMod has its settings */
 
 static int MOD_start(void)
 {
+	if ( !mikmod_ready ) {
+		Mix_SetError("Audio device hasn't been opened");
+		return -1;
+	}
 	if ( !mikmod_started ) {
 		/* All the voices are allocated here: a change of their number
 		   while loading a song would cut the one being played */
@@ -138,12 +143,14 @@ int MOD_init(SDL_AudioSpec *mixerfmt)
 	else
 	  mikmod.MikMod_RegisterAllLoaders();
 
+	mikmod_ready = 1;
 	return 0;
 }
 
 /* Uninitialize the music players */
 void MOD_exit(void)
 {
+	mikmod_ready = 0;
 	if ( mikmod_started ) {
 		mikmod.MikMod_Exit();
 		mikmod_started = 0;

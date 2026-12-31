@@ -113,52 +113,65 @@ int OGG_playing(OGG_music *music)
 	return(music->playing);
 }
 
-/* Read some Ogg stream data and convert it for output */
+/* The most data that is decoded at once, in bytes */
+#define OGG_BLOCK	4096
+
+static int OGG_setbuffer(OGG_music *music, Uint8 *old, int size)
+{
+	Uint8 *buf = (Uint8 *)realloc(old, size);
+
+	music->cvt.buf = buf ? buf : old;
+	if ( ! buf ) {
+		SDL_SetError("Out of memory");
+		music->playing = 0;
+	}
+	return(buf != NULL);
+}
+
+/* Read some Ogg stream data and convert it for output.  It is decoded where it
+   is converted: this runs in the audio task, which has little stack. */
 static void OGG_getsome(OGG_music *music)
 {
 	int section;
 	int len;
-	char data[4096];
-	SDL_AudioCVT *cvt;
+	SDL_AudioCVT *cvt = &music->cvt;
 
+	if ( ! cvt->buf && ! OGG_setbuffer(music, NULL, OGG_BLOCK) ) {
+		return;
+	}
 #ifdef OGG_USE_TREMOR
-	len = vorbis.ov_read(&music->vf, data, sizeof(data), &section);
+	len = vorbis.ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, &section);
 #else
-	len = vorbis.ov_read(&music->vf, data, sizeof(data), 0, 2, 1, &section);
+	len = vorbis.ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, 0, 2, 1, &section);
 #endif
 	if ( len <= 0 ) {
-		if ( len == 0 ) {
+		/* A damaged part is skipped; any other error would last for ever */
+		if ( len != OV_HOLE ) {
 			music->playing = 0;
 		}
 		return;
 	}
-	cvt = &music->cvt;
 	if ( section != music->section ) {
+		Uint8 *buf = cvt->buf;	/* SDL_BuildAudioCVT() forgets it */
 		vorbis_info *vi;
 
 		vi = vorbis.ov_info(&music->vf, -1);
 		SDL_BuildAudioCVT(cvt, AUDIO_S16, vi->channels, vi->rate,
 		                       mixer.format,mixer.channels,mixer.freq);
-		if ( cvt->buf ) {
-			free(cvt->buf);
+		if ( ! OGG_setbuffer(music, buf, OGG_BLOCK*cvt->len_mult) ) {
+			music->section = -1;
+			return;
 		}
-		cvt->buf = (Uint8 *)malloc(sizeof(data)*cvt->len_mult);
 		music->section = section;
 	}
-	if ( cvt->buf ) {
-		memcpy(cvt->buf, data, len);
-		if ( cvt->needed ) {
-			cvt->len = len;
-			SDL_ConvertAudio(cvt);
-		} else {
-			cvt->len_cvt = len;
-		}
-		music->len_available = music->cvt.len_cvt;
-		music->snd_available = music->cvt.buf;
+	if ( cvt->needed ) {
+		cvt->len = len;
+		SDL_ConvertAudio(cvt);
 	} else {
-		SDL_SetError("Out of memory");
-		music->playing = 0;
+		cvt->len_cvt = len;
 	}
+	music->len_available = cvt->len_cvt;
+	music->snd_available = cvt->buf;
 }
 
 /* Play some of a stream previously started with OGG_play() */

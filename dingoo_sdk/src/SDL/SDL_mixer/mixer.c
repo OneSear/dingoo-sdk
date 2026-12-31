@@ -436,8 +436,16 @@ int Mix_OpenAudio(int frequency, Uint16 format, int nchannels, int chunksize)
 		return(-1);
 	}
 
+	free(mix_channel);	/* Mix_AllocateChannels() works even when the audio is closed */
 	num_channels = MIX_CHANNELS;
 	mix_channel = (struct _Mix_Channel *) malloc(num_channels * sizeof(struct _Mix_Channel));
+	if ( mix_channel == NULL ) {
+		num_channels = 0;
+		close_music();
+		SDL_CloseAudio();
+		SDL_SetError("Out of memory");
+		return(-1);
+	}
 
 	/* Clear out the audio channels */
 	for ( i=0; i<num_channels; ++i ) {
@@ -494,11 +502,14 @@ int Mix_AllocateChannels(int numchans)
 	}
 	SDL_LockAudio();
 	channels = (struct _Mix_Channel *) realloc(mix_channel, numchans * sizeof(struct _Mix_Channel));
-	if ( channels == NULL && numchans > num_channels ) {
-		/* The channels stay as they are */
-		SDL_UnlockAudio();
-		SDL_SetError("Out of memory");
-		return(num_channels);
+	if ( channels == NULL && numchans > 0 ) {
+		if ( numchans > num_channels ) {
+			/* The channels stay as they are */
+			SDL_UnlockAudio();
+			SDL_SetError("Out of memory");
+			return(num_channels);
+		}
+		channels = mix_channel;	/* Larger than needed */
 	}
 	mix_channel = channels;
 	if ( numchans > num_channels ) {
@@ -1132,6 +1143,7 @@ void Mix_CloseAudio(void)
 			SDL_CloseAudio();
 			free(mix_channel);
 			mix_channel = NULL;
+			num_channels = 0;
 			free(effects_buffer);
 			effects_buffer = NULL;
 			effects_buffer_len = 0;

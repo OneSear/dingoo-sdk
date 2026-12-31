@@ -147,8 +147,9 @@ SDL_AudioSpec *Mix_LoadAIFF_RW (SDL_RWops *src, int freesrc,
 				channels	= SDL_ReadBE16(src);
 				numsamples	= SDL_ReadBE32(src);
 				samplesize	= SDL_ReadBE16(src);
-				SDL_RWread(src, sane_freq, sizeof(sane_freq), 1);
-				frequency	= SANE_to_Uint32(sane_freq);
+				frequency	= 0;
+				if (SDL_RWread(src, sane_freq, sizeof(sane_freq), 1) == 1)
+					frequency = SANE_to_Uint32(sane_freq);
 				if (frequency == 0) {
 					SDL_SetError("Bad AIFF sample frequency");
 					was_error = 1;

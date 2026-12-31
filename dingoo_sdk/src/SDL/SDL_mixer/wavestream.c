@@ -158,13 +158,16 @@ WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw)
 		} else {
 			Mix_SetError("Unknown WAVE format");
 		}
+		if ( status == 0 ) {
+			status = SDL_BuildAudioCVT(&wave->cvt,
+				wavespec.format, wavespec.channels, wavespec.freq,
+				mixer.format, mixer.channels, mixer.freq);
+		}
 		if ( status < 0 ) {
+			free(wave->adpcm);
 			free(wave);
 			return(NULL);
 		}
-		SDL_BuildAudioCVT(&wave->cvt,
-			wavespec.format, wavespec.channels, wavespec.freq,
-			mixer.format, mixer.channels, mixer.freq);
 	}
 	return(wave);
 }
@@ -265,6 +268,27 @@ static int ReadSong(WAVStream *wave, Uint8 *data, int len)
 	return(SDL_RWread(wave->rw, data, 1, len));
 }
 
+/* Reads and mixes the song by parts, which stay in the cache and take little
+   of the stack.  Returns the number of bytes read. */
+static int MixSong(WAVStream *wave, Uint8 *stream, int len)
+{
+	Uint32 part[4096/sizeof(Uint32)];
+	int done = 0, wanted, got;
+
+	do {
+		wanted = len - done;
+		if ( wanted > (int)sizeof(part) ) {
+			wanted = sizeof(part);
+		}
+		got = ReadSong(wave, (Uint8 *)part, wanted);
+		if ( got > 0 ) {
+			SDL_MixAudio(stream+done, (Uint8 *)part, got, wavestream_volume);
+			done += got;
+		}
+	} while ( got == wanted && done < len );
+	return(done);
+}
+
 /* Play some of a stream previously started with WAVStream_Start(), and give
    how many bytes are left: all of them if the file can't be read any more */
 int WAVStream_PlaySome(Uint8 *stream, int len)
@@ -317,7 +341,6 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 			SDL_ConvertAudio(&music->cvt);
 			SDL_MixAudio(stream, music->cvt.buf, music->cvt.len_cvt, wavestream_volume);
 		} else {
-			Uint8 *data;
 			if ( song < (Uint32)len ) {
 				left = len - song;
 				len -= left;
@@ -327,13 +350,7 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 			if ( wavestream_volume == MIX_MAX_VOLUME ) {
 				len = ReadSong(music, stream, len);
 			} else {
-				data = SDL_stack_alloc(Uint8, len);
-				if ( data == NULL ) {
-					return left;
-				}
-				len = ReadSong(music, data, len);
-				SDL_MixAudio(stream, data, len, wavestream_volume);
-				SDL_stack_free(data);
+				len = MixSong(music, stream, len);
 			}
 			if ( len <= 0 ) {
 				return all;
@@ -601,8 +618,8 @@ static int LoadAIFFStream (SDL_RWops *src, SDL_AudioSpec *spec, WAVStream *wave)
 		    channels		= SDL_ReadBE16(src);
 		    numsamples		= SDL_ReadBE32(src);
 		    samplesize		= SDL_ReadBE16(src);
-		    SDL_RWread(src, sane_freq, sizeof(sane_freq), 1);
-		    frequency		= SANE_to_Uint32(sane_freq);
+		    if (SDL_RWread(src, sane_freq, sizeof(sane_freq), 1) == 1)
+			frequency	= SANE_to_Uint32(sane_freq);
 		    break;
 
 		default:

@@ -14,7 +14,7 @@
 
 #define TASK_START_PRIO       5      // The tasks take the first two free priorities from this one on
 #define TASK_STK_SIZE_PLAY    1024   // Size of the Play task's stack (# of WORDs)
-#define TASK_STK_SIZE_UPDATE  16384  // Size of the Update task's stack (# of WORDs). OGG decoding takes about 6000 of them
+#define TASK_STK_SIZE_UPDATE  16384  // Size of the Update task's stack (# of WORDs). SDL_mixer needs less than 2000 of them
 #define NO_TASKS              2      // Number of tasks 
 
 #define VOLUME_MAX 30
