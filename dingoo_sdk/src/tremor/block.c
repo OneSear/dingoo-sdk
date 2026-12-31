@@ -93,17 +93,27 @@ int vorbis_block_init(vorbis_dsp_state *v, vorbis_block *vb){
 void *_vorbis_block_alloc(vorbis_block *vb,long bytes){
   bytes=(bytes+(WORD_ALIGN-1)) & ~(WORD_ALIGN-1);
   if(bytes+vb->localtop>vb->localalloc){
+    struct alloc_chain *link=NULL;
+    void *store;
     /* can't just _ogg_realloc... there are outstanding pointers */
     if(vb->localstore){
-      struct alloc_chain *link=(struct alloc_chain *)_ogg_malloc(sizeof(*link));
+      link=(struct alloc_chain *)_ogg_malloc(sizeof(*link));
+      if(!link)return(NULL);
+    }
+    /* highly conservative */
+    store=_ogg_malloc(bytes);
+    if(!store){
+      if(link)_ogg_free(link);
+      return(NULL);
+    }
+    if(link){
       vb->totaluse+=vb->localtop;
       link->next=vb->reap;
       link->ptr=vb->localstore;
       vb->reap=link;
     }
-    /* highly conservative */
     vb->localalloc=bytes;
-    vb->localstore=_ogg_malloc(vb->localalloc);
+    vb->localstore=store;
     vb->localtop=0;
   }
   {
@@ -126,8 +136,11 @@ void _vorbis_block_ripcord(vorbis_block *vb){
   }
   /* consolidate storage */
   if(vb->totaluse){
-    vb->localstore=_ogg_realloc(vb->localstore,vb->totaluse+vb->localalloc);
-    vb->localalloc+=vb->totaluse;
+    void *store=_ogg_realloc(vb->localstore,vb->totaluse+vb->localalloc);
+    if(store){
+      vb->localstore=store;
+      vb->localalloc+=vb->totaluse;
+    }
     vb->totaluse=0;
   }
 
@@ -151,6 +164,7 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
 
   memset(v,0,sizeof(*v));
   b=(private_state *)(v->backend_state=_ogg_calloc(1,sizeof(*b)));
+  if(!b)return(-1);
 
   v->vi=vi;
   b->modebits=ilog(ci->modes);
@@ -163,14 +177,17 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
   if(!ci->fullbooks){
     ci->fullbooks=(codebook *)_ogg_calloc(ci->books,sizeof(*ci->fullbooks));
     if(!ci->fullbooks)return(-1);
-    for(i=0;i<ci->books;i++){
-      /* a damaged one stays empty: it ends the packets that use it */
-      vorbis_book_init_decode(ci->fullbooks+i,ci->book_param[i]);
+  }
+  for(i=0;i<ci->books;i++)
+    if(ci->book_param[i]){
+      /* a damaged one stays empty: it ends the packets that use it.  Without
+	 the memory, the next call goes on from this one */
+      if(vorbis_book_init_decode(ci->fullbooks+i,ci->book_param[i])>0)
+	return(-1);
       /* decode codebooks are now standalone after init */
       vorbis_staticbook_destroy(ci->book_param[i]);
       ci->book_param[i]=NULL;
     }
-  }
 
   if(only16){
     int quarter=ci->blocksizes[1]/4;
@@ -181,10 +198,13 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
     b->halves=b->work+max(vi->channels,2)*quarter;
   }else{
     v->pcm_storage=ci->blocksizes[1];
-    v->pcm=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcm));
+    v->pcm=(ogg_int32_t **)_ogg_calloc(vi->channels,sizeof(*v->pcm));
     v->pcmret=(ogg_int32_t **)_ogg_malloc(vi->channels*sizeof(*v->pcmret));
-    for(i=0;i<vi->channels;i++)
+    if(!v->pcm || !v->pcmret)return(-1);
+    for(i=0;i<vi->channels;i++){
       v->pcm[i]=(ogg_int32_t *)_ogg_calloc(v->pcm_storage,sizeof(*v->pcm[i]));
+      if(!v->pcm[i])return(-1);
+    }
   }
 
   /* all 1 (large block) or 0 (small block) */
@@ -194,11 +214,13 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
 
   /* initialize all the mapping/backend lookups */
   b->mode=(vorbis_look_mapping **)_ogg_calloc(ci->modes,sizeof(*b->mode));
+  if(!b->mode)return(-1);
   for(i=0;i<ci->modes;i++){
     int mapnum=ci->mode_param[i]->mapping;
     int maptype=ci->map_type[mapnum];
     b->mode[i]=_mapping_P[maptype]->look(v,ci->mode_param[i],
 					 ci->map_param[mapnum]);
+    if(!b->mode[i])return(-1);
   }
   return(0);
 }
@@ -261,8 +283,8 @@ void vorbis_dsp_clear(vorbis_dsp_state *v){
       for(i=0;i<vi->channels;i++)
 	if(v->pcm[i])_ogg_free(v->pcm[i]);
       _ogg_free(v->pcm);
-      if(v->pcmret)_ogg_free(v->pcmret);
     }
+    if(v->pcmret)_ogg_free(v->pcmret);
 
     /* free mode lookups; these are actually vorbis_look_mapping structs */
     if(ci){

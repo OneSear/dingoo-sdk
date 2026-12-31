@@ -312,6 +312,7 @@ static vorbis_info_floor *floor0_unpack (vorbis_info *vi,oggpack_buffer *opb){
   int j;
 
   vorbis_info_floor0 *info=(vorbis_info_floor0 *)_ogg_malloc(sizeof(*info));
+  if(!info)return(NULL);
   info->order=oggpack_read(opb,8);
   info->rate=oggpack_read(opb,16);
   info->barkmap=oggpack_read(opb,16);
@@ -351,6 +352,7 @@ static vorbis_look_floor *floor0_look (vorbis_dsp_state *vd,vorbis_info_mode *mi
   codec_setup_info   *ci=(codec_setup_info *)vi->codec_setup;
   vorbis_info_floor0 *info=(vorbis_info_floor0 *)i;
   vorbis_look_floor0 *look=(vorbis_look_floor0 *)_ogg_calloc(1,sizeof(*look));
+  if(!look)return(NULL);
   look->m=info->order;
   look->n=ci->blocksizes[mi->blockflag]/2;
   look->ln=info->barkmap;
@@ -363,6 +365,7 @@ static vorbis_look_floor *floor0_look (vorbis_dsp_state *vd,vorbis_info_mode *mi
      necessary in some mapping combinations to keep the scale spacing
      accurate */
   look->linearmap=(int *)_ogg_malloc((look->n+1)*sizeof(*look->linearmap));
+  if(!look->linearmap)goto err_out;
   for(j=0;j<look->n;j++){
 
     int val=(look->ln*
@@ -374,10 +377,15 @@ static vorbis_look_floor *floor0_look (vorbis_dsp_state *vd,vorbis_info_mode *mi
   look->linearmap[j]=-1;
 
   look->lsp_look=(ogg_int32_t *)_ogg_malloc(look->ln*sizeof(*look->lsp_look));
+  if(!look->lsp_look)goto err_out;
   for(j=0;j<look->ln;j++)
     look->lsp_look[j]=vorbis_coslook2_i(0x10000*j/look->ln);
 
   return look;
+
+ err_out:
+  floor0_free_look(look);
+  return(NULL);
 }
 
 static void *floor0_inverse1(vorbis_block *vb,vorbis_look_floor *i){
@@ -397,7 +405,7 @@ static void *floor0_inverse1(vorbis_block *vb,vorbis_look_floor *i){
       ogg_int32_t last=0;
       ogg_int32_t *lsp=(ogg_int32_t *)_vorbis_block_alloc(vb,sizeof(*lsp)*(look->m+b->dim+1));
             
-      if(b->dim<1)goto eop;
+      if(!lsp || b->dim<1)goto eop;
       for(j=0;j<look->m;j+=b->dim)
 	if(vorbis_book_decodev_set(b,lsp+j,&vb->opb,b->dim,-24)==-1)goto eop;
       for(j=0;j<look->m;){

@@ -64,14 +64,14 @@ static ogg_int32_t _float32_unpack(long val,int *point){
   return mant;
 }
 
-/* given a list of word lengths, generate a list of codewords.  Works
-   for length ordered or unordered, always assigns the lowest valued
-   codewords first.  Extended to handle unused entries (length 0) */
-ogg_uint32_t *_make_words(long *l,long n,long sparsecount){
-  long i,j,count=0;
+/* given a list of word lengths, generate a list of codewords, each one with
+   its first bit on top of the 32.  Works for length ordered or unordered,
+   always assigns the lowest valued codewords first.  Unused entries (length 0)
+   have none in the list.  No length is over max.
+   Returns nonzero for lengths that no tree has */
+static int _make_words(ogg_uint32_t *r,const long *l,long n,long max){
+  long i,j;
   ogg_uint32_t marker[33];
-  ogg_uint32_t *r=(ogg_uint32_t *)_ogg_malloc((sparsecount?sparsecount:n)*sizeof(*r));
-  if(!r)return(NULL);
   memset(marker,0,sizeof(marker));
 
   for(i=0;i<n;i++){
@@ -87,10 +87,9 @@ ogg_uint32_t *_make_words(long *l,long n,long sparsecount){
       /* update ourself */
       if(length<32 && (entry>>length)){
 	/* error condition; the lengths must specify an overpopulated tree */
-	_ogg_free(r);
-	return(NULL);
+	return(-1);
       }
-      r[count++]=entry;
+      *r++=entry<<(32-length);
     
       /* Look to see if the next shorter marker points to the node
 	 above. if so, update it and repeat.  */
@@ -113,33 +112,16 @@ ogg_uint32_t *_make_words(long *l,long n,long sparsecount){
       /* prune the tree; the implicit invariant says all the longer
 	 markers were dangling from our just-taken node.  Dangle them
 	 from our *new* node. */
-      for(j=length+1;j<33;j++)
+      for(j=length+1;j<=max;j++)
 	if((marker[j]>>1) == entry){
 	  entry=marker[j];
 	  marker[j]=marker[j-1]<<1;
 	}else
 	  break;
-    }else
-      if(sparsecount==0)count++;
-  }
-    
-  /* bitreverse the words because our bitwise packer/unpacker is LSb
-     endian */
-  for(i=0,count=0;i<n;i++){
-    ogg_uint32_t temp=0;
-    for(j=0;j<l[i];j++){
-      temp<<=1;
-      temp|=(r[count]>>j)&1;
     }
-
-    if(sparsecount){
-      if(l[i])
-	r[count++]=temp;
-    }else
-      r[count++]=temp;
   }
 
-  return(r);
+  return(0);
 }
 
 /* there might be a straightforward one-line way to do the below
@@ -352,15 +334,19 @@ static ogg_int32_t _grow_tree(codebook *c,const ogg_uint32_t *codelist,
   return(-n);
 }
 
-/* decode codebook arrangement is more heavily optimized than encode */
+/* decode codebook arrangement is more heavily optimized than encode.
+   Returns -1 for a damaged book, 1 without the memory; the book is empty then */
 int vorbis_book_init_decode(codebook *c,const static_codebook *s){
-  int i,j,n=0,tabn;
+  int i,j,n=0,tabn,err=1;
   memset(c,0,sizeof(*c));
   
   /* count actually used entries */
   for(i=0;i<s->entries;i++)
-    if(s->lengthlist[i]>0)
+    if(s->lengthlist[i]>0){
       n++;
+      if(c->dec_maxlength<s->lengthlist[i])
+	c->dec_maxlength=s->lengthlist[i];
+    }
 
   c->entries=s->entries;
   c->used_entries=n;
@@ -378,7 +364,7 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
        by sorted bitreversed codeword to allow treeless decode. */
     
     /* perform sort */
-    ogg_uint32_t *codes=_make_words(s->lengthlist,s->entries,c->used_entries);
+    ogg_uint32_t *codes=(ogg_uint32_t *)_ogg_malloc(n*sizeof(*codes));
     /* three lists of n, not on the stack: n can be large.  words takes the
        place of codep */
     ogg_uint32_t **codep=(ogg_uint32_t **)_ogg_malloc(3*n*sizeof(*codep));
@@ -386,16 +372,18 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
     int *sortindex=(int *)(codep+2*n);
     ogg_int32_t *words=(ogg_int32_t *)codep;
     
-    if(!codes || !codep){
+    if(codes && codep)err=_make_words(codes,s->lengthlist,s->entries,
+				       c->dec_maxlength);
+    if(err){
       if(codes)_ogg_free(codes);
       if(codep)_ogg_free(codep);
       goto err_out;
     }
 
-    for(i=0;i<n;i++){
-      codes[i]=bitreverse(codes[i]);
+    err=1;
+
+    for(i=0;i<n;i++)
       codep[i]=codes+i;
-    }
 
     qsort(codep,n,sizeof(*codep),sort32a);
 
@@ -424,8 +412,6 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
 	int position=sortindex[n++];
 	if(c->dec_index)c->dec_index[position]=i;
 	words[position]=((c->dec_index?position:i)<<6)|s->lengthlist[i];
-	if(c->dec_maxlength<s->lengthlist[i])
-	  c->dec_maxlength=s->lengthlist[i];
       }
     
     c->dec_firsttablen=_ilog(c->used_entries)-4; /* this is magic */
@@ -463,6 +449,6 @@ int vorbis_book_init_decode(codebook *c,const static_codebook *s){
   return(0);
  err_out:
   vorbis_book_clear(c);
-  return(-1);
+  return(err);
 }
 

@@ -63,7 +63,9 @@ static long _get_data(OggVorbis_File *vf){
   errno=0;
   if(vf->datasource){
     unsigned char *buffer=ogg_sync_bufferin(vf->oy,CHUNKSIZE);
-    long bytes=(vf->callbacks.read_func)(buffer,1,CHUNKSIZE,vf->datasource);
+    long bytes;
+    if(!buffer)return(-1);
+    bytes=(vf->callbacks.read_func)(buffer,1,CHUNKSIZE,vf->datasource);
     if(bytes>0)ogg_sync_wrote(vf->oy,bytes);
     if(bytes==0 && errno)return(-1);
     return(bytes);
@@ -163,6 +165,8 @@ static ogg_int64_t _get_prev_page(OggVorbis_File *vf,ogg_page *og){
 	offset=ret;
       }
     }
+    /* nothing from the very start of the stream: it is not the one we opened */
+    if(!begin && offset==-1)return(OV_EBADLINK);
   }
 
   /* In a fully compliant, non-multiplexed stream, we'll still be
@@ -182,17 +186,14 @@ static ogg_int64_t _get_prev_page(OggVorbis_File *vf,ogg_page *og){
   return(offset);
 }
 
-static void _add_serialno(ogg_page *og,ogg_uint32_t **serialno_list, int *n){
-  long s = ogg_page_serialno(og);
-  (*n)++;
+/* returns zero without the memory */
+static int _add_serialno(ogg_page *og,ogg_uint32_t **serialno_list, int *n){
+  ogg_uint32_t *list = _ogg_realloc(*serialno_list, sizeof(*list)*(*n+1));
 
-  if(*serialno_list){
-    *serialno_list = _ogg_realloc(*serialno_list, sizeof(**serialno_list)*(*n));
-  }else{
-    *serialno_list = _ogg_malloc(sizeof(**serialno_list));
-  }
-
-  (*serialno_list)[(*n)-1] = s;
+  if(!list) return 0;
+  list[(*n)++] = ogg_page_serialno(og);
+  *serialno_list = list;
+  return 1;
 }
 
 /* returns nonzero if found */
@@ -264,6 +265,7 @@ static ogg_int64_t _get_prev_page_serial(OggVorbis_File *vf,
         }
       }
     }
+    if(!begin && offset==-1)return(OV_EBADLINK); /* see _get_prev_page() */
   }
 
   /* we're not interested in the page... just the serialno and granpos. */
@@ -315,7 +317,10 @@ static int _fetch_headers(OggVorbis_File *vf,
         goto bail_header;
       }
 
-      _add_serialno(og_ptr,serialno_list,serialno_n);
+      if(!_add_serialno(og_ptr,serialno_list,serialno_n)){
+        ret=OV_EFAULT;
+        goto bail_header;
+      }
     }
 
     if(vf->ready_state<STREAMSET){
@@ -511,19 +516,29 @@ static int _bisect_forward_serialno(OggVorbis_File *vf,
     while(endserial != serialno){
       endserial = serialno;
       vf->offset=_get_prev_page_serial(vf,currentno_list,currentnos,&endserial,&endgran);
+      if(vf->offset<0)return(vf->offset);
     }
 
-    vf->links=m+1;
     if(vf->offsets)_ogg_free(vf->offsets);
     if(vf->serialnos)_ogg_free(vf->serialnos);
     if(vf->dataoffsets)_ogg_free(vf->dataoffsets);
 
-    vf->offsets=_ogg_malloc((vf->links+1)*sizeof(*vf->offsets));
-    vf->vi=_ogg_realloc(vf->vi,vf->links*sizeof(*vf->vi));
-    vf->vc=_ogg_realloc(vf->vc,vf->links*sizeof(*vf->vc));
-    vf->serialnos=_ogg_malloc(vf->links*sizeof(*vf->serialnos));
-    vf->dataoffsets=_ogg_malloc(vf->links*sizeof(*vf->dataoffsets));
-    vf->pcmlengths=_ogg_malloc(vf->links*2*sizeof(*vf->pcmlengths));
+    vf->offsets=_ogg_malloc((m+2)*sizeof(*vf->offsets));
+    {
+      vorbis_info *allvi=_ogg_realloc(vf->vi,(m+1)*sizeof(*vf->vi));
+      vorbis_comment *allvc=_ogg_realloc(vf->vc,(m+1)*sizeof(*vf->vc));
+
+      if(allvi)vf->vi=allvi;
+      if(allvc)vf->vc=allvc;
+      vf->serialnos=_ogg_malloc((m+1)*sizeof(*vf->serialnos));
+      vf->dataoffsets=_ogg_malloc((m+1)*sizeof(*vf->dataoffsets));
+      vf->pcmlengths=_ogg_malloc((m+1)*2*sizeof(*vf->pcmlengths));
+
+      /* vf->links remains: only the first of vf->vi and vf->vc is filled in */
+      if(!allvi || !allvc || !vf->offsets || !vf->serialnos ||
+         !vf->dataoffsets || !vf->pcmlengths)return(OV_EFAULT);
+    }
+    vf->links=m+1;
 
     vf->offsets[m+1]=end;
     vf->offsets[m]=begin;
@@ -571,6 +586,7 @@ static int _bisect_forward_serialno(OggVorbis_File *vf,
       while(testserial != serialno){
         testserial = serialno;
         vf->offset=_get_prev_page_serial(vf,currentno_list,currentnos,&testserial,&searchgran);
+        if(vf->offset<0)return(vf->offset);
       }
     }
 
@@ -918,6 +934,7 @@ static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
 
   /* init the framing state */
   vf->oy=ogg_sync_create();
+  if(!vf->oy)goto err_memory;
 
   /* perhaps some data was previously read into a buffer for testing
      against other stream types.  Allow initialization from this
@@ -925,6 +942,7 @@ static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
      non-seekable stream) */
   if(initial){
     unsigned char *buffer=ogg_sync_bufferin(vf->oy,ibytes);
+    if(!buffer)goto err_memory;
     memcpy(buffer,initial,ibytes);
     ogg_sync_wrote(vf->oy,ibytes);
   }
@@ -938,6 +956,7 @@ static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
   vf->vi=_ogg_calloc(vf->links,sizeof(*vf->vi));
   vf->vc=_ogg_calloc(vf->links,sizeof(*vf->vc));
   vf->os=ogg_stream_create(-1); /* fill in the serialno later */
+  if(!vf->vi || !vf->vc || !vf->os)goto err_memory;
 
   /* Fetch all BOS pages, store the vorbis header and all seen serial
      numbers, load subsequent vorbis setup headers */
@@ -949,12 +968,14 @@ static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
        for second stage of seekable stream open; this saves having to
        seek/reread first link's serialnumber data then. */
     vf->serialnos=_ogg_calloc(serialno_list_size+2,sizeof(*vf->serialnos));
+    vf->offsets=_ogg_calloc(1,sizeof(*vf->offsets));
+    vf->dataoffsets=_ogg_calloc(1,sizeof(*vf->dataoffsets));
+    if(!vf->serialnos || !vf->offsets || !vf->dataoffsets)goto err_memory;
+
     vf->serialnos[0]=vf->current_serialno;
     vf->serialnos[1]=serialno_list_size;
     memcpy(vf->serialnos+2,serialno_list,serialno_list_size*sizeof(*vf->serialnos));
 
-    vf->offsets=_ogg_calloc(1,sizeof(*vf->offsets));
-    vf->dataoffsets=_ogg_calloc(1,sizeof(*vf->dataoffsets));
     vf->offsets[0]=0;
     vf->dataoffsets[0]=vf->offset;
     vf->current_serialno=vf->os->serialno;
@@ -963,6 +984,12 @@ static int _ov_open1(void *f,OggVorbis_File *vf,char *initial,
   }
   if(serialno_list)_ogg_free(serialno_list);
   return(ret);
+
+ err_memory:
+  if(serialno_list)_ogg_free(serialno_list);
+  vf->datasource=NULL;
+  ov_clear(vf);
+  return(OV_EFAULT);
 }
 
 static int _ov_open2(OggVorbis_File *vf){
@@ -988,13 +1015,16 @@ int ov_clear(OggVorbis_File *vf){
     vorbis_dsp_clear(&vf->vd);
     ogg_stream_destroy(vf->os);
     
-    if(vf->vi && vf->links){
+    if(vf->vi){
       int i;
-      for(i=0;i<vf->links;i++){
+      for(i=0;i<vf->links;i++)
 	vorbis_info_clear(vf->vi+i);
-	vorbis_comment_clear(vf->vc+i);
-      }
       _ogg_free(vf->vi);
+    }
+    if(vf->vc){
+      int i;
+      for(i=0;i<vf->links;i++)
+	vorbis_comment_clear(vf->vc+i);
       _ogg_free(vf->vc);
     }
     if(vf->dataoffsets)_ogg_free(vf->dataoffsets);
@@ -1266,6 +1296,7 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
     ogg_int64_t pagepos=-1;
 
     work_os=ogg_stream_create(vf->current_serialno); /* get the memory ready */
+    if(!work_os)goto seek_error;
     while(1){
       if(vf->ready_state>=STREAMSET){
 	/* snarf/scan a packet if we can */
@@ -1357,6 +1388,7 @@ int ov_raw_seek(OggVorbis_File *vf,ogg_int64_t pos){
       {
 	ogg_page dup;
 	ogg_page_dup(&dup,&og);
+	if(!dup.header)goto seek_error;
 	if(pagepos<=vf->dataoffsets[vf->current_link])firstflag=1;
 	lastflag=ogg_page_eos(&og);
 	ogg_stream_pagein(vf->os,&og);
@@ -1585,7 +1617,8 @@ int ov_pcm_seek(OggVorbis_File *vf,ogg_int64_t pos){
   int thisblock,lastblock=0;
   int ret=ov_pcm_seek_page(vf,pos);
   if(ret<0)return(ret);
-  _make_decode_ready(vf);
+  ret=_make_decode_ready(vf);
+  if(ret)return(ret);
 
   /* discard leading packets we don't need for the lapping of the
      position we want; don't decode them */

@@ -66,15 +66,17 @@ static void mapping0_free_look(vorbis_look_mapping *look){
   vorbis_look_mapping0 *l=(vorbis_look_mapping0 *)look;
   if(l){
 
-    for(i=0;i<l->map->submaps;i++){
-      l->floor_func[i]->free_look(l->floor_look[i]);
-      l->residue_func[i]->free_look(l->residue_look[i]);
-    }
+    /* mapping0_look() may have stopped anywhere */
+    if(l->floor_look && l->residue_look && l->floor_func && l->residue_func)
+      for(i=0;i<l->map->submaps && l->residue_func[i];i++){
+	l->floor_func[i]->free_look(l->floor_look[i]);
+	l->residue_func[i]->free_look(l->residue_look[i]);
+      }
 
-    _ogg_free(l->floor_func);
-    _ogg_free(l->residue_func);
-    _ogg_free(l->floor_look);
-    _ogg_free(l->residue_look);
+    if(l->floor_func)_ogg_free(l->floor_func);
+    if(l->residue_func)_ogg_free(l->residue_func);
+    if(l->floor_look)_ogg_free(l->floor_look);
+    if(l->residue_look)_ogg_free(l->residue_look);
     memset(l,0,sizeof(*l));
     _ogg_free(l);
   }
@@ -86,7 +88,9 @@ static vorbis_look_mapping *mapping0_look(vorbis_dsp_state *vd,vorbis_info_mode 
   vorbis_info          *vi=vd->vi;
   codec_setup_info     *ci=(codec_setup_info *)vi->codec_setup;
   vorbis_look_mapping0 *look=(vorbis_look_mapping0 *)_ogg_calloc(1,sizeof(*look));
-  vorbis_info_mapping0 *info=look->map=(vorbis_info_mapping0 *)m;
+  vorbis_info_mapping0 *info=(vorbis_info_mapping0 *)m;
+  if(!look)return(NULL);
+  look->map=info;
   look->mode=vm;
   
   look->floor_look=(vorbis_look_floor **)_ogg_calloc(info->submaps,sizeof(*look->floor_look));
@@ -95,23 +99,29 @@ static vorbis_look_mapping *mapping0_look(vorbis_dsp_state *vd,vorbis_info_mode 
 
   look->floor_func=(vorbis_func_floor **)_ogg_calloc(info->submaps,sizeof(*look->floor_func));
   look->residue_func=(vorbis_func_residue **)_ogg_calloc(info->submaps,sizeof(*look->residue_func));
+  if(!look->floor_look || !look->residue_look ||
+     !look->floor_func || !look->residue_func)goto err_out;
   
   for(i=0;i<info->submaps;i++){
     int floornum=info->floorsubmap[i];
     int resnum=info->residuesubmap[i];
 
     look->floor_func[i]=_floor_P[ci->floor_type[floornum]];
+    look->residue_func[i]=_residue_P[ci->residue_type[resnum]];
     look->floor_look[i]=look->floor_func[i]->
       look(vd,vm,ci->floor_param[floornum]);
-    look->residue_func[i]=_residue_P[ci->residue_type[resnum]];
     look->residue_look[i]=look->residue_func[i]->
       look(vd,vm,ci->residue_param[resnum]);
-    
+    if(!look->floor_look[i] || !look->residue_look[i])goto err_out;
   }
 
   look->ch=vi->channels;
 
   return(look);
+
+ err_out:
+  mapping0_free_look(look);
+  return(NULL);
 }
 
 static int ilog(unsigned int v){
@@ -129,7 +139,7 @@ static vorbis_info_mapping *mapping0_unpack(vorbis_info *vi,oggpack_buffer *opb)
   int i;
   vorbis_info_mapping0 *info=(vorbis_info_mapping0 *)_ogg_calloc(1,sizeof(*info));
   codec_setup_info     *ci=(codec_setup_info *)vi->codec_setup;
-  memset(info,0,sizeof(*info));
+  if(!info)return(NULL);
 
   if(oggpack_read(opb,1))
     info->submaps=oggpack_read(opb,4)+1;

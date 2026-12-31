@@ -78,27 +78,41 @@ static void ogg_buffer_destroy(ogg_buffer_state *bs){
   _ogg_buffer_destroy(bs);
 }
 
+/* Without the memory, the functions that need some return 0 and leave
+   everything as it was */
+
+/* if the buffer is too small, grow it */
+static int _grow_buffer(ogg_buffer *ob,long bytes){
+  if(ob->size<bytes){
+    unsigned char *data=_ogg_realloc(ob->data,bytes);
+    if(!data)return 0;
+    ob->data=data;
+    ob->size=bytes;
+  }
+  return 1;
+}
+
 static ogg_buffer *_fetch_buffer(ogg_buffer_state *bs,long bytes){
   ogg_buffer    *ob;
-  bs->outstanding++;
 
   /* do we have an unused buffer sitting in the pool? */
   if(bs->unused_buffers){
     ob=bs->unused_buffers;
+    if(!_grow_buffer(ob,bytes))return 0;
     bs->unused_buffers=ob->ptr.next;
-
-    /* if the unused buffer is too small, grow it */
-    if(ob->size<bytes){
-      ob->data=_ogg_realloc(ob->data,bytes);
-      ob->size=bytes;
-    }
   }else{
     /* allocate a new buffer */
     ob=_ogg_malloc(sizeof(*ob));
+    if(!ob)return 0;
     ob->data=_ogg_malloc(bytes<16?16:bytes);
+    if(!ob->data){
+      _ogg_free(ob);
+      return 0;
+    }
     ob->size=bytes;
   }
 
+  bs->outstanding++;
   ob->refcount=1;
   ob->ptr.owner=bs;
   return ob;
@@ -106,7 +120,6 @@ static ogg_buffer *_fetch_buffer(ogg_buffer_state *bs,long bytes){
 
 static ogg_reference *_fetch_ref(ogg_buffer_state *bs){
   ogg_reference *or;
-  bs->outstanding++;
 
   /* do we have an unused reference sitting in the pool? */
   if(bs->unused_references){
@@ -115,8 +128,10 @@ static ogg_reference *_fetch_ref(ogg_buffer_state *bs){
   }else{
     /* allocate a new reference */
     or=_ogg_malloc(sizeof(*or));
+    if(!or)return 0;
   }
 
+  bs->outstanding++;
   or->begin=0;
   or->length=0;
   or->next=0;
@@ -127,21 +142,19 @@ static ogg_reference *_fetch_ref(ogg_buffer_state *bs){
    of at least [bytes] length */
 static ogg_reference *ogg_buffer_alloc(ogg_buffer_state *bs,long bytes){
   ogg_buffer    *ob=_fetch_buffer(bs,bytes);
-  ogg_reference *or=_fetch_ref(bs);
-  or->buffer=ob;
+  ogg_reference *or=(ob?_fetch_ref(bs):0);
+  if(or){
+    or->buffer=ob;
+  }else if(ob){
+    /* back to the pool */
+    bs->outstanding--;
+    ob->ptr.next=bs->unused_buffers;
+    bs->unused_buffers=ob;
+  }
   return or;
 }
 
-/* enlarge the data buffer in the current link */
-static void ogg_buffer_realloc(ogg_reference *or,long bytes){
-  ogg_buffer    *ob=or->buffer;
-  
-  /* if the unused buffer is too small, grow it */
-  if(ob->size<bytes){
-    ob->data=_ogg_realloc(ob->data,bytes);
-    ob->size=bytes;
-  }
-}
+static void ogg_buffer_release(ogg_reference *or);
 
 static void _ogg_buffer_mark_one(ogg_reference *or){
   or->buffer->refcount++;
@@ -172,6 +185,11 @@ static ogg_reference *ogg_buffer_sub(ogg_reference *or,long begin,long length){
   /* duplicate the reference chain; increment refcounts */
   while(or && length){
     ogg_reference *temp=_fetch_ref(or->buffer->ptr.owner);
+    if(!temp){
+      ogg_buffer_mark(ret);
+      ogg_buffer_release(ret);
+      return 0;
+    }
     if(head)
       head->next=temp;
     else
@@ -197,6 +215,11 @@ ogg_reference *ogg_buffer_dup(ogg_reference *or){
   /* duplicate the reference chain; increment refcounts */
   while(or){
     ogg_reference *temp=_fetch_ref(or->buffer->ptr.owner);
+    if(!temp){
+      ogg_buffer_mark(ret);
+      ogg_buffer_release(ret);
+      return 0;
+    }
     if(head)
       head->next=temp;
     else
@@ -258,7 +281,9 @@ static ogg_reference *ogg_buffer_split(ogg_reference **tail,
       long lengthB=or->length-pos;
       
       /* make a new reference to tail the second piece */
-      *tail=_fetch_ref(or->buffer->ptr.owner);
+      ogg_reference *second=_fetch_ref(or->buffer->ptr.owner);
+      if(!second)return 0;
+      *tail=second;
       
       (*tail)->buffer=or->buffer;
       (*tail)->begin=beginB;
@@ -569,8 +594,12 @@ static ogg_uint32_t crc_lookup[256]={
 
 ogg_sync_state *ogg_sync_create(void){
   ogg_sync_state *oy=_ogg_calloc(1,sizeof(*oy));
-  memset(oy,0,sizeof(*oy));
+  if(!oy)return 0;
   oy->bufferpool=ogg_buffer_create();
+  if(!oy->bufferpool){
+    _ogg_free(oy);
+    return 0;
+  }
   return oy;
 }
 
@@ -598,12 +627,13 @@ unsigned char *ogg_sync_bufferin(ogg_sync_state *oy, long bytes){
            resize and expose it
          else
            allocate new fragment and expose it
-  */
+
+     returns 0 if there is no memory for it */
 
   /* base case; fifo uninitialized */
   if(!oy->fifo_head){
     oy->fifo_head=oy->fifo_tail=ogg_buffer_alloc(oy->bufferpool,bytes);
-    return oy->fifo_head->buffer->data;
+    return oy->fifo_head?oy->fifo_head->buffer->data:0;
   }
   
   /* space left in current fragment case */
@@ -615,13 +645,14 @@ unsigned char *ogg_sync_bufferin(ogg_sync_state *oy, long bytes){
 
   /* current fragment is unused, but too small */
   if(!oy->fifo_head->length){
-    ogg_buffer_realloc(oy->fifo_head,bytes);
+    if(!_grow_buffer(oy->fifo_head->buffer,bytes))return 0;
     return oy->fifo_head->buffer->data+oy->fifo_head->begin;
   }
   
   /* current fragment used/full; get new fragment */
   {
     ogg_reference *new=ogg_buffer_alloc(oy->bufferpool,bytes);
+    if(!new)return 0;
     oy->fifo_head->next=new;
     oy->fifo_head=new;
   }
@@ -659,7 +690,7 @@ static ogg_uint32_t _checksum(ogg_reference *or, int bytes){
 
    return values for this:
   -n) skipped n bytes
-   0) page not ready; more data (no bytes skipped)
+   0) page not ready; more data (no bytes skipped), or no memory
    n) page synced at current location; page length n bytes
    
 */
@@ -718,8 +749,16 @@ long ogg_sync_pageseek(ogg_sync_state *oy,ogg_page *og){
   if(og){
     /* set up page output */
     og->header=ogg_buffer_split(&oy->fifo_tail,&oy->fifo_head,oy->headerbytes);
-    og->header_len=oy->headerbytes;
+    if(!og->header)goto sync_out;
     og->body=ogg_buffer_split(&oy->fifo_tail,&oy->fifo_head,oy->bodybytes);
+    if(!og->body && oy->bodybytes){
+      /* put the header back */
+      ogg_buffer_cat(og->header,oy->fifo_tail);
+      oy->fifo_tail=og->header;
+      og->header=0;
+      goto sync_out;
+    }
+    og->header_len=oy->headerbytes;
     og->body_len=oy->bodybytes;
   }else{
     /* simply advance */
@@ -824,6 +863,7 @@ int ogg_sync_reset(ogg_sync_state *oy){
 
 ogg_stream_state *ogg_stream_create(int serialno){
   ogg_stream_state *os=_ogg_calloc(1,sizeof(*os));
+  if(!os)return 0;
   os->serialno=serialno;
   os->pageno=-1;
   return os;
@@ -1016,6 +1056,7 @@ int ogg_stream_reset_serialno(ogg_stream_state *os,int serialno){
 }
 
 static int _packetout(ogg_stream_state *os,ogg_packet *op,int adv){
+  int lost=0;
 
   ogg_packet_release(op);
   _span_queued_page(os);
@@ -1069,7 +1110,10 @@ static int _packetout(ogg_stream_state *os,ogg_packet *op,int adv){
       op->packet=ogg_buffer_split(&os->body_tail,&os->body_head,
 				  os->body_fill&FINMASK);
       op->bytes=os->body_fill&FINMASK;
-    }else{
+      /* a packet that there is no memory for is dropped */
+      lost=(op->bytes && !op->packet && os->body_tail);
+    }
+    if(!op || lost){
       os->body_tail=ogg_buffer_pretruncate(os->body_tail,
 					   os->body_fill&FINMASK);
       if(os->body_tail==0)os->body_head=0;
@@ -1088,6 +1132,10 @@ static int _packetout(ogg_stream_state *os,ogg_packet *op,int adv){
   if(adv){
     os->packetno++;
     os->b_o_s=0;
+  }
+  if(lost){
+    ogg_packet_release(op);
+    return OGG_HOLE;
   }
 
   return 1;
@@ -1118,10 +1166,12 @@ int ogg_page_release(ogg_page *og) {
   return OGG_SUCCESS;
 }
 
+/* the duplicate is empty if there is no memory for it */
 void ogg_page_dup(ogg_page *dup,ogg_page *orig){
   dup->header_len=orig->header_len;
   dup->body_len=orig->body_len;
   dup->header=ogg_buffer_dup(orig->header);
   dup->body=ogg_buffer_dup(orig->body);
+  if(!dup->header || (orig->body && !dup->body))ogg_page_release(dup);
 }
 
