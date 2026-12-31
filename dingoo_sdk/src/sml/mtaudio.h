@@ -15,6 +15,8 @@ extern void mtaudio_term();
 // Gives the samples to play next: 16 bits, inSize bytes. To be called from the callback given to mtaudio_init(), which runs
 // in the task of the sound, or before mtaudio_init(). A sampling rate that the console can't play is replaced by the nearest
 // one, see waveout_nearest_rate() in dingoo/audio.h.
+// mtaudio_init() opens the output for two channels. A callback which gives one channel, or another rate, has it closed and opened
+// again, which takes 0.3 s. To avoid that, call this first: mtaudio_buffer_set(NULL, 0, 1, inVolume, inRate);
 extern void mtaudio_buffer_set(void* inBuffer, uintptr_t inSize, uint8_t inChannels, uint8_t inVolume, uint32_t inRate);
 
 extern void mtaudio_pause(bool pause);
