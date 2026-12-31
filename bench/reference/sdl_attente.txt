@@ -11,5 +11,5 @@ Jeu a une image toutes les 16 ms, duree moyenne d'une image : de 16075 a 16075 u
 Emulateur a 60 images par seconde, ecart avec le moment prevu de chaque image : de -8 a 50 us
    images en retard : 0
   1 images 784ffd1f, 0 fichiers lus, 0 taches
-  memoire : 105712 octets de code et de variables, 4527 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 106064 octets de code et de variables, 4527 reserves au plus, 0 a la fin en 0 blocs
   fin normale

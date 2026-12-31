@@ -188,6 +188,45 @@ static void strings(u32 kind) {
 	check_zone(STRNCAT, strncat((char*)D + d, a, l) == (char*)D + d);
 }
 
+/* Grandes copies, et vers une zone qui commence juste avant la leur : memmove() s'en sert, et réserve les lignes par huit */
+#define LARGE 49152
+static void large(u32 trials) {
+	static u8 a[LARGE] __attribute__((aligned(32))), b[LARGE] __attribute__((aligned(32))), e[LARGE] __attribute__((aligned(32)));
+	u32 i, k, c, wrong[2] = {0, 0};
+	for(i = 0; i < LARGE; i++)
+		a[i] = b[i] = e[i] = rnd();
+	for(k = 0; k < 2 * trials; k++) {
+		u32 r = rnd(), n = r & 3 ? 8192 + (r >> 4) % 40 * 256 - 3 + (r >> 20) % 7 : 7000 + (r >> 4) % 34000;
+		u32 d = 64 + rnd() % 64, s = rnd() % 128, near = r & 4 ? 1 + rnd() % 40 : r & 8 ? 1 + rnd() % 600 : 32 + rnd() % 20 * 32;
+		if(r >> 31)
+			d &= ~31;
+		if(r >> 30 & 1)
+			s &= ~3;
+		if(k & 1) {
+			n = d + near + n > LARGE ? LARGE - d - near : n;
+			for(i = 0; i < n; i++)
+				e[d + i] = e[d + near + i];
+			c = memmove(b + d, b + d + near, n) != b + d;
+		} else {
+			for(i = 0; i < n; i++)
+				e[d + i] = a[s + i];
+			c = memcpy(b + d, a + s, n) != b + d;
+		}
+		for(i = 0; i < LARGE / 4; i++) {
+			c |= ((u32*)b)[i] ^ ((u32*)e)[i];
+			((u32*)b)[i] = ((u32*)e)[i];
+		}
+		wrong[k & 1] += c != 0;
+	}
+	for(k = 0; k < 2; k++) {
+		out(1, k ? "memmove, plus de 7 Ko : " : "memcpy, plus de 7 Ko : ");
+		outu(1, trials, 0);
+		out(1, " essais, ");
+		outu(1, wrong[k], 0);
+		out(1, " faux\n");
+	}
+}
+
 int main(void) {
 	u32 k, i;
 	for(i = 0; i < ZONE; i++)
@@ -209,5 +248,6 @@ int main(void) {
 		outu(1, bad[i], 0);
 		out(1, " faux\n");
 	}
+	large(200);
 	return 0;
 }

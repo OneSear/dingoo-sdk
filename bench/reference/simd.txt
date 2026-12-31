@@ -1,27 +1,27 @@
-  199 images 05287227, son : 155648 octets 2634f483, 0 fichiers lus, 3 taches
-  memoire : 860584 octets de code et de variables, 15724309 reserves au plus, 0 a la fin en 0 blocs
+  199 images a90a6165, son : 155648 octets 2634f483, 0 fichiers lus, 3 taches
+  memoire : 863240 octets de code et de variables, 15724309 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 Instructions SIMD : essai sur la console
-Memoire libre : 24822 Ko
+Memoire libre : 24819 Ko
 Envoi a l'ecran : 0 puis 0 microsecondes
 Le firmware les permet : oui (reglages 00000003)
 Instructions justes : 58 sur 58
 Microsecondes                sans  avec  gain
-ok   Palette 256x224         2122   917  2,31
-ok   Palette 256x224 filtre  1835  1024  1,79
-ok   Palette 160x120         1354   672  2,01
-ok   RGBA5551 256x224        2314  1472  1,57
-ok   RGB565 272x224 filtre   9130  4981  1,83
-ok   RGB565 320x224 envers   5578  2304  2,42
-ok   RGB888 320x240          3626  1493  2,42
-ok   RGBA8888 320x240        3253  1686  1,92
-ok   SDL, palette            1408  1046  1,34
-ok   SDL, BGR555             4074  1099  3,70
-ok   SDL, 24 bits            2357  1493  1,57
-ok   SDL, 32 bits            2496  1675  1,49
-ok   SDL, video YV12         4906  2912  1,68
-ok   SDL, voile              3307  2090  1,58
-ok   SDL, 0,8 s de son       3584  1674  2,14
+ok   Palette 256x224         2112   938  2,25
+ok   Palette 256x224 filtre  1856  1024  1,81
+ok   Palette 160x120         1354   661  2,04
+ok   RGBA5551 256x224        2304  1472  1,56
+ok   RGB565 272x224 filtre   9130  5002  1,82
+ok   RGB565 320x224 envers   5568  2293  2,42
+ok   RGB888 320x240          3626  1504  2,41
+ok   RGBA8888 320x240        3253  1674  1,94
+ok   SDL, palette            1419  1066  1,33
+ok   SDL, BGR555             4064  1088  3,73
+ok   SDL, 24 bits            2357  1494  1,57
+ok   SDL, 32 bits            2475  1664  1,48
+ok   SDL, video YV12         4917  2901  1,69
+ok   SDL, voile              3328  2091  1,59
+ok   SDL, 0,8 s de son       3584  1664  2,15
 16 sons : 7,5 puis 3,6 % du processeur
 Pendant les sons : 26 images justes sur 26
 Tout est juste

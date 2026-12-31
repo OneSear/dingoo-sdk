@@ -1,3 +1,3 @@
 image : 5f30f50d
-ROW|image type, affichage par copie|6618893|1225682|5.40
-ROW|image type, affichage direct|6618893|858858|7.71
+ROW|image type, affichage par copie|6618893|1225834|5.40
+ROW|image type, affichage direct|6618893|859084|7.70

@@ -3,6 +3,7 @@
  * Usage : mipsim [options] programme
  *   -f N   cycles pour charger une ligne de cache (40 par défaut, hypothèse)
  *   -w N   cycles pour réécrire une ligne de cache (36 par défaut, hypothèse)
+ *   -b     compte aussi le temps que perd la mémoire vive quand l'application change de page dans un même banc : voir price()
  *   -m N   cycles avant de pouvoir lire le résultat d'une multiplication (4 par défaut)
  *   -n N   arrête le programme après N instructions
  *   -c     comme sur la console : sépare le contenu du cache de données de celui de la mémoire vive, et arrête le programme
@@ -109,12 +110,33 @@ static void die(const char* m, u32 a) {
 	exit(99);
 }
 
-static inline void bus_fill(int dirty) {
-	u64 s = cyc > bus_free ? cyc : bus_free, e = s + T_FILL;
-	cyc = e;
-	bus_free = e;
-	if(dirty)
-		bus_free += T_WB;
+/* Option -b. D'après son réglage, lu dans le firmware, la mémoire vive a quatre bancs de 8 Mo, et chacun garde ouverte la dernière
+ * page de 2 Ko employée. T_FILL et T_WB sont le prix dans cette page ; en ouvrir une prend 3 cycles de la mémoire, et en fermer une
+ * autre avant, 3 de plus. Le rafraîchissement ferme toutes les pages, tous les 1984 cycles, et en prend 12. Un cycle de la mémoire
+ * en vaut 3 du processeur. Ce que lit et écrit le petit firmware du banc garde le même prix. */
+static int banks;
+static u32 price(u32 a, u32 cycles) {
+	static u32 open[4];
+	static u64 refresh;
+	u64 now = bus_free > cyc ? bus_free : cyc;
+	u32 *page = open + (a >> 23 & 3), wanted = 1 + (a >> 11 & 4095);
+	if(!banks || !IN_APPLICATION(pc))
+		return cycles;
+	if(now >= refresh) {
+		refresh = now + 3 * 1984;
+		memset(open, 0, sizeof open);
+		cycles += 3 * 12;
+	}
+	if(*page != wanted)
+		cycles += *page ? 3 * 6 : 3 * 3;
+	*page = wanted;
+	return cycles;
+}
+/* La ligne qui doit quitter le cache */
+static inline u32 victim(u32 set, int w) { return D.tag[set][w] << 12 | set << 5; }
+static inline void bus_fill(u32 a) {
+	cyc = (cyc > bus_free ? cyc : bus_free) + price(a, T_FILL);
+	bus_free = cyc;
 }
 static inline int look(cache_t* c, u32 a, int* way) {
 	u32 set = (a >> 5) & 127, tag = a >> 12;
@@ -160,8 +182,9 @@ static inline void dacc(u32 a, int wr) {
 		return;
 	}
 	if(!look(&D, a, &w)) {
-		int d = D.valid[set][w] && D.dirty[set][w];
-		bus_fill(d);
+		bus_fill(a);
+		if(D.valid[set][w] && D.dirty[set][w])
+			bus_free += price(victim(set, w), T_WB);
 		leave(set, w);
 		D.valid[set][w] = 1;
 		D.dirty[set][w] = 0;
@@ -177,14 +200,15 @@ static inline void dacc(u32 a, int wr) {
 /* pref, sauf 30 : charge une ligne en avance, sans bloquer le processeur. Une seule à la fois. */
 static void prefetch(u32 a) {
 	static u64 last;
-	int w, d;
+	int w;
 	u32 set = (a >> 5) & 127;
 	if(!no_prefetch && a >> 29 != 5 && !look(&D, a, &w)) {
 		if(last > cyc)
 			cyc = last;
-		d = D.valid[set][w] && D.dirty[set][w];
-		last = (bus_free > cyc ? bus_free : cyc) + T_FILL;
-		bus_free = last + (d ? T_WB : 0);
+		last = (bus_free > cyc ? bus_free : cyc) + price(a, T_FILL);
+		bus_free = last;
+		if(D.valid[set][w] && D.dirty[set][w])
+			bus_free += price(victim(set, w), T_WB);
 		leave(set, w);
 		D.valid[set][w] = 1;
 		D.dirty[set][w] = 0;
@@ -201,7 +225,7 @@ static void pref30(u32 a) {
 		if(D.valid[set][w] && D.dirty[set][w]) {
 			if(bus_free > cyc)
 				cyc = bus_free;
-			bus_free = cyc + T_WB;
+			bus_free = cyc + price(victim(set, w), T_WB);
 		}
 		leave(set, w);
 		D.valid[set][w] = 1;
@@ -216,7 +240,7 @@ static void write_back(u32 set, int w) {
 	if(D.valid[set][w] && D.dirty[set][w]) {
 		if(bus_free > cyc)
 			cyc = bus_free;
-		bus_free = cyc + T_WB;
+		bus_free = cyc + price(victim(set, w), T_WB);
 	}
 }
 /* Option -z : une ligne qui revient dans le cache doit être lue de nouveau, ou bien réservée avant d'y écrire quoi que ce soit */
@@ -338,7 +362,7 @@ static inline void fetch(u32 a) {
 	int w;
 	u32 set = (a >> 5) & 127;
 	if(!look(&I, a, &w)) {
-		bus_fill(0);
+		bus_fill(a);
 		I.valid[set][w] = 1;
 		I.tag[set][w] = a >> 12;
 		I.lru[set][w] = ++tick;
@@ -770,6 +794,7 @@ int main(int ac, char** av) {
 		switch(av[i][1]) {
 		case 'f': T_FILL = atoi(av[++i]); break;
 		case 'w': T_WB = atoi(av[++i]); break;
+		case 'b': banks = 1; break;
 		case 'm': MDU_LAT = atoi(av[++i]); break;
 		case 'd': no_prefetch = 1; break;
 		case 'l': lcd = 1; break;
@@ -783,7 +808,8 @@ int main(int ac, char** av) {
 		}
 	}
 	if(i >= ac) {
-		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-m N] [-n N] [-x N] [-z N] [-c] [-l] [-p | -P N] [-s programme] programme\n");
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-b] [-m N] [-n N] [-x N] [-z N] [-c] [-l] [-p | -P N] [-s programme] "
+		                "programme\n");
 		return 2;
 	}
 	mem = calloc(1, MASK + 1 + 64);

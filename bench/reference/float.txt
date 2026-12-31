@@ -5,5 +5,5 @@ ROW|float a/b|484|63|7.68
 ROW|float a<b|145|21|6.90
 ROW|(int)float|74|21|3.52
 ROW|(float)int|214|22|9.73
-ROW|double a*b|418|66|6.33
+ROW|double a*b|418|68|6.15
 ROW|double a+b|325|62|5.24

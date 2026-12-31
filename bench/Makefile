@@ -506,6 +506,7 @@ SHOWN_ttf := $(SDK_apres)/samples/SDLPong/Share-TechMono.ttf
 # Options de mipsim
 SIM_sdl_double  := -l
 SIM_sdl_relance := -l
+SIM_sml_bancs   := -b
 
 # libc_gp et libc_gp_256 : petites variables par le registre gp, avec le fichier de réglages que le compilateur de la chaîne
 # demande pour cela, et la même taille donnée à l'éditeur de liens au-delà de 8 octets
@@ -695,7 +696,7 @@ $B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(f
 TRIALS := simd memoire grande
 # $(call trial_rules,nom,source,script du linker,dossier,options)
 define trial_rules
-$4/essai_$1.app: vitesse/$2.c vitesse/rapport.h src/t_mxu.c src/bench.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
+$4/essai_$1.app: vitesse/$2.c vitesse/rapport.h src/t_mxu.c src/bench.h src/ecran.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(WHOLE_apres)/include \
 		-I$(WHOLE_apres)/include/SDL $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference -DREPORT='"essai_$1.txt"' $5 \

@@ -120,6 +120,17 @@ static void sizes(const char* name, u32 sw, u32 dw, bool linear) {
 	}
 	report(name);
 }
+/* La même largeur, et assez de points pour que chaque ligne de l'écran soit réservée d'avance dans le cache : rien ne doit changer
+ * à côté d'elle, quelle que soit son adresse */
+static void large(const char* name, bool linear) {
+	u32 k, w, h;
+	for(k = 0; k < 64; k++) {
+		w = 16 * (14 + rnd() % 7);
+		h = 8192 / w + 1 + rnd() % 40;
+		one(w, h, w, h + rnd() % 30, linear, w + rnd() % 20, w + 1 + rnd() % 20, rnd() % 32, k % 32, WHOLE);
+	}
+	report(name);
+}
 /* Toutes les largeurs, jusqu'à 656 points pour 328 : celles que scale.h ne connaît pas sont refusées sans que rien ne soit écrit, et
  * les autres font l'image attendue, plus haute ou moins haute. */
 static bool take(u32 sw, u32 dw, bool linear, u32 dl, u32 sl) {
@@ -184,6 +195,8 @@ int main(void) {
 	sizes("250 -> 250, lisse          : ", 250, 250, true);
 	sizes("256 -> 320, au plus proche : ", 256, 320, false);
 	sizes("250 -> 250, au plus proche : ", 250, 250, false);
+	large("224 a 320, meme largeur, lisse          : ", true);
+	large("224 a 320, meme largeur, au plus proche : ", false);
 	widths(true);
 	widths(false);
 	cost("160x144 -> 320x240", 160, 144, 320, 240);

@@ -1,3 +1,3 @@
 avant : trames=78 decode=471663 synth=739353 cycles/trame  crc=7c3b4f1a
-apres : trames=78 decode=226931 synth=244583 cycles/trame  crc=73c44a42
+apres : trames=78 decode=226897 synth=244573 cycles/trame  crc=73c44a42
 apres : mad_f_mul() : ecart maximal 1

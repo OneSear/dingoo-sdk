@@ -17,7 +17,7 @@ asm("	.section .rodata\n	.align 5\nfont_tga:\n	.incbin \"font.tga\"\nfont_tga_en
 extern uint8_t font_tga[], font_tga_end[];
 static display* screen;
 static gfx_font* font;
-static char report[4096];
+static char report[6144];
 
 /* Écrit le rapport dans le fichier, et ses 26 dernières lignes à l'écran, qui en montre 45 lettres */
 static void show(void) {

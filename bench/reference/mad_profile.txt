@@ -27,31 +27,31 @@ trames=78 decode=471663 synth=739353 cycles/trame  crc=7c3b4f1a
   0.0%         3036 cyc          138 insn  memmove
   0.0%          277 cyc           26 insn  mad_stream_init
 apres
-trames=78 decode=226931 synth=244583 cycles/trame  crc=73c44a42
+trames=78 decode=226897 synth=244573 cycles/trame  crc=73c44a42
 mad_f_mul() : ecart maximal 1
--- profile (42432236 cycles)
+-- profile (42428786 cycles)
  30.2%     12804878 cyc     12080328 insn  synth_full
- 14.7%      6235145 cyc      5104944 insn  dct32
+ 14.7%      6233971 cyc      5104944 insn  dct32
  13.2%      5597456 cyc      3600858 insn  main
- 11.4%      4856252 cyc      3283654 insn  III_huffdecode
-  9.9%      4203373 cyc      3810032 insn  dctIV
-  7.3%      3091250 cyc      2584542 insn  III_hybrid_l
-  2.9%      1220878 cyc      1092120 insn  III_aliasreduce
+ 11.5%      4858469 cyc      3283654 insn  III_huffdecode
+  9.9%      4206053 cyc      3810032 insn  dctIV
+  7.3%      3084094 cyc      2584542 insn  III_hybrid_l
+  2.9%      1227119 cyc      1092120 insn  III_aliasreduce
   2.3%       967518 cyc       595848 insn  III_hybrid_s
-  2.1%       882475 cyc       289820 insn  III_decode
-  1.6%       667305 cyc       376080 insn  III_overlap_z
+  2.1%       882946 cyc       289820 insn  III_decode
+  1.6%       667308 cyc       376080 insn  III_overlap_z
   1.0%       414505 cyc       285835 insn  mad_bit_read
-  0.5%       213037 cyc        65632 insn  _memcpy
-  0.5%       207430 cyc        91492 insn  _memset
-  0.4%       173502 cyc        70080 insn  III_reorder
-  0.3%       130002 cyc        13212 insn  mad_layer_III
-  0.3%       125904 cyc        67714 insn  III_exponents
-  0.3%       122290 cyc        34780 insn  III_sideinfo
-  0.3%       112139 cyc        68084 insn  III_scalefactors
-  0.2%        76837 cyc         9228 insn  decode_header
+  0.5%       213551 cyc        65704 insn  _memcpy
+  0.5%       205286 cyc        91492 insn  _memset
+  0.4%       173708 cyc        70080 insn  III_reorder
+  0.3%       125847 cyc        67714 insn  III_exponents
+  0.3%       123770 cyc        13212 insn  mad_layer_III
+  0.3%       120856 cyc        34780 insn  III_sideinfo
+  0.3%       112118 cyc        68084 insn  III_scalefactors
+  0.2%        78619 cyc         9228 insn  decode_header
   0.1%        61921 cyc         7267 insn  mad_header_decode
-  0.1%        55775 cyc         3299 insn  mad_frame_decode
+  0.1%        56399 cyc         3299 insn  mad_frame_decode
   0.1%        40327 cyc        35008 insn  product_error
-  0.1%        36638 cyc         8173 insn  mad_bit_skip
+  0.1%        36677 cyc         8173 insn  mad_bit_skip
   0.1%        33101 cyc         3397 insn  mad_timer_set
   0.1%        30535 cyc         3354 insn  mad_synth_frame

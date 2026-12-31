@@ -560,7 +560,18 @@ static int fw_sem_post(sem_t* sem) {
 /* ---- Écran : lu en mémoire vive comme le fait le DMA, donc sans ce qui est resté dans le cache ---- */
 static u16 shown[320 * 240] __attribute__((aligned(32)));
 static u32 images, images_sum;
-static void* fw_lcd_get(void) { return SCREEN; }
+/* Le vrai firmware garde l'adresse de l'image dans une variable. L'application peut la retrouver : lcd_get_frame() appelle, à sa
+ * onzième instruction, une fonction qui ne fait que la lire, et la fonction qui suit lcd_get_cframe() donne l'adresse de la mémoire
+ * de la sortie télé. Celles-ci ont la même forme. */
+u32 screen_at = (u32)SCREEN;
+#define TELEVISION 0x8026A000 /* 393 216 octets, là où le firmware 1.22 les a */
+void *fw_lcd_get(void), *fw_lcd_get_cframe(void);
+asm("	.text\n	.set push\n	.set noreorder\n	.globl fw_lcd_get\n	.globl fw_lcd_get_cframe\n"
+    "fw_lcd_get:\n	addiu $29, $29, -24\n	sw $31, 16($29)\n	.rept 8\n	nop\n	.endr\n	jal 1f\n	nop\n"
+    "	lw $31, 16($29)\n	jr $31\n	addiu $29, $29, 24\n"
+    "1:	lui $2, %hi(screen_at)\n	jr $31\n	lw $2, %lo(screen_at)($2)\n"
+    "fw_lcd_get_cframe:\n	jr $31\n	move $2, $0\n	.rept 4\n	nop\n	.endr\n"
+    "	lui $2, 0x8027\n	jr $31\n	addiu $2, $2, -0x6000\n	.set pop\n");
 #ifdef TIMES
 #define SHOWN_TIMES 1024
 static u32 when[SHOWN_TIMES];
@@ -575,7 +586,8 @@ static void fw_lcd_set(void) {
 	sc(9005, 0, 0, 0);
 	for(i = 0; i < sizeof shown; i += 32)
 		asm volatile(".set push\n.set mips32\ncache 0x11, 0(%0)\n.set pop" : : "r"((u8*)shown + i));
-	sc(9007, (long)shown, (long)SCREEN, sizeof shown);
+	sc(9007, (long)shown, screen_at, sizeof shown);
+	REG_DMAC_DSAR(0) = (screen_at & 0x1FFFFFFF) + sizeof shown; /* comme à la fin du transfert */
 	images++;
 	images_sum = (images_sum ^ crc(shown, sizeof shown)) * 16777619u;
 #ifdef REAL_TIME
@@ -1134,8 +1146,8 @@ static const struct {
 	void* function;
 } firmware[] = {{"malloc", fw_malloc}, {"free", fw_free}, {"realloc", fw_realloc}, {"memcpy", _memcpy}, {"memset", _memset},
     {"_lcd_get_frame", fw_lcd_get}, {"lcd_get_frame", fw_lcd_get}, {"_lcd_set_frame", fw_lcd_set},
-    {"lcd_set_frame", fw_lcd_set}, {"ap_lcd_set_frame", fw_lcd_set}, {"lcd_get_cframe", fw_nothing},
-    {"lcd_flip", fw_nothing}, {"_kbd_get_status", fw_keys}, {"_sys_judge_event", fw_judge},
+    {"lcd_set_frame", fw_lcd_set}, {"ap_lcd_set_frame", fw_lcd_set}, {"lcd_get_cframe", fw_lcd_get_cframe},
+    {"isTVON", fw_nothing}, {"lcd_flip", fw_nothing}, {"_kbd_get_status", fw_keys}, {"_sys_judge_event", fw_judge},
     {"sys_judge_event", fw_judge}, {"OSTimeGet", fw_time_get}, {"OSTimeDly", fw_time_dly}, {"GetTickCount", fw_tick_count},
     {"delay_ms", fw_delay_ms}, {"mdelay", fw_delay_ms}, {"udelay", fw_delay_us}, {"OSTaskCreate", fw_task_create},
     {"OSTaskDel", fw_task_del}, {"OSCPUSaveSR", fw_save_sr}, {"OSCPURestoreSR", fw_restore_sr},
@@ -1266,6 +1278,7 @@ int main(void) {
 	fill(top, SCREEN, FILL * 0x01010101u);
 	fill(SCREEN, HEAP, 0);
 	fill(HEAP, HEAP + HEAP_SIZE, FILL * 0x01010101u);
+	fill((void*)TELEVISION, (void*)(TELEVISION + 0x60000), 0);
 	table = (u32*)(base + total) <= TABLE; /* sinon, l'application l'a remplacée en se chargeant */
 	for(i = 0; table && i < 8; i++)
 		TABLE[i] = 0x80123450 + 4 * i;

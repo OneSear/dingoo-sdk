@@ -15,7 +15,7 @@ taille nulle ou negative : rien : ok
 copie par le DMA d'un bloc tout juste ecrit : ancien contenu : ok
   apres cacheflush(DCACHE) : nouveau contenu : ok
   apres __dcache_writeback_range() sur une partie : la ligne de 32 octets qui la contient : ok
-ROW|cacheflush() de 64 octets|502
+ROW|cacheflush() de 64 octets|488
 ROW|cacheflush() de 64 octets, puis relire 8 Ko de donnees|2400
 ROW|cacheflush() de 256 octets|405
 ROW|cacheflush() de 256 octets, puis relire 8 Ko de donnees|2320
@@ -23,8 +23,8 @@ ROW|cacheflush() de 1024 octets|1413
 ROW|cacheflush() de 1024 octets, puis relire 8 Ko de donnees|2320
 ROW|cacheflush() de 4096 octets|5445
 ROW|cacheflush() de 4096 octets, puis relire 8 Ko de donnees|2320
-ROW|__dcache_writeback_all() et __icache_invalidate_all()|8084
+ROW|__dcache_writeback_all() et __icache_invalidate_all()|8128
 ROW|__dcache_writeback_all() et __icache_invalidate_all(), puis relire 8 Ko de donnees|12717
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 43240 octets de code et de variables, 288374 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 43624 octets de code et de variables, 288374 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -1,0 +1,30 @@
+Copie dans un meme banc, puis d'un banc a l'autre :
+ROW|memcpy() de 4 Ko|6018|5462
+ROW|memcpy() de 8 Ko|10690|10663
+ROW|memcpy() de 16 Ko|32035|30309
+ROW|memcpy() de 64 Ko|157194|148986
+ROW|memcpy() de 144 Ko|366109|346750
+ROW|gfx_tex_draw(), RGB565 320x240|383398
+ROW|SDL_BlitSurface(), RGB565 320x240|383845
+display_flip(), l'image de l'ecran a sa place, puis dans le banc du firmware :
+ROW|RGB565 320x240|417412|398274
+ROW|CLUT8 320x240|421643|407675
+ROW|ABGR1555 320x240|561141|423543
+ROW|RGBA8888 320x240|767341|612392
+ROW|RGB565 320x224|404350|381691
+ROW|RGB565 320x224, lisse|459237|419808
+ROW|CLUT8 320x224, lisse|464929|435805
+ROW|RGB565 256x224|556898|489439
+ROW|CLUT8 256x224|450867|419272
+ROW|RGB565 256x224, etire|492365|390999
+ROW|RGB565 256x224, lisse|509528|445321
+ROW|CLUT8 256x224, lisse|431578|411297
+ROW|ABGR1555 256x224, lisse|755644|698444
+ROW|RGB565 240x160, lisse|516114|474441
+ROW|CLUT8 160x144, lisse|393138|382429
+ROW|CLUT8 160x120, etire|286078|276123
+ROW|RGB565 240x320, tourne|532743|486570
+Images identiques aux deux endroits : ok
+  72 images 1e0962aa, 0 fichiers lus, 1 taches
+  memoire : 351088 octets de code et de variables, 616337 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

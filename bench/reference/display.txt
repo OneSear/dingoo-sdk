@@ -12,29 +12,29 @@ avant : agrandissement, derniere ligne de l'image   : 0 pixels de l'ecran
 apres : agrandissement, derniere ligne de l'image   : 640 pixels de l'ecran
 avant : agrandissement, derniere colonne de l'image : 0 pixels de l'ecran
 apres : agrandissement, derniere colonne de l'image : 480 pixels de l'ecran
-ROW|RGB565 320x240|696527|369492|1.89
-ROW|RGB565 160x120 agrandi|1104602|312926|3.53
-ROW|RGB565 256x240 agrandi|1220935|338817|3.60
-ROW|RGB565 160x120 agrandi, filtre lineaire|8145280|414389|19.66
-ROW|RGB565 640x480 reduit, filtre lineaire|-|1794648|-
-ROW|RGB565 160x144 agrandi, filtre lineaire|-|399871|-
-ROW|RGB565 320x224 agrandi, filtre lineaire|-|387716|-
-ROW|RGB565 368x240 reduit, filtre lineaire|-|432039|-
-ROW|RGB565 512x240 reduit, filtre lineaire|-|606191|-
-ROW|RGB565 320x240 HFLIP|-|706582|-
-ROW|RGB565 240x320 ROTATE|-|375153|-
-ROW|CLUT8 320x240|-|366648|-
-ROW|CLUT8 160x120 agrandi|-|242789|-
-ROW|RGBA5551 320x240|-|392059|-
-ROW|RGB888 320x240|-|512803|-
-ROW|RGBA8888 320x240|-|572928|-
-ROW|RGB565 256x224 agrandi|-|342078|-
-ROW|CLUT8 256x224 agrandi|-|328117|-
-ROW|RGBA5551 256x224 agrandi|-|510051|-
-ROW|RGB565 256x224 agrandi, filtre lineaire|-|414798|-
-ROW|CLUT8 256x224 agrandi, filtre lineaire|-|386367|-
-ROW|RGBA5551 256x224 agrandi, filtre lineaire|-|692436|-
-ROW|RGB565 240x160 agrandi|-|370596|-
-ROW|CLUT8 240x160 agrandi|-|535756|-
-ROW|RGB565 160x144 agrandi|-|321957|-
-ROW|CLUT8 160x144 agrandi|-|248543|-
+ROW|RGB565 320x240|696527|369720|1.88
+ROW|RGB565 160x120 agrandi|1104602|313224|3.53
+ROW|RGB565 256x240 agrandi|1220935|338858|3.60
+ROW|RGB565 160x120 agrandi, filtre lineaire|8145280|414982|19.63
+ROW|RGB565 640x480 reduit, filtre lineaire|-|1789674|-
+ROW|RGB565 160x144 agrandi, filtre lineaire|-|400192|-
+ROW|RGB565 320x224 agrandi, filtre lineaire|-|391067|-
+ROW|RGB565 368x240 reduit, filtre lineaire|-|432173|-
+ROW|RGB565 512x240 reduit, filtre lineaire|-|606224|-
+ROW|RGB565 320x240 HFLIP|-|706635|-
+ROW|RGB565 240x320 ROTATE|-|375229|-
+ROW|CLUT8 320x240|-|366647|-
+ROW|CLUT8 160x120 agrandi|-|243173|-
+ROW|RGBA5551 320x240|-|390873|-
+ROW|RGB888 320x240|-|512810|-
+ROW|RGBA8888 320x240|-|572924|-
+ROW|RGB565 256x224 agrandi|-|342627|-
+ROW|CLUT8 256x224 agrandi|-|330235|-
+ROW|RGBA5551 256x224 agrandi|-|513699|-
+ROW|RGB565 256x224 agrandi, filtre lineaire|-|413861|-
+ROW|CLUT8 256x224 agrandi, filtre lineaire|-|387327|-
+ROW|RGBA5551 256x224 agrandi, filtre lineaire|-|692803|-
+ROW|RGB565 240x160 agrandi|-|370118|-
+ROW|CLUT8 240x160 agrandi|-|535248|-
+ROW|RGB565 160x144 agrandi|-|321904|-
+ROW|CLUT8 160x144 agrandi|-|248546|-

@@ -28,9 +28,9 @@ volume trop fort : 30 : ok
 ouvert deux fois, ferme deux fois : ok
 frequence changee en route, ruptures : 0
 total des valeurs fausses : 0
-ROW|32000 Hz, mono, une image|1109
+ROW|32000 Hz, mono, une image|1112
 ROW|32768 Hz, mono, une image|10653
-ROW|65536 Hz, mono, une image|16541
+ROW|65536 Hz, mono, une image|16547
 ROW|32000 Hz, stereo, une image|2345
 ROW|32768 Hz, stereo, une image|15139
 ROW|65536 Hz, stereo, une image|30204

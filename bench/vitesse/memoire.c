@@ -8,18 +8,26 @@
  *    en avance, la lire pendant qu'une image part vers l'écran, et les modes du cache que le manuel du processeur décrit, choisis
  *    par la table des adresses (TLB). Il note aussi les réglages laissés par le firmware, dont la mise en veille de la mémoire :
  *    sur batterie, le firmware la met en marche dès que l'application attend, et ne l'arrête plus. Lire avec et sans elle dit ce
- *    qu'elle coûte.
+ *    qu'elle coûte ;
+ * 3. compare des copies dans un même banc de la mémoire et entre deux bancs. D'après son réglage, la mémoire vive a quatre bancs de
+ *    8 Mo, et chacun garde ouverte la dernière page de 2 Ko employée : une copie qui va et vient entre deux pages du même banc devrait
+ *    être plus lente, sauf si elle réserve d'un coup plusieurs lignes de la destination ;
+ * 4. montre l'image de l'écran depuis un autre endroit : le firmware garde son adresse dans une variable, qu'il relit à chaque envoi.
+ *    Ce programme la trouve par les instructions qui la lisent, y écrit l'adresse d'une mémoire que le firmware réserve à la sortie
+ *    télé, dans son propre banc, puis remet tout en place. Si ces instructions ne sont pas celles attendues, il ne touche à rien.
  * Il dure une minute environ. Le Makefile en fait deux programmes : essai_memoire.app est chargé à l'adresse habituelle, et
  * essai_grande.app juste après le firmware, comme une application liée avec dingoo-large.xn.
  * Dans le simulateur, SECONDS et TURNS raccourcissent les essais. */
 #include "rapport.h"
 #include "../../dingoo_sdk/src/jz4740/tlb.c"  /* pour _tlb_write() : tlb_map() ne donne pas le choix du mode */
 #include "../../dingoo_sdk/src/libc/malloc.c" /* pour la liste des trois zones ; malloc() est ensuite celui du firmware */
+#include "../src/ecran.h"
 #include <dirent.h>
 #include <malloc.h>
 #include <dingoo/cache.h>
 #include <dingoo/jz4740.h>
 #include <dingoo/slcd.h>
+#include <dingoo/tvout.h>
 #include <jz4740/cpu.h>
 #include <sml/sound.h>
 
@@ -227,6 +235,107 @@ static void modes(void) {
 	tlb_reset();
 }
 
+/* ---- Copies, dans un même banc de la mémoire ou d'un banc à l'autre ---- */
+#define COPY_LINE(from, to) asm volatile(".set push\n.set noreorder\n.set mips32\n" \
+	"lw $8, 0(%0)\nlw $9, 4(%0)\nlw $10, 8(%0)\nlw $11, 12(%0)\nlw $12, 16(%0)\nlw $13, 20(%0)\nlw $14, 24(%0)\nlw $15, 28(%0)\n" \
+	"sw $8, 0(%1)\nsw $9, 4(%1)\nsw $10, 8(%1)\nsw $11, 12(%1)\nsw $12, 16(%1)\nsw $13, 20(%1)\nsw $14, 24(%1)\nsw $15, 28(%1)\n" \
+	".set pop" : : "r"(from), "r"(to) : "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "memory")
+#define COPIED (SIZE / 4)
+static uint32_t target; /* distance de la source à la destination */
+static void copy(uint32_t from, uint32_t to) { /* réserve une ligne à la fois */
+	for(; from != to; from += 32) {
+		__dcache_line_fetch((void*)(from + 128));
+		__dcache_line_prepare((void*)(from + target));
+		COPY_LINE(from, from + target);
+	}
+}
+static void copy_by_8(uint32_t from, uint32_t to) { /* les réserve huit par huit */
+	uint32_t i;
+	while(from != to) {
+		for(i = 0; i < 256; i += 32)
+			__dcache_line_prepare((void*)(from + target + i));
+		for(i = 0; i < 8; i++, from += 32) {
+			__dcache_line_fetch((void*)(from + 128));
+			COPY_LINE(from, from + target);
+		}
+	}
+}
+static void tell_copy(const char* name, void (*loop)(uint32_t, uint32_t), uint32_t to) {
+	uint32_t usual, quick;
+	target = to - zone;
+	usual = cost(loop, zone, COPIED);
+	awake = true;
+	quick = cost(loop, zone, COPIED);
+	awake = false;
+	say("%-19s%4lu,%lu  sans veille%4lu,%lu", name, (unsigned long)(usual / 10), (unsigned long)(usual % 10),
+	    (unsigned long)(quick / 10), (unsigned long)(quick % 10));
+}
+static void banks(void) {
+	/* La source et la destination ne doivent pas aller aux mêmes places du cache : d'où ces 2 Ko, sur les 4 Ko d'une voie */
+	void* block = malloc(COPIED + 4096 + 2048); /* dans le tas du firmware, donc dans un autre banc que zone */
+	const uint32_t same = zone + SIZE / 2 + 2048, other = (((uint32_t)block + 4095) & ~4095u) + 2048;
+	if(!block)
+		return;
+	say("Copies de %08lx vers %08lx et %08lx", (unsigned long)zone, (unsigned long)same, (unsigned long)other);
+	tell_copy("copier, meme banc", copy, same);
+	tell_copy("  par 8 lignes", copy_by_8, same);
+	tell_copy("copier, autre banc", copy, other);
+	tell_copy("  par 8 lignes", copy_by_8, other);
+	free(block);
+}
+
+/* ---- L'image de l'écran, montrée depuis un autre endroit : voir src/ecran.h ---- */
+static void sending_time(void) { /* le firmware attend la fin d'un envoi avant d'en commencer un autre */
+	uint32_t i, since;
+	_lcd_set_frame();
+	since = clock_us();
+	for(i = 0; i < 16; i++)
+		_lcd_set_frame();
+	say("Envoi d'une image : %lu us", (unsigned long)((clock_us() - since) / 16));
+}
+static uint32_t copy_image(uint32_t to) { /* durée de memcpy(), en dixièmes de cycle par ligne */
+	uint32_t i, since;
+	__dcache_writeback_all();
+	OSTimeDly(2);
+	since = clock_us();
+	for(i = 0; i < 4 * TURNS; i++)
+		memcpy((void*)to, screen->buffer, IMAGE);
+	since = clock_us() - since;
+	return (uint64_t)since * megahertz() * 10 / (4 * TURNS * (IMAGE / 32));
+}
+static void moved(void) {
+	const uint32_t old = (uint32_t)_lcd_get_frame();
+	uint32_t i, used = 0, before, after, sent, new;
+	if(!screen_find()) {
+		say("Ecran : firmware inconnu, rien n'est fait");
+		return;
+	}
+	new = screen_room + IMAGE;
+	for(i = 0; i < TELEVISION; i += 4)
+		used += word(screen_room + i) != 0;
+	say("Ecran : son adresse est en %08lx", (unsigned long)screen_place);
+	say("Memoire de la tele en %08lx, %s", (unsigned long)screen_room, used ? "DEJA SERVIE" : "a zero");
+	if(isTVON()) {
+		say("La tele est allumee : rien n'est fait");
+		return;
+	}
+	before = copy_image(old);
+	doing("image de l'ecran deplacee");
+	OSTimeDly(4); /* l'envoi est fini */
+	memcpy((void*)new, (void*)old, IMAGE);
+	screen_set(new);
+	after = copy_image(new);
+	say("Ce texte est montre depuis un autre endroit");
+	sent = REG_DMAC_DSAR(0) - (new & 0x1FFFFFFF);
+	OSTimeDly(200);
+	screen_set(old);
+	memset((void*)new, 0, IMAGE); /* le firmware l'a trouvée à zéro */
+	say("  lu en %08lx par le DMA%s", (unsigned long)(sent + new), sent <= IMAGE ? "" : ", au lieu du nouvel endroit");
+	say("  y copier une image %3lu,%lu au lieu de %3lu,%lu", (unsigned long)(after / 10), (unsigned long)(after % 10),
+	    (unsigned long)(before / 10), (unsigned long)(before % 10));
+	say("  depuis %08lx", (unsigned long)screen->buffer);
+}
+
 /* ---- Les trois zones du firmware ---- */
 static uint32_t idle; /* celles qui sont libres, un bit par ligne de _idle_list */
 static const char* use(uint32_t i) {
@@ -316,6 +425,9 @@ int main(void) {
 	tell("calculer, lire", compute_read);
 	tell("demander, calculer, lire", compute_fetch);
 	modes();
+	banks();
+	sending_time();
+	moved();
 	report_end();
 	return EXIT_SUCCESS;
 }

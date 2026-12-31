@@ -114,5 +114,5 @@ stat() d'un dossier : ok
 un dossier n'est ni un lien, ni un tube : ok
 DT_LNK, DT_DIR et DT_REG sont differents : ok
   0 images 00000000, 51 fichiers lus, 0 taches
-  memoire : 214144 octets de code et de variables, 15726421 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 214496 octets de code et de variables, 15726421 reserves au plus, 0 a la fin en 0 blocs
   fin normale

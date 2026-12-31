@@ -497,5 +497,5 @@ carte pleine a chaque octet : ecritures refusees : 1186  ok
   fichiers faux : 0  ok
   octets ecrits dans la memoire du programme : 0  ok
   0 images 00000000, 797 fichiers lus, 0 taches
-  memoire : 757724 octets de code et de variables, 294997 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 758108 octets de code et de variables, 294997 reserves au plus, 0 a la fin en 0 blocs
   fin normale

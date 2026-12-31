@@ -19,3 +19,5 @@ strspn : 1500 essais, 0 faux
 strcspn : 1500 essais, 0 faux
 strpbrk : 1500 essais, 0 faux
 ffs : 2000 essais, 0 faux
+memcpy, plus de 7 Ko : 200 essais, 0 faux
+memmove, plus de 7 Ko : 200 essais, 0 faux

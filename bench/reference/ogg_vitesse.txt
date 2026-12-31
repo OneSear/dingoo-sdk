@@ -7,10 +7,10 @@ Blocs de 256 et 8192  ok
 Courbe a un seul coefficient  ok
 t.ogg par morceaux au hasard  ok
 t.ogg par blocs de 4096 octets  ok
-ROW|transformee de 256 valeurs|9778
-ROW|transformee de 2048 valeurs|95169
-ROW|ouverture de t.ogg|1582074
-ROW|t.ogg, un echantillon stereo|475
+ROW|transformee de 256 valeurs|9768
+ROW|transformee de 2048 valeurs|94982
+ROW|ouverture de t.ogg|1582960
+ROW|t.ogg, un echantillon stereo|479
   0 images 00000000, 8 fichiers lus, 0 taches
-  memoire : 185264 octets de code et de variables, 134584 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 185616 octets de code et de variables, 134584 reserves au plus, 0 a la fin en 0 blocs
   fin normale

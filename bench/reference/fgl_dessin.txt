@@ -21,5 +21,5 @@ sprite de la taille de l'image : ok
 sprite plus grand que l'image, de 64x48 : ok
 triangle plus grand que l'image, de 64x48 : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 565760 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 566112 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

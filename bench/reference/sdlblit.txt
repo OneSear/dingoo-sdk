@@ -18,13 +18,13 @@ ROW|8 bits, opaque|13615|9047|1.50
 ROW|8 bits, transparente|15208|9660|1.57
 ROW|8 bits, alpha|80738|43835|1.84
 ROW|8 bits, transparente et alpha|68409|36930|1.85
-ROW|16 bits, opaque|13359|4904|2.72
-ROW|16 bits, transparente|12222|5752|2.12
+ROW|16 bits, opaque|13359|4901|2.73
+ROW|16 bits, transparente|12222|5755|2.12
 ROW|16 bits, transparente, RLE|12012|5338|2.25
 ROW|16 bits, alpha|23941|16097|1.49
-ROW|16 bits, transparente et alpha|106598|18429|5.78
-ROW|16 bits, transparente et alpha, RLE|21400|14625|1.46
+ROW|16 bits, transparente et alpha|106598|18432|5.78
+ROW|16 bits, transparente et alpha, RLE|21400|14580|1.47
 ROW|32 bits, opaque|15622|12600|1.24
-ROW|32 bits, transparente|57341|19785|2.90
+ROW|32 bits, transparente|57341|19797|2.90
 ROW|32 bits, alpha par pixel|25918|20740|1.25
-ROW|32 bits, alpha par pixel, RLE|22458|18543|1.21
+ROW|32 bits, alpha par pixel, RLE|22458|18540|1.21
