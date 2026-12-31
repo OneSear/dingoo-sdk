@@ -452,6 +452,18 @@ static Uint8 *AllocMap(int bits, int ncolors, int bpp)
 	}
 	return(map);
 }
+/* The 4th byte of a color is not used: programs often leave anything in it */
+static int SameColors(const SDL_Color *a, const SDL_Color *b, int ncolors)
+{
+	while ( ncolors-- ) {
+		if ( (a->r != b->r) || (a->g != b->g) || (a->b != b->b) ) {
+			return(0);
+		}
+		++a;
+		++b;
+	}
+	return(1);
+}
 static Uint8 *Map1to1(int bits, SDL_Palette *src, SDL_Palette *dst, int *identical)
 {
 	Uint8 *map;
@@ -460,8 +472,7 @@ static Uint8 *Map1to1(int bits, SDL_Palette *src, SDL_Palette *dst, int *identic
 	if ( identical ) {
 		if ( src->ncolors <= dst->ncolors ) {
 			/* If an identical palette, no need to map */
-			if ( SDL_memcmp(src->colors, dst->colors, src->ncolors*
-						sizeof(SDL_Color)) == 0 ) {
+			if ( SameColors(src->colors, dst->colors, src->ncolors) ) {
 				*identical = 1;
 				return(NULL);
 			}
@@ -566,6 +577,11 @@ int SDL_MapSurface (SDL_Surface *src, SDL_Surface *dst)
 	map = src->map;
 	if ( (src->flags & SDL_RLEACCEL) == SDL_RLEACCEL ) {
 		SDL_UnRLESurface(src, 1);
+		if ( (src->flags & SDL_RLEACCEL) == SDL_RLEACCEL ) {
+			/* No memory for its pixels: it can still be drawn as before */
+			SDL_OutOfMemory();
+			return(-1);
+		}
 	}
 	SDL_InvalidateMap(map);
 

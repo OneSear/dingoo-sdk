@@ -155,8 +155,8 @@ int SDL_SetGammaRamp(const Uint16 *red, const Uint16 *green, const Uint16 *blue)
 	}
 
 	/* Lazily allocate the gamma tables */
-	if ( ! video->gamma ) {
-		SDL_GetGammaRamp(0, 0, 0);
+	if ( ! video->gamma && SDL_GetGammaRamp(0, 0, 0) < 0 ) {
+		return -1;
 	}
 
 	/* Fill the gamma table with the new values */

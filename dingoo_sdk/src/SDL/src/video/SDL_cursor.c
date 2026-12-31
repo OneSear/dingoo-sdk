@@ -244,6 +244,16 @@ void SDL_FreeCursor (SDL_Cursor *cursor)
 	if ( cursor ) {
 		if ( cursor == SDL_cursor ) {
 			SDL_SetCursor(SDL_defcursor);
+			if ( SDL_defcursor == NULL ) {
+				/* There was no memory for the default cursor */
+				SDL_LockCursor();
+				if ( SHOULD_DRAWCURSOR(SDL_cursorstate) ) {
+					SDL_EraseCursor(SDL_VideoSurface);
+				}
+				SDL_cursorstate &= ~CURSOR_USINGSW;
+				SDL_cursor = NULL;
+				SDL_UnlockCursor();
+			}
 		}
 		if ( cursor != SDL_defcursor ) {
 			SDL_VideoDevice *video = current_video;

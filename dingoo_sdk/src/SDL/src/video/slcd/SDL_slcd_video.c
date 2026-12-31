@@ -142,25 +142,17 @@ VideoBootStrap SLCD_bootstrap = {
 };
 
 
+/* The size of the screen is the only one */
+static SDL_Rect SLCD_mode = { 0, 0, 320, 240 };
+static SDL_Rect *SLCD_modes[] = { &SLCD_mode, NULL };
+
 int SLCD_VideoInit(_THIS, SDL_PixelFormat *vformat)
 {
-	int i;
-
 #ifdef MPU_JZ4740
 	/* get lcd memory for DMA */
 
 	lcd_frame = ((uint32_t)(lcd_get_frame()));
 #endif
-
-	/* Initialize all variables that we clean on shutdown */
-	for ( i=0; i<SDL_NUMMODES; ++i ) {
-		SDL_modelist[i] = SDL_malloc(sizeof(SDL_Rect));
-		SDL_modelist[i]->x = SDL_modelist[i]->y = 0;
-	}
-
-	/* Modes sorted largest to smallest */
-	SDL_modelist[0]->w = 320; SDL_modelist[0]->h = 240;
-	SDL_modelist[1] = NULL;
 
 	/* Determine the screen depth */
 	/* we change this during the SDL_SetVideoMode implementation... */
@@ -191,12 +183,7 @@ SDL_Rect **SLCD_ListModes(_THIS, SDL_PixelFormat *format, Uint32 flags)
 	if(format->BitsPerPixel != 16)
  		return NULL;
 
-	/*if ( flags & SDL_FULLSCREEN ) {
-		return SDL_modelist;
-	} else {
-		return (SDL_Rect **) -1;
-	}*/
-	return SDL_modelist;
+	return SLCD_modes;
 }
 
 SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
@@ -229,13 +216,9 @@ SDL_Surface *SLCD_SetVideoMode(_THIS, SDL_Surface *current,
 	SDL_memset(LCDGetFB(), 0, width * height * (bpp / 8));
 #endif
 
-	/* Allocate the new pixel format for the screen */
-	if ( ! SDL_ReallocFormat(current, bpp, 0, 0, 0, 0) ) {
-		SDL_SetError("Couldn't allocate new pixel format for requested mode");
-		return(NULL);
-	}
-
-	/* Set up the new mode framebuffer */
+	/* Set up the new mode framebuffer. The surface keeps the format that SDL_VideoInit() gave it, which is the only one:
+	   another one would need memory, and nothing would be left if there was none. */
+	SDL_FormatChanged(current);
 	current->flags = flags & SDL_FULLSCREEN;
 #ifdef MPU_JZ4740
 	current->flags |= flags & SDL_DOUBLEBUF; /* see SLCD_FlipHWSurface() */
@@ -495,45 +478,28 @@ int SLCD_SetColors(_THIS, int firstcolor, int ncolors, SDL_Color *colors)
 */
 void SLCD_VideoQuit(_THIS)
 {
-	int i;
-	uint32_t lcd_initial_frame;
-
-	/* Free video mode lists */
-	for ( i=0; i<SDL_NUMMODES; ++i ) {
-		if ( SDL_modelist[i] != NULL ) {
-			SDL_free(SDL_modelist[i]);
-			SDL_modelist[i] = NULL;
-		}
-	}
+	void *buffer = this->hidden->buffer;
 
 #ifdef MPU_JZ4740
-	lcd_initial_frame = (uint32_t)lcd_get_frame();
+	uint32_t lcd_initial_frame = (uint32_t)lcd_get_frame();
 
-	if (lcd_initial_frame == lcd_frame)
+	/* One of the two buffers is the one of the firmware */
+	if (lcd_initial_frame != lcd_frame)
 	{
-		if (this->screen->pixels != NULL)
-		{
-			SDL_free(this->screen->pixels);
-		}
+		buffer = (void *)lcd_frame;
 	}
-	else
-	{
-		if ((void *)lcd_frame != NULL)
-		{
-			SDL_free((void *)lcd_frame);
-		}
-	}
-	this->screen->pixels = NULL;
 	SDLC_wait_display_done();
 	REG_DMAC_DSAR(0)= lcd_initial_frame & 0x01ffffff;
 	/* disable extra dma channel */
 	REG_DMAC_DCCSR(EXTRA_DMA_CHANNEL)=0;
 	lcd_set_frame();
-#else
-	if (this->screen->pixels != NULL)
+#endif
+
+	/* There is no screen if SDL_VideoInit() fails */
+	if (this->screen != NULL)
 	{
-		SDL_free(this->screen->pixels);
 		this->screen->pixels = NULL;
 	}
-#endif
+	this->hidden->buffer = NULL;
+	SDL_free(buffer);
 }

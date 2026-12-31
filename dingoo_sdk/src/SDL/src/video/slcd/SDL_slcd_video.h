@@ -29,17 +29,11 @@
 /* Hidden "this" pointer for the video functions */
 #define _THIS	SDL_VideoDevice *this
 
-#define SDL_NUMMODES 1
-
 /* Private display data */
 
 struct SDL_PrivateVideoData {
-	SDL_Rect *SDL_modelist[SDL_NUMMODES+1];
     int w, h;
     void *buffer;
 };
-
-/* Old variable names */
-#define SDL_modelist		(this->hidden->SDL_modelist)
 
 #endif /* _SDL_nullvideo_h */

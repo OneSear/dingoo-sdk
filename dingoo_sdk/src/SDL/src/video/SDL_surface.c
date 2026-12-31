@@ -139,6 +139,7 @@ static SDL_Surface * CreateSurface (Uint32 flags,
 	surface->locked = 0;
 	surface->map = NULL;
 	surface->unused1 = 0;
+	surface->refcount = 1;
 	SDL_SetClipRect(surface, NULL);
 	SDL_FormatChanged(surface);
 
@@ -164,7 +165,6 @@ static SDL_Surface * CreateSurface (Uint32 flags,
 	}
 
 	/* The surface is ready to go */
-	surface->refcount = 1;
 #ifdef CHECK_LEAKS
 	++surfaces_allocated;
 #endif
@@ -235,6 +235,10 @@ int SDL_SetColorKey (SDL_Surface *surface, Uint32 flag, Uint32 key)
 	/* UnRLE surfaces before we change the colorkey */
 	if ( surface->flags & SDL_RLEACCEL ) {
 	        SDL_UnRLESurface(surface, 1);
+		if ( surface->flags & SDL_RLEACCEL ) {
+			SDL_OutOfMemory();
+			return(-1);
+		}
 	}
 
 	if ( flag ) {
@@ -285,8 +289,13 @@ int SDL_SetAlpha (SDL_Surface *surface, Uint32 flag, Uint8 value)
 		return(0);
 	}
 
-	if(!(flag & SDL_RLEACCELOK) && (surface->flags & SDL_RLEACCEL))
+	if(!(flag & SDL_RLEACCELOK) && (surface->flags & SDL_RLEACCEL)) {
 		SDL_UnRLESurface(surface, 1);
+		if ( surface->flags & SDL_RLEACCEL ) {
+			SDL_OutOfMemory();
+			return(-1);
+		}
+	}
 
 	if ( flag ) {
 		SDL_VideoDevice *video = current_video;
@@ -850,18 +859,28 @@ int SDL_FillRect(SDL_Surface *dst, SDL_Rect *dstrect, Uint32 color)
 int SDL_LockSurface (SDL_Surface *surface)
 {
 	if ( ! surface->locked ) {
+		int rle = (surface->flags & SDL_RLEACCEL);
+
+		/* The pixels of an encoded surface may need memory */
+		if ( rle ) {
+			SDL_UnRLESurface(surface, 1);
+			if ( surface->flags & SDL_RLEACCEL ) {
+				SDL_OutOfMemory();
+				return(-1);
+			}
+		}
 		/* Perform the lock */
 		if ( surface->flags & (SDL_HWSURFACE|SDL_ASYNCBLIT) ) {
 			SDL_VideoDevice *video = current_video;
 			SDL_VideoDevice *this  = current_video;
 			if ( video->LockHWSurface(this, surface) < 0 ) {
+				if ( rle ) {
+					SDL_InvalidateMap(surface->map);
+				}
 				return(-1);
 			}
 		}
-		if ( surface->flags & SDL_RLEACCEL ) {
-			SDL_UnRLESurface(surface, 1);
-			surface->flags |= SDL_RLEACCEL;	/* save accel'd state */
-		}
+		surface->flags |= rle;	/* save accel'd state */
 		/* This needs to be done here in case pixels changes value */
 		surface->pixels = (Uint8 *)surface->pixels + surface->offset;
 	}
@@ -890,12 +909,12 @@ void SDL_UnlockSurface (SDL_Surface *surface)
 		SDL_VideoDevice *video = current_video;
 		SDL_VideoDevice *this  = current_video;
 		video->UnlockHWSurface(this, surface);
-	} else {
-		/* Update RLE encoded surface with new data */
-		if ( (surface->flags & SDL_RLEACCEL) == SDL_RLEACCEL ) {
-		        surface->flags &= ~SDL_RLEACCEL; /* stop lying */
-			SDL_RLESurface(surface);
-		}
+	}
+	/* The next blit encodes the surface again.  Until then its pixels may
+	   change many times, and the surface it was drawn on may be freed. */
+	if ( (surface->flags & SDL_RLEACCEL) == SDL_RLEACCEL ) {
+		surface->flags &= ~SDL_RLEACCEL; /* stop lying */
+		SDL_InvalidateMap(surface->map);
 	}
 }
 
@@ -965,7 +984,10 @@ SDL_Surface * SDL_ConvertSurface (SDL_Surface *surface,
 			surface_flags &= ~SDL_SRCCOLORKEY;
 		} else {
 			colorkey = surface->format->colorkey;
-			SDL_SetColorKey(surface, 0, 0);
+			if ( SDL_SetColorKey(surface, 0, 0) < 0 ) {
+				SDL_FreeSurface(convert);
+				return(NULL);
+			}
 		}
 	}
 	if ( (surface_flags & SDL_SRCALPHA) == SDL_SRCALPHA ) {
@@ -974,7 +996,10 @@ SDL_Surface * SDL_ConvertSurface (SDL_Surface *surface,
 			surface->flags &= ~SDL_SRCALPHA;
 		} else {
 			alpha = surface->format->alpha;
-			SDL_SetAlpha(surface, 0, 0);
+			if ( SDL_SetAlpha(surface, 0, 0) < 0 ) {
+				SDL_FreeSurface(convert);
+				return(NULL);
+			}
 		}
 	}
 

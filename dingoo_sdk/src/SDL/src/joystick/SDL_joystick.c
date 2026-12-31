@@ -184,6 +184,9 @@ int SDL_JoystickOpened(int device_index)
 	int i, opened;
 
 	opened = 0;
+	if ( SDL_joysticks == NULL ) {
+		return(opened);
+	}
 	for ( i=0; SDL_joysticks[i]; ++i ) {
 		if ( SDL_joysticks[i]->index == (Uint8)device_index ) {
 			opened = 1;
@@ -539,6 +542,9 @@ void SDL_JoystickUpdate(void)
 {
 	int i;
 
+	if ( SDL_joysticks == NULL ) {
+		return;
+	}
 	for ( i=0; SDL_joysticks[i]; ++i ) {
 		SDL_SYS_JoystickUpdate(SDL_joysticks[i]);
 	}

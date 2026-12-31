@@ -991,6 +991,9 @@ SDL_Surface *SDL_DisplayFormatAlpha(SDL_Surface *surface)
 		break;
 	}
 	format = SDL_AllocFormat(32, rmask, gmask, bmask, amask);
+	if ( format == NULL ) {
+		return(NULL);
+	}
 	flags = SDL_PublicSurface->flags & SDL_HWSURFACE;
 	flags |= surface->flags & (SDL_SRCALPHA | SDL_RLEACCELOK);
 	converted = SDL_ConvertSurface(surface, format, flags);
@@ -1254,10 +1257,13 @@ static int SetPalette_physical(SDL_Surface *screen,
 						pp = screen->format->palette;
 					video->gammacols = SDL_malloc(pp->ncolors
 							  * sizeof(SDL_Color));
-					SDL_ApplyGamma(video->gamma,
-						       pp->colors,
-						       video->gammacols,
-						       pp->ncolors);
+					/* Without this memory, the colors are not corrected */
+					if ( video->gammacols ) {
+						SDL_ApplyGamma(video->gamma,
+							       pp->colors,
+							       video->gammacols,
+							       pp->ncolors);
+					}
 				} else {
 					SDL_ApplyGamma(video->gamma, colors,
 						       video->gammacols
@@ -1729,6 +1735,18 @@ void SDL_GL_Unlock()
 /*
  * Sets/Gets the title and icon text of the display window, if any.
  */
+static void SetText (char **text, const char *value)
+{
+	/* The new text may be the old one, as given by SDL_WM_GetCaption() */
+	char *copy = SDL_strdup(value);
+
+	if ( copy ) {
+		if ( *text ) {
+			SDL_free(*text);
+		}
+		*text = copy;
+	}
+}
 void SDL_WM_SetCaption (const char *title, const char *icon)
 {
 	SDL_VideoDevice *video = current_video;
@@ -1736,16 +1754,10 @@ void SDL_WM_SetCaption (const char *title, const char *icon)
 
 	if ( video ) {
 		if ( title ) {
-			if ( video->wm_title ) {
-				SDL_free(video->wm_title);
-			}
-			video->wm_title = SDL_strdup(title);
+			SetText(&video->wm_title, title);
 		}
 		if ( icon ) {
-			if ( video->wm_icon ) {
-				SDL_free(video->wm_icon);
-			}
-			video->wm_icon = SDL_strdup(icon);
+			SetText(&video->wm_icon, icon);
 		}
 		if ( (title || icon) && (video->SetCaption != NULL) ) {
 			video->SetCaption(this, video->wm_title,video->wm_icon);

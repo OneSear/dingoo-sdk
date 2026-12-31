@@ -351,14 +351,18 @@ static int SDLCALL stdio_write(SDL_RWops *context, const void *ptr, int size, in
 }
 static int SDLCALL stdio_close(SDL_RWops *context)
 {
+	int status = 0;
+
 	if ( context ) {
-		if ( context->hidden.stdio.autoclose ) {
-			/* WARNING:  Check the return value here! */
-			fclose(context->hidden.stdio.fp);
+		if ( context->hidden.stdio.autoclose &&
+		     fclose(context->hidden.stdio.fp) == EOF ) {
+			/* The last bytes could not be written */
+			SDL_Error(SDL_EFWRITE);
+			status = -1;
 		}
 		SDL_FreeRW(context);
 	}
-	return(0);
+	return(status);
 }
 #endif /* !HAVE_STDIO_H */
 
@@ -519,6 +523,8 @@ SDL_RWops *SDL_RWFromFile(const char *file, const char *mode)
 		SDL_SetError("Couldn't open %s", file);
 	} else {
 		rwops = SDL_RWFromFP(fp, 1);
+		if ( rwops == NULL )
+			fclose(fp);
 	}
 #else
 	SDL_SetError("SDL not compiled with stdio support");
@@ -595,46 +601,47 @@ void SDL_FreeRW(SDL_RWops *area)
 	SDL_free(area);
 }
 
-/* Functions for dynamically reading and writing endian-specific values */
+/* Functions for dynamically reading and writing endian-specific values.  At the
+   end of the data, what is missing of a value is 0. */
 
 Uint16 SDL_ReadLE16 (SDL_RWops *src)
 {
-	Uint16 value;
+	Uint16 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapLE16(value));
 }
 Uint16 SDL_ReadBE16 (SDL_RWops *src)
 {
-	Uint16 value;
+	Uint16 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapBE16(value));
 }
 Uint32 SDL_ReadLE32 (SDL_RWops *src)
 {
-	Uint32 value;
+	Uint32 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapLE32(value));
 }
 Uint32 SDL_ReadBE32 (SDL_RWops *src)
 {
-	Uint32 value;
+	Uint32 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapBE32(value));
 }
 Uint64 SDL_ReadLE64 (SDL_RWops *src)
 {
-	Uint64 value;
+	Uint64 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapLE64(value));
 }
 Uint64 SDL_ReadBE64 (SDL_RWops *src)
 {
-	Uint64 value;
+	Uint64 value = 0;
 
 	SDL_RWread(src, &value, (sizeof value), 1);
 	return(SDL_SwapBE64(value));
