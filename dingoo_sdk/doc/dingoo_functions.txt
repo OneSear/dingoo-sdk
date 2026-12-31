@@ -125,6 +125,8 @@ sys_judge_event()
 	battery; it measures the battery, once per tick at most, with the interrupts off; it sees a memory card put in
 	or taken out; it turns the TV output on or off. An application which never calls it has none of these. Call it
 	about once per image, as the emulators of the maker do, even to ignore its result.
+	Call it from the main task only: with a low battery it may need 22 KB of stack (firmware 1.22), more than a
+	thread or a task of the sound has.
 	_sys_judge_event() only calls sys_judge_event().
 
 SysDisableCloseBkLight()
@@ -186,6 +188,7 @@ _waveout_open(waveout_args*)
 	sound is played at 8000 Hz, without an error: see waveout_nearest_rate() in audio.h, and mtaudio_stream_init()
 	in sml/mtaudio.h, which plays any rate. The format 8 is almost mute: use 16 bits only.
 	The first call takes 0.3 s or more, and the speaker may stay off during the first half second.
+	With a low battery, it may need 22 KB of stack (firmware 1.22): the main task has them.
 	_waveout_open() only calls waveout_open().
 
 int waveout_write(waveout_inst*, char* buffer, int count);  [audio.h]
@@ -264,14 +267,17 @@ int fsys_fwrite(const void*, size_t, size_t, FSYS_FILE*);  [fsys.h]
 	Returns the number of items written. A size of 0 makes the firmware divide by zero.
 
 int fsys_fseek(FSYS_FILE*, long int, int);  [fsys.h]
-	Returns the new position, not 0, or -1 for a wrong origin. A position after the end of the file, or before its
-	beginning, becomes the end of the file.
+	Returns the new position, not 0, or -1 for a wrong origin or once the memory card has been removed. A position
+	after the end of the file, or before its beginning, becomes the end of the file.
 
 long int fsys_ftell(FSYS_FILE*);  [fsys.h]
 int fsys_feof(FSYS_FILE*);  [fsys.h]
 int fsys_ferror(FSYS_FILE*);  [fsys.h]
 void fsys_clearerr(FSYS_FILE*);  [fsys.h]
 	fsys_feof() returns 1 when the position is at the end of the file, whether a read was tried or not.
+	Once the memory card has been removed, fsys_feof() and fsys_ferror() return 1, and fsys_ftell() returns 0. When the
+	card is damaged, fsys_ferror() still returns 0: only the number of items read or written tells it. In the C library
+	of the SDK, ferror() returns 1 in both cases.
 
 int fsys_fclose(FSYS_FILE*);  [fsys.h]
 fsys_fcloseW(file)

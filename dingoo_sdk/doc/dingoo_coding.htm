@@ -121,7 +121,7 @@ modules, but it is doable.</p>
 
 <div class="sdknote">
 <p><strong>SDK note.</strong> Read in the firmware: <code>sys_judge_event()</code> takes no argument. It returns -1 when the USB cable has just been plugged, -2 when X has been held for 0.9&nbsp;s, then every 0.1&nbsp;s, and 0 otherwise: an application leaves when the value is negative.</p>
-<p>It is the place where the firmware switches the console off (POWER held for 1.2&nbsp;s, battery empty, or no key for the time set in the menu), shows the warning of a low battery, measures the battery, notices a memory card, and turns the TV output on or off when L and START are held alone. Calling it once per image is enough: the emulators of the maker do so.</p>
+<p>It is the place where the firmware switches the console off (POWER held for 1.2&nbsp;s, battery empty, or no key for the time set in the menu), shows the warning of a low battery, measures the battery, notices a memory card, and turns the TV output on or off when L and START are held alone. Calling it once per image is enough: the emulators of the maker do so. Call it from the main task only: with a low battery it may need 22&nbsp;KB of stack, more than a thread or a task of the sound has.</p>
 </div>
 
 <h2>Driving the display</h2>
@@ -300,11 +300,12 @@ for(int x=0;x&lt;320;x++)
 <li>A path is <code>a:\folder\file</code> for the internal memory, and <code>b:\folder\file</code> for the memory card.</li>
 <li>There is no text mode. With <code>+</code>, an existing file is not emptied, even with <code>&quot;w+&quot;</code>. The letter <code>f</code>, for a file opened for reading only, makes the firmware keep the place of each part of the file, so that moving in it is immediate: the firmware opens its own files with <code>&quot;rbf&quot;</code>.</li>
 <li><code>fsys_fopen()</code> returns NULL when the file cannot be opened, and -1 when the memory is short. A path of more than 260 characters, or a mode of 10 characters or more, overwrites the memory of the firmware.</li>
-<li><code>fsys_fseek()</code> returns the new position, not 0.</li>
+<li><code>fsys_fseek()</code> returns the new position, not 0, or -1 once the memory card has been removed.</li>
+<li>When the memory card is damaged, <code>fsys_fread()</code> gives fewer bytes than asked, and nothing else tells it: <code>fsys_ferror()</code> still returns 0.</li>
 <li><code>fsys_flush_cache()</code> takes no argument, and writes on the drives what the firmware keeps in memory for all the open files. <code>fsys_fclose()</code> does so for its file.</li>
 <li><code>printf()</code> of the firmware only writes to the serial port when a variable is set, which the firmware clears when it starts: otherwise it returns at once.</li>
 </ul>
-<p>In this SDK, <code>fopen()</code>, <code>fread()</code>, <code>printf()</code> and the others are functions of its own C library, built on the <code>fsys_</code> functions: they are the ones to use. <code>freopen()</code> sends <code>printf()</code> to a file.</p>
+<p>In this SDK, <code>fopen()</code>, <code>fread()</code>, <code>printf()</code> and the others are functions of its own C library, built on the <code>fsys_</code> functions: they are the ones to use. <code>freopen()</code> sends <code>printf()</code> to a file. <code>ferror()</code> also tells that a damaged memory card could not be read.</p>
 </div>
 
 
