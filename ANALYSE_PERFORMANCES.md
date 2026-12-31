@@ -1911,7 +1911,7 @@ La treizième passe a compté, instruction par instruction, les cycles que le pr
 | Snes9x 2002 : SNES | 1,66 | 19 % | 13 % | 7 % | 0 % | 0 % | 16 % |
 
 - Les deux premières attentes ont des causes différentes. Une valeur lue dans le cache n'est prête que trois cycles plus tard : si l'instruction suivante s'en sert, elle attend. Une valeur absente du cache coûte bien plus, car il faut aller la chercher en mémoire vive.
-- Les fonctions du SDK prennent moins de 9 % du temps, sauf dans trois cœurs. `memcpy()` prend 30 % de MAME 2000, qui recopie toute son image, et `memset()` 13 % de Snes9x : toutes deux attendent la mémoire plus des deux tiers du temps. `memcmp()` prend 10 % de gpSP, mais seulement au chargement du jeu, pour trouver comment il sauvegarde.
+- Les fonctions du SDK prennent 9 % du temps au plus, sauf dans trois cœurs. `memcpy()` prend 30 % de MAME 2000, qui recopie toute son image, et `memset()` 13 % de Snes9x : toutes deux attendent la mémoire plus des deux tiers du temps. `memcmp()` prend 10 % de gpSP, mais seulement au chargement du jeu, pour trouver comment il sauvegarde.
 - **Il n'y a donc plus rien de gros à reprendre dans le SDK.** Le reste du temps est dans les cœurs. Leurs options de compilation comptent plus que tout le reste (voir [3.29](#329-choisir-les-options-du-compilateur)).
 
 **Dans le SDK.** Les 105 applications mesurées du banc prennent 28,7 milliards de cycles. Les boucles qui comptent, décodage OGG et MP3, son, 3D, mélanges, prennent 1,2 à 1,7 cycle par instruction. L'attente de la mémoire en fait 29 %, celle des valeurs lues en cache 6 %, les multiplications 4 %, les sauts 3 % et l'attente du code 2 %.
