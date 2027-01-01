@@ -282,6 +282,7 @@ for(int x=0;x&lt;320;x++)
 <li>The timer that <code>GetTickCount()</code> adds is the timer 0 of the TCU. The firmware itself never starts it: it counts as the program which loads the firmware left it.</li>
 <li>The timers 0, 2, 4, 5 and 6 of the TCU are free; the timer 1 reads the keys, 3 makes the beep and 7 drives the backlight. The interrupt of a free timer must stay masked: an interrupt without a handler restarts the console.</li>
 <li><code>OSTimeDly()</code> really puts the processor to sleep when no other task has work.</li>
+<li>The counters of 32 bits start again from zero: <code>clock()</code> after 11&nbsp;hours and 55&nbsp;minutes, <code>SDL_GetTicks()</code> after 49.7&nbsp;days. Compare the difference of two values, computed without a sign, rather than the values: <code>clock() - start &lt; delay</code> is always right, <code>clock() &lt; start + delay</code> is not.</li>
 </ul>
 <p>In this SDK, <code>clock()</code>, <code>gettimeofday()</code>, <code>usleep()</code> and <code>SDL_GetTicks()</code> count with the timer 5, started on the crystal of 12&nbsp;MHz: steps of 21 microseconds, whatever the frequency of the processor. This is still to be confirmed on a console: see <code>_ticks_get()</code> in <code>dingoo/time.h</code>.</p>
 </div>
@@ -330,6 +331,18 @@ for(int x=0;x&lt;320;x++)
 <ul>
 <li>An application of this SDK is loaded at 0x80A00000, and must end below 0x81000000: 6&nbsp;MB for its code, its data and its variables. One that needs more is linked with <code>lib/dingoo-large.xn</code> instead of <code>lib/dingoo.xn</code> (the option <code>--script</code> of the linker): it is loaded at 0x806C0000, just after the firmware, and has 9.25&nbsp;MB. The ten firmwares of the A320 which were read use nothing between these two addresses.</li>
 <li><code>malloc()</code> takes its memory from 0x81000000 to 0x82000000: 16&nbsp;MB, shared with the firmware, of which 12.5 to 15&nbsp;MB are thought to be free when an application starts (estimated). The blocks are aligned on 4 bytes only, the firmware reads the table of all the blocks at each call, and <code>realloc()</code> always moves the block. After the first 32 small blocks, the SDK cuts those of up to 252 bytes out of larger ones by itself: these calls take the same time however many blocks there are. When the firmware has no memory left, the SDK also uses what is free between the end of the application and 0x81000000, then the 3.25&nbsp;MB between the firmware and the application, and in the end 1.14&nbsp;MB of variables of the firmware which only serve when it reads a book aloud, plays music or plays a film: large buffers taken with <code>malloc()</code> rather than kept in the variables let it use all of it.</li>
+<li><code>realloc()</code> copies the whole block at each call: a buffer that grows by 256 bytes at a time takes 0.9&nbsp;second to reach 250&nbsp;KB. Double its size each time instead.</li>
+<li>A program that uses SDL_mixer, SDL_image or SDL_ttf carries their decoders even if it never opens such a file, since the library only chooses them while the program runs. A macro leaves each of them out, when it is defined before the header is included, in any source file of the program:
+<ul>
+<li><code>MIX_WITHOUT_MOD</code>, for <code>SDL_mixer.h</code>: 138&nbsp;KB less, without the MOD, S3M, XM and IT music;</li>
+<li><code>MIX_WITHOUT_OGG</code>, for <code>SDL_mixer.h</code>: 84&nbsp;KB less, without the OGG music and sounds;</li>
+<li><code>IMG_WITHOUT_PNG</code>, for <code>SDL_image.h</code>: 87&nbsp;KB less, without the PNG images;</li>
+<li><code>SDL_WITHOUT_RLE</code>, for <code>SDL.h</code>: 19&nbsp;KB less, and <code>SDL_RLEACCEL</code> does nothing;</li>
+<li><code>TTF_WITHOUT_BYTECODE</code>, for <code>SDL_ttf.h</code>: 20&nbsp;KB less, and the same letters, but for a few old Chinese fonts;</li>
+<li><code>TTF_WITHOUT_AUTOHINT</code>, for <code>SDL_ttf.h</code>: 24&nbsp;KB less, and new letters 30&nbsp;% faster. The instructions of the font place them on the pixels: they look a little different, most often sharper.</li>
+</ul>
+A program that only plays XM files, for instance, can also choose the loaders of MikMod, and save up to 75&nbsp;KB: <code>mikmod.h</code> tells how, next to <code>MikMod_RegisterAllLoaders()</code>.</li>
+<li>A program that shows its images with SML is 42&nbsp;KB smaller when it neither stretches them nor shows them line by line. It has nothing to do: when the flags given to <code>display_create()</code> are a constant without <code>DISPLAY_STRETCH</code>, <code>DISPLAY_SIZE()</code> or <code>DISPLAY_LINES</code>, the fast loops of <code>sml/scale.h</code> stay out of the program. If it sets these flags later, its images are still right, but take two to five times longer. To keep the loops, it only has to write <code>(display_create)(...)</code> once, with its name between parentheses.</li>
 <li><code>__dcache_writeback_all()</code> empties the data cache: everything has to be read from memory again afterwards. The firmware calls it at each <code>lcd_set_frame()</code> and at each buffer of sound. For a part of the memory only, see <code>__dcache_writeback_range()</code> and <code>__icache_invalidate_range()</code> in <code>dingoo/cache.h</code>.</li>
 <li>The 32&nbsp;MB are made of four banks of 8&nbsp;MB: the firmware at 0x80000000, the application at 0x80800000, the image of the screen and the first half of the memory of <code>malloc()</code> at 0x81000000, the other half at 0x81800000. Each bank keeps one page of 2&nbsp;KB open, and going to another page of the same bank costs up to 18 cycles of the processor (computed from the settings of the program which starts the console). A loop which goes back and forth between two places of the memory is then faster when they are in two banks. For the same reason, <code>memcpy()</code> reserves eight lines of cache at once from 8&nbsp;KB on: use it for large copies, rather than a loop.</li>
 <li><code>jz_pm_pllconvert(hz, 3)</code> is the function with which the firmware changes the frequency of the processor: it accepts 25 to 420&nbsp;MHz, and always gives a third of it to the memory. <code>cpu_clock_set()</code>, in <code>jz4740/cpu.h</code>, also sets the timings of the memory and the clocks of the screen and of the memory card.</li>
@@ -349,7 +362,7 @@ for(int x=0;x&lt;320;x++)
 on Sun 27 Sep 2009,
 and last modified on Mon 15 Feb 2010.</p>
 
-<p class="date">The boxes marked &quot;SDK note&quot; were added to this copy in December 2026 by the maintainers of the SDK.</p>
+<p class="date">The boxes marked &quot;SDK note&quot; were added to this copy from December 2026 on by the maintainers of the SDK.</p>
 
 
 
