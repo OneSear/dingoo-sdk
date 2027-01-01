@@ -25,110 +25,36 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <assert.h>
-#include "SDL_endian.h"
 #include "SDL_audio.h"
 #include "SDL_timer.h"
 
 #include "SDL_mixer.h"
 
-#ifdef CMD_MUSIC
-#include "music_cmd.h"
-#endif
-#ifdef WAV_MUSIC
-#include "wavestream.h"
-#endif
-#ifdef MOD_MUSIC
-#include "music_mod.h"
-#endif
-#ifdef MID_MUSIC
-#  ifdef USE_TIMIDITY_MIDI
-#    include "timidity.h"
-#  endif
-#  ifdef USE_NATIVE_MIDI
-#    include "native_midi.h"
-#  endif
-#  if defined(USE_TIMIDITY_MIDI) && defined(USE_NATIVE_MIDI)
-#    define MIDI_ELSE	else
-#  else
-#    define MIDI_ELSE
-#  endif
-#endif
-#ifdef OGG_MUSIC
-#include "music_ogg.h"
-#endif
-#ifdef MP3_MUSIC
-#include "dynamic_mp3.h"
-#endif
-#ifdef MP3_MAD_MUSIC
-#include "music_mad.h"
-#endif
-#ifdef FLAC_MUSIC
-#include "music_flac.h"
-#endif
-
-#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
-static SDL_AudioSpec used_mixer;
-#endif
-
+#include "music_player.h"
 
 int volatile music_active = 1;
-static int volatile music_stopped = 0;
 static int music_loops = 0;
-static char *music_cmd = NULL;
 static Mix_Music * volatile music_playing = NULL;
 static int music_volume = MIX_MAX_VOLUME;
 
 struct _Mix_Music {
-	Mix_MusicType type;
-	union {
-#ifdef CMD_MUSIC
-		MusicCMD *cmd;
-#endif
-#ifdef WAV_MUSIC
-		WAVStream *wave;
-#endif
-#ifdef MOD_MUSIC
-		struct MODULE *module;
-#endif
-#ifdef MID_MUSIC
-#ifdef USE_TIMIDITY_MIDI
-		MidiSong *midi;
-#endif
-#ifdef USE_NATIVE_MIDI
-		NativeMidiSong *nativemidi;
-#endif
-#endif
-#ifdef OGG_MUSIC
-		OGG_music *ogg;
-#endif
-#ifdef MP3_MUSIC
-		SMPEG *mp3;
-#endif
-#ifdef MP3_MAD_MUSIC
-		mad_data *mp3_mad;
-#endif
-#ifdef FLAC_MUSIC
-		FLAC_music *flac;
-#endif
-	} data;
+	const Mix_MusicPlayer *player;
+	void *song;
 	SDL_RWops *src;		/* closed with the music, or NULL if it isn't ours */
 	Mix_Fading fading;
 	int fade_step;
 	int fade_steps;
 };
-#ifdef MID_MUSIC
-#ifdef USE_TIMIDITY_MIDI
-static int timidity_ok;
-static int samplesize;
-#endif
-#ifdef USE_NATIVE_MIDI
-static int native_midi_ok;
-#endif
-#endif
 
 /* Used to calculate fading steps */
 static int ms_per_step;
+
+/* The kinds of music that this program can play: some of them give NULL if it
+   does without them */
+static const Mix_MusicPlayer *(*const players[])(void) = {
+	_Mix_WAVPlayer, _Mix_MODPlayer, _Mix_OGGPlayer
+};
+#define NUM_PLAYERS ((int)(sizeof(players)/sizeof(players[0])))
 
 /* rcg06042009 report available decoders at runtime. */
 static const char **music_decoders = NULL;
@@ -158,8 +84,6 @@ static void add_music_decoder(const char *decoder)
 }
 
 /* Local low-level functions prototypes */
-static void music_internal_initialize_volume(void);
-static void music_internal_volume(int volume);
 static int  music_internal_play(Mix_Music *music, double position);
 static int  music_internal_position(double position);
 static int  music_internal_playing();
@@ -196,49 +120,6 @@ static int music_loop_or_halt(void)
 	return (music_playing != NULL);
 }
 
-/* Mix some of the music, and give how many bytes it did not fill */
-static int music_internal_mix(Uint8 *stream, int len)
-{
-	switch (music_playing->type) {
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		return WAVStream_PlaySome(stream, len);
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		return MOD_playAudio(music_playing->data.module, stream, len);
-#endif
-#ifdef MID_MUSIC
-#ifdef USE_TIMIDITY_MIDI
-	    case MUS_MID:
-		if ( timidity_ok ) {
-			Timidity_PlaySome(stream, len / samplesize);
-		}
-		return 0;
-#endif
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		return OGG_playAudio(music_playing->data.ogg, stream, len);
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		return FLAC_playAudio(music_playing->data.flac, stream, len);
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		return len - smpeg.SMPEG_playAudio(music_playing->data.mp3, stream, len);
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		return mad_getSamples(music_playing->data.mp3_mad, stream, len);
-#endif
-	    default:
-		/* The playing is done externally, or unknown music type */
-		return 0;
-	}
-}
-
 /* Mixing function */
 void music_mixer(void *udata, Uint8 *stream, int len)
 {
@@ -272,7 +153,7 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 				} else { /* Fading in */
 					volume = (music_volume * fade_step) / fade_steps;
 				}
-				music_internal_volume(volume);
+				music_playing->player->volume(music_playing->song, volume);
 			} else {
 				if ( music_playing->fading == MIX_FADING_OUT ) {
 					music_internal_halt();
@@ -285,7 +166,7 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 			}
 		}
 
-		left = music_internal_mix(stream, len);
+		left = music_playing->player->play(music_playing->song, stream, len);
 		nothing = (left == len);
 		if ( !nothing ) {
 			just_started = 0;
@@ -298,62 +179,20 @@ void music_mixer(void *udata, Uint8 *stream, int len)
 /* Initialize the music players with a certain desired audio format */
 int open_music(SDL_AudioSpec *mixer)
 {
-#ifdef WAV_MUSIC
-	if ( WAVStream_Init(mixer) == 0 ) {
-		add_music_decoder("WAVE");
+	int i;
+
+	for ( i=0; i<NUM_PLAYERS; ++i ) {
+		const Mix_MusicPlayer *player = players[i]();
+		if ( player && player->open(mixer) == 0 ) {
+			add_music_decoder(player->name);
+		}
 	}
-#endif
-#ifdef MOD_MUSIC
-	if ( MOD_init(mixer) == 0 ) {
-		add_music_decoder("MIKMOD");
-	}
-#endif
-#ifdef MID_MUSIC
-#ifdef USE_TIMIDITY_MIDI
-	samplesize = mixer->size / mixer->samples;
-	if ( Timidity_Init(mixer->freq, mixer->format,
-	                    mixer->channels, mixer->samples) == 0 ) {
-		timidity_ok = 1;
-		add_music_decoder("TIMIDITY");
-	} else {
-		timidity_ok = 0;
-	}
-#endif
-#ifdef USE_NATIVE_MIDI
-#ifdef USE_TIMIDITY_MIDI
-	native_midi_ok = !timidity_ok;
-	if ( !native_midi_ok ) {
-		native_midi_ok = (getenv("SDL_NATIVE_MUSIC") != NULL);
-	}
-	if ( native_midi_ok )
-#endif
-		native_midi_ok = native_midi_detect();
-	if ( native_midi_ok )
-		add_music_decoder("NATIVEMIDI");
-#endif
-#endif
-#ifdef OGG_MUSIC
-	if ( OGG_init(mixer) == 0 ) {
-		add_music_decoder("OGG");
-	}
-#endif
-#ifdef FLAC_MUSIC
-	if ( FLAC_init(mixer) == 0 ) {
-		add_music_decoder("FLAC");
-	}
-#endif
-#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
-	/* Keep a copy of the mixer */
-	used_mixer = *mixer;
-	add_music_decoder("MP3");
-#endif
 
 	music_playing = NULL;
-	music_stopped = 0;
 	Mix_VolumeMusic(SDL_MIX_MAXVOLUME);
 
 	/* Calculate the number of ms for each callback */
-	ms_per_step = (int) (((float)mixer->samples * 1000.0) / mixer->freq);
+	ms_per_step = mixer->samples * 1000 / mixer->freq;
 
 	return(0);
 }
@@ -402,46 +241,13 @@ static Mix_MusicType detect_music_type(const Uint8 *magic)
 /* Load a music file */
 Mix_Music *Mix_LoadMUS(const char *file)
 {
-	SDL_RWops *rw;
-	Mix_MusicType type = MUS_NONE;
-#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
-	const char *ext;
-#endif
+	SDL_RWops *rw = SDL_RWFromFile(file, "rb");
 
-#ifdef CMD_MUSIC
-	if ( music_cmd ) {
-		Mix_Music *music = (Mix_Music *)calloc(1, sizeof(Mix_Music));
-		if ( music == NULL ) {
-			Mix_SetError("Out of memory");
-			return(NULL);
-		}
-		music->type = MUS_CMD;
-		music->data.cmd = MusicCMD_LoadSong(music_cmd, file);
-		if ( music->data.cmd == NULL ) {
-			free(music);
-			music = NULL;
-		}
-		return(music);
-	}
-#endif
-
-	rw = SDL_RWFromFile(file, "rb");
 	if ( rw == NULL ) {
 		Mix_SetError("Couldn't open '%s'", file);
 		return(NULL);
 	}
-
-#if defined(MP3_MUSIC) || defined(MP3_MAD_MUSIC)
-	/* The first bytes of an MP3 file may not tell what it is */
-	ext = strrchr(file, '.');
-	if ( ext && (MIX_string_equals(ext, ".MPG") ||
-	             MIX_string_equals(ext, ".MP3") ||
-	             MIX_string_equals(ext, ".MPEG") ||
-	             MIX_string_equals(ext, ".MAD")) ) {
-		type = MUS_MP3;
-	}
-#endif
-	return(Mix_LoadMUSType_RW(rw, type, 1));
+	return(Mix_LoadMUSType_RW(rw, MUS_NONE, 1));
 }
 
 Mix_Music *Mix_LoadMUS_RW(SDL_RWops *rw)
@@ -454,8 +260,9 @@ Mix_Music *Mix_LoadMUS_RW(SDL_RWops *rw)
  */
 Mix_Music *Mix_LoadMUSType_RW(SDL_RWops *rw, Mix_MusicType type, int freesrc)
 {
+	const Mix_MusicPlayer *player = NULL;
 	Mix_Music *music;
-	int loaded = 0;
+	int i;
 
 	if ( rw == NULL ) {
 		Mix_SetError("RWops pointer is NULL");
@@ -487,98 +294,27 @@ Mix_Music *Mix_LoadMUSType_RW(SDL_RWops *rw, Mix_MusicType type, int freesrc)
 		}
 		return(NULL);
 	}
-	music->type = type;
 	if ( freesrc ) {
 		music->src = rw;
 	}
 
-	switch (type) {
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		music->data.wave = WAVStream_LoadSong_RW(rw);
-		loaded = (music->data.wave != NULL);
-		break;
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		music->data.module = MOD_new_RW(rw);
-		loaded = (music->data.module != NULL);
-		/* The file is wholly in memory */
-		if ( loaded && music->src ) {
-			SDL_RWclose(music->src);
-			music->src = NULL;
+	for ( i=0; i<NUM_PLAYERS; ++i ) {
+		player = players[i]();
+		if ( player && player->type == type ) {
+			break;
 		}
-		break;
-#endif
-#ifdef MID_MUSIC
-	    case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			music->data.nativemidi = native_midi_loadsong_RW(rw);
-			loaded = (music->data.nativemidi != NULL);
-			if ( ! loaded ) {
-				Mix_SetError("%s", native_midi_error());
-			}
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		{
-			if ( timidity_ok ) {
-				music->data.midi = Timidity_LoadSong_RW(rw);
-				loaded = (music->data.midi != NULL);
-			}
-			if ( ! loaded ) {
-				Mix_SetError("%s", Timidity_Error());
-			}
-		}
-#endif
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		music->data.ogg = OGG_new_RW(rw);
-		loaded = (music->data.ogg != NULL);
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		music->data.flac = FLAC_new_RW(rw);
-		loaded = (music->data.flac != NULL);
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		if ( Mix_Init(MIX_INIT_MP3) ) {
-			SMPEG_Info info;
-			music->data.mp3 = smpeg.SMPEG_new_rwops(rw, &info, 0);
-			loaded = info.has_audio;
-			if ( loaded ) {
-				smpeg.SMPEG_actualSpec(music->data.mp3, &used_mixer);
-			} else {
-				Mix_SetError("MPEG file does not have any audio stream.");
-			}
-		}
-		break;
-#elif defined(MP3_MAD_MUSIC)
-	    case MUS_MP3:
-	    case MUS_MP3_MAD:
-		music->type = MUS_MP3_MAD;
-		music->data.mp3_mad = mad_openFileRW(rw, &used_mixer);
-		loaded = (music->data.mp3_mad != NULL);
-		if ( ! loaded ) {
-			Mix_SetError("Could not initialize MPEG stream.");
-		}
-		break;
-#endif
-	    default:
-		Mix_SetError("Unrecognized music format");
-		break;
 	}
-
-	if ( ! loaded ) {
-		if ( music->src ) {
-			SDL_RWclose(music->src);
-		}
+	if ( i < NUM_PLAYERS ) {
+		music->player = player;
+		music->song = player->load(rw);
+	} else {
+		Mix_SetError("Unrecognized music format");
+	}
+	if ( music->src && (! music->song || player->in_memory) ) {
+		SDL_RWclose(music->src);
+		music->src = NULL;
+	}
+	if ( ! music->song ) {
 		free(music);
 		music = NULL;
 	}
@@ -603,60 +339,7 @@ void Mix_FreeMusic(Mix_Music *music)
 			}
 		}
 		SDL_UnlockAudio();
-		switch (music->type) {
-#ifdef CMD_MUSIC
-			case MUS_CMD:
-				MusicCMD_FreeSong(music->data.cmd);
-				break;
-#endif
-#ifdef WAV_MUSIC
-			case MUS_WAV:
-				WAVStream_FreeSong(music->data.wave);
-				break;
-#endif
-#ifdef MOD_MUSIC
-			case MUS_MOD:
-				MOD_delete(music->data.module);
-				break;
-#endif
-#ifdef MID_MUSIC
-			case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-  				if ( native_midi_ok ) {
-					native_midi_freesong(music->data.nativemidi);
-				} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-				if ( timidity_ok ) {
-					Timidity_FreeSong(music->data.midi);
-				}
-#endif
-				break;
-#endif
-#ifdef OGG_MUSIC
-			case MUS_OGG:
-				OGG_delete(music->data.ogg);
-				break;
-#endif
-#ifdef FLAC_MUSIC
-			case MUS_FLAC:
-				FLAC_delete(music->data.flac);
-				break;
-#endif
-#ifdef MP3_MUSIC
-			case MUS_MP3:
-				smpeg.SMPEG_delete(music->data.mp3);
-				break;
-#endif
-#ifdef MP3_MAD_MUSIC
-			case MUS_MP3_MAD:
-				mad_closeFile(music->data.mp3_mad);
-				break;
-#endif
-			default:
-				/* Unknown music type?? */
-				break;
-		}
+		music->player->free(music->song);
 		if ( music->src ) {
 			SDL_RWclose(music->src);
 		}
@@ -672,11 +355,11 @@ Mix_MusicType Mix_GetMusicType(const Mix_Music *music)
 	Mix_MusicType type = MUS_NONE;
 
 	if ( music ) {
-		type = music->type;
+		type = music->player->type;
 	} else {
 		SDL_LockAudio();
 		if ( music_playing ) {
-			type = music_playing->type;
+			type = music_playing->player->type;
 		}
 		SDL_UnlockAudio();
 	}
@@ -687,97 +370,25 @@ Mix_MusicType Mix_GetMusicType(const Mix_Music *music)
  */
 static int music_internal_play(Mix_Music *music, double position)
 {
-	int retval = 0;
-
 	/* Note the music we're playing */
 	if ( music_playing ) {
 		music_internal_halt();
 	}
 	music_playing = music;
 
-	/* Set the initial volume */
-	if ( music->type != MUS_MOD ) {
-		music_internal_initialize_volume();
-	}
-
-	/* Set up for playback */
-	switch (music->type) {
-#ifdef CMD_MUSIC
-	    case MUS_CMD:
-		MusicCMD_Start(music->data.cmd);
-		break;
-#endif
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		WAVStream_Start(music->data.wave);
-		break;
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		MOD_play(music->data.module);
-		/* Player_SetVolume() does nothing before Player_Start() */
-		music_internal_initialize_volume();
-		break;
-#endif
-#ifdef MID_MUSIC
-	    case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			native_midi_start(music->data.nativemidi);
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			Timidity_Start(music->data.midi);
-		}
-#endif
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		OGG_play(music->data.ogg);
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		FLAC_play(music->data.flac);
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		smpeg.SMPEG_enableaudio(music->data.mp3,1);
-		smpeg.SMPEG_enablevideo(music->data.mp3,0);
-		smpeg.SMPEG_play(music_playing->data.mp3);
-		break;
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		mad_start(music->data.mp3_mad);
-		break;
-#endif
-	    default:
-		Mix_SetError("Can't play unknown music type");
-		retval = -1;
-		break;
-	}
+	/* Set up for playback, and set the initial volume */
+	music->player->start(music->song);
+	music->player->volume(music->song,
+		(music->fading == MIX_FADING_IN) ? 0 : music_volume);
 
 	/* Set the playback position, note any errors if an offset is used */
-	if ( retval == 0 ) {
-		if ( position > 0.0 ) {
-			if ( music_internal_position(position) < 0 ) {
-				Mix_SetError("Position not implemented for music type");
-				retval = -1;
-			}
-		} else {
-			music_internal_position(0.0);
-		}
+	if ( music_internal_position(position) < 0 && position > 0.0 ) {
+		Mix_SetError("Position not implemented for music type");
+		/* we're not playing any music anymore */
+		music_internal_halt();
+		return(-1);
 	}
-
-	/* If the setup failed, we're not playing any music anymore */
-	if ( retval < 0 ) {
-		music_playing = NULL;
-	}
-	return(retval);
+	return(0);
 }
 int Mix_FadeInMusicPos(Mix_Music *music, int loops, int ms, double position)
 {
@@ -794,8 +405,21 @@ int Mix_FadeInMusicPos(Mix_Music *music, int loops, int ms, double position)
 		return(-1);
 	}
 
+	/* If the current music is fading out, wait for the fade to complete */
+	SDL_LockAudio();
+	while ( music_active && music_playing && (music_playing->fading == MIX_FADING_OUT) ) {
+		SDL_UnlockAudio();
+		SDL_Delay(100);
+		SDL_LockAudio();
+	}
+
+	/* Halted before the setup: it may be the same music, which would lose its fading */
+	if ( music_playing ) {
+		music_internal_halt();
+	}
+
 	/* Setup the data */
-	if ( ms ) {
+	if ( ms > 0 ) {
 		music->fading = MIX_FADING_IN;
 	} else {
 		music->fading = MIX_NO_FADING;
@@ -804,13 +428,6 @@ int Mix_FadeInMusicPos(Mix_Music *music, int loops, int ms, double position)
 	music->fade_steps = (ms + ms_per_step - 1)/ms_per_step;
 
 	/* Play the puppy */
-	SDL_LockAudio();
-	/* If the current music is fading out, wait for the fade to complete */
-	while ( music_active && music_playing && (music_playing->fading == MIX_FADING_OUT) ) {
-		SDL_UnlockAudio();
-		SDL_Delay(100);
-		SDL_LockAudio();
-	}
 	music_active = 1;
 	music_loops = loops;
 	retval = music_internal_play(music, position);
@@ -828,47 +445,14 @@ int Mix_PlayMusic(Mix_Music *music, int loops)
 }
 
 /* Set the playing music position */
-int music_internal_position(double position)
+static int music_internal_position(double position)
 {
-	int retval = 0;
-
-	switch (music_playing->type) {
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		MOD_jump_to_time(music_playing->data.module, position);
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		OGG_jump_to_time(music_playing->data.ogg, position);
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		FLAC_jump_to_time(music_playing->data.flac, position);
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		if ( position > 0.0 ) {
-			smpeg.SMPEG_skip(music_playing->data.mp3, (float)position);
-		} else {
-			smpeg.SMPEG_rewind(music_playing->data.mp3);
-			smpeg.SMPEG_play(music_playing->data.mp3);
-		}
-		break;
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		mad_seek(music_playing->data.mp3_mad, position);
-		break;
-#endif
-	    default:
+	if ( ! music_playing->player->seek ) {
 		/* TODO: Implement this for other music backends */
-		retval = -1;
-		break;
+		return(-1);
 	}
-	return(retval);
+	music_playing->player->seek(music_playing->song, (position > 0.0) ? position : 0.0);
+	return(0);
 }
 int Mix_SetMusicPosition(double position)
 {
@@ -889,74 +473,7 @@ int Mix_SetMusicPosition(double position)
 	return(retval);
 }
 
-/* Set the music's initial volume */
-static void music_internal_initialize_volume(void)
-{
-	if ( music_playing->fading == MIX_FADING_IN ) {
-		music_internal_volume(0);
-	} else {
-		music_internal_volume(music_volume);
-	}
-}
-
 /* Set the music volume */
-static void music_internal_volume(int volume)
-{
-	switch (music_playing->type) {
-#ifdef CMD_MUSIC
-	    case MUS_CMD:
-		MusicCMD_SetVolume(volume);
-		break;
-#endif
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		WAVStream_SetVolume(volume);
-		break;
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		MOD_setvolume(music_playing->data.module, volume);
-		break;
-#endif
-#ifdef MID_MUSIC
-	    case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			native_midi_setvolume(volume);
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			Timidity_SetVolume(volume);
-		}
-#endif
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		OGG_setvolume(music_playing->data.ogg, volume);
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		FLAC_setvolume(music_playing->data.flac, volume);
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		smpeg.SMPEG_setvolume(music_playing->data.mp3,(int)(((float)volume/(float)MIX_MAX_VOLUME)*100.0));
-		break;
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		mad_setVolume(music_playing->data.mp3_mad, volume);
-		break;
-#endif
-	    default:
-		/* Unknown music type?? */
-		break;
-	}
-}
 int Mix_VolumeMusic(int volume)
 {
 	int prev_volume;
@@ -971,7 +488,7 @@ int Mix_VolumeMusic(int volume)
 	music_volume = volume;
 	SDL_LockAudio();
 	if ( music_playing ) {
-		music_internal_volume(music_volume);
+		music_playing->player->volume(music_playing->song, music_volume);
 	}
 	SDL_UnlockAudio();
 	return(prev_volume);
@@ -980,60 +497,7 @@ int Mix_VolumeMusic(int volume)
 /* Halt playing of music */
 static void music_internal_halt(void)
 {
-	switch (music_playing->type) {
-#ifdef CMD_MUSIC
-	    case MUS_CMD:
-		MusicCMD_Stop(music_playing->data.cmd);
-		break;
-#endif
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		WAVStream_Stop();
-		break;
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		MOD_stop(music_playing->data.module);
-		break;
-#endif
-#ifdef MID_MUSIC
-	    case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			native_midi_stop();
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			Timidity_Stop();
-		}
-#endif
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		OGG_stop(music_playing->data.ogg);
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		FLAC_stop(music_playing->data.flac);
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		smpeg.SMPEG_stop(music_playing->data.mp3);
-		break;
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		mad_stop(music_playing->data.mp3_mad);
-		break;
-#endif
-	    default:
-		/* Unknown music type?? */
-		return;
-	}
+	music_playing->player->stop(music_playing->song);
 	music_playing->fading = MIX_NO_FADING;
 	music_playing = NULL;
 }
@@ -1121,77 +585,7 @@ int Mix_PausedMusic(void)
 /* Check the status of the music */
 static int music_internal_playing()
 {
-	int playing = 1;
-	switch (music_playing->type) {
-#ifdef CMD_MUSIC
-	    case MUS_CMD:
-		if (!MusicCMD_Active(music_playing->data.cmd)) {
-			playing = 0;
-		}
-		break;
-#endif
-#ifdef WAV_MUSIC
-	    case MUS_WAV:
-		if ( ! WAVStream_Active() ) {
-			playing = 0;
-		}
-		break;
-#endif
-#ifdef MOD_MUSIC
-	    case MUS_MOD:
-		if ( ! MOD_playing(music_playing->data.module) ) {
-			playing = 0;
-		}
-		break;
-#endif
-#ifdef MID_MUSIC
-	    case MUS_MID:
-#ifdef USE_NATIVE_MIDI
-		if ( native_midi_ok ) {
-			if ( ! native_midi_active() )
-				playing = 0;
-		} MIDI_ELSE
-#endif
-#ifdef USE_TIMIDITY_MIDI
-		if ( timidity_ok ) {
-			if ( ! Timidity_Active() )
-				playing = 0;
-		}
-#endif
-		break;
-#endif
-#ifdef OGG_MUSIC
-	    case MUS_OGG:
-		if ( ! OGG_playing(music_playing->data.ogg) ) {
-			playing = 0;
-		}
-		break;
-#endif
-#ifdef FLAC_MUSIC
-	    case MUS_FLAC:
-		if ( ! FLAC_playing(music_playing->data.flac) ) {
-			playing = 0;
-		}
-		break;
-#endif
-#ifdef MP3_MUSIC
-	    case MUS_MP3:
-		if ( smpeg.SMPEG_status(music_playing->data.mp3) != SMPEG_PLAYING )
-			playing = 0;
-		break;
-#endif
-#ifdef MP3_MAD_MUSIC
-	    case MUS_MP3_MAD:
-		if (!mad_isPlaying(music_playing->data.mp3_mad)) {
-			playing = 0;
-		}
-		break;
-#endif
-	    default:
-		playing = 0;
-		break;
-	}
-	return(playing);
+	return(music_playing->player->active(music_playing->song));
 }
 int Mix_PlayingMusic(void)
 {
@@ -1208,20 +602,13 @@ int Mix_PlayingMusic(void)
 	return(playing);
 }
 
-/* Set the external music playback command */
+/* Set the external music playback command: there is no other program here */
 int Mix_SetMusicCMD(const char *command)
 {
 	Mix_HaltMusic();
-	if ( music_cmd ) {
-		free(music_cmd);
-		music_cmd = NULL;
-	}
 	if ( command ) {
-		music_cmd = (char *)malloc(strlen(command)+1);
-		if ( music_cmd == NULL ) {
-			return(-1);
-		}
-		strcpy(music_cmd, command);
+		Mix_SetError("External music players are not supported");
+		return(-1);
 	}
 	return(0);
 }
@@ -1242,18 +629,15 @@ int Mix_GetSynchroValue(void)
 /* Uninitialize the music players */
 void close_music(void)
 {
+	int i;
+
 	Mix_HaltMusic();
-#ifdef CMD_MUSIC
-	Mix_SetMusicCMD(NULL);
-#endif
-#ifdef MOD_MUSIC
-	MOD_exit();
-#endif
-#ifdef MID_MUSIC
-# ifdef USE_TIMIDITY_MIDI
-	Timidity_Close();
-# endif
-#endif
+	for ( i=0; i<NUM_PLAYERS; ++i ) {
+		const Mix_MusicPlayer *player = players[i]();
+		if ( player && player->close ) {
+			player->close();
+		}
+	}
 
 	/* rcg06042009 report available decoders at runtime. */
 	free(music_decoders);

@@ -57,56 +57,24 @@ static void _Eff_reversestereo16(int chan, void *stream, int len, void *udata)
 {
     /* 16 bits * 2 channels. */
     Uint32 *ptr = (Uint32 *) stream;
-    int i;
 
-    for (i = 0; i < len; i += sizeof (Uint32), ptr++) {
-        *ptr = (((*ptr) & 0xFFFF0000) >> 16) | (((*ptr) & 0x0000FFFF) << 16);
-    }
-}
-
-
-static void _Eff_reversestereo8(int chan, void *stream, int len, void *udata)
-{
-    /* 8 bits * 2 channels. */
-    Uint32 *ptr = (Uint32 *) stream;
-    int i;
-
-    /* get the last two bytes if len is not divisible by four... */
-    if (len % sizeof (Uint32) != 0) {
-        Uint16 *p = (Uint16 *) (((Uint8 *) stream) + (len - 2));
-        *p = (Uint16)((((*p) & 0xFF00) >> 8) | (((*ptr) & 0x00FF) << 8));
-        len -= 2;
-    }
-
-    for (i = 0; i < len; i += sizeof (Uint32), ptr++) {
-        *ptr = (((*ptr) & 0x0000FF00) >> 8) | (((*ptr) & 0x000000FF) << 8) |
-               (((*ptr) & 0xFF000000) >> 8) | (((*ptr) & 0x00FF0000) << 8);
+    for (; len >= (int) sizeof (Uint32); len -= sizeof (Uint32), ptr++) {
+        *ptr = (*ptr >> 16) | (*ptr << 16);
     }
 }
 
 
 int Mix_SetReverseStereo(int channel, int flip)
 {
-    Mix_EffectFunc_t f = NULL;
     int channels = 0;
-    Uint16 format = 0;
 
-    Mix_QuerySpec(NULL, &format, &channels);
+    Mix_QuerySpec(NULL, NULL, &channels);
 
-    if (channels == 2) {
-        if ((format & 0xFF) == 16)
-            f = _Eff_reversestereo16;
-        else if ((format & 0xFF) == 8)
-            f = _Eff_reversestereo8;
-        else {
-            Mix_SetError("Unsupported audio format");
-            return(0);
-        }
-
+    if (channels == 2) {    /* the console always plays 16 bits */
         if (!flip) {
-            return(Mix_UnregisterEffect(channel, f));
+            return(Mix_UnregisterEffect(channel, _Eff_reversestereo16));
         } else {
-            return(Mix_RegisterEffect(channel, f, NULL, NULL));
+            return(Mix_RegisterEffect(channel, _Eff_reversestereo16, NULL, NULL));
         }
     }
 

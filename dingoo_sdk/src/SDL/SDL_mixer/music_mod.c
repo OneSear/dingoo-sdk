@@ -27,24 +27,10 @@
 /* This file supports MOD tracker music streams */
 
 #include "SDL_mixer.h"
-#include "dynamic_mod.h"
-#include "music_mod.h"
+#include "music_player.h"
 
+#define MIKMOD_WITHOUT_HQMIXER	/* never used here */
 #include "mikmod.h"
-
-#define SDL_SURROUND
-#ifdef SDL_SURROUND
-#define MAX_OUTPUT_CHANNELS 6
-#else
-#define MAX_OUTPUT_CHANNELS 2
-#endif
-
-/* Reference for converting mikmod output to 4/6 channels */
-static int current_output_channels;
-static Uint16 current_output_format;
-
-static int music_swap8;
-static int music_swap16;
 
 /* MikMod takes about 39 KB as soon as it is initialized, and most of the
    programs do not play any MOD: this only happens with their first song */
@@ -60,8 +46,8 @@ static int MOD_start(void)
 	if ( !mikmod_started ) {
 		/* All the voices are allocated here: a change of their number
 		   while loading a song would cut the one being played */
-		if ( mikmod.MikMod_Init(NULL) || mikmod.MikMod_SetNumVoices(64, 0) ) {
-			Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
+		if ( MikMod_Init(NULL) || MikMod_SetNumVoices(64, 0) ) {
+			Mix_SetError("%s", MikMod_strerror(MikMod_errno));
 			return -1;
 		}
 		mikmod_started = 1;
@@ -72,95 +58,59 @@ static int MOD_start(void)
 /* Initialize the MOD player, with the given mixer settings
    This function returns 0, or -1 if there was an error.
  */
-int MOD_init(SDL_AudioSpec *mixerfmt)
+static int MOD_init(SDL_AudioSpec *mixerfmt)
 {
 	CHAR *list;
 
-	if ( !Mix_Init(MIX_INIT_MOD) ) {
+	/* Set the MikMod music format: the console always plays 16 signed bits
+	   (lsb), one or two channels, like MikMod */
+	if ( mixerfmt->format != AUDIO_S16SYS || mixerfmt->channels > 2 ) {
+		Mix_SetError("Unknown hardware audio format");
 		return -1;
 	}
-
-	/* Set the MikMod music format */
-	music_swap8 = 0;
-	music_swap16 = 0;
-	switch (mixerfmt->format) {
-
-		case AUDIO_U8:
-		case AUDIO_S8: {
-			if ( mixerfmt->format == AUDIO_S8 ) {
-				music_swap8 = 1;
-			}
-			*mikmod.md_mode = 0;
-		}
-		break;
-
-		case AUDIO_S16LSB:
-		case AUDIO_S16MSB: {
-			/* See if we need to correct MikMod mixing */
-#if SDL_BYTEORDER == SDL_LIL_ENDIAN
-			if ( mixerfmt->format == AUDIO_S16MSB ) {
-#else
-			if ( mixerfmt->format == AUDIO_S16LSB ) {
-#endif
-				music_swap16 = 1;
-			}
-			*mikmod.md_mode = DMODE_16BITS;
-		}
-		break;
-
-		default: {
-			Mix_SetError("Unknown hardware audio format");
-			return -1;
-		}
-	}
-	current_output_channels = mixerfmt->channels;
-	current_output_format = mixerfmt->format;
+	md_mode = DMODE_16BITS;
 	if ( mixerfmt->channels > 1 ) {
-		if ( mixerfmt->channels > MAX_OUTPUT_CHANNELS ) {
-			Mix_SetError("Hardware uses more channels than mixerfmt");
-			return -1;
-		}
-		*mikmod.md_mode |= DMODE_STEREO;
+		md_mode |= DMODE_STEREO;
 	}
-	*mikmod.md_mixfreq = mixerfmt->freq;
-	*mikmod.md_device  = 0;
-	*mikmod.md_volume  = 96;
-	*mikmod.md_musicvolume = 128;
-	*mikmod.md_sndfxvolume = 128;
-	*mikmod.md_pansep  = 128;
-	*mikmod.md_reverb  = 0;
-	*mikmod.md_mode    |= DMODE_INTERP|DMODE_SOFT_MUSIC|DMODE_SURROUND;
+	md_mixfreq = mixerfmt->freq;
+	md_device  = 0;
+	md_volume  = 96;
+	md_musicvolume = 128;
+	md_sndfxvolume = 128;
+	md_pansep  = 128;
+	md_reverb  = 0;
+	md_mode    |= DMODE_INTERP|DMODE_SOFT_MUSIC|DMODE_SURROUND;
 
-	list = mikmod.MikMod_InfoDriver();
+	list = MikMod_InfoDriver();
 	if ( list )
 	  free(list);
 	else
-	  mikmod.MikMod_RegisterDriver(mikmod.drv_nos);
+	  MikMod_RegisterDriver(&drv_nos);
 
-	list = mikmod.MikMod_InfoLoader();
+	list = MikMod_InfoLoader();
 	if ( list )
 	  free(list);
 	else
-	  mikmod.MikMod_RegisterAllLoaders();
+	  MikMod_RegisterAllLoaders();
 
 	mikmod_ready = 1;
 	return 0;
 }
 
 /* Uninitialize the music players */
-void MOD_exit(void)
+static void MOD_exit(void)
 {
 	mikmod_ready = 0;
 	if ( mikmod_started ) {
-		mikmod.MikMod_Exit();
+		MikMod_Exit();
 		mikmod_started = 0;
 	}
 }
 
 /* Set the volume for a MOD stream */
-void MOD_setvolume(MODULE *music, int volume)
+static void MOD_setvolume(void *music, int volume)
 {
-	mikmod.Player_SetVolume((SWORD)volume);
+	Player_SetVolume((SWORD)volume);
 }
 
 typedef struct
@@ -171,7 +121,7 @@ typedef struct
 	SDL_RWops *rw;
 } LMM_MREADER;
 
-BOOL LMM_Seek(struct MREADER *mr,long to,int dir)
+static BOOL LMM_Seek(struct MREADER *mr,long to,int dir)
 {
 	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
 	if ( dir == SEEK_SET ) {
@@ -180,12 +130,12 @@ BOOL LMM_Seek(struct MREADER *mr,long to,int dir)
 	lmmmr->eof = 0;
 	return (SDL_RWseek(lmmmr->rw, to, dir) < lmmmr->offset);
 }
-long LMM_Tell(struct MREADER *mr)
+static long LMM_Tell(struct MREADER *mr)
 {
 	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
 	return SDL_RWtell(lmmmr->rw) - lmmmr->offset;
 }
-BOOL LMM_Read(struct MREADER *mr,void *buf,size_t sz)
+static BOOL LMM_Read(struct MREADER *mr,void *buf,size_t sz)
 {
 	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
 	if ( sz && !SDL_RWread(lmmmr->rw, buf, sz, 1) ) {
@@ -194,7 +144,7 @@ BOOL LMM_Read(struct MREADER *mr,void *buf,size_t sz)
 	}
 	return 1;
 }
-int LMM_Get(struct MREADER *mr)
+static int LMM_Get(struct MREADER *mr)
 {
 	unsigned char c;
 	LMM_MREADER* lmmmr = (LMM_MREADER*)mr;
@@ -204,11 +154,11 @@ int LMM_Get(struct MREADER *mr)
 	lmmmr->eof = 1;
 	return EOF;
 }
-BOOL LMM_Eof(struct MREADER *mr)
+static BOOL LMM_Eof(struct MREADER *mr)
 {
 	return ((LMM_MREADER*)mr)->eof;
 }
-MODULE *MikMod_LoadSongRW(SDL_RWops *rw, int maxchan)
+static MODULE *MikMod_LoadSongRW(SDL_RWops *rw, int maxchan)
 {
 	LMM_MREADER lmmmr = {
 		{ LMM_Seek, LMM_Tell, LMM_Read, LMM_Get, LMM_Eof },
@@ -218,22 +168,21 @@ MODULE *MikMod_LoadSongRW(SDL_RWops *rw, int maxchan)
 	};
 	lmmmr.offset = SDL_RWtell(rw);
         lmmmr.rw = rw;
-	return mikmod.Player_LoadGeneric((MREADER*)&lmmmr, maxchan, 0);
+	return Player_LoadGeneric((MREADER*)&lmmmr, maxchan, 0);
 }
 
 /* Load a MOD stream from an SDL_RWops object */
-MODULE *MOD_new_RW(SDL_RWops *rw)
+static void *MOD_new_RW(SDL_RWops *rw)
 {
 	MODULE *module;
 
-	/* Make sure the mikmod library is loaded */
-	if ( !Mix_Init(MIX_INIT_MOD) || MOD_start() < 0 ) {
+	if ( MOD_start() < 0 ) {
 		return NULL;
 	}
 
 	module = MikMod_LoadSongRW(rw,0);
 	if (!module) {
-		Mix_SetError("%s", mikmod.MikMod_strerror(*mikmod.MikMod_errno));
+		Mix_SetError("%s", MikMod_strerror(MikMod_errno));
 		return NULL;
 	}
 
@@ -242,120 +191,60 @@ MODULE *MOD_new_RW(SDL_RWops *rw)
 	module->panflag = 1;
 	module->wrap    = 0;
 	module->loop    = 0;
-#if 0 /* Don't set fade out by default - unfortunately there's no real way
-to query the status of the song or set trigger actions.  Hum. */
-	module->fadeout = 1;
-#endif
 	return module;
 }
 
 /* Start playback of a given MOD stream */
-void MOD_play(MODULE *music)
+static void MOD_play(void *music)
 {
 	/* The song may be older than the last call to Mix_OpenAudio() */
 	if ( MOD_start() == 0 ) {
-		mikmod.Player_Start(music);
+		Player_Start((MODULE *)music);
 	}
 }
 
 /* Return non-zero if a stream is currently playing */
-int MOD_playing(MODULE *music)
+static int MOD_playing(void *music)
 {
-	return mikmod.Player_Active();
+	return Player_Active();
 }
 
 /* Play some of a stream previously started with MOD_play() */
-int MOD_playAudio(MODULE *music, Uint8 *stream, int len)
+static int MOD_playAudio(void *music, Uint8 *stream, int len)
 {
-	if (current_output_channels > 2) {
-		int small_len = 2 * len / current_output_channels;
-		int i;
-		Uint8 *src, *dst;
-
-		mikmod.VC_WriteBytes((SBYTE *)stream, small_len);
-		/* and extend to len by copying channels */
-		src = stream + small_len;
-		dst = stream + len;
-
-		switch (current_output_format & 0xFF) {
-			case 8:
-				for ( i=small_len/2; i; --i ) {
-					src -= 2;
-					dst -= current_output_channels;
-					dst[0] = src[0];
-					dst[1] = src[1];
-					dst[2] = src[0];
-					dst[3] = src[1];
-					if (current_output_channels == 6) {
-						dst[4] = src[0];
-						dst[5] = src[1];
-					}
-				}
-				break;
-			case 16:
-				for ( i=small_len/4; i; --i ) {
-					src -= 4;
-					dst -= 2 * current_output_channels;
-					dst[0] = src[0];
-					dst[1] = src[1];
-					dst[2] = src[2];
-					dst[3] = src[3];
-					dst[4] = src[0];
-					dst[5] = src[1];
-					dst[6] = src[2];
-					dst[7] = src[3];
-					if (current_output_channels == 6) {
-						dst[8] = src[0];
-						dst[9] = src[1];
-						dst[10] = src[2];
-						dst[11] = src[3];
-					}
-				}
-				break;
-		}
-	} else {
-		mikmod.VC_WriteBytes((SBYTE *)stream, len);
-	}
-	if ( music_swap8 ) {
-		Uint8 *dst;
-		int i;
-
-		dst = stream;
-		for ( i=len; i; --i ) {
-			*dst++ ^= 0x80;
-		}
-	} else
-	if ( music_swap16 ) {
-		Uint8 *dst, tmp;
-		int i;
-
-		dst = stream;
-		for ( i=(len/2); i; --i ) {
-			tmp = dst[0];
-			dst[0] = dst[1];
-			dst[1] = tmp;
-			dst += 2;
-		}
-	}
+	VC_WriteBytes((SBYTE *)stream, len);
 	return 0;
 }
 
 /* Stop playback of a stream previously started with MOD_play() */
-void MOD_stop(MODULE *music)
+static void MOD_stop(void *music)
 {
-	mikmod.Player_Stop();
+	Player_Stop();
 }
 
 /* Close the given MOD stream */
-void MOD_delete(MODULE *music)
+static void MOD_delete(void *music)
 {
-	mikmod.Player_Free(music);
+	Player_Free((MODULE *)music);
 }
 
 /* Jump (seek) to a given position (time is in seconds) */
-void MOD_jump_to_time(MODULE *music, double time)
+static void MOD_jump_to_time(void *music, double time)
 {
-	mikmod.Player_SetPosition((UWORD)time);
+	Player_SetPosition((UWORD)time);
+}
+
+const Mix_MusicPlayer *_Mix_MODPlayer(void)
+{
+	static const Mix_MusicPlayer player = {
+		"MIKMOD", MUS_MOD, 1,
+		MOD_init, MOD_exit,
+		MOD_new_RW, MOD_delete,
+		MOD_play, MOD_stop, MOD_playing,
+		MOD_playAudio, MOD_setvolume, MOD_jump_to_time,
+		NULL
+	};
+	return(&player);
 }
 
 #endif /* MOD_MUSIC */

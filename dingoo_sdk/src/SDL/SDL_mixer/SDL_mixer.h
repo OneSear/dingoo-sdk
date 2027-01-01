@@ -82,6 +82,22 @@ extern DECLSPEC int SDLCALL Mix_Init(int flags);
 /* Unloads libraries loaded with Mix_Init */
 extern DECLSPEC void SDLCALL Mix_Quit(void);
 
+/* A program that plays a music keeps the decoders of all of them in memory, even
+   if it never uses them: about 138 KB for MOD, S3M, XM and IT (MikMod), and 84 KB
+   for OGG (Tremor).  To do without one of them, define MIX_WITHOUT_MOD or
+   MIX_WITHOUT_OGG before this file is included, in any source file of the program:
+   the decoder is then replaced by this function, which says that there is none.
+   A program can also keep MikMod, but not all of its formats, which take 75 KB:
+   see the end of <mikmod/mikmod.h>. */
+#ifdef MIX_WITHOUT_MOD
+extern const void *_Mix_MODPlayer(void) __attribute__((weak));
+const void *_Mix_MODPlayer(void) { return(0); }
+#endif
+#ifdef MIX_WITHOUT_OGG
+extern const void *_Mix_OGGPlayer(void) __attribute__((weak));
+const void *_Mix_OGGPlayer(void) { return(0); }
+#endif
+
 
 /* The default mixer has 8 simultaneous mixing channels */
 #ifndef MIX_CHANNELS

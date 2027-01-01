@@ -31,8 +31,24 @@
 #include <string.h>
 
 #include "SDL_mixer.h"
-#include "dynamic_ogg.h"
-#include "music_ogg.h"
+#include "music_player.h"
+#include "load_ogg.h"
+
+#ifdef OGG_USE_TREMOR
+#include <tremor/ivorbisfile.h>
+#else
+#include <vorbis/vorbisfile.h>
+#endif
+
+typedef struct {
+	int playing;
+	int volume;
+	OggVorbis_File vf;
+	int section;
+	SDL_AudioCVT cvt;
+	int len_available;
+	Uint8 *snd_available;
+} OGG_music;
 
 /* This is the format of the audio mixer data */
 static SDL_AudioSpec mixer;
@@ -40,16 +56,16 @@ static SDL_AudioSpec mixer;
 /* Initialize the Ogg Vorbis player, with the given mixer settings
    This function returns 0, or -1 if there was an error.
  */
-int OGG_init(SDL_AudioSpec *mixerfmt)
+static int OGG_init(SDL_AudioSpec *mixerfmt)
 {
 	mixer = *mixerfmt;
 	return(0);
 }
 
 /* Set the volume for an OGG stream */
-void OGG_setvolume(OGG_music *music, int volume)
+static void OGG_setvolume(void *song, int volume)
 {
-	music->volume = volume;
+	((OGG_music *)song)->volume = volume;
 }
 
 static size_t sdl_read_func(void *ptr, size_t size, size_t nmemb, void *datasource)
@@ -68,7 +84,7 @@ static long sdl_tell_func(void *datasource)
 }
 
 /* Load an OGG stream from an SDL_RWops object */
-OGG_music *OGG_new_RW(SDL_RWops *rw)
+static void *OGG_new_RW(SDL_RWops *rw)
 {
 	OGG_music *music;
 	ov_callbacks callbacks;
@@ -82,15 +98,10 @@ OGG_music *OGG_new_RW(SDL_RWops *rw)
 	if ( music ) {
 		/* Initialize the music structure */
 		memset(music, 0, (sizeof *music));
-		OGG_stop(music);
-		OGG_setvolume(music, MIX_MAX_VOLUME);
+		music->volume = MIX_MAX_VOLUME;
 		music->section = -1;
 
-		if ( !Mix_Init(MIX_INIT_OGG) ) {
-			free(music);
-			return(NULL);
-		}
-		if ( vorbis.ov_open_callbacks(rw, &music->vf, NULL, 0, callbacks) < 0 ) {
+		if ( ov_open_callbacks(rw, &music->vf, NULL, 0, callbacks) < 0 ) {
 			free(music);
 			SDL_SetError("Not an Ogg Vorbis audio stream");
 			return(NULL);
@@ -102,15 +113,15 @@ OGG_music *OGG_new_RW(SDL_RWops *rw)
 }
 
 /* Start playback of a given OGG stream */
-void OGG_play(OGG_music *music)
+static void OGG_play(void *song)
 {
-	music->playing = 1;
+	((OGG_music *)song)->playing = 1;
 }
 
 /* Return non-zero if a stream is currently playing */
-int OGG_playing(OGG_music *music)
+static int OGG_playing(void *song)
 {
-	return(music->playing);
+	return(((OGG_music *)song)->playing);
 }
 
 /* The most data that is decoded at once, in bytes */
@@ -140,9 +151,9 @@ static void OGG_getsome(OGG_music *music)
 		return;
 	}
 #ifdef OGG_USE_TREMOR
-	len = vorbis.ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, &section);
+	len = ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, &section);
 #else
-	len = vorbis.ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, 0, 2, 1, &section);
+	len = ov_read(&music->vf, (char *)cvt->buf, OGG_BLOCK, 0, 2, 1, &section);
 #endif
 	if ( len <= 0 ) {
 		/* A damaged part is skipped; any other error would last for ever */
@@ -155,9 +166,14 @@ static void OGG_getsome(OGG_music *music)
 		Uint8 *buf = cvt->buf;	/* SDL_BuildAudioCVT() forgets it */
 		vorbis_info *vi;
 
-		vi = vorbis.ov_info(&music->vf, -1);
-		SDL_BuildAudioCVT(cvt, AUDIO_S16, vi->channels, vi->rate,
-		                       mixer.format,mixer.channels,mixer.freq);
+		vi = ov_info(&music->vf, -1);
+		if ( SDL_BuildAudioCVT(cvt, AUDIO_S16, vi->channels, vi->rate,
+		                       mixer.format,mixer.channels,mixer.freq) < 0 ) {
+			/* We do not know how to play this */
+			cvt->buf = buf;
+			music->playing = 0;
+			return;
+		}
 		if ( ! OGG_setbuffer(music, buf, OGG_BLOCK*cvt->len_mult) ) {
 			music->section = -1;
 			return;
@@ -175,13 +191,17 @@ static void OGG_getsome(OGG_music *music)
 }
 
 /* Play some of a stream previously started with OGG_play() */
-int OGG_playAudio(OGG_music *music, Uint8 *snd, int len)
+static int OGG_playAudio(void *song, Uint8 *snd, int len)
 {
+	OGG_music *music = (OGG_music *)song;
 	int mixable;
 
 	while ( (len > 0) && music->playing ) {
 		if ( ! music->len_available ) {
 			OGG_getsome(music);
+			if ( ! music->len_available ) {
+				continue;	/* the end, or a damaged part */
+			}
 		}
 		mixable = len;
 		if ( mixable > music->len_available ) {
@@ -203,32 +223,45 @@ int OGG_playAudio(OGG_music *music, Uint8 *snd, int len)
 }
 
 /* Stop playback of a stream previously started with OGG_play() */
-void OGG_stop(OGG_music *music)
+static void OGG_stop(void *song)
 {
-	music->playing = 0;
+	((OGG_music *)song)->playing = 0;
 }
 
 /* Close the given OGG stream */
-void OGG_delete(OGG_music *music)
+static void OGG_delete(void *song)
 {
-	if ( music ) {
-		if ( music->cvt.buf ) {
-			free(music->cvt.buf);
-		}
-		vorbis.ov_clear(&music->vf);
-		free(music);
-	}
+	OGG_music *music = (OGG_music *)song;
+
+	free(music->cvt.buf);
+	ov_clear(&music->vf);
+	free(music);
 }
 
 /* Jump (seek) to a given position (time is in seconds) */
-void OGG_jump_to_time(OGG_music *music, double time)
+static void OGG_jump_to_time(void *song, double time)
 {
+	OGG_music *music = (OGG_music *)song;
+
 #ifdef OGG_USE_TREMOR
-       vorbis.ov_time_seek( &music->vf, (ogg_int64_t)(time * 1000.0) );
+       ov_time_seek( &music->vf, (ogg_int64_t)(time * 1000.0) );
 #else
-       vorbis.ov_time_seek( &music->vf, time );
+       ov_time_seek( &music->vf, time );
 #endif
        music->len_available = 0;	/* decoded before the jump */
+}
+
+const Mix_MusicPlayer *_Mix_OGGPlayer(void)
+{
+	static const Mix_MusicPlayer player = {
+		"OGG", MUS_OGG, 0,
+		OGG_init, NULL,
+		OGG_new_RW, OGG_delete,
+		OGG_play, OGG_stop, OGG_playing,
+		OGG_playAudio, OGG_setvolume, OGG_jump_to_time,
+		Mix_LoadOGG_RW
+	};
+	return(&player);
 }
 
 #endif /* OGG_MUSIC */

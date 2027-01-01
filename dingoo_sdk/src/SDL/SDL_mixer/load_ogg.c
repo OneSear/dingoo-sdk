@@ -33,8 +33,13 @@
 #include "SDL_timer.h"
 
 #include "SDL_mixer.h"
-#include "dynamic_ogg.h"
 #include "load_ogg.h"
+
+#ifdef OGG_USE_TREMOR
+#include <tremor/ivorbisfile.h>
+#else
+#include <vorbis/vorbisfile.h>
+#endif
 
 static size_t sdl_read_func(void *ptr, size_t size, size_t nmemb, void *datasource)
 {
@@ -80,16 +85,13 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
     if ( (!src) || (!audio_buf) || (!audio_len) )   /* sanity checks. */
         goto done;
 
-    if ( !Mix_Init(MIX_INIT_OGG) )
-        goto done;
-
     callbacks.read_func = sdl_read_func;
     callbacks.seek_func = sdl_seek_func;
     callbacks.tell_func = sdl_tell_func;
     callbacks.close_func = freesrc ? 
                            sdl_close_func_freesrc : sdl_close_func_nofreesrc;
 
-    if (vorbis.ov_open_callbacks(src, &vf, NULL, 0, callbacks) != 0)
+    if (ov_open_callbacks(src, &vf, NULL, 0, callbacks) != 0)
     {
         SDL_SetError("OGG bitstream is not valid Vorbis stream!");
         goto done;
@@ -97,7 +99,7 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
 
     must_close = 0;
     
-    info = vorbis.ov_info(&vf, -1);
+    info = ov_info(&vf, -1);
     
     *audio_buf = NULL;
     *audio_len = 0;
@@ -108,14 +110,14 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
     spec->freq = info->rate;
     spec->samples = 4096; /* buffer size */
     
-    samples = (long)vorbis.ov_pcm_total(&vf, -1);
+    samples = (long)ov_pcm_total(&vf, -1);
 
     *audio_len = spec->size = samples * spec->channels * 2;
     *audio_buf = malloc(*audio_len);
     if (*audio_buf == NULL)
     {
         SDL_SetError("Out of memory");
-        vorbis.ov_clear(&vf);
+        ov_clear(&vf);
         goto done;
     }
 
@@ -124,9 +126,9 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
     while (to_read > 0)
     {
 #ifdef OGG_USE_TREMOR
-        read = vorbis.ov_read(&vf, (char *)buf, to_read, &bitstream);
+        read = ov_read(&vf, (char *)buf, to_read, &bitstream);
 #else
-        read = vorbis.ov_read(&vf, (char *)buf, to_read, 0/*LE*/, 2/*16bit*/, 1/*signed*/, &bitstream);
+        read = ov_read(&vf, (char *)buf, to_read, 0/*LE*/, 2/*16bit*/, 1/*signed*/, &bitstream);
 #endif
         if (read == OV_HOLE)
             continue; /* a damaged part is skipped */
@@ -138,12 +140,12 @@ SDL_AudioSpec *Mix_LoadOGG_RW (SDL_RWops *src, int freesrc,
     }
     *audio_len -= to_read; /* what has not been written is not sound */
 
-    vorbis.ov_clear(&vf);
+    ov_clear(&vf);
     was_error = 0;
 
     /* Don't return a buffer that isn't a multiple of samplesize */
     samplesize = ((spec->format & 0xFF)/8)*spec->channels;
-    *audio_len &= ~(samplesize-1);
+    *audio_len -= *audio_len % samplesize;
 
 done:
     if (src && must_close)

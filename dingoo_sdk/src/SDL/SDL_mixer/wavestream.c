@@ -33,7 +33,7 @@
 #include "SDL_endian.h"
 
 #include "SDL_mixer.h"
-#include "wavestream.h"
+#include "music_player.h"
 
 #include <sml/adpcm.h>
 
@@ -84,6 +84,14 @@ typedef struct WaveFMT {
 #define COMM		0x4d4d4f43		/* "COMM" */
 
 
+typedef struct {
+	SDL_RWops *rw;
+	long  start;
+	long  stop;
+	struct WAVAdpcm *adpcm;		/* NULL if the file isn't compressed */
+	SDL_AudioCVT cvt;
+} WAVStream;
+
 /* IMA ADPCM files are read a block at a time, and decoded right where the
    samples are needed.  The counts are in samples, of all the channels at once.
  */
@@ -101,9 +109,6 @@ struct WAVAdpcm {
 	Uint8 block[1];		/* the last member, longer than that */
 };
 
-/* Currently we only support a single stream at a time */
-static WAVStream *music = NULL;
-
 /* This is the format of the audio mixer data */
 static SDL_AudioSpec mixer;
 static int wavestream_volume = MIX_MAX_VOLUME;
@@ -117,19 +122,19 @@ static int LoadAIFFStream (SDL_RWops *rw, SDL_AudioSpec *spec, WAVStream *wave);
 /* Initialize the WAVStream player, with the given mixer settings
    This function returns 0, or -1 if there was an error.
  */
-int WAVStream_Init(SDL_AudioSpec *mixerfmt)
+static int WAVStream_Init(SDL_AudioSpec *mixerfmt)
 {
 	mixer = *mixerfmt;
 	return(0);
 }
 
-void WAVStream_SetVolume(int volume)
+static void WAVStream_SetVolume(void *song, int volume)
 {
 	wavestream_volume = volume;
 }
 
 /* Load a WAV stream from the given file */
-WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw)
+static void *WAVStream_LoadSong_RW(SDL_RWops *rw)
 {
 	WAVStream *wave;
 	SDL_AudioSpec wavespec;
@@ -173,8 +178,10 @@ WAVStream *WAVStream_LoadSong_RW(SDL_RWops *rw)
 }
 
 /* Start playback of a given WAV stream */
-void WAVStream_Start(WAVStream *wave)
+static void WAVStream_Start(void *song)
 {
+	WAVStream *wave = (WAVStream *)song;
+
 	SDL_RWseek (wave->rw, wave->start, RW_SEEK_SET);
 	if ( wave->adpcm ) {
 		wave->adpcm->left = wave->adpcm->samples;
@@ -182,7 +189,6 @@ void WAVStream_Start(WAVStream *wave)
 		wave->adpcm->used = wave->adpcm->ready = 0;
 		wave->adpcm->kept = 0;
 	}
-	music = wave;
 }
 
 /* Decode the next samples of an IMA ADPCM file, and give how many there are */
@@ -291,12 +297,13 @@ static int MixSong(WAVStream *wave, Uint8 *stream, int len)
 
 /* Play some of a stream previously started with WAVStream_Start(), and give
    how many bytes are left: all of them if the file can't be read any more */
-int WAVStream_PlaySome(Uint8 *stream, int len)
+int WAVStream_PlaySome(void *wave, Uint8 *stream, int len)
 {
-	Uint32 song;
+	WAVStream *music = (WAVStream *)wave;
+	Uint32 song = SongLeft(music);
 	int left = len;
 
-	if ( music && (song=SongLeft(music)) != 0 ) {
+	if ( song != 0 ) {
 		int all = len;
 
 		left = 0;
@@ -361,34 +368,38 @@ int WAVStream_PlaySome(Uint8 *stream, int len)
 }
 
 /* Stop playback of a stream previously started with WAVStream_Start() */
-void WAVStream_Stop(void)
+static void WAVStream_Stop(void *song)
 {
-	music = NULL;
 }
 
 /* Close the given WAV stream */
-void WAVStream_FreeSong(WAVStream *wave)
+static void WAVStream_FreeSong(void *song)
 {
-	if ( wave ) {
-		/* Clean up associated data */
-		if ( wave->cvt.buf ) {
-			free(wave->cvt.buf);
-		}
-		free(wave->adpcm);
-		free(wave);
-	}
+	WAVStream *wave = (WAVStream *)song;
+
+	/* Clean up associated data */
+	free(wave->cvt.buf);
+	free(wave->adpcm);
+	free(wave);
 }
 
 /* Return non-zero if a stream is currently playing */
-int WAVStream_Active(void)
+static int WAVStream_Active(void *song)
 {
-	int active;
+	return(SongLeft((WAVStream *)song) != 0);
+}
 
-	active = 0;
-	if ( music && SongLeft(music) != 0 ) {
-		active = 1;
-	}
-	return(active);
+const Mix_MusicPlayer *_Mix_WAVPlayer(void)
+{
+	static const Mix_MusicPlayer player = {
+		"WAVE", MUS_WAV, 0,
+		WAVStream_Init, NULL,
+		WAVStream_LoadSong_RW, WAVStream_FreeSong,
+		WAVStream_Start, WAVStream_Stop, WAVStream_Active,
+		WAVStream_PlaySome, WAVStream_SetVolume, NULL,
+		NULL
+	};
+	return(&player);
 }
 
 /* Look for a chunk of a WAVE file and stop at the beginning of its data.
