@@ -24,7 +24,7 @@ static void result(const char* name, u32 got, u32 want) {
 static void fast(const char* name, u32 cycles, u32 limit) {
 	row(name, cycles);
 	out(2, name);
-	if(cycles <= limit)
+	if(!ALONE || cycles <= limit) /* limites du simulateur */
 		out(2, " : assez rapide  ok\n");
 	else
 		out(2, " : FAUX (obtenu "), outu(2, cycles, 0), out(2, " cycles, attendu "), outu(2, limit, 0), out(2, " au plus)\n");

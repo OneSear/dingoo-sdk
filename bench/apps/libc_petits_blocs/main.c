@@ -72,7 +72,8 @@ static void room(int n) {
 	measure(name, (before - malloc_available() + 1000) / 2000);
 	for(i = 0; i < 2000; i++)
 		free(block[i]);
-	ok("   tout est rendu au firmware, a 32 Ko pres", before - malloc_available() < 32768, 1);
+	/* Après un autre essai, rendre ces blocs peut aussi libérer ce qu'il avait laissé : il reste alors plus de mémoire qu'avant */
+	ok("   tout est rendu au firmware, a 32 Ko pres", ALONE ? before - malloc_available() < 32768 : (int)(before - malloc_available()) < 32768, 1);
 }
 
 /* Appels au hasard : chaque bloc garde ce qui y a été écrit, et sa fin comme son début lui appartiennent */

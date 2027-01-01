@@ -67,7 +67,8 @@ int main() {
 	/* Plus de place : le mini-firmware n'accepte pas plus de 1 Mo par fichier */
 	l = fgl_texture_create(1024, 512);
 	fgl_texture_clear(l);
-	verifie("fgl_texture_save_tga() quand la carte est pleine", fgl_texture_save_tga("grand.tga", l), 0);
+	if(ALONE) /* sur la console, il reste de la place */
+		verifie("fgl_texture_save_tga() quand la carte est pleine", fgl_texture_save_tga("grand.tga", l), 0);
 	fgl_texture_delete(l);
 
 	/* Textures réduites : 41x57, puis 20x28, 10x14, 5x7, 2x3, 1x1 */

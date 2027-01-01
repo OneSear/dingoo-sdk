@@ -138,6 +138,7 @@ int main(void) {
 	}
 
 	/* Un thread qui tourne encore à la fin de l'application est arrêté. */
-	pthread_create(&t[0], NULL, counts, NULL);
+	if(ALONE)
+		pthread_create(&t[0], NULL, counts, NULL);
 	return 0;
 }

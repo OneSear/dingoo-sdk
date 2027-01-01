@@ -28,6 +28,8 @@ static void show(void) {
 		fwrite(report, 1, strlen(report), file);
 		fclose(file);
 	}
+	if(!font)
+		return;
 	gfx_render_target_clear(COLOR_BLACK);
 	for(s = report; *s; s++)
 		y -= *s == '\n' ? 9 : 0;
@@ -64,9 +66,15 @@ static bool stopped(void) { /* la console s'éteint, ou START est appuyé */
 	return _sys_judge_event(NULL) < 0 || control_check(CONTROL_BUTTON_START).pressed;
 }
 
-static uint32_t report_since;
-static bool report_begin(void) {
-	report_since = clock_us();
+/* L'écran, les touches et la police. Un programme peut les rendre, puis les reprendre. */
+static void report_close(void) {
+	gfx_font_delete(font);
+	font = NULL;
+	gfx_term();
+	display_delete(screen);
+	control_term();
+}
+static bool report_open(void) {
 	control_init();
 	screen = display_create(WIDTH, HEIGHT, WIDTH, DISPLAY_FORMAT_RGB565, NULL, NULL);
 	if(!screen || !gfx_init(screen))
@@ -77,14 +85,17 @@ static bool report_begin(void) {
 	gfx_font_color_set(font, COLOR_WHITE);
 	return true;
 }
+
+static uint32_t report_since;
+static bool report_begin(void) {
+	report_since = clock_us();
+	return report_open();
+}
 /* Attend START, puis rend tout */
 static void report_end(void) {
 	say("Fini en %lu s. START : quitter", (unsigned long)((clock_us() - report_since) / 1000000));
 	do
 		OSTimeDly(2);
 	while(!stopped());
-	gfx_font_delete(font);
-	gfx_term();
-	display_delete(screen);
-	control_term();
+	report_close();
 }

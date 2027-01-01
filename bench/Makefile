@@ -716,36 +716,108 @@ $(foreach p,$(SPEED_PARTS),$(eval $(call speed_part,apres,avant,$(firstword $(su
 $B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(firstword $(subst -, ,$p)).txt)) vitesse.awk
 	@awk -f vitesse.awk $(filter %.txt,$^) > $@
 	@echo "  vitesse"
-# Trois contrôles à faire sur la console, plus courts, eux aussi, dans le simulateur : les instructions SIMD du processeur
-# (essai_simd.app) et la mémoire que le SDK emploie en plus de celle du firmware, par une application chargée à l'adresse
-# habituelle (essai_memoire.app), puis juste après le firmware (essai_grande.app).
-TRIALS := simd memoire grande
-# $(call trial_rules,nom,source,script du linker,dossier,options)
+# Les contrôles à faire sur la console, plus courts, eux aussi, dans le simulateur : les instructions SIMD du processeur
+# (essai_simd.app), la mémoire que le SDK emploie en plus de celle du firmware, par une application chargée à l'adresse
+# habituelle (essai_memoire.app), puis juste après le firmware (essai_grande.app), ce que seule la console peut montrer
+# (essai_divers.app), les fréquences du processeur (essai_frequence.app) et un long moment de travail (essai_endurance.app).
+# essai_images.app et essai_sons.app se jugent à l'œil et à l'oreille, et essai_coupure.app redémarre la console : ils ne passent pas
+# au simulateur ici.
+TRIALS  := simd memoire grande divers frequence endurance
+JUDGED  := images sons coupure
+FAULTS  := plante plante_en_jeu
+TRIAL_SOURCE_grande        := memoire
+TRIAL_SOURCE_plante_en_jeu := plante
+TRIAL_XN_grande            := dingoo-large.xn
+TRIAL_CC_endurance         := -G256 -specs=$(WHOLE_apres)/lib/small-data.specs
+TRIAL_CC_plante_en_jeu     := -DPLAYING
+TRIAL_LD_divers            := --wrap=waveout_open --wrap=waveout_write
+TRIAL_LD_frequence         := $(TRIAL_LD_divers)
+TRIAL_LD_endurance         := $(TRIAL_LD_divers) -G 256
+# Les versions courtes, pour le simulateur
+TRIAL_SHORT_divers         := -DSECONDS=2 -DFILE_KB=512 -DSHARE=200 -DFRAMES=60 -DBLOCKS=20000
+TRIAL_SHORT_frequence      := -DSECONDS=2 -DANSWER=65
+TRIAL_SHORT_endurance      := -DSECONDS=4
+TRIAL_SHORT                := -DREPEATS=2 -DIMAGES=2 -DSPARE=100 -DSECONDS=2 -DTURNS=1
+# Les options du simulateur : l'écran allumé, que l'application a le droit de regarder, et le contrôleur DMA
+TRIAL_SIM_divers           := -l -n 90000000000
+TRIAL_SIM_frequence        := $(TRIAL_SIM_divers)
+TRIAL_SIM_endurance        := $(TRIAL_SIM_divers)
+# Les fichiers à mettre à côté
+TRIAL_FILES_endurance      := vitesse/sons/ode.ogg
+TRIAL_FILES_sons           := $(wildcard vitesse/sons/*.mod vitesse/sons/*.ogg vitesse/sons/*.mp3)
+TRIAL_LIBS_simd    := $(SPEED_LIBS)
+TRIAL_LIBS_memoire := $(SPEED_LIBS)
+TRIAL_LIBS_grande  := $(SPEED_LIBS)
+TRIAL_LIBS := $(addprefix -l,SDL tremor mad mikmod freetype png z pthread modplay m fgl sml c jz4740 gcc m c)
+# $(call trial_rules,nom,source,dossier,options)
 define trial_rules
-$4/essai_$1.app: vitesse/$2.c vitesse/rapport.h src/t_mxu.c src/bench.h src/ecran.h reference/mxu_codes.txt $(WHOLE_apres)/.stamp Makefile
+$3/$1.app: vitesse/$2.c vitesse/rapport.h vitesse/controle.h src/adpcm.h src/t_mxu.c src/bench.h src/ecran.h reference/mxu_codes.txt \
+		$(WHOLE_apres)/.stamp Makefile
 	@mkdir -p $$(@D)
 	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(WHOLE_apres)/include \
-		-I$(WHOLE_apres)/include/SDL $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference -DREPORT='"essai_$1.txt"' $5 \
-		-c vitesse/$2.c -o $4/essai_$1.o
-	@$(LD412) $4/essai_$1.o --gc-sections --script $(WHOLE_apres)/lib/$3 -L$(WHOLE_apres)/lib $(SPEED_LIBS) \
-		-o $$(@:.app=.elf)
-	@cd $$(@D) && $(WHOLE_apres)/tools/elf2app/elf2app essai_$1
+		-I$(WHOLE_apres)/include/SDL -I$(WHOLE_apres)/include/zlib -Isrc $(SPEED_FILES:%=-Wa,-I%) -Wa,-Ireference \
+		-DREPORT='"$1.txt"' $(TRIAL_CC_$(1:essai_%=%)) $4 -c vitesse/$2.c -o $3/$1.o
+	@$(LD412) $3/$1.o $(TRIAL_LD_$(1:essai_%=%)) --gc-sections --script $(WHOLE_apres)/lib/$(or $(TRIAL_XN_$(1:essai_%=%)),dingoo.xn) \
+		-L$(WHOLE_apres)/lib $(or $(TRIAL_LIBS_$(1:essai_%=%)),$(TRIAL_LIBS)) -o $$(@:.app=.elf)
+	@cd $$(@D) && $(WHOLE_apres)/tools/elf2app/elf2app $1
 endef
-define trials
-$(call trial_rules,simd,simd,dingoo.xn,$1,$2)
-$(call trial_rules,memoire,memoire,dingoo.xn,$1,$2)
-$(call trial_rules,grande,memoire,dingoo-large.xn,$1,$2)
-endef
-$(eval $(call trials,$B/vitesse,))
-$(eval $(call trials,$B/vitesse/court,-DREPEATS=2 -DIMAGES=2 -DSPARE=100 -DSECONDS=2 -DTURNS=1))
+trial_source = $(or $(TRIAL_SOURCE_$1),$1)
+$(foreach t,$(TRIALS) $(JUDGED),$(eval $(call trial_rules,essai_$t,$(call trial_source,$t),$B/vitesse,)))
+$(foreach t,$(FAULTS),$(eval $(call trial_rules,$t,$(call trial_source,$t),$B/vitesse,)))
+$(foreach t,$(TRIALS),$(eval $(call trial_rules,essai_$t,$(call trial_source,$t),$B/vitesse/court,$(or $(TRIAL_SHORT_$t),$(TRIAL_SHORT)))))
+# Les trois derniers jouent des sons qui ne doivent pas s'arrêter : il leur faut la vraie horloge, un pas toutes les 10,01 ms
+TRIAL_FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_horloge.o
+$(eval $(call variant_rules,apres,firmware_horloge,src/firmware.c,-DREAL_TIME -DREADING=1))
 $(TRIALS:%=$B/out/%.txt): FIRMWARE := $(CLOCKED)
+$(patsubst %,$B/out/%.txt,divers frequence endurance): FIRMWARE := $(TRIAL_FIRMWARE)
 $B/vitesse/court/touches.txt: Makefile
 	@mkdir -p $(@D)
 	@printf '60000S\n99999F\n' > $@
-$(TRIALS:%=$B/out/%.txt): $B/out/%.txt: $B/vitesse/court/essai_%.app $B/vitesse/court/touches.txt $(CLOCKED) $B/mipsim
-	$(call run_app,$*,$<,$(<D)/touches.txt,)
+$(TRIALS:%=$B/out/%.txt): $B/out/%.txt: $B/vitesse/court/essai_%.app $B/vitesse/court/touches.txt $(CLOCKED) $(TRIAL_FIRMWARE) $B/mipsim
+	$(call run_app,$*,$<,$(<D)/touches.txt $(TRIAL_FILES_$*),$(TRIAL_SIM_$*))
 	@sed -i '/^  fichier cree/d' $@
 	@echo "  $*"
+
+# essai_banc.app : les petites applications de apps/, l'une après l'autre, sur la console et sans simulateur (voir vitesse/banc.c).
+# Elles sont compilées avec -DCONSOLE. Chacune devient un seul objet, où il ne reste de visible que sa fonction main(), appelée
+# banc_<nom>, et dont les variables sans valeur initiale vont dans la partie .batch.<nom>. Le script du linker met toutes ces
+# parties au même endroit, à la fin de .bss : il y en a 15 Mo en tout, et 1 Mo au plus dans chacune.
+# Restent de côté : ce qui attend des touches (clavier_texte, sml_touches, exemple_*), ce qui demande quelque chose au simulateur
+# (libc_code, *_deux_taches, mxu, sdl_attente, sdl_double, sdl_relance, sml_jz4740), ce qui a ses propres options pour GCC ou pour
+# le linker (*_gcc12, *_sans*, libc_gp*, libc_memoire*, libc_pile, pannes_*, sml_flux, zlib_limites), les erreurs provoquées
+# (plantage), ce qui change le code de l'application (sdl_son_refus), ce qui contrôle surtout la compilation (cpp_*,
+# libc_manques, sml_entetes), ce qui n'est qu'une mesure, déjà faite par vitesse_v2.app (deux_vitesse), et mod_choix, qui contrôle
+# ce que l'éditeur de liens garde de MikMod : il garderait ici ce que demandent les autres.
+BATCH := $(filter-out clavier_texte sml_touches exemple_% libc_code libc_deux_taches sdl_deux_taches mxu sdl_attente sdl_double \
+	sdl_relance sml_jz4740 %_gcc12 plantage_sans sdl_sans sml_sans ttf_sans_autohint ttf_sans_bytecode libc_gp libc_gp_256 \
+	libc_memoire libc_memoire_large libc_pile pannes_% sml_flux zlib_limites plantage sdl_son_refus cpp_% libc_manques sml_entetes \
+	deux_vitesse mod_choix,$(APPS))
+# Ceux qui laissent une bibliothèque dans un état quelconque passent en dernier
+BATCH := $(filter-out mod_hasard fgl_hasard fgl_plantages,$(BATCH)) mod_hasard fgl_plantages fgl_hasard
+BATCH_DIR    := $B/vitesse/banc
+BATCH_MEMORY := 0x100000
+$(BATCH:%=$(BATCH_DIR)/%.o): $(BATCH_DIR)/%.o: $(FULL)/.stamp $(wildcard src/*.h) vitesse/banc.sh Makefile
+	@mkdir -p $(@D)
+	@CC='$(CC412) $(filter-out -fdata-sections,$(APP_OPT)) -fno-common -DCONSOLE' LD=$(LD412) sh vitesse/banc.sh objet $* $(@D)
+$(foreach a,$(BATCH),$(eval $(BATCH_DIR)/$a.o: $(wildcard apps/$a/*)))
+$(BATCH_DIR)/banc.xn: $(FULL)/.stamp vitesse/banc.sh Makefile
+	@mkdir -p $(@D)
+	@sh vitesse/banc.sh script $(FULL)/lib/dingoo.xn $(BATCH_MEMORY) $(BATCH) > $@
+$B/vitesse/essai_banc.app: vitesse/banc.c vitesse/rapport.h $(BATCH:%=$(BATCH_DIR)/%.o) $(BATCH_DIR)/banc.xn
+	@$(CC412) $(ARCH) -std=gnu99 -O2 -fno-builtin -ffunction-sections -fdata-sections -w -I$(FULL)/include -I$(FULL)/include/SDL \
+		$(SPEED_FILES:%=-Wa,-I%) -DREPORT='"essai_banc.txt"' -DDETAIL='"essai_banc_detail.txt"' \
+		-DBATCH='$(foreach a,$(BATCH),TEST($a))' -c vitesse/banc.c -o $(BATCH_DIR)/main.o
+	@$(LD412) $(BATCH_DIR)/main.o $(BATCH:%=$(BATCH_DIR)/%.o) --gc-sections --no-check-sections --script $(BATCH_DIR)/banc.xn \
+		-L$(FULL)/lib $(APP_LIBS) $(APP_LIBS) -o $(@:.app=.elf)
+	@cd $(@D) && $(FULL)/tools/elf2app/elf2app essai_banc
+
+# Les fichiers que lisent essai_banc, essai_sons et essai_endurance : ils doivent être à côté d'eux sur la console aussi
+BESIDE := $(TRIAL_FILES_sons) $(addprefix media/,ffmpeg.wav sox.wav t.ogg t.mp3) $(wildcard apps/mix_fichiers/*.wav \
+	apps/mix_musique/*.ogg apps/mod_mikmod/coupe.* apps/ogg_vitesse/*.ogg) \
+	$(addprefix $(SDK_apres)/samples/,modplay_demo/test.mod SDLPong/bounce.wav SDLPong/Share-TechMono.ttf)
+$B/vitesse/fichiers.stamp: $(BESIDE) Makefile
+	@mkdir -p $(@D)
+	@cp $(BESIDE) $(@D) && touch $@
 
 # ---------------------------------------------------------------- Commandes
 
@@ -788,7 +860,8 @@ $B/app: $(FULL)/.stamp $(addprefix src/,t_app.c stubs.c bench.h fsys.h start.S s
 		$(FULL)/test/main.o -L$(FULL)/lib --start-group -lsml -lc -lm -lgcc --end-group 2>> $B/log/app.txt
 
 # Les deux SDK face à face. ./run.sh seul n'y passe pas : il faut aussi compiler tout le SDK d'origine.
-vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app) $(TRIALS:%=$B/vitesse/essai_%.app) $(TRIALS:%=$B/out/%.txt)
+vitesse: $(foreach v,$(VERSIONS),$B/vitesse/vitesse_$(NAME_$v).app) $(patsubst %,$B/vitesse/essai_%.app,$(TRIALS) $(JUDGED) banc) \
+	$(FAULTS:%=$B/vitesse/%.app) $B/vitesse/fichiers.stamp $(TRIALS:%=$B/out/%.txt)
 origine vitesse: %: $B/out/%.txt
 	@cat $B/out/$@.txt $(if $(filter vitesse,$@),$(TRIALS:%=$B/out/%.txt))
 	@./compare.sh $@ $(if $(filter vitesse,$@),$(TRIALS))

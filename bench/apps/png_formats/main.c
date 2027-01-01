@@ -67,7 +67,8 @@ static u32 read_image(void) {
 	png_read_image(p, rows);
 	png_read_end(p, i);
 	png_destroy_read_struct(&p, &i, NULL);
-	return CYC() - t;
+	t = CYC() - t;
+	return t ? t : 1; /* l'horloge de la console avance parfois par pas */
 }
 /* Dégradé avec un peu de hasard */
 static void draw(u32 h, u32 bytes) {
@@ -194,7 +195,7 @@ int main(void) {
 			WARMRUN(t, png_read_filter_row(NULL, &info, a + 1, prev + 1, f));
 			strcpy(name, filters[f]);
 			strcat(name, points[i]);
-			if(limits[f][i]) {
+			if(ALONE && limits[f][i]) { /* l'horloge de la console ne compte que les microsecondes */
 				out(2, "Filtre "), out(2, name), out(2, ", 1200 octets : ");
 				if(t <= limits[f][i])
 					out(2, "assez rapide  ok\n");

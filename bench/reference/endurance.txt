@@ -1,0 +1,20 @@
+  222 images d6fb9cbc, son : 1515520 octets 81d30bf6, 1 fichiers lus, 5 taches
+  memoire : 624020 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+Endurance : 8 s, sans rien toucher
+ok   deux images et quinze sons
+     memoire prise par malloc() : 23744 Ko
+     200 images en 4 s, memoire relue 2 fois
+ok   memoire : 0 valeurs changees
+ok   images : 0 fausses
+ok   son : 0 trous, 0 us de silence
+ok   petits blocs : 40000 pris ou rendus, 0 octets faux
+ok   memoire rendue, a 25648 octets pres
+     SDL : 238 images en 4 s
+ok   son de SDL_mixer : 0 trous, 0 us de silence
+ok   petits blocs : 47600 pris ou rendus, 0 octets faux
+ok   memoire rendue, a 16384 octets pres
+9 justes, 0 FAUX
+Ouvre ensuite, depuis le menu, un livre,
+une musique et une video : tout doit marcher.
+Fini en 9 s. START : quitter

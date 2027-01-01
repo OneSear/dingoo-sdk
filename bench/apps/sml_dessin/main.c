@@ -153,12 +153,14 @@ static void full_card(void) {
 	int i;
 	memset(pixels, 0x55, sizeof pixels);
 	check("gfx_tex_save_tga(), image de 40x30", gfx_tex_save_tga("small.tga", &small), 1);
-	check("gfx_tex_save_tga(), carte pleine", gfx_tex_save_tga("big.tga", &big), 0);
+	if(ALONE) /* sur la console, il reste de la place */
+		check("gfx_tex_save_tga(), carte pleine", gfx_tex_save_tga("big.tga", &big), 0);
 	few = sprite_frame_add_bitmap(few, pixels, 0);
 	check("sprite_save(), image de 40x30", sprite_save(few, "small.spr"), 1);
 	for(i = 0; i < 4; i++)
 		s = sprite_frame_add_bitmap(s, pixels, 0);
-	check("sprite_save(), carte pleine", sprite_save(s, "big.spr"), 0);
+	if(ALONE)
+		check("sprite_save(), carte pleine", sprite_save(s, "big.spr"), 0);
 	sprite_delete(few);
 	sprite_delete(s);
 }

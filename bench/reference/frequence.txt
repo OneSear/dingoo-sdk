@@ -1,0 +1,17 @@
+  704 images 7aa506ea, son : 1966080 octets f965f77d, 20 fichiers lus, 11 taches
+  memoire : 174412 octets de code et de variables, 2365852 reserves au plus, 0 a la fin en 0 blocs
+  fin normale
+Frequence du processeur : 2 s par etape
+ok   336 / 112 MHz : 137 images, 4 fichiers
+     calcul en 4139 us (x1,00)
+ok   360 / 120 MHz : 137 images, 4 fichiers
+     calcul en 4140 us (x0,99)
+ok   396 / 132 MHz : 137 images, 4 fichiers
+     calcul en 4146 us (x0,99)
+ok   420 / 140 MHz : 137 images, 4 fichiers
+     calcul en 4153 us (x0,99)
+ok   432 / 108 MHz : 138 images, 4 fichiers
+     calcul en 4147 us (x0,99)
+ok   retour a 336 / 112 MHz
+6 justes, 0 FAUX
+Fini en 10 s. START : quitter

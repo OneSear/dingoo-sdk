@@ -116,6 +116,8 @@ int main(void) {
 		cut(last, length);
 	}
 	MikMod_Exit();
+	if(!ALONE) /* sur la console, SDL_mixer est dans le même programme, et en retire le mélangeur de haute qualité */
+		return 0;
 	md_mode |= DMODE_HQMIXER;
 	MikMod_Init("");
 	module = Player_Load("test.mod", 64, 0);

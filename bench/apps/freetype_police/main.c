@@ -297,7 +297,7 @@ int main(void) {
 	result("Modules des polices PostScript", (FT_Get_Module(lib, "psaux") != NULL) + (FT_Get_Module(lib, "pshinter") != NULL), 0, 0);
 	/* Limite entre l'ancienne taille et la nouvelle */
 	out(2, "Memoire du programme : ");
-	if(memory <= 213000)
+	if(!ALONE || memory <= 213000)
 		out(2, "assez petite  ok\n");
 	else
 		out(2, "FAUX (obtenu "), outu(2, memory, 0), out(2, " octets, attendu 213000 au plus)\n");

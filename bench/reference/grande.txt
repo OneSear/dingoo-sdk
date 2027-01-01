@@ -1,7 +1,7 @@
-  2018 images 25ecf158, son : 819200 octets 9c86f025, 122 fichiers lus, 3 taches
-  memoire : 215108 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
+  2018 images 260b1d46, son : 819200 octets 9c86f025, 122 fichiers lus, 3 taches
+  memoire : 215140 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
   fin normale
-Memoire : application de 806c0000 a 806f4860
+Memoire : application de 806c0000 a 806f4880
 Pile du firmware : 806bbe70, image : 81000000
 Libre : 25604 Ko, plus grand bloc 15176 Ko
 Firmware, livres : 656 Ko en 802d6928, a zero
@@ -23,29 +23,29 @@ DMA de l'ecran 00000000, 00000000
 122 fichiers relus, 0 faux
 Cette memoire est bien libre
 Cycles par ligne de 32 octets, a 336 MHz
-lire un mot                  43,9  dans le cache   4,1
+lire un mot                  44,1  dans le cache   4,1
 Mise en veille de la memoire : non
   sans mise en veille        44,1  dans le cache   3,9
   pendant l'envoi d'image    44,1
 ecrire un mot                76,1  dans le cache   4,1
-lire 8 mots                  50,9  dans le cache  11,1
+lire 8 mots                  51,1  dans le cache  11,1
 ecrire 8 mots                78,9  dans le cache  39,1
-reserver, ecrire 8 mots      40,2  dans le cache  40,0
-calculer                     66,9  dans le cache  67,1
+reserver, ecrire 8 mots      40,0  dans le cache  40,0
+calculer                     67,1  dans le cache  67,1
 calculer, lire              108,0  dans le cache  68,0
-demander, calculer, lire     69,1  dans le cache  69,1
-mode 3, normal             ecrire  79,1 lire  51,1
-mode 0, ecriture directe   ecrire  78,9 lire  50,9
-mode 2, sans cache         ecrire  78,9 lire  51,1
-mode 1, sans, accelere     ecrire  78,9 lire  51,1
-mode 6, au fil de l'eau    ecrire  78,9 lire  50,9
+demander, calculer, lire     69,1  dans le cache  68,9
+mode 3, normal             ecrire  78,9 lire  50,9
+mode 0, ecriture directe   ecrire  79,1 lire  51,1
+mode 2, sans cache         ecrire  79,1 lire  50,9
+mode 1, sans, accelere     ecrire  79,1 lire  50,9
+mode 6, au fil de l'eau    ecrire  79,1 lire  51,1
 Copies de 80700000 vers 80780800 et 8106b800
-copier, meme banc    75,9  sans veille  76,1
+copier, meme banc    76,1  sans veille  76,1
   par 8 lignes       76,1  sans veille  76,1
-copier, autre banc   76,1  sans veille  75,8
+copier, autre banc   75,9  sans veille  76,1
   par 8 lignes       76,1  sans veille  76,1
 Envoi d'une image : 0 us
-Ecran : son adresse est en 0202a6c0
+Ecran : son adresse est en 0202a6e0
 Memoire de la tele en 8026a000, a zero
 Ce texte est montre depuis un autre endroit
   lu en 802b5000 par le DMA

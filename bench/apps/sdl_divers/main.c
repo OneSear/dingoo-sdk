@@ -286,7 +286,8 @@ int main(int argc, char** argv) {
 	test_clip();
 	test_stretch();
 	test_config();
-	test_unicode();
+	if(ALONE) /* sur la console, personne n'appuie */
+		test_unicode();
 	test_timers();
 	SDL_Quit();
 	return 0;

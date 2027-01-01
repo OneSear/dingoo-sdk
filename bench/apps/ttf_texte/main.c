@@ -500,7 +500,8 @@ int main(int argc, char** argv) {
 		sprintf(t, "une ligne de 20 lettres, %s", modes[k]);
 		row(t, cycles);
 		strcat(t, " : assez rapide");
-		check(t, cycles, 1, limits[k]);
+		if(ALONE) /* limites du simulateur */
+			check(t, cycles, 1, limits[k]);
 	}
 	TTF_CloseFont(font);
 

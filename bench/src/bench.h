@@ -10,6 +10,13 @@ typedef uint32_t u32;
 typedef uint16_t u16;
 typedef uint8_t u8;
 
+#ifdef CONSOLE
+/* Sur la console, sans simulateur : vitesse/banc.c fait ce qu'il peut de ces appels */
+extern long console_call(long n, long a, long b, long c);
+#define sc console_call
+#define ALONE 0 /* d'autres applications partagent le programme, sa mémoire et son dossier */
+#else
+#define ALONE 1
 /* Appel système, voir la liste au début de mipsim.c */
 static inline long sc(long n, long a, long b, long c) {
 	register long v0 asm("$2") = n;
@@ -24,6 +31,7 @@ static inline long sc(long n, long a, long b, long c) {
 	    : "memory", "$1", "$3", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "$25", "hi", "lo");
 	return v0;
 }
+#endif
 #define CYC() ((u32)sc(9001, 0, 0, 0))
 /* Heure exacte du petit firmware (src/firmware.c), en microsecondes. Elle n'avance que pendant ses fonctions : celles qui
  * attendent, et un peu chaque lecture de l'heure. Les calculs de l'application ne durent rien. */

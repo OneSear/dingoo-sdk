@@ -118,7 +118,7 @@ int main(void) {
 	d = opendir(".");
 	for(files = found = 0; d && (e = readdir(d)) != NULL; files++)
 		found += strcmp(e->d_name, "deux.txt") == 0;
-	ok("readdir() voit tout le dossier", files, 1);
+	ok("readdir() voit tout le dossier", ALONE ? files : files > 0, 1);
 	ok("readdir() trouve le fichier renomme", found, 1);
 	ok("closedir()", closedir(d), 0);
 

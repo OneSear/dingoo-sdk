@@ -164,8 +164,9 @@ int main(void) {
 	jump();
 	sort();
 	math();
-	/* Sans gestionnaire, l'application continue. */
-	raise(SIGTERM);
-	out(2, "raise() sans gestionnaire : ok\n");
+	if(ALONE) { /* Sans gestionnaire, ce signal termine l'application : la ligne qui suit ne doit pas s'écrire */
+		raise(SIGTERM);
+		out(2, "raise() sans gestionnaire : FAUX\n");
+	}
 	return 0;
 }
