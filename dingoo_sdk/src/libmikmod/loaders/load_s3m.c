@@ -413,12 +413,14 @@ BOOL S3M_Load(BOOL curious)
 	/* set panning positions after building remap chart! */
 	for(t=0;t<32;t++) 
 		if((mh->channels[t]<32)&&(remap[t]!=-1)) {
-			if(mh->channels[t]<8)
+			if(!(mh->mastermult&0x80)) /* mono */
+				of.panning[remap[t]]=PAN_CENTER;
+			else if(mh->channels[t]<8)
 				of.panning[remap[t]]=0x30;
 			else
 				of.panning[remap[t]]=0xc0;
 		}
-	if(mh->pantable==252)
+	if((mh->pantable==252)&&(mh->mastermult&0x80))
 		/* set panning positions according to panning table (new for st3.2) */
 		for(t=0;t<32;t++)
 			if((pan[t]&0x20)&&(mh->channels[t]<32)&&(remap[t]!=-1))

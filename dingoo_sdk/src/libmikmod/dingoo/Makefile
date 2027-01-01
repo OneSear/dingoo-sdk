@@ -67,6 +67,9 @@ $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
 
 
 
+# Used while loading, not while playing: as small as possible
+$(filter load_%,$(OBJ)) mdreg.o mdriver.o mloader.o mlreg.o mlutil.o mmio.o munitrk.o mwav.o : CC_OPTS += -Os
+
 drv_nos.o:      ../drivers/drv_nos.c \
 	                ../dingoo/mikmod_build.h ../include/mikmod_internals.h
 	$(CC) $(CC_OPTS) -o $@ $<

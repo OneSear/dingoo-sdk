@@ -23,7 +23,7 @@
   $Id: virtch_common.c,v 1.1.1.1 2004/06/01 12:16:18 raph Exp $
 
   Common source parts between the two software mixers.
-  This file is probably the ugliest part of libmikmod...
+  Compiled alone, it has the functions that call the mixer in use.
 
 ==============================================================================*/
 
@@ -31,190 +31,171 @@
 
 #include "mikmod_internals.h"
 
-extern BOOL  VC1_Init(void);
-extern BOOL  VC2_Init(void);
-static BOOL (*VC_Init_ptr)(void)=VC1_Init;
-extern void  VC1_Exit(void);
-extern void  VC2_Exit(void);
-static void (*VC_Exit_ptr)(void)=VC1_Exit;
-extern BOOL  VC1_SetNumVoices(void);
-extern BOOL  VC2_SetNumVoices(void);
-static BOOL (*VC_SetNumVoices_ptr)(void);
-extern ULONG VC1_SampleSpace(int);
-extern ULONG VC2_SampleSpace(int);
-static ULONG (*VC_SampleSpace_ptr)(int);
-extern ULONG VC1_SampleLength(int,SAMPLE*);
-extern ULONG VC2_SampleLength(int,SAMPLE*);
-static ULONG (*VC_SampleLength_ptr)(int,SAMPLE*);
+#include <stdlib.h>
 
-extern BOOL  VC1_PlayStart(void);
-extern BOOL  VC2_PlayStart(void);
-static BOOL (*VC_PlayStart_ptr)(void);
-extern void  VC1_PlayStop(void);
-extern void  VC2_PlayStop(void);
-static void (*VC_PlayStop_ptr)(void);
+/* The one in use: VC_Init() chooses it */
+static const VC_MIXER *mixer=&VC1_Mixer;
 
-extern SWORD VC1_SampleLoad(struct SAMPLOAD*,int);
-extern SWORD VC2_SampleLoad(struct SAMPLOAD*,int);
-static SWORD (*VC_SampleLoad_ptr)(struct SAMPLOAD*,int);
-extern void  VC1_SampleUnload(SWORD);
-extern void  VC2_SampleUnload(SWORD);
-static void (*VC_SampleUnload_ptr)(SWORD);
-
-extern ULONG VC1_WriteBytes(SBYTE*,ULONG);
-extern ULONG VC2_WriteBytes(SBYTE*,ULONG);
-static ULONG (*VC_WriteBytes_ptr)(SBYTE*,ULONG);
-extern ULONG VC1_SilenceBytes(SBYTE*,ULONG);
-extern ULONG VC2_SilenceBytes(SBYTE*,ULONG);
-static ULONG (*VC_SilenceBytes_ptr)(SBYTE*,ULONG);
-
-extern void  VC1_VoiceSetVolume(UBYTE,UWORD);
-extern void  VC2_VoiceSetVolume(UBYTE,UWORD);
-static void (*VC_VoiceSetVolume_ptr)(UBYTE,UWORD);
-extern UWORD VC1_VoiceGetVolume(UBYTE);
-extern UWORD VC2_VoiceGetVolume(UBYTE);
-static UWORD (*VC_VoiceGetVolume_ptr)(UBYTE);
-extern void  VC1_VoiceSetFrequency(UBYTE,ULONG);
-extern void  VC2_VoiceSetFrequency(UBYTE,ULONG);
-static void (*VC_VoiceSetFrequency_ptr)(UBYTE,ULONG);
-extern ULONG VC1_VoiceGetFrequency(UBYTE);
-extern ULONG VC2_VoiceGetFrequency(UBYTE);
-static ULONG (*VC_VoiceGetFrequency_ptr)(UBYTE);
-extern void  VC1_VoiceSetPanning(UBYTE,ULONG);
-extern void  VC2_VoiceSetPanning(UBYTE,ULONG);
-static void (*VC_VoiceSetPanning_ptr)(UBYTE,ULONG);
-extern ULONG VC1_VoiceGetPanning(UBYTE);
-extern ULONG VC2_VoiceGetPanning(UBYTE);
-static ULONG (*VC_VoiceGetPanning_ptr)(UBYTE);
-extern void  VC1_VoicePlay(UBYTE,SWORD,ULONG,ULONG,ULONG,ULONG,UWORD);
-extern void  VC2_VoicePlay(UBYTE,SWORD,ULONG,ULONG,ULONG,ULONG,UWORD);
-static void (*VC_VoicePlay_ptr)(UBYTE,SWORD,ULONG,ULONG,ULONG,ULONG,UWORD);
-
-extern void  VC1_VoiceStop(UBYTE);
-extern void  VC2_VoiceStop(UBYTE);
-static void (*VC_VoiceStop_ptr)(UBYTE);
-extern BOOL  VC1_VoiceStopped(UBYTE);
-extern BOOL  VC2_VoiceStopped(UBYTE);
-static BOOL (*VC_VoiceStopped_ptr)(UBYTE);
-extern SLONG VC1_VoiceGetPosition(UBYTE);
-extern SLONG VC2_VoiceGetPosition(UBYTE);
-static SLONG (*VC_VoiceGetPosition_ptr)(UBYTE);
-extern ULONG VC1_VoiceRealVolume(UBYTE);
-extern ULONG VC2_VoiceRealVolume(UBYTE);
-static ULONG (*VC_VoiceRealVolume_ptr)(UBYTE);
-
-#if defined __STDC__ || defined _MSC_VER
-#define VC_PROC0(suffix) \
-MIKMODAPI void VC_##suffix (void) { VC_##suffix##_ptr(); }
-
-#define VC_FUNC0(suffix,ret) \
-MIKMODAPI ret VC_##suffix (void) { return VC_##suffix##_ptr(); }
-
-#define VC_PROC1(suffix,typ1) \
-MIKMODAPI void VC_##suffix (typ1 a) { VC_##suffix##_ptr(a); }
-
-#define VC_FUNC1(suffix,ret,typ1) \
-MIKMODAPI ret VC_##suffix (typ1 a) { return VC_##suffix##_ptr(a); }
-
-#define VC_PROC2(suffix,typ1,typ2) \
-MIKMODAPI void VC_##suffix (typ1 a,typ2 b) { VC_##suffix##_ptr(a,b); }
-
-#define VC_FUNC2(suffix,ret,typ1,typ2) \
-MIKMODAPI ret VC_##suffix (typ1 a,typ2 b) { return VC_##suffix##_ptr(a,b); }
-#else
-#define VC_PROC0(suffix) \
-MIKMODAPI void VC_/**/suffix (void) { VC_/**/suffix/**/_ptr(); }
-
-#define VC_FUNC0(suffix,ret) \
-MIKMODAPI ret VC_/**/suffix (void) { return VC_/**/suffix/**/_ptr(); }
-
-#define VC_PROC1(suffix,typ1) \
-MIKMODAPI void VC_/**/suffix (typ1 a) { VC_/**/suffix/**/_ptr(a); }
-
-#define VC_FUNC1(suffix,ret,typ1) \
-MIKMODAPI ret VC_/**/suffix (typ1 a) { return VC_/**/suffix/**/_ptr(a); }
-
-#define VC_PROC2(suffix,typ1,typ2) \
-MIKMODAPI void VC_/**/suffix (typ1 a,typ2 b) { VC_/**/suffix/**/_ptr(a,b); }
-
-#define VC_FUNC2(suffix,ret,typ1,typ2) \
-MIKMODAPI ret VC_/**/suffix (typ1 a,typ2 b) { return VC_/**/suffix/**/_ptr(a,b); }
-#endif
-
-VC_FUNC0(Init,BOOL)
-VC_PROC0(Exit)
-VC_FUNC0(SetNumVoices,BOOL)
-VC_FUNC1(SampleSpace,ULONG,int)
-VC_FUNC2(SampleLength,ULONG,int,SAMPLE*)
-VC_FUNC0(PlayStart,BOOL)
-VC_PROC0(PlayStop)
-VC_FUNC2(SampleLoad,SWORD,struct SAMPLOAD*,int)
-VC_PROC1(SampleUnload,SWORD)
-VC_FUNC2(WriteBytes,ULONG,SBYTE*,ULONG)
-VC_FUNC2(SilenceBytes,ULONG,SBYTE*,ULONG)
-VC_PROC2(VoiceSetVolume,UBYTE,UWORD)
-VC_FUNC1(VoiceGetVolume,UWORD,UBYTE)
-VC_PROC2(VoiceSetFrequency,UBYTE,ULONG)
-VC_FUNC1(VoiceGetFrequency,ULONG,UBYTE)
-VC_PROC2(VoiceSetPanning,UBYTE,ULONG)
-VC_FUNC1(VoiceGetPanning,ULONG,UBYTE)
-		
-void  VC_VoicePlay(UBYTE a,SWORD b,ULONG c,ULONG d,ULONG e,ULONG f,UWORD g)
-{ VC_VoicePlay_ptr(a,b,c,d,e,f,g); }
-
-VC_PROC1(VoiceStop,UBYTE)
-VC_FUNC1(VoiceStopped,BOOL,UBYTE)
-VC_FUNC1(VoiceGetPosition,SLONG,UBYTE)
-VC_FUNC1(VoiceRealVolume,ULONG,UBYTE)
-		
-void VC_SetupPointers(void)
+BOOL VC_Init(void)
 {
-	if (md_mode&DMODE_HQMIXER) {
-		VC_Init_ptr=VC2_Init;
-		VC_Exit_ptr=VC2_Exit;
-		VC_SetNumVoices_ptr=VC2_SetNumVoices;
-		VC_SampleSpace_ptr=VC2_SampleSpace;
-		VC_SampleLength_ptr=VC2_SampleLength;
-		VC_PlayStart_ptr=VC2_PlayStart;
-		VC_PlayStop_ptr=VC2_PlayStop;
-		VC_SampleLoad_ptr=VC2_SampleLoad;
-		VC_SampleUnload_ptr=VC2_SampleUnload;
-		VC_WriteBytes_ptr=VC2_WriteBytes;
-		VC_SilenceBytes_ptr=VC2_SilenceBytes;
-		VC_VoiceSetVolume_ptr=VC2_VoiceSetVolume;
-		VC_VoiceGetVolume_ptr=VC2_VoiceGetVolume;
-		VC_VoiceSetFrequency_ptr=VC2_VoiceSetFrequency;
-		VC_VoiceGetFrequency_ptr=VC2_VoiceGetFrequency;
-		VC_VoiceSetPanning_ptr=VC2_VoiceSetPanning;
-		VC_VoiceGetPanning_ptr=VC2_VoiceGetPanning;
-		VC_VoicePlay_ptr=VC2_VoicePlay;
-		VC_VoiceStop_ptr=VC2_VoiceStop;
-		VC_VoiceStopped_ptr=VC2_VoiceStopped;
-		VC_VoiceGetPosition_ptr=VC2_VoiceGetPosition;
-		VC_VoiceRealVolume_ptr=VC2_VoiceRealVolume;
-	} else {
-		VC_Init_ptr=VC1_Init;
-		VC_Exit_ptr=VC1_Exit;
-		VC_SetNumVoices_ptr=VC1_SetNumVoices;
-		VC_SampleSpace_ptr=VC1_SampleSpace;
-		VC_SampleLength_ptr=VC1_SampleLength;
-		VC_PlayStart_ptr=VC1_PlayStart;
-		VC_PlayStop_ptr=VC1_PlayStop;
-		VC_SampleLoad_ptr=VC1_SampleLoad;
-		VC_SampleUnload_ptr=VC1_SampleUnload;
-		VC_WriteBytes_ptr=VC1_WriteBytes;
-		VC_SilenceBytes_ptr=VC1_SilenceBytes;
-		VC_VoiceSetVolume_ptr=VC1_VoiceSetVolume;
-		VC_VoiceGetVolume_ptr=VC1_VoiceGetVolume;
-		VC_VoiceSetFrequency_ptr=VC1_VoiceSetFrequency;
-		VC_VoiceGetFrequency_ptr=VC1_VoiceGetFrequency;
-		VC_VoiceSetPanning_ptr=VC1_VoiceSetPanning;
-		VC_VoiceGetPanning_ptr=VC1_VoiceGetPanning;
-		VC_VoicePlay_ptr=VC1_VoicePlay;
-		VC_VoiceStop_ptr=VC1_VoiceStop;
-		VC_VoiceStopped_ptr=VC1_VoiceStopped;
-		VC_VoiceGetPosition_ptr=VC1_VoiceGetPosition;
-		VC_VoiceRealVolume_ptr=VC1_VoiceRealVolume;
+	const VC_MIXER *hq=(md_mode&DMODE_HQMIXER)?VC_HQMixer():NULL;
+
+	mixer=hq?hq:&VC1_Mixer;
+	return mixer->Init();
+}
+
+void VC_Exit(void)
+{ mixer->Exit(); }
+
+BOOL VC_SetNumVoices(void)
+{ return mixer->SetNumVoices(); }
+
+ULONG VC_SampleSpace(int type)
+{ return mixer->SampleSpace(type); }
+
+ULONG VC_SampleLength(int type,SAMPLE* s)
+{ return mixer->SampleLength(type,s); }
+
+BOOL VC_PlayStart(void)
+{ return mixer->PlayStart(); }
+
+void VC_PlayStop(void)
+{ mixer->PlayStop(); }
+
+SWORD VC_SampleLoad(struct SAMPLOAD* sload,int type)
+{ return mixer->SampleLoad(sload,type); }
+
+void VC_SampleUnload(SWORD handle)
+{ mixer->SampleUnload(handle); }
+
+ULONG VC_WriteBytes(SBYTE* buf,ULONG todo)
+{ return mixer->WriteBytes(buf,todo); }
+
+ULONG VC_SilenceBytes(SBYTE* buf,ULONG todo)
+{ return mixer->SilenceBytes(buf,todo); }
+
+void VC_VoiceSetVolume(UBYTE voice,UWORD vol)
+{ mixer->VoiceSetVolume(voice,vol); }
+
+UWORD VC_VoiceGetVolume(UBYTE voice)
+{ return mixer->VoiceGetVolume(voice); }
+
+void VC_VoiceSetFrequency(UBYTE voice,ULONG frq)
+{ mixer->VoiceSetFrequency(voice,frq); }
+
+ULONG VC_VoiceGetFrequency(UBYTE voice)
+{ return mixer->VoiceGetFrequency(voice); }
+
+void VC_VoiceSetPanning(UBYTE voice,ULONG pan)
+{ mixer->VoiceSetPanning(voice,pan); }
+
+ULONG VC_VoiceGetPanning(UBYTE voice)
+{ return mixer->VoiceGetPanning(voice); }
+
+void VC_VoicePlay(UBYTE voice,SWORD handle,ULONG start,ULONG size,ULONG reppos,ULONG repend,UWORD flags)
+{ mixer->VoicePlay(voice,handle,start,size,reppos,repend,flags); }
+
+void VC_VoiceStop(UBYTE voice)
+{ mixer->VoiceStop(voice); }
+
+BOOL VC_VoiceStopped(UBYTE voice)
+{ return mixer->VoiceStopped(voice); }
+
+SLONG VC_VoiceGetPosition(UBYTE voice)
+{ return mixer->VoiceGetPosition(voice); }
+
+ULONG VC_VoiceRealVolume(UBYTE voice)
+{ return mixer->VoiceRealVolume(voice); }
+
+/* The echo (md_reverb), for both mixers: eight delay lines for each voice, all
+   in one block of memory.  It is large (about 80 Kb for each voice at 44100 Hz),
+   and is allocated when md_reverb is first used.  Larger values of REVERBERATION
+   make the delays shorter; smaller ones sound more like a crappy echo. */
+#define ECHO_LINES 8
+#define ECHO_BLOCK 64
+#define REVERBERATION 110000L
+
+static const UWORD echo_delay[ECHO_LINES]=
+	{5000,5078,5313,5703,6250,6953,7813,8828};
+static SLONG *echo_mem=NULL;
+static SLONG *echo_start[2][ECHO_LINES],*echo_at[2][ECHO_LINES];
+static ULONG echo_length[ECHO_LINES];
+
+static BOOL EchoStart(int voices)
+{
+	ULONG total=0;
+	int t;
+
+	for(t=0;t<ECHO_LINES;t++) {
+		echo_length[t]=(echo_delay[t]*(ULONG)md_mixfreq)/REVERBERATION;
+		if(!echo_length[t]) echo_length[t]=1;
+		total+=echo_length[t];
+	}
+	if(!(echo_mem=(SLONG*)_mm_calloc(total*voices,sizeof(SLONG)))) return 1;
+
+	echo_start[0][0]=echo_mem;
+	echo_start[1][0]=echo_mem+total;
+	for(t=0;t<ECHO_LINES;t++) {
+		if(t) {
+			echo_start[0][t]=echo_start[0][t-1]+echo_length[t-1];
+			echo_start[1][t]=echo_start[1][t-1]+echo_length[t-1];
+		}
+		echo_at[0][t]=echo_start[0][t];
+		echo_at[1][t]=echo_start[1][t];
+	}
+	return 0;
+}
+
+void VC_EchoStop(void)
+{
+	free(echo_mem);
+	echo_mem=NULL;
+}
+
+/* Two lines of a voice: what comes out of the first is added to the sound, what
+   comes out of the second is subtracted.  A value x of a line comes back as
+   (percent*x)>>7, computed here as x+(((percent-128)*x)>>7): the product remains
+   within 32 bits with more voices. */
+static void EchoLines(int voice,int line,const SLONG* in,SLONG* srce,int voices,int todo,int percent)
+{
+	SLONG *a=echo_at[voice][line],*b=echo_at[voice][line+1];
+	SLONG *const a0=echo_start[voice][line],*const b0=echo_start[voice][line+1];
+	SLONG *const a1=a0+echo_length[line],*const b1=b0+echo_length[line+1];
+	SLONG x=*a,y=*b;
+
+	percent-=128;
+	do {
+		const SLONG sample=*in++;
+
+		*a++=sample+x+((percent*x)>>7);
+		if(a==a1) a=a0;
+		x=*a;
+		*b++=sample+y+((percent*y)>>7);
+		if(b==b1) b=b0;
+		y=*b;
+		*srce+=x-y;
+		srce+=voices;
+	} while(--todo);
+	echo_at[voice][line]=a;
+	echo_at[voice][line+1]=b;
+}
+
+void VC_Echo(SLONG* srce,ULONG count,int voices,int percent)
+{
+	SLONG in[ECHO_BLOCK];
+	int t,todo,voice;
+
+	if((!echo_mem)&&(EchoStart(voices))) {
+		md_reverb=0;	/* not enough memory: no echo */
+		return;
+	}
+	for(;count;count-=todo,srce+=todo*voices) {
+		todo=(count<ECHO_BLOCK)?count:ECHO_BLOCK;
+		for(voice=0;voice<voices;voice++) {
+			for(t=0;t<todo;t++) in[t]=srce[voice+t*voices]>>3;
+			for(t=0;t<ECHO_LINES;t+=2)
+				EchoLines(voice,t,in,srce+voice,voices,todo,percent);
+		}
 	}
 }
 
@@ -284,8 +265,6 @@ void VC1_Exit(void)
 	vc_tickbuf = NULL;
 	vinf = NULL;
 	Samples = NULL;
-	
-	VC_SetupPointers();
 }
 
 UWORD VC1_VoiceGetVolume(UBYTE voice)

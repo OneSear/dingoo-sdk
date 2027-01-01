@@ -336,7 +336,7 @@ enum {
 	SS_PATDELAY
 };
 
-/* IT Volume column effects */
+/* IT and XM Volume column effects */
 enum {
 	VOL_VOLUME = 1,
 	VOL_PANNING,
@@ -344,7 +344,10 @@ enum {
 	VOL_PITCHSLIDEDN,
 	VOL_PITCHSLIDEUP,
 	VOL_PORTAMENTO,
-	VOL_VIBRATO
+	VOL_VIBRATO,
+	VOL_ITSLIDE,	/* 0x, 1x: fine slide up, down ; 2x, 3x: slide up, down */
+	VOL_PANSLIDE,
+	VOL_VIBSPEED
 };
 
 /* IT resonant filter information */
@@ -370,6 +373,8 @@ typedef struct FILTER {
 #define EF_SUSTAIN      2
 #define EF_LOOP         4
 #define EF_VOLENV       8
+#define EF_LASTPT       16  /* the loops play their last point (IT) */
+#define EF_ENDED        32  /* while playing: the last point was played */
 
 /* New Note Action Flags */
 #define NNA_CUT         0
@@ -440,6 +445,8 @@ typedef struct MP_CHANNEL {
 	SWORD       handle;       /* which sample-handle */
 	UBYTE       notedelay;    /* (used for note delay) */
 	SLONG       start;        /* The starting byte index in the sample */
+	UWORD       envpos;       /* new position of the envelopes + 1, or 0 */
+	UBYTE       keepenv;      /* FT2: the new note goes on with the envelopes */
 } MP_CHANNEL;
 
 typedef struct MP_CONTROL {
@@ -451,6 +458,7 @@ typedef struct MP_CONTROL {
 	UBYTE       muted;        /* if set, channel not played */
 	UWORD		ultoffset;    /* fine sample offset memory */
 	UBYTE       anote;        /* the note that indexes the audible */
+	UBYTE       instr;        /* FT2: the last instrument + 1, or 0 */
 	UBYTE		oldnote;
 	SWORD       ownper;
 	SWORD       ownvol;
@@ -468,12 +476,12 @@ typedef struct MP_CONTROL {
 	UBYTE       arpmem;       /* arpeggio command memory */
 	UBYTE       pansspd;      /* panslide speed */
 	UWORD       slidespeed;
+	UWORD       slidednspd;   /* the same for the effect 2 */
 	UWORD       portspeed;    /* noteslide speed (toneportamento) */
 
 	UBYTE       s3mtremor;    /* s3m tremor (effect I) counter */
 	UBYTE       s3mtronof;    /* s3m tremor ontime/offtime */
 	UBYTE       s3mvolslide;  /* last used volslide */
-	SBYTE       sliding;
 	UBYTE       s3mrtgspeed;  /* last used retrig speed */
 	UBYTE       s3mrtgslide;  /* last used retrig slide */
 
@@ -508,8 +516,7 @@ typedef struct MP_CONTROL {
 	UBYTE       panbdepth;    /* "" depth */
 
 	UWORD       newsamp;      /* set to 1 upon a sample / inst change */
-	UBYTE       voleffect;    /* Volume Column Effect Memory as used by IT */
-	UBYTE       voldata;      /* Volume Column Data Memory */
+	UBYTE       voldata;      /* last volume slide of the IT volume column */
 
 	SWORD       pat_reppos;   /* patternloop position */
 	UWORD       pat_repcnt;   /* times to loop */
@@ -638,10 +645,37 @@ extern void unsignedtoulaw(char *,int);
 /* Parameter extraction helper */
 extern CHAR  *MD_GetAtom(CHAR*,CHAR*,BOOL);
 
-/* Internal software mixer stuff */
-extern void VC_SetupPointers(void);
-extern BOOL VC1_Init(void);
-extern BOOL VC2_Init(void);
+/* Internal software mixer stuff: the functions of a mixer */
+typedef struct VC_MIXER {
+	BOOL  (*Init)(void);
+	void  (*Exit)(void);
+	BOOL  (*SetNumVoices)(void);
+	ULONG (*SampleSpace)(int);
+	ULONG (*SampleLength)(int,SAMPLE*);
+	BOOL  (*PlayStart)(void);
+	void  (*PlayStop)(void);
+	SWORD (*SampleLoad)(struct SAMPLOAD*,int);
+	void  (*SampleUnload)(SWORD);
+	ULONG (*WriteBytes)(SBYTE*,ULONG);
+	ULONG (*SilenceBytes)(SBYTE*,ULONG);
+	void  (*VoiceSetVolume)(UBYTE,UWORD);
+	UWORD (*VoiceGetVolume)(UBYTE);
+	void  (*VoiceSetFrequency)(UBYTE,ULONG);
+	ULONG (*VoiceGetFrequency)(UBYTE);
+	void  (*VoiceSetPanning)(UBYTE,ULONG);
+	ULONG (*VoiceGetPanning)(UBYTE);
+	void  (*VoicePlay)(UBYTE,SWORD,ULONG,ULONG,ULONG,ULONG,UWORD);
+	void  (*VoiceStop)(UBYTE);
+	BOOL  (*VoiceStopped)(UBYTE);
+	SLONG (*VoiceGetPosition)(UBYTE);
+	ULONG (*VoiceRealVolume)(UBYTE);
+} VC_MIXER;
+
+extern const VC_MIXER VC1_Mixer;
+extern const void *VC_HQMixer(void); /* may give NULL: see MIKMOD_WITHOUT_HQMIXER */
+
+extern	void	VC_Echo(SLONG*,ULONG,int voices,int percent);
+extern	void	VC_EchoStop(void);
 
 #if defined(unix) || defined(__APPLE__) && defined(__MACH__)
 /* POSIX helper functions */

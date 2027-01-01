@@ -209,6 +209,9 @@ static UBYTE* readtrack(void)
 				return NULL;
 			}
 			t[cur]=opcode;
+			/* the player doubled this volume when these files were made */
+			if((opcode==UNI_XMEFFECTG)&&(cur+1<len))
+				t[cur+1]=(t[cur+1]>64)?128:t[cur+1]<<1;
 			oplen=unioperands[opcode]+1;
 			cur+=oplen;
 			chunk-=oplen;
@@ -587,7 +590,7 @@ BOOL UNI_Load(BOOL curious)
 	of.numpat    =mh.numpat;
 	of.numtrk    =mh.numtrk;
 	of.numins    =mh.numins;
-	of.reppos    =mh.reppos;
+	of.reppos    =mh.reppos<mh.numpos?mh.reppos:0;
 	of.initspeed =mh.initspeed;
 	of.inittempo =mh.inittempo;
 	if(mh.bpmlimit)

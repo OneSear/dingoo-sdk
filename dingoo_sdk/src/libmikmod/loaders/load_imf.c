@@ -224,7 +224,7 @@ static void IMF_ProcessCmd(UBYTE eff,UBYTE inf)
 				UniEffect(UNI_XMEFFECT6,inf);
 				break;
 			case 0x07:	/* fine vibrato */
-				UniEffect(UNI_ITEFFECTU,inf);
+				UniEffect(UNI_S3MEFFECTU,inf);
 				break;
 			case 0x08:	/* tremolo */
 				UniEffect(UNI_S3MEFFECTR,inf);

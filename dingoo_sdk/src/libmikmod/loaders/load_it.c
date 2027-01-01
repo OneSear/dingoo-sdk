@@ -268,7 +268,9 @@ static UBYTE* IT_ConvertTrack(ITNOTE* tr,UWORD numrows)
 			else if(note==254) {
 				UniPTEffect(0xc,-1);	/* note cut command */
 				volpan=255;
-			} else
+			} else if(note>=ITNOTECNT)
+				UniEffect(UNI_KEYFADE,0);
+			else
 				UniNote(note);
 		}
 
@@ -286,22 +288,13 @@ static UBYTE* IT_ConvertTrack(ITNOTE* tr,UWORD numrows)
 		   yet. */
 		if(volpan<=64) 
 			UniVolEffect(VOL_VOLUME,volpan);
-		else if(volpan==65) /* fine volume slide up (65-74) - A0 case */
-			UniVolEffect(VOL_VOLSLIDE,0);
-		else if(volpan<=74)	{ /* fine volume slide up (65-74) - general case */
-			UniVolEffect(VOL_VOLSLIDE,0x0f+((volpan-65)<<4));
-		} else if(volpan==75)	/* fine volume slide down (75-84) - B0 case */
-			UniVolEffect(VOL_VOLSLIDE,0);
-		else if(volpan<=84) {	/* fine volume slide down (75-84) - general case*/
-			UniVolEffect(VOL_VOLSLIDE,0xf0+(volpan-75));
-		} else if(volpan<=94)	/* volume slide up (85-94) */
-			UniVolEffect(VOL_VOLSLIDE,((volpan-85)<<4));
-		else if(volpan<=104)/* volume slide down (95-104) */
-			UniVolEffect(VOL_VOLSLIDE,(volpan-95));
+		else if(volpan<=104) /* fine volume slide up (65-74), down (75-84),
+		                        volume slide up (85-94), down (95-104) */
+			UniVolEffect(VOL_ITSLIDE,(((volpan-65)/10)<<4)|((volpan-65)%10));
 		else if(volpan<=114)/* pitch slide down (105-114) */
-			UniVolEffect(VOL_PITCHSLIDEDN,(volpan-105));
+			UniVolEffect(VOL_PITCHSLIDEDN,(volpan-105)<<2);
 		else if(volpan<=124)/* pitch slide up (115-124) */
-			UniVolEffect(VOL_PITCHSLIDEUP,(volpan-115));
+			UniVolEffect(VOL_PITCHSLIDEUP,(volpan-115)<<2);
 		else if(volpan<=127) { /* crap */
 			_mm_errno=MMERR_LOADING_PATTERN;
 			return NULL;
@@ -503,9 +496,7 @@ BOOL IT_Load(BOOL curious)
 	of.initspeed   = mh->initspeed;
 	of.inittempo   = mh->inittempo;
 	of.initvolume  = mh->globvol;
-	of.flags      |= UF_BGSLIDES | UF_ARPMEM;
-	if (!(mh->flags & 1))
-			of.flags |= UF_PANNING;
+	of.flags      |= UF_ITQUIRKS | UF_ARPMEM | UF_PANNING;
 	of.bpmlimit=32;
 
 	if(mh->songname[25]) {
@@ -534,9 +525,11 @@ BOOL IT_Load(BOOL curious)
 
 	if(mh->flags&8)
 		of.flags |= UF_XMPERIODS | UF_LINEAR;
+	if(mh->flags&32)
+		of.flags |= UF_ITCOMPATG;
 
 	if((mh->cwt>=0x106)&&(mh->flags&16))
-		old_effect=S3MIT_OLDSTYLE;
+		{ old_effect=S3MIT_OLDSTYLE; of.flags|=UF_ITOLDFX; }
 	else
 		old_effect=0;
 
@@ -680,7 +673,7 @@ BOOL IT_Load(BOOL curious)
 		if(s.vibrate) {
 			q->vibflags |= AV_IT;
 			q->vibtype   = s.vibwave;
-			q->vibsweep  = s.vibrate * 2;
+			q->vibsweep  = s.vibrate;
 			q->vibdepth  = s.vibdepth;
 			q->vibrate   = s.vibspeed;
 		}
@@ -809,8 +802,8 @@ BOOL IT_Load(BOOL curious)
 				}
 
 				if(ih.volflg&1) d->volflg|=EF_ON;
-				if(ih.volflg&2) d->volflg|=EF_LOOP;
-				if(ih.volflg&4) d->volflg|=EF_SUSTAIN;      
+				if(ih.volflg&2) d->volflg|=EF_LOOP|EF_LASTPT;
+				if(ih.volflg&4) d->volflg|=EF_SUSTAIN|EF_LASTPT;
 
 				/* XM conversion of IT envelope Array */
 				d->volbeg    = ih.volbeg;   
@@ -849,8 +842,8 @@ BOOL IT_Load(BOOL curious)
 #if defined __STDC__ || defined _MSC_VER
 #define IT_ProcessEnvelope(name) 										\
 				if(ih. name##flg&1) d-> name##flg|=EF_ON;				\
-				if(ih. name##flg&2) d-> name##flg|=EF_LOOP;				\
-				if(ih. name##flg&4) d-> name##flg|=EF_SUSTAIN;			\
+				if(ih. name##flg&2) d-> name##flg|=EF_LOOP|EF_LASTPT;			\
+				if(ih. name##flg&4) d-> name##flg|=EF_SUSTAIN|EF_LASTPT;		\
 				d-> name##pts=ih. name##pts;							\
 				d-> name##beg=ih. name##beg;							\
 				d-> name##end=ih. name##end;							\
@@ -865,8 +858,8 @@ BOOL IT_Load(BOOL curious)
 #else
 #define IT_ProcessEnvelope(name) 									\
 				if(ih. name/**/flg&1) d-> name/**/flg|=EF_ON;		\
-				if(ih. name/**/flg&2) d-> name/**/flg|=EF_LOOP;		\
-				if(ih. name/**/flg&4) d-> name/**/flg|=EF_SUSTAIN;	\
+				if(ih. name/**/flg&2) d-> name/**/flg|=EF_LOOP|EF_LASTPT;	\
+				if(ih. name/**/flg&4) d-> name/**/flg|=EF_SUSTAIN|EF_LASTPT;\
 				d-> name/**/pts=ih. name/**/pts;					\
 				d-> name/**/beg=ih. name/**/beg;					\
 				d-> name/**/end=ih. name/**/end;					\

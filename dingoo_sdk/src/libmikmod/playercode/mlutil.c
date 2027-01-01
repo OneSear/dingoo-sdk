@@ -188,16 +188,16 @@ void S3MIT_ProcessCmd(UBYTE cmd,UBYTE inf,unsigned int flags)
 				UniEffect(UNI_S3MEFFECTF,inf);
 				break;
 			case 7: /* Gxx Tone portamento, speed xx */
-				if (flags & S3MIT_OLDSTYLE)
-					UniPTEffect(0x3,inf);
-				else
+				if (flags & S3MIT_IT)
 					UniEffect(UNI_ITEFFECTG,inf);
+				else
+					UniPTEffect(0x3,inf);
 				break;
 			case 8: /* Hxy vibrato */
-				if (flags & S3MIT_OLDSTYLE)
-					UniPTEffect(0x4,inf);
-				else
+				if (flags & S3MIT_IT)
 					UniEffect(UNI_ITEFFECTH,inf);
+				else
+					UniPTEffect(0x4,inf);
 				break;
 			case 9: /* Ixy tremor, ontime x, offtime y */
 				if (flags & S3MIT_OLDSTYLE)
@@ -209,17 +209,17 @@ void S3MIT_ProcessCmd(UBYTE cmd,UBYTE inf,unsigned int flags)
 				UniPTEffect(0x0,inf);
 				break;
 			case 0xb: /* Kxy Dual command H00 & Dxy */
-				if (flags & S3MIT_OLDSTYLE)
-					UniPTEffect(0x4,0);    
-				else
+				if (flags & S3MIT_IT)
 					UniEffect(UNI_ITEFFECTH,0);
+				else
+					UniPTEffect(0x4,0);
 				UniEffect(UNI_S3MEFFECTD,inf);
 				break;
 			case 0xc: /* Lxy Dual command G00 & Dxy */
-				if (flags & S3MIT_OLDSTYLE)
-					UniPTEffect(0x3,0);
-				else
+				if (flags & S3MIT_IT)
 					UniEffect(UNI_ITEFFECTG,0);
+				else
+					UniPTEffect(0x3,0);
 				UniEffect(UNI_S3MEFFECTD,inf);
 				break;
 			case 0xd: /* Mxx Set Channel Volume */
@@ -236,7 +236,7 @@ void S3MIT_ProcessCmd(UBYTE cmd,UBYTE inf,unsigned int flags)
 				break;
 			case 0x11: /* Qxy Retrig (+volumeslide) */
 				UniWriteByte(UNI_S3MEFFECTQ);
-				if(inf && !lo && !(flags & S3MIT_OLDSTYLE))
+				if(inf && !lo && (flags & S3MIT_IT))
 					UniWriteByte(1);
 				else
 					UniWriteByte(inf); 
@@ -265,31 +265,33 @@ void S3MIT_ProcessCmd(UBYTE cmd,UBYTE inf,unsigned int flags)
 				if(inf>=0x20)
 					UniEffect(UNI_S3MEFFECTT,inf);
 				else {
-					if(!(flags & S3MIT_OLDSTYLE))
+					if(flags & S3MIT_IT)
 						/* IT Tempo slide */
 						UniEffect(UNI_ITEFFECTT,inf);
 				}
 				break;
 			case 0x15: /* Uxy Fine Vibrato speed x, depth y */
-				if(flags & S3MIT_OLDSTYLE)
-					UniEffect(UNI_S3MEFFECTU,inf);
-				else
+				if(flags & S3MIT_IT)
 					UniEffect(UNI_ITEFFECTU,inf);
+				else
+					UniEffect(UNI_S3MEFFECTU,inf);
 				break;
 			case 0x16: /* Vxx Set Global Volume */
-				UniEffect(UNI_XMEFFECTG,inf);
+				if(flags & S3MIT_IT)
+					UniEffect(UNI_XMEFFECTG,inf);
+				else
+					UniEffect(UNI_XMEFFECTG,inf>64?128:inf<<1);
 				break;
 			case 0x17: /* Wxy Global Volume Slide */
 				UniEffect(UNI_ITEFFECTW,inf);
 				break;
 			case 0x18: /* Xxx amiga command 8xx */
-				if(flags & S3MIT_OLDSTYLE) {
-					if(inf>128)
-						UniEffect(UNI_ITEFFECTS0,0x91); /* surround */
-					else
-						UniPTEffect(0x8,(inf==128)?255:(inf<<1));
-				} else
+				if(flags & S3MIT_IT)
 					UniPTEffect(0x8,inf);
+				else if(inf<=128)
+					UniPTEffect(0x8,(inf==128)?255:(inf<<1));
+				else if(inf==0xa4)
+					UniEffect(UNI_ITEFFECTS0,0x91); /* surround */
 				break;
 			case 0x19: /* Yxy Panbrello  speed x, depth y */
 				UniEffect(UNI_ITEFFECTY,inf);

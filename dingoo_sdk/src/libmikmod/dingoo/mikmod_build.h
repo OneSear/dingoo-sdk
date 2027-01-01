@@ -427,7 +427,7 @@ struct MP_VOICE;
 #define UF_NNA			0x0008 /* IT: NNA used, set numvoices rather
 								  than numchn */
 #define UF_S3MSLIDES	0x0010 /* uses old S3M volume slides */
-#define UF_BGSLIDES		0x0020 /* continue volume slides in the background */
+#define UF_BGSLIDES		0x0020 /* no longer used */
 #define UF_HIGHBPM		0x0040 /* MED: can use >255 bpm */
 #define UF_NOWRAP		0x0080 /* XM-type (i.e. illogical) pattern break
 								  semantics */
@@ -437,6 +437,9 @@ struct MP_VOICE;
 								  non-tracker default initial panning */
 #define UF_FT2LOOP		0x0800 /* a pattern loop also moves the start of
 								  the next pattern, as in FT2 */
+#define UF_ITQUIRKS		0x1000 /* emulate some Impulse Tracker replay quirks */
+#define UF_ITCOMPATG	0x2000 /* IT: "compatible Gxx" */
+#define UF_ITOLDFX		0x4000 /* Impulse Tracker "old effects" */
 
 typedef struct MODULE {
 	/* general module information */
@@ -711,6 +714,26 @@ MIKMODAPI extern void  VC_VoiceStop(UBYTE);
 MIKMODAPI extern BOOL  VC_VoiceStopped(UBYTE);
 MIKMODAPI extern SLONG VC_VoiceGetPosition(UBYTE);
 MIKMODAPI extern ULONG VC_VoiceRealVolume(UBYTE);
+
+/*========== What a program can leave out of its memory */
+
+/* The mixer of DMODE_HQMIXER is in every program, used or not.  To do without
+   its 8 Kb, define MIKMOD_WITHOUT_HQMIXER before this file is included, in any
+   source file of the program: the normal mixer then replaces it.
+
+   The loaders of all the formats take 75 Kb.  A program that only plays some of
+   them can choose, with its own version of this function:
+
+	void MikMod_RegisterAllLoaders(void)
+	{
+		MikMod_RegisterLoader(&load_mod);
+		MikMod_RegisterLoader(&load_xm);
+	}
+*/
+#ifdef MIKMOD_WITHOUT_HQMIXER
+extern const void *VC_HQMixer(void) __attribute__((weak));
+const void *VC_HQMixer(void) { return 0; }
+#endif
 
 #ifdef __cplusplus
 }

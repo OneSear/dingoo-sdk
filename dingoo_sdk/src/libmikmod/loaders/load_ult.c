@@ -183,19 +183,17 @@ BOOL ULT_Load(BOOL curious)
 
 		q->samplename=DupStr(s.samplename,32,1);
 		/* The correct formula for the coefficient would be
-		   pow(2,(double)s.finetume/OCTAVE/32768), but to avoid floating point
+		   pow(2,(double)s.finetune/OCTAVE/32768), but to avoid floating point
 		   here, we'll use a first order approximation here.
 		   1/567290 == Ln(2)/OCTAVE/32768 */
-		q->speed=s.speed+s.speed*(((SLONG)s.speed*(SLONG)s.finetune)/567290);
-		q->length    = s.sizeend-s.sizestart;
+		q->speed=s.speed+((SLONG)s.speed*(SLONG)s.finetune)/567290;
+		q->length    = (ULONG)s.sizeend-(ULONG)s.sizestart;
 		q->volume    = s.volume>>2;
 		q->loopstart = s.loopstart;
 		q->loopend   = s.loopend;
 		q->flags = SF_SIGNED;
 		if(s.flags&ULTS_LOOP) q->flags|=SF_LOOP;
 		if(s.flags&ULTS_16BITS) {
-			s.sizeend+=(s.sizeend-s.sizestart);
-			s.sizestart<<=1;
 			q->flags|=SF_16BITS;
 			q->loopstart>>=1;
 			q->loopend>>=1;
@@ -268,7 +266,7 @@ BOOL ULT_Load(BOOL curious)
 						UniEffect(UNI_ULTEFFECT9,offset);
 						break;
 					case 0xb: /* panning */
-						UniPTEffect(8,ev.dat2*0xf);
+						UniPTEffect(8,(ev.dat2&0xf)*0x11);
 						of.flags |= UF_PANNING;
 						break;
 					case 0xc: /* volume */
@@ -292,7 +290,7 @@ BOOL ULT_Load(BOOL curious)
 							UniEffect(UNI_ULTEFFECT9,((UWORD)ev.dat1)<<8);
 						break;
 					case 0xb: /* panning */
-						UniPTEffect(8,ev.dat1*0xf);
+						UniPTEffect(8,(ev.dat1&0xf)*0x11);
 						of.flags |= UF_PANNING;
 						break;
 					case 0xc: /* volume */

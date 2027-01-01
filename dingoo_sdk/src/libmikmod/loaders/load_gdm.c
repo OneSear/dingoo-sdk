@@ -226,17 +226,17 @@ UBYTE *GDM_ConvertTrack(GDMNOTE*tr)
 					UniEffect(UNI_S3MEFFECTE,inf);
 					break;
 				case 3:	/* glissando to note */
-					UniEffect(UNI_ITEFFECTG,inf);
+					UniPTEffect(0x03,inf);
 					break;
 				case 4:	/* vibrato */
-					UniEffect(UNI_ITEFFECTH,inf);
+					UniPTEffect(0x04,inf);
 					break;
 				case 5:	/* portamento+volslide */
-					UniEffect(UNI_ITEFFECTG,0);
+					UniPTEffect(0x03,0);
 					UniEffect(UNI_S3MEFFECTD,inf);
 					break;
 				case 6:	/* vibrato+volslide */
-					UniEffect(UNI_ITEFFECTH,0);
+					UniPTEffect(0x04,0);
 					UniEffect(UNI_S3MEFFECTD,inf);
 					break;
 				case 7:	/* tremolo */
@@ -263,38 +263,30 @@ UBYTE *GDM_ConvertTrack(GDMNOTE*tr)
 				case 0x0e:	/* extended */
 					switch (inf&0xf0) {
 						case 0x10:	/* fine portamento up */
-							UniEffect(UNI_S3MEFFECTF, 0x0f|((inf<<4)&0x0f));
+							UniEffect(UNI_S3MEFFECTF, 0xf0|(inf&0x0f));
 							break;
 						case 0x20:	/* fine portamento down */
 							UniEffect(UNI_S3MEFFECTE, 0xf0|(inf&0x0f));
 							break;
-						case 0x30:	/* glissando control */
-							UniEffect(SS_GLISSANDO, inf&0x0f);
-							break;
-						case 0x40:	/* vibrato waveform */
-							UniEffect(SS_VIBWAVE, inf&0x0f);
-							break;
-						case 0x50:	/* set c4spd */
-							UniEffect(SS_FINETUNE, inf&0x0f);
-							break;
 						case 0x60:	/* loop fun */
 							UniEffect(UNI_ITEFFECTS0, (inf&0x0f)|0xb0);
 							break;
-						case 0x70:	/* tremolo waveform */
-							UniEffect(SS_TREMWAVE, inf&0x0f);
-							break;
 						case 0x80:	/* extra fine porta up */
-							UniEffect(UNI_S3MEFFECTF, 0x0e|((inf<<4)&0x0f));
+							UniEffect(UNI_S3MEFFECTF, 0xe0|(inf&0x0f));
 							break;
 						case 0x90:	/* extra fine porta down */
 							UniEffect(UNI_S3MEFFECTE, 0xe0|(inf&0x0f));
 							break;
 						case 0xa0:	/* fine volslide up */
-							UniEffect(UNI_S3MEFFECTD, 0x0f|((inf<<4)&0x0f));
+							UniEffect(UNI_S3MEFFECTD, 0x0f|((inf<<4)&0xf0));
 							break;
 						case 0xb0:	/* fine volslide down */
-							UniEffect(UNI_S3MEFFECTE, 0xf0|(inf&0x0f));
+							UniEffect(UNI_S3MEFFECTD, 0xf0|(inf&0x0f));
 							break;
+						case 0x30:	/* glissando control */
+						case 0x40:	/* vibrato waveform */
+						case 0x50:	/* set c4spd */
+						case 0x70:	/* tremolo waveform */
 						case 0xc0:	/* note cut */
 						case 0xd0:	/* note delay */
 						case 0xe0:	/* extend row */
@@ -315,15 +307,12 @@ UBYTE *GDM_ConvertTrack(GDMNOTE*tr)
 					UniEffect(UNI_XMEFFECTG,inf<<1);
 					break;
 				case 0x14:	/* fine vibrato */
-					UniEffect(UNI_ITEFFECTU,inf);
+					UniEffect(UNI_S3MEFFECTU,inf);
 					break;
 				case 0x1e:	/* special */
 					switch (inf&0xf0) {
-						case 8:	/* set pan position */
-							if (inf >=128)
-								UniPTEffect(0x08,255);
-							else
-								UniPTEffect(0x08,inf<<1);
+						case 0x80:	/* set pan position */
+							UniPTEffect(0x0e,inf);
 							break;
 					}
 					break;
@@ -495,7 +484,7 @@ BOOL GDM_Load(BOOL curious)
 		else if (of.panning[i]==255)
 			of.panning[i]=128;
 		else
-			of.panning[i]<<=3;
+			of.panning[i]<<=4;
 		if (mh->pantable[i]!=255)
 			x=i;
 	}

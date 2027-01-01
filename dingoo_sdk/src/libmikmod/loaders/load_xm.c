@@ -207,10 +207,10 @@ static UBYTE* XM_Convert(XMNOTE* xmtrack,UWORD rows)
 
 		switch(vol>>4) {
 			case 0x6: /* volslide down */
-				if(vol&0xf) UniEffect(UNI_XMEFFECTA,vol&0xf);
+				if(vol&0xf) UniVolEffect(VOL_VOLSLIDE,vol&0xf);
 				break;
 			case 0x7: /* volslide up */
-				if(vol&0xf) UniEffect(UNI_XMEFFECTA,vol<<4);
+				if(vol&0xf) UniVolEffect(VOL_VOLSLIDE,vol<<4);
 				break;
 
 				/* volume-row fine volume slide is compatible with protracker
@@ -223,7 +223,7 @@ static UBYTE* XM_Convert(XMNOTE* xmtrack,UWORD rows)
 				UniPTEffect(0xe,0xa0|(vol&0xf));
 				break;
 			case 0xa: /* set vibrato speed */
-				UniEffect(UNI_XMEFFECT4,vol<<4);
+				if(vol&0xf) UniVolEffect(VOL_VIBSPEED,vol&0xf);
 				break;
 			case 0xb: /* vibrato */
 				UniEffect(UNI_XMEFFECT4,vol&0xf);
@@ -232,13 +232,14 @@ static UBYTE* XM_Convert(XMNOTE* xmtrack,UWORD rows)
 				UniPTEffect(0x8,vol<<4);
 				break;
 			case 0xd: /* panning slide left (only slide when data not zero) */
-				if(vol&0xf) UniEffect(UNI_XMEFFECTP,vol&0xf);
+				if(vol&0xf) UniVolEffect(VOL_PANSLIDE,vol&0xf);
 				break;
 			case 0xe: /* panning slide right (only slide when data not zero) */
-				if(vol&0xf) UniEffect(UNI_XMEFFECTP,vol<<4);
+				if(vol&0xf) UniVolEffect(VOL_PANSLIDE,vol<<4);
 				break;
-			case 0xf: /* tone porta */
+			case 0xf: /* tone porta: its speed replaces that of a 3xx */
 				UniPTEffect(0x3,vol<<4);
+				if(eff==0x3) dat=0;
 				break;
 			default:
 				if((vol>=0x10)&&(vol<=0x50))

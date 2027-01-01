@@ -264,11 +264,10 @@ bits of sam-  note period.   bits of sam-
 ple number.                  ple number.
 */
 
-static UBYTE M15_ConvertNote(MODNOTE* n, UBYTE lasteffect)
+static void M15_ConvertNote(MODNOTE* n)
 {
 	UBYTE instrument,effect,effdat,note;
 	UWORD period;
-	UBYTE lastnote=0;
 
 	/* decode the 4 bytes that make up a single note */
 	instrument = n->c>>4;
@@ -294,22 +293,16 @@ static UBYTE M15_ConvertNote(MODNOTE* n, UBYTE lasteffect)
 			/* if we had a note, then change instrument... */
 			if(note)
 				UniInstrument(instrument-1);
-			/* ...otherwise, only adjust volume... */
-			else {
-				/* ...unless an effect was specified, which forces a new note
-				   to be played */
-				if(effect||effdat) {
-					UniInstrument(instrument-1);
-					note=lastnote;
-				} else
-					UniPTEffect(0xc,mh->samples[instrument-1].volume&0x7f);
-			}
+			/* ...otherwise, only adjust volume, unless an effect was
+			   specified */
+			else if(effect||effdat)
+				UniInstrument(instrument-1);
+			else
+				UniPTEffect(0xc,mh->samples[instrument-1].volume&0x7f);
 		}
 	}
-	if(note) {
+	if(note)
 		UniNote(note+2*OCTAVE-1);
-		lastnote=note;
-	}
 
 	/* Convert pattern jump from Dec to Hex */
 	if(effect == 0xd)
@@ -340,29 +333,23 @@ static UBYTE M15_ConvertNote(MODNOTE* n, UBYTE lasteffect)
 				break;
 		}
 	} else {
-		/* An isolated 100, 200 or 300 effect should be ignored (no
-		   "standalone" porta memory in mod files). However, a sequence
-		   such as 1XX, 100, 100, 100 is fine. */
-		if ((!effdat) && ((effect == 1)||(effect == 2)||(effect ==3)) &&
-			(lasteffect < 0x10) && (effect != lasteffect))
+		/* 100 and 200 do nothing: only 300 goes on with the last speed */
+		if ((!effdat) && ((effect == 1)||(effect == 2)))
 			effect = 0;
 
 		UniPTEffect(effect,effdat);
 	}
 	if (effect == 8)
 		of.flags |= UF_PANNING;
-	
-	return effect;
 }
 
 static UBYTE *M15_ConvertTrack(MODNOTE* n)
 {
 	int t;
-	UBYTE lasteffect = 0x10;	/* non existant effect */
 
 	UniReset();
 	for(t=0;t<64;t++) {
-		lasteffect = M15_ConvertNote(n,lasteffect);
+		M15_ConvertNote(n);
 		UniNewline();
 		n+=4;
 	}

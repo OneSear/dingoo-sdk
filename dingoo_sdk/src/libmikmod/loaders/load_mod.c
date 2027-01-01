@@ -205,11 +205,10 @@ ple number.                  ple number.
 
 */
 
-static UBYTE ConvertNote(MODNOTE *n, UBYTE lasteffect)
+static void ConvertNote(MODNOTE *n)
 {
 	UBYTE instrument, effect, effdat, note;
 	UWORD period;
-	UBYTE lastnote = 0;
 
 	/* extract the various information from the 4 bytes that make up a note */
 	instrument = (n->a & 0x10) | (n->c >> 4);
@@ -241,30 +240,20 @@ static UBYTE ConvertNote(MODNOTE *n, UBYTE lasteffect)
 				/* if we had a note, then change instrument... */
 				if (note)
 					UniInstrument(instrument - 1);
-				/* ...otherwise, only adjust volume... */
-				else {
-					/* ...unless an effect was specified, which forces a new
-					   note to be played */
-					if (effect || effdat) {
-						UniInstrument(instrument - 1);
-						note = lastnote;
-					} else
-						UniPTEffect(0xc,
-									mh->samples[instrument -
-												1].volume & 0x7f);
-				}
-			} else {
+				/* ...otherwise, only adjust volume, unless an effect was
+				   specified */
+				else if (effect || effdat)
+					UniInstrument(instrument - 1);
+				else
+					UniPTEffect(0xc,
+								mh->samples[instrument - 1].volume & 0x7f);
+			} else
 				/* Fasttracker handling */
 				UniInstrument(instrument - 1);
-				if (!note)
-					note = lastnote;
-			}
 		}
 	}
-	if (note) {
+	if (note)
 		UniNote(note + 2 * OCTAVE - 1);
-		lastnote = note;
-	}
 
 	/* Convert pattern jump from Dec to Hex */
 	if (effect == 0xd)
@@ -278,28 +267,22 @@ static UBYTE ConvertNote(MODNOTE *n, UBYTE lasteffect)
 	if ((effect == 0xc) && (effdat > 0x40))
 		effdat = 0x40;
 	
-	/* An isolated 100, 200 or 300 effect should be ignored (no
-	   "standalone" porta memory in mod files). However, a sequence such
-	   as 1XX, 100, 100, 100 is fine. */
-	if ((!effdat) && ((effect == 1)||(effect == 2)||(effect ==3)) &&
-		(lasteffect < 0x10) && (effect != lasteffect))
+	/* 100 and 200 do nothing: only 300 goes on with the last speed */
+	if ((!effdat) && ((effect == 1) || (effect == 2)))
 		effect = 0;
 
 	UniPTEffect(effect, effdat);
 	if (effect == 8)
 		of.flags |= UF_PANNING;
-	
-	return effect;
 }
 
 static UBYTE *ConvertTrack(MODNOTE *n, int numchn)
 {
 	int t;
-	UBYTE lasteffect = 0x10;	/* non existant effect */
 
 	UniReset();
 	for (t = 0; t < 64; t++) {
-		lasteffect = ConvertNote(n,lasteffect);
+		ConvertNote(n);
 		UniNewline();
 		n += numchn;
 	}

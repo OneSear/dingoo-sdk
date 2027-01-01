@@ -56,11 +56,6 @@
 		quieter mixing.  Smaller numbers will increase the likeliness of
 		distortion on loud modules.
 
-	REVERBERATION
-		Larger numbers result in shorter reverb duration. Longer reverb
-		durations can cause unwanted static and make the reverb sound more
-		like a crappy echo.
-
 	SAMPLING_SHIFT
 		Specified the shift multiplier which controls by how much the mixing
 		rate is multiplied while mixing.  Higher values can improve quality by
@@ -77,7 +72,6 @@
 */
 
 #define MAXVOL_FACTOR (1<<9)
-#define	REVERBERATION 11000L
 
 #define SAMPLING_SHIFT 2
 #define SAMPLING_FACTOR (1UL<<SAMPLING_SHIFT)
@@ -129,340 +123,117 @@ static	SLONGLONG idxsize,idxlpos,idxlend;
 static	SLONG *vc_tickbuf=NULL;
 static	UWORD vc_mode;
 
-/* Reverb control variables */
-
-static	int RVc1, RVc2, RVc3, RVc4, RVc5, RVc6, RVc7, RVc8;
-static	ULONG RVRindex;
-
-/* For Mono or Left Channel */
-static	SLONG *RVbufL1=NULL,*RVbufL2=NULL,*RVbufL3=NULL,*RVbufL4=NULL,
-		      *RVbufL5=NULL,*RVbufL6=NULL,*RVbufL7=NULL,*RVbufL8=NULL;
-
-/* For Stereo only (Right Channel) */
-static	SLONG *RVbufR1=NULL,*RVbufR2=NULL,*RVbufR3=NULL,*RVbufR4=NULL,
-		      *RVbufR5=NULL,*RVbufR6=NULL,*RVbufR7=NULL,*RVbufR8=NULL;
-
 #ifdef NATIVE_64BIT_INT
 #define NATIVE SLONGLONG
 #else
 #define NATIVE SLONG
 #endif
 
-/*========== 32 bit sample mixers - only for 32 bit platforms */
-#ifndef NATIVE_64BIT_INT
+/*========== Sample mixers */
 
-static SLONG Mix32MonoNormal(SWORD* srce,SLONG* dest,SLONG index,SLONG increment,SLONG todo)
+/* The fraction of the index has 28 bits: with all of them, the sum of the two
+   samples needs 64 bits, and the 32 bit mixers which played the first samples
+   of each sound overflowed. 15 bits are enough for 16 bit samples. */
+static __inline__ SLONG Interpolate(const SWORD* srce,SLONGLONG index)
 {
-	SWORD sample=0;
-	SLONG i,f;
+	SLONG f=((ULONG)index&FRACMASK)>>(FRACBITS-15);
 
-	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=(((SLONG)(srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONG)srce[i+1]*f)) >> FRACBITS);
-		index+=increment;
-
-		if(vnf->rampvol) {
-			*dest++ += (long)(
-			  ( ( (SLONG)(vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol)) ) *
-			    (SLONG)sample ) >> CLICK_SHIFT );
-			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			*dest++ += (long)(
-			  ( ( ((SLONG)vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONG)sample ) +
-			    (vnf->lastvalL*vnf->click) ) >> CLICK_SHIFT );
-			vnf->click--;
-		} else
-			*dest++ +=vnf->lvolsel*sample;
-	}
-	vnf->lastvalL=vnf->lvolsel * sample;
-
-	return index;
+	srce+=(SLONG)(index>>FRACBITS);
+	return srce[0]+(((srce[1]-srce[0])*f)>>15);
 }
 
-static SLONG Mix32StereoNormal(SWORD* srce,SLONG* dest,SLONG index,SLONG increment,ULONG todo)
-{
-	SWORD sample=0;
-	SLONG i,f;
-
-	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=((((SLONG)srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONG)srce[i+1] * f)) >> FRACBITS);
-		index += increment;
-
-		if(vnf->rampvol) {
-			*dest++ += (long)(
-			  ( ( ((SLONG)vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol))
-			    ) * (SLONG)sample ) >> CLICK_SHIFT );
-			*dest++ += (long)(
-			  ( ( ((SLONG)vnf->oldrvol*vnf->rampvol) +
-			      (vnf->rvolsel*(CLICK_BUFFER-vnf->rampvol))
-			    ) * (SLONG)sample ) >> CLICK_SHIFT );
-			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			*dest++ += (long)(
-			  ( ( (SLONG)(vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONG)sample ) + (vnf->lastvalL * vnf->click) )
-			    >> CLICK_SHIFT );
-			*dest++ += (long)(
-			  ( ( ((SLONG)vnf->rvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONG)sample ) + (vnf->lastvalR * vnf->click) )
-			    >> CLICK_SHIFT );
-			vnf->click--;
-		} else {
-			*dest++ +=vnf->lvolsel*sample;
-			*dest++ +=vnf->rvolsel*sample;
-		}
-	}
-	vnf->lastvalL=vnf->lvolsel*sample;
-	vnf->lastvalR=vnf->rvolsel*sample;
-
-	return index;
-}
-
-static SLONG Mix32StereoSurround(SWORD* srce,SLONG* dest,SLONG index,SLONG increment,ULONG todo)
-{
-	SWORD sample=0;
-	long whoop;
-	SLONG i, f;
-
-	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=((((SLONG)srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONG)srce[i+1]*f)) >> FRACBITS);
-		index+=increment;
-
-		if(vnf->rampvol) {
-			whoop=(long)(
-			  ( ( (SLONG)(vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol)) ) *
-			    (SLONG)sample) >> CLICK_SHIFT );
-			*dest++ +=whoop;
-			*dest++ -=whoop;
-			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			whoop = (long)(
-			  ( ( ((SLONG)vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONG)sample) +
-			    (vnf->lastvalL * vnf->click) ) >> CLICK_SHIFT );
-			*dest++ +=whoop;
-			*dest++ -=whoop;
-			vnf->click--;
-		} else {
-			*dest++ +=vnf->lvolsel*sample;
-			*dest++ -=vnf->lvolsel*sample;
-		}
-	}
-	vnf->lastvalL=vnf->lvolsel*sample;
-	vnf->lastvalR=vnf->lvolsel*sample;
-
-	return index;
-}
-#endif
-
-/*========== 64 bit mixers */
+/* The volumes, up to 256, change little by little at the beginning of a note */
+#define RAMP_VOLUME(old,new) ((((old)*vnf->rampvol+ \
+	(new)*(CLICK_BUFFER-vnf->rampvol))*sample)>>CLICK_SHIFT)
+#define CLICK_VOLUME(last,new) (((new)*(CLICK_BUFFER-vnf->click)*sample+ \
+	(last)*vnf->click)>>CLICK_SHIFT)
 
 static SLONGLONG MixMonoNormal(SWORD* srce,SLONG* dest,SLONGLONG index,SLONGLONG increment,SLONG todo)
 {
-	SWORD sample=0;
-	SLONGLONG i,f;
+	const SLONG vol=vnf->lvolsel;
+	SLONG sample=0;
 
-	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=(((SLONGLONG)(srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONGLONG)srce[i+1]*f)) >> FRACBITS);
+	for(;todo&&(vnf->rampvol||vnf->click);todo--) {
+		sample=Interpolate(srce,index);
 		index+=increment;
 
 		if(vnf->rampvol) {
-			*dest++ += (long)(
-			  ( ( (SLONGLONG)(vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol)) ) *
-			    (SLONGLONG)sample ) >> CLICK_SHIFT );
+			*dest++ +=RAMP_VOLUME(vnf->oldlvol,vol);
 			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			*dest++ += (long)(
-			  ( ( ((SLONGLONG)vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONGLONG)sample ) +
-			    (vnf->lastvalL*vnf->click) ) >> CLICK_SHIFT );
+		} else {
+			*dest++ +=CLICK_VOLUME(vnf->lastvalL,vol);
 			vnf->click--;
-		} else
-			*dest++ +=vnf->lvolsel*sample;
+		}
 	}
-	vnf->lastvalL=vnf->lvolsel * sample;
+	while(todo--) {
+		sample=Interpolate(srce,index);
+		index+=increment;
+		*dest++ +=vol*sample;
+	}
+	vnf->lastvalL=vol*sample;
 
 	return index;
 }
 
 static SLONGLONG MixStereoNormal(SWORD* srce,SLONG* dest,SLONGLONG index,SLONGLONG increment,ULONG todo)
 {
-	SWORD sample=0;
-	SLONGLONG i,f;
+	const SLONG lvol=vnf->lvolsel,rvol=vnf->rvolsel;
+	SLONG sample=0;
 
-	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=((((SLONGLONG)srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONGLONG)srce[i+1] * f)) >> FRACBITS);
-		index += increment;
+	for(;todo&&(vnf->rampvol||vnf->click);todo--) {
+		sample=Interpolate(srce,index);
+		index+=increment;
 
 		if(vnf->rampvol) {
-			*dest++ += (long)(
-			  ( ( ((SLONGLONG)vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol))
-			    ) * (SLONGLONG)sample ) >> CLICK_SHIFT );
-			*dest++ += (long)(
-			  ( ( ((SLONGLONG)vnf->oldrvol*vnf->rampvol) +
-			      (vnf->rvolsel*(CLICK_BUFFER-vnf->rampvol))
-			    ) * (SLONGLONG)sample ) >> CLICK_SHIFT );
+			*dest++ +=RAMP_VOLUME(vnf->oldlvol,lvol);
+			*dest++ +=RAMP_VOLUME(vnf->oldrvol,rvol);
 			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			*dest++ += (long)(
-			  ( ( (SLONGLONG)(vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONGLONG)sample ) + (vnf->lastvalL * vnf->click) )
-			    >> CLICK_SHIFT );
-			*dest++ += (long)(
-			  ( ( ((SLONGLONG)vnf->rvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONGLONG)sample ) + (vnf->lastvalR * vnf->click) )
-			    >> CLICK_SHIFT );
-			vnf->click--;
 		} else {
-			*dest++ +=vnf->lvolsel*sample;
-			*dest++ +=vnf->rvolsel*sample;
+			*dest++ +=CLICK_VOLUME(vnf->lastvalL,lvol);
+			*dest++ +=CLICK_VOLUME(vnf->lastvalR,rvol);
+			vnf->click--;
 		}
 	}
-	vnf->lastvalL=vnf->lvolsel*sample;
-	vnf->lastvalR=vnf->rvolsel*sample;
+	while(todo--) {
+		sample=Interpolate(srce,index);
+		index+=increment;
+		*dest++ +=lvol*sample;
+		*dest++ +=rvol*sample;
+	}
+	vnf->lastvalL=lvol*sample;
+	vnf->lastvalR=rvol*sample;
 
 	return index;
 }
 
 static SLONGLONG MixStereoSurround(SWORD* srce,SLONG* dest,SLONGLONG index,SLONGLONG increment,ULONG todo)
 {
-	SWORD sample=0;
-	long whoop;
-	SLONGLONG i, f;
+	const SLONG vol=vnf->lvolsel;
+	SLONG sample=0,whoop;
 
 	while(todo--) {
-		i=index>>FRACBITS,f=index&FRACMASK;
-		sample=((((SLONGLONG)srce[i]*(FRACMASK+1L-f)) +
-		        ((SLONGLONG)srce[i+1]*f)) >> FRACBITS);
+		sample=Interpolate(srce,index);
 		index+=increment;
 
 		if(vnf->rampvol) {
-			whoop=(long)(
-			  ( ( (SLONGLONG)(vnf->oldlvol*vnf->rampvol) +
-			      (vnf->lvolsel*(CLICK_BUFFER-vnf->rampvol)) ) *
-			    (SLONGLONG)sample) >> CLICK_SHIFT );
-			*dest++ +=whoop;
-			*dest++ -=whoop;
+			whoop=RAMP_VOLUME(vnf->oldlvol,vol);
 			vnf->rampvol--;
-		} else
-		  if(vnf->click) {
-			whoop = (long)(
-			  ( ( ((SLONGLONG)vnf->lvolsel*(CLICK_BUFFER-vnf->click)) *
-			      (SLONGLONG)sample) +
-			    (vnf->lastvalL * vnf->click) ) >> CLICK_SHIFT );
-			*dest++ +=whoop;
-			*dest++ -=whoop;
+		} else if(vnf->click) {
+			whoop=CLICK_VOLUME(vnf->lastvalL,vol);
 			vnf->click--;
-		} else {
-			*dest++ +=vnf->lvolsel*sample;
-			*dest++ -=vnf->lvolsel*sample;
-		}
+		} else
+			whoop=vol*sample;
+		*dest++ +=whoop;
+		*dest++ -=whoop;
 	}
-	vnf->lastvalL=vnf->lvolsel*sample;
-	vnf->lastvalR=vnf->lvolsel*sample;
+	vnf->lastvalL=vol*sample;
+	vnf->lastvalR=vol*sample;
 
 	return index;
 }
 
 static	void(*Mix32to16)(SWORD* dste,SLONG* srce,NATIVE count);
 static	void(*Mix32to8)(SBYTE* dste,SLONG* srce,NATIVE count);
-static	void(*MixReverb)(SLONG* srce,NATIVE count);
-
-/* Reverb macros */
-#define COMPUTE_LOC(n) loc##n = RVRindex % RVc##n
-#define COMPUTE_LECHO(n) RVbufL##n [loc##n ]=speedup+((ReverbPct*RVbufL##n [loc##n ])>>7)
-#define COMPUTE_RECHO(n) RVbufR##n [loc##n ]=speedup+((ReverbPct*RVbufR##n [loc##n ])>>7)
-
-static void MixReverb_Normal(SLONG* srce,NATIVE count)
-{
-	NATIVE speedup;
-	int ReverbPct;
-	unsigned int loc1,loc2,loc3,loc4,loc5,loc6,loc7,loc8;
-
-	ReverbPct=58+(md_reverb*4);
-
-	COMPUTE_LOC(1); COMPUTE_LOC(2); COMPUTE_LOC(3); COMPUTE_LOC(4);
-	COMPUTE_LOC(5); COMPUTE_LOC(6); COMPUTE_LOC(7); COMPUTE_LOC(8);
-
-	while(count--) {
-		/* Compute the left channel echo buffers */
-		speedup = *srce >> 3;
-
-		COMPUTE_LECHO(1); COMPUTE_LECHO(2); COMPUTE_LECHO(3); COMPUTE_LECHO(4);
-		COMPUTE_LECHO(5); COMPUTE_LECHO(6); COMPUTE_LECHO(7); COMPUTE_LECHO(8);
-
-		/* Prepare to compute actual finalized data */
-		RVRindex++;
-
-		COMPUTE_LOC(1); COMPUTE_LOC(2); COMPUTE_LOC(3); COMPUTE_LOC(4);
-		COMPUTE_LOC(5); COMPUTE_LOC(6); COMPUTE_LOC(7); COMPUTE_LOC(8);
-
-		/* left channel */
-		*srce++ +=RVbufL1[loc1]-RVbufL2[loc2]+RVbufL3[loc3]-RVbufL4[loc4]+
-		          RVbufL5[loc5]-RVbufL6[loc6]+RVbufL7[loc7]-RVbufL8[loc8];
-	}
-}
-
-static void MixReverb_Stereo(SLONG *srce,NATIVE count)
-{
-	NATIVE speedup;
-	int ReverbPct;
-	unsigned int loc1,loc2,loc3,loc4,loc5,loc6,loc7,loc8;
-
-	ReverbPct=58+(md_reverb*4);
-
-	COMPUTE_LOC(1); COMPUTE_LOC(2); COMPUTE_LOC(3); COMPUTE_LOC(4);
-	COMPUTE_LOC(5); COMPUTE_LOC(6); COMPUTE_LOC(7); COMPUTE_LOC(8);
-
-	while(count--) {
-		/* Compute the left channel echo buffers */
-		speedup = *srce >> 3;
-
-		COMPUTE_LECHO(1); COMPUTE_LECHO(2); COMPUTE_LECHO(3); COMPUTE_LECHO(4);
-		COMPUTE_LECHO(5); COMPUTE_LECHO(6); COMPUTE_LECHO(7); COMPUTE_LECHO(8);
-
-		/* Compute the right channel echo buffers */
-		speedup = srce[1] >> 3;
-
-		COMPUTE_RECHO(1); COMPUTE_RECHO(2); COMPUTE_RECHO(3); COMPUTE_RECHO(4);
-		COMPUTE_RECHO(5); COMPUTE_RECHO(6); COMPUTE_RECHO(7); COMPUTE_RECHO(8);
-
-		/* Prepare to compute actual finalized data */
-		RVRindex++;
-
-		COMPUTE_LOC(1); COMPUTE_LOC(2); COMPUTE_LOC(3); COMPUTE_LOC(4);
-		COMPUTE_LOC(5); COMPUTE_LOC(6); COMPUTE_LOC(7); COMPUTE_LOC(8);
-
-		/* left channel */
-		*srce++ +=RVbufL1[loc1]-RVbufL2[loc2]+RVbufL3[loc3]-RVbufL4[loc4]+ 
-		          RVbufL5[loc5]-RVbufL6[loc6]+RVbufL7[loc7]-RVbufL8[loc8];
-
-		/* right channel */
-		*srce++ +=RVbufR1[loc1]-RVbufR2[loc2]+RVbufR3[loc3]-RVbufR4[loc4]+
-		          RVbufR5[loc5]-RVbufR6[loc6]+RVbufR7[loc7]-RVbufR8[loc8];
-	}
-}
-
 /* Mixing macros */
 #define EXTRACT_SAMPLE(var,attenuation) var=*srce++/(MAXVOL_FACTOR*attenuation)
 #define CHECK_SAMPLE(var,bound) var=(var>=bound)?bound-1:(var<-bound)?-bound:var
@@ -637,33 +408,16 @@ static void AddChannel(SLONG* ptr,NATIVE todo)
 		endpos=vnf->current+done*vnf->increment;
 
 		if(vnf->vol || vnf->rampvol) {
-#ifndef NATIVE_64BIT_INT
-			/* use the 32 bit mixers as often as we can (they're much faster) */
-			if((vnf->current<0x7fffffff)&&(endpos<0x7fffffff)) {
-				if(vc_mode & DMODE_STEREO) {
-					if((vnf->pan==PAN_SURROUND)&&(vc_mode&DMODE_SURROUND))
-						vnf->current=Mix32StereoSurround
-						               (s,ptr,vnf->current,vnf->increment,done);
-					else
-						vnf->current=Mix32StereoNormal
-						               (s,ptr,vnf->current,vnf->increment,done);
-				} else
-					vnf->current=Mix32MonoNormal
-					                   (s,ptr,vnf->current,vnf->increment,done);
+			if(vc_mode & DMODE_STEREO) {
+				if((vnf->pan==PAN_SURROUND)&&(vc_mode&DMODE_SURROUND))
+					vnf->current=MixStereoSurround
+					               (s,ptr,vnf->current,vnf->increment,done);
+				else
+					vnf->current=MixStereoNormal
+					               (s,ptr,vnf->current,vnf->increment,done);
 			} else
-#endif
-			       {
-				if(vc_mode & DMODE_STEREO) {
-					if((vnf->pan==PAN_SURROUND)&&(vc_mode&DMODE_SURROUND))
-						vnf->current=MixStereoSurround
-						               (s,ptr,vnf->current,vnf->increment,done);
-					else
-						vnf->current=MixStereoNormal
-						               (s,ptr,vnf->current,vnf->increment,done);
-				} else
-					vnf->current=MixMonoNormal
-					                   (s,ptr,vnf->current,vnf->increment,done);
-			}
+				vnf->current=MixMonoNormal
+				                   (s,ptr,vnf->current,vnf->increment,done);
 		} else  {
 			vnf->lastvalL = vnf->lastvalR = 0;
 			/* update sample position */
@@ -699,32 +453,6 @@ static void AddChannel(SLONG* ptr,NATIVE todo)
 
 #include "virtch_common.c"
 #undef _IN_VIRTCH_
-
-void VC2_PlayStop(void);
-
-/* The echo buffers are large: they are allocated when md_reverb is first used */
-static BOOL ReverbAlloc(void)
-{
-	if(!(RVbufL1=(SLONG*)_mm_calloc((RVc1+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL2=(SLONG*)_mm_calloc((RVc2+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL3=(SLONG*)_mm_calloc((RVc3+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL4=(SLONG*)_mm_calloc((RVc4+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL5=(SLONG*)_mm_calloc((RVc5+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL6=(SLONG*)_mm_calloc((RVc6+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL7=(SLONG*)_mm_calloc((RVc7+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufL8=(SLONG*)_mm_calloc((RVc8+1),sizeof(SLONG)))) return 1;
-
-	if(!(vc_mode & DMODE_STEREO)) return 0;
-	if(!(RVbufR1=(SLONG*)_mm_calloc((RVc1+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR2=(SLONG*)_mm_calloc((RVc2+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR3=(SLONG*)_mm_calloc((RVc3+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR4=(SLONG*)_mm_calloc((RVc4+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR5=(SLONG*)_mm_calloc((RVc5+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR6=(SLONG*)_mm_calloc((RVc6+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR7=(SLONG*)_mm_calloc((RVc7+1),sizeof(SLONG)))) return 1;
-	if(!(RVbufR8=(SLONG*)_mm_calloc((RVc8+1),sizeof(SLONG)))) return 1;
-	return 0;
-}
 
 void VC2_WriteSamples(SBYTE* buf,ULONG todo)
 {
@@ -787,13 +515,9 @@ void VC2_WriteSamples(SBYTE* buf,ULONG todo)
 				}
 			}
 
-			if((md_reverb)&&(!RVbufL1)&&(ReverbAlloc())) {
-				VC2_PlayStop();	/* not enough memory: no echo */
-				md_reverb=0;
-			}
 			if(md_reverb) {
 				if(md_reverb>15) md_reverb=15;
-				MixReverb(vc_tickbuf,portion);
+				VC_Echo(vc_tickbuf,portion,(vc_mode & DMODE_STEREO)?2:1,58+(md_reverb*4));
 			}
 
 			if(vc_mode & DMODE_16BITS)
@@ -809,11 +533,6 @@ void VC2_WriteSamples(SBYTE* buf,ULONG todo)
 
 BOOL VC2_Init(void)
 {
-	VC_SetupPointers();
-	
-	if (!(md_mode&DMODE_HQMIXER))
-		return VC1_Init();
-	
 	if(!(Samples=(SWORD**)_mm_calloc(MAXSAMPLEHANDLES,sizeof(SWORD*)))) {
 		_mm_errno = MMERR_INITIALIZING_MIXER;
 		return 1;
@@ -827,11 +546,9 @@ BOOL VC2_Init(void)
 	if(md_mode & DMODE_STEREO) {
 		Mix32to16  = Mix32To16_Stereo;
 		Mix32to8   = Mix32To8_Stereo;
-		MixReverb  = MixReverb_Stereo;
 	} else {
 		Mix32to16  = Mix32To16_Normal;
 		Mix32to8   = Mix32To8_Normal;
-		MixReverb  = MixReverb_Normal;
 	}
 	md_mode |= DMODE_INTERP;
 	vc_mode = md_mode;
@@ -845,41 +562,12 @@ BOOL VC2_PlayStart(void)
 	samplesthatfit = TICKLSIZE;
 	if(vc_mode & DMODE_STEREO) samplesthatfit >>= 1;
 	tickleft = 0;
-
-	RVc1 = (5000L * md_mixfreq) / (REVERBERATION * 10);
-	RVc2 = (5078L * md_mixfreq) / (REVERBERATION * 10);
-	RVc3 = (5313L * md_mixfreq) / (REVERBERATION * 10);
-	RVc4 = (5703L * md_mixfreq) / (REVERBERATION * 10);
-	RVc5 = (6250L * md_mixfreq) / (REVERBERATION * 10);
-	RVc6 = (6953L * md_mixfreq) / (REVERBERATION * 10);
-	RVc7 = (7813L * md_mixfreq) / (REVERBERATION * 10);
-	RVc8 = (8828L * md_mixfreq) / (REVERBERATION * 10);
-
-	RVRindex = 0;
 	return 0;
 }
 
 void VC2_PlayStop(void)
 {
-	if(RVbufL1) free(RVbufL1);
-	if(RVbufL2) free(RVbufL2);
-	if(RVbufL3) free(RVbufL3);
-	if(RVbufL4) free(RVbufL4);
-	if(RVbufL5) free(RVbufL5);
-	if(RVbufL6) free(RVbufL6);
-	if(RVbufL7) free(RVbufL7);
-	if(RVbufL8) free(RVbufL8);
-	if(RVbufR1) free(RVbufR1);
-	if(RVbufR2) free(RVbufR2);
-	if(RVbufR3) free(RVbufR3);
-	if(RVbufR4) free(RVbufR4);
-	if(RVbufR5) free(RVbufR5);
-	if(RVbufR6) free(RVbufR6);
-	if(RVbufR7) free(RVbufR7);
-	if(RVbufR8) free(RVbufR8);
-
-	RVbufL1=RVbufL2=RVbufL3=RVbufL4=RVbufL5=RVbufL6=RVbufL7=RVbufL8=NULL;
-	RVbufR1=RVbufR2=RVbufR3=RVbufR4=RVbufR5=RVbufR6=RVbufR7=RVbufR8=NULL;
+	VC_EchoStop();
 }
 
 BOOL VC2_SetNumVoices(void)
@@ -900,6 +588,22 @@ BOOL VC2_SetNumVoices(void)
 	}
 
 	return 0;
+}
+
+static const VC_MIXER VC2_Mixer={
+	VC2_Init,VC2_Exit,VC2_SetNumVoices,VC2_SampleSpace,VC2_SampleLength,
+	VC2_PlayStart,VC2_PlayStop,VC2_SampleLoad,VC2_SampleUnload,VC2_WriteBytes,
+	VC2_SilenceBytes,VC2_VoiceSetVolume,VC2_VoiceGetVolume,
+	VC2_VoiceSetFrequency,VC2_VoiceGetFrequency,VC2_VoiceSetPanning,
+	VC2_VoiceGetPanning,VC2_VoicePlay,VC2_VoiceStop,VC2_VoiceStopped,
+	VC2_VoiceGetPosition,VC2_VoiceRealVolume
+};
+
+/* Nothing else gives access to this file: a program that has its own version of
+   this function does not have this mixer in memory. */
+const void *VC_HQMixer(void)
+{
+	return &VC2_Mixer;
 }
 
 /* ex:set ts=4: */

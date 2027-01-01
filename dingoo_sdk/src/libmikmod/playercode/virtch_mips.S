@@ -29,8 +29,8 @@
 #define sp	$29
 #define ra	$31
 
-#define FRACBITS	11
-#define FRACMASK	0x7ff
+#define FRACBITS	15
+#define FRACMASK	0x7fff
 
 	.text
 	.set	noreorder
