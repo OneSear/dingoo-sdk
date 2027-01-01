@@ -88,9 +88,20 @@ typedef struct {
 	SDL_RWops *rw;
 	long  start;
 	long  stop;
+	Uint32 left;			/* bytes to read from the file, unless compressed */
+	int samplesize;			/* bytes in a sample of all the channels, once decoded */
 	struct WAVAdpcm *adpcm;		/* NULL if the file isn't compressed */
 	SDL_AudioCVT cvt;
+	int block;			/* bytes to convert at once */
+	Uint8 *ready;			/* what is converted, and not played yet */
+	int ready_size;
 } WAVStream;
+
+/* A song that isn't in the format of the mixer is converted by parts of this
+   size at most, which stay in the cache.  The mixer may want any number of
+   samples, and the song may end anywhere: what it doesn't take is kept.
+ */
+#define BLOCK_SIZE	4096
 
 /* IMA ADPCM files are read a block at a time, and decoded right where the
    samples are needed.  The counts are in samples, of all the channels at once.
@@ -133,6 +144,34 @@ static void WAVStream_SetVolume(void *song, int volume)
 	wavestream_volume = volume;
 }
 
+/* Prepare the conversion of a song to the format of the mixer */
+static int PrepareSong(WAVStream *wave, SDL_AudioSpec *spec)
+{
+	SDL_AudioCVT *cvt = &wave->cvt;
+	int samples;
+
+	wave->samplesize = spec->channels*(spec->format & 0xFF)/8;
+	if ( SDL_BuildAudioCVT(cvt, spec->format, spec->channels, spec->freq,
+			mixer.format, mixer.channels, mixer.freq) < 0 ) {
+		return(-1);
+	}
+	if ( cvt->needed ) {
+		samples = BLOCK_SIZE/(cvt->len_mult*wave->samplesize);
+		if ( samples >= 16 ) {
+			samples -= samples%16;	/* a lower rate divides them */
+		} else if ( samples == 0 ) {
+			samples = 1;
+		}
+		wave->block = samples*wave->samplesize;
+		cvt->buf = (Uint8 *)malloc(wave->block*cvt->len_mult);
+		if ( cvt->buf == NULL ) {
+			SDL_OutOfMemory();
+			return(-1);
+		}
+	}
+	return(0);
+}
+
 /* Load a WAV stream from the given file */
 static void *WAVStream_LoadSong_RW(SDL_RWops *rw)
 {
@@ -164,9 +203,7 @@ static void *WAVStream_LoadSong_RW(SDL_RWops *rw)
 			Mix_SetError("Unknown WAVE format");
 		}
 		if ( status == 0 ) {
-			status = SDL_BuildAudioCVT(&wave->cvt,
-				wavespec.format, wavespec.channels, wavespec.freq,
-				mixer.format, mixer.channels, mixer.freq);
+			status = PrepareSong(wave, &wavespec);
 		}
 		if ( status < 0 ) {
 			free(wave->adpcm);
@@ -183,6 +220,8 @@ static void WAVStream_Start(void *song)
 	WAVStream *wave = (WAVStream *)song;
 
 	SDL_RWseek (wave->rw, wave->start, RW_SEEK_SET);
+	wave->left = wave->stop - wave->start;
+	wave->ready_size = 0;
 	if ( wave->adpcm ) {
 		wave->adpcm->left = wave->adpcm->samples;
 		wave->adpcm->unread = wave->stop - wave->start;
@@ -251,27 +290,26 @@ static int ReadADPCM(SDL_RWops *src, struct WAVAdpcm *adpcm, Sint16 *data, int s
 	return(done);
 }
 
-/* Give the number of bytes that are left to play, once decoded */
-static Uint32 SongLeft(WAVStream *wave)
-{
-	long pos;
-
-	if ( wave->adpcm ) {
-		return(wave->adpcm->left*wave->adpcm->channels*sizeof(Sint16));
-	}
-	pos = SDL_RWtell(wave->rw);
-	return((pos < wave->stop) ? wave->stop - pos : 0);
-}
-
-/* Read the next bytes of a song, once decoded */
+/* Read the next bytes of a song, once decoded: fewer than that if it ends there,
+   or if the file can't be read any more */
 static int ReadSong(WAVStream *wave, Uint8 *data, int len)
 {
+	int got;
+
 	if ( wave->adpcm ) {
-		int samplesize = wave->adpcm->channels*sizeof(Sint16);
 		return(ReadADPCM(wave->rw, wave->adpcm, (Sint16 *)data,
-					len/samplesize)*samplesize);
+				len/wave->samplesize)*wave->samplesize);
 	}
-	return(SDL_RWread(wave->rw, data, 1, len));
+	if ( (Uint32)len > wave->left ) {
+		len = wave->left;
+	}
+	got = SDL_RWread(wave->rw, data, 1, len);
+	if ( got < len ) {
+		wave->left = 0;
+		return((got > 0) ? got - got%wave->samplesize : 0);
+	}
+	wave->left -= len;
+	return(len);
 }
 
 /* Reads and mixes the song by parts, which stay in the cache and take little
@@ -297,74 +335,44 @@ static int MixSong(WAVStream *wave, Uint8 *stream, int len)
 
 /* Play some of a stream previously started with WAVStream_Start(), and give
    how many bytes are left: all of them if the file can't be read any more */
-int WAVStream_PlaySome(void *wave, Uint8 *stream, int len)
+int WAVStream_PlaySome(void *song, Uint8 *stream, int len)
 {
-	WAVStream *music = (WAVStream *)wave;
-	Uint32 song = SongLeft(music);
-	int left = len;
+	WAVStream *wave = (WAVStream *)song;
+	SDL_AudioCVT *cvt = &wave->cvt;
+	/* The music comes first: at full volume, there is nothing to mix it with */
+	int alone = (wavestream_volume == MIX_MAX_VOLUME);
 
-	if ( song != 0 ) {
-		int all = len;
-
-		left = 0;
-		if ( music->cvt.needed ) {
-			int original_len;
-
-			original_len=(int)((double)len/music->cvt.len_ratio);
-			if ( music->cvt.len != original_len ) {
-				int worksize;
-				if ( music->cvt.buf != NULL ) {
-					free(music->cvt.buf);
-				}
-				worksize = original_len*music->cvt.len_mult;
-				music->cvt.buf=(Uint8 *)malloc(worksize);
-				if ( music->cvt.buf == NULL ) {
-					music->cvt.len = 0;
-					return 0;
-				}
-				music->cvt.len = original_len;
-			}
-			if ( song < (Uint32)original_len ) {
-				left = original_len - song;
-				original_len -= left;
-				left = (int)((double)left*music->cvt.len_ratio);
-			}
-			if ( original_len > 0 ) {
-				original_len = ReadSong(music, music->cvt.buf, original_len);
-				if ( original_len <= 0 ) {
-					return all;
-				}
-			}
-			/* At least at the time of writing, SDL_ConvertAudio()
-			   does byte-order swapping starting at the end of the
-			   buffer. Thus, if we are reading 16-bit samples, we
-			   had better make damn sure that we get an even
-			   number of bytes, or we'll get garbage.
-			 */
-			if ( (music->cvt.src_format & 0x0010) && (original_len & 1) ) {
-				original_len--;
-			}
-			music->cvt.len = original_len;
-			SDL_ConvertAudio(&music->cvt);
-			SDL_MixAudio(stream, music->cvt.buf, music->cvt.len_cvt, wavestream_volume);
-		} else {
-			if ( song < (Uint32)len ) {
-				left = len - song;
-				len -= left;
-			}
-			/* The music comes first: at full volume, there is
-			   nothing to mix it with */
-			if ( wavestream_volume == MIX_MAX_VOLUME ) {
-				len = ReadSong(music, stream, len);
-			} else {
-				len = MixSong(music, stream, len);
-			}
-			if ( len <= 0 ) {
-				return all;
-			}
-		}
+	if ( ! cvt->needed ) {
+		return(len - (alone ? ReadSong(wave, stream, len) :
+		                      MixSong(wave, stream, len)));
 	}
-	return left;
+	while ( len > 0 ) {
+		int size = wave->ready_size;
+
+		if ( size == 0 ) {
+			cvt->len = ReadSong(wave, cvt->buf, wave->block);
+			if ( cvt->len == 0 ) {
+				break;
+			}
+			SDL_ConvertAudio(cvt);
+			wave->ready = cvt->buf;
+			wave->ready_size = cvt->len_cvt;
+			continue;
+		}
+		if ( size > len ) {
+			size = len;
+		}
+		if ( alone ) {
+			memcpy(stream, wave->ready, size);
+		} else {
+			SDL_MixAudio(stream, wave->ready, size, wavestream_volume);
+		}
+		wave->ready += size;
+		wave->ready_size -= size;
+		stream += size;
+		len -= size;
+	}
+	return(len);
 }
 
 /* Stop playback of a stream previously started with WAVStream_Start() */
@@ -386,7 +394,10 @@ static void WAVStream_FreeSong(void *song)
 /* Return non-zero if a stream is currently playing */
 static int WAVStream_Active(void *song)
 {
-	return(SongLeft((WAVStream *)song) != 0);
+	WAVStream *wave = (WAVStream *)song;
+
+	return(wave->ready_size != 0 ||
+	       (wave->adpcm ? wave->adpcm->left : wave->left) != 0);
 }
 
 const Mix_MusicPlayer *_Mix_WAVPlayer(void)

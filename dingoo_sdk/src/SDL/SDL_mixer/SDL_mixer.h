@@ -631,7 +631,10 @@ extern DECLSPEC int SDLCALL Mix_GetSynchroValue(void);
 */
 extern DECLSPEC Mix_Chunk * SDLCALL Mix_GetChunk(int channel);
 
-/* Close the mixer, halting all playing audio */
+/* Close the mixer, halting all playing audio.  The MOD, S3M, XM and IT music
+   that is still loaded then loses its sounds: it remains silent, even if
+   Mix_OpenAudio() is called again.  Free it, and load it after that call.
+ */
 extern DECLSPEC void SDLCALL Mix_CloseAudio(void);
 
 /* We'll use SDL for reporting errors */
