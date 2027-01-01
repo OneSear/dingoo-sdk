@@ -90,6 +90,7 @@ typedef struct kerning_pair {
 struct _TTF_Font {
 	/* Freetype2 maintains all sorts of useful info itself */
 	FT_Face face;
+	int session;	/* value of TTF_session when it was opened */
 
 	/* We'll cache these ourselves */
 	int height;
@@ -128,6 +129,7 @@ struct _TTF_Font {
 /* The FreeType font engine/library */
 static FT_Library library;
 static int TTF_initialized = 0;
+static int TTF_session = 0;	/* TTF_Quit() ends it, and frees all its faces */
 static int TTF_byteswapped = 0;
 
 /* UNICODE string utilities */
@@ -296,6 +298,7 @@ TTF_Font* TTF_OpenFontIndexRW( SDL_RWops *src, int freesrc, int ptsize, long ind
 	font->args.flags = FT_OPEN_STREAM;
 	font->args.stream = stream;
 
+	font->session = TTF_session;
 	error = FT_Open_Face( library, &font->args, index, &font->face );
 	if( error ) {
 		TTF_SetFTError( "Couldn't load font file", error );
@@ -765,7 +768,7 @@ void TTF_CloseFont( TTF_Font* font )
 	if ( font ) {
 		Flush_Cache( font );
 		free( font->others );
-		if ( font->face ) {
+		if ( font->face && font->session == TTF_session ) {
 			FT_Done_Face( font->face );
 		}
 		if ( font->args.stream ) {
@@ -1858,6 +1861,7 @@ void TTF_Quit( void )
 	if ( TTF_initialized ) {
 		if ( --TTF_initialized == 0 ) {
 			FT_Done_FreeType( library );
+			++TTF_session;
 		}
 	}
 }

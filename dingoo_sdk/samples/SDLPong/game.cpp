@@ -102,6 +102,9 @@ void Game::unloadGame()
 
 	if (textScore != NULL)
 		SDL_FreeSurface(textScore);
+
+	if (textPaused != NULL)
+		SDL_FreeSurface(textPaused);
 }
 
 void Game::update()

@@ -20,6 +20,9 @@ typedef struct {
 extern sprite* sprite_create(uint16_t inWidth, uint16_t inHeight);
 extern void    sprite_delete(sprite* inSprite);
 
+// Both give the sprite, which may have moved, or NULL if the memory is full: the former one then remains valid. inBitmap is an
+// ordinary image, which is copied. inData is a frame already in the format of the sprites, as sprite_save() writes them. It must
+// come from malloc(): sprite_delete() frees it.
 extern sprite* sprite_frame_add(sprite* inSprite, uint16_t* inData);
 extern sprite* sprite_frame_add_bitmap(sprite* inSprite, uint16_t* inBitmap, gfx_color inKey);
 
