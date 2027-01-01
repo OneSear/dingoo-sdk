@@ -36,11 +36,19 @@
 /* The one in use: VC_Init() chooses it */
 static const VC_MIXER *mixer=&VC1_Mixer;
 
+/* VC_Exit() gives back the samples of all the modules, and the next ones get the
+   same numbers.  A module older than that must neither play them nor free them:
+   the high bits of a handle tell which VC_Init() it comes after. */
+#define HANDLEBITS 9	/* more than MAXSAMPLEHANDLES */
+#define MAXSESSION (0x7fff>>HANDLEBITS)
+static SWORD session=0;
+
 BOOL VC_Init(void)
 {
 	const VC_MIXER *hq=(md_mode&DMODE_HQMIXER)?VC_HQMixer():NULL;
 
 	mixer=hq?hq:&VC1_Mixer;
+	session=(session+1)&MAXSESSION;
 	return mixer->Init();
 }
 
@@ -63,10 +71,17 @@ void VC_PlayStop(void)
 { mixer->PlayStop(); }
 
 SWORD VC_SampleLoad(struct SAMPLOAD* sload,int type)
-{ return mixer->SampleLoad(sload,type); }
+{
+	SWORD handle=mixer->SampleLoad(sload,type);
+
+	return (handle<0)?handle:(SWORD)((session<<HANDLEBITS)|handle);
+}
 
 void VC_SampleUnload(SWORD handle)
-{ mixer->SampleUnload(handle); }
+{
+	if((handle>>HANDLEBITS)==session)
+		mixer->SampleUnload(handle&((1<<HANDLEBITS)-1));
+}
 
 ULONG VC_WriteBytes(SBYTE* buf,ULONG todo)
 { return mixer->WriteBytes(buf,todo); }
@@ -93,7 +108,10 @@ ULONG VC_VoiceGetPanning(UBYTE voice)
 { return mixer->VoiceGetPanning(voice); }
 
 void VC_VoicePlay(UBYTE voice,SWORD handle,ULONG start,ULONG size,ULONG reppos,ULONG repend,UWORD flags)
-{ mixer->VoicePlay(voice,handle,start,size,reppos,repend,flags); }
+{
+	if((handle>>HANDLEBITS)==session)
+		mixer->VoicePlay(voice,handle&((1<<HANDLEBITS)-1),start,size,reppos,repend,flags);
+}
 
 void VC_VoiceStop(UBYTE voice)
 { mixer->VoiceStop(voice); }
