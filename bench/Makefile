@@ -551,6 +551,21 @@ $B/out/$1.txt: $B/apps/$1/$1.app $(wildcard apps/$1/*) $2 $(FIRMWARE) $B/mipsim
 endef
 $(foreach a,$(filter-out exemple_%,$(APPS)),$(eval $(call \
 	app_rules,$a,$(SHOWN_$(firstword $(subst _, ,$a))),$(SIM_$a))))
+# plantages : l'application plantage se trompe d'une façon différente à chaque lancement
+TESTS += plantages
+CRASHES := $(shell seq 34)
+$B/out/plantages.txt: $B/out/plantage.txt
+	@for n in $(CRASHES); do \
+		timeout 300 $B/mipsim -c -k $$n $B/bin/apps/plantage > $B/out/apps/plantage_$$n.ppm || echo "  rc=$$?" >&2; done 2> $@.part
+	@mv $@.part $@
+	@echo "  plantages"
+# plantage avec un firmware inconnu, dont les sauts ne sont pas ceux des versions lues : l'écran d'erreur ne doit pas y toucher
+TESTS += plantage_inconnu
+$(eval $(call variant_rules,apres,firmware_inconnu,src/firmware.c,-DVECTOR=0x03400009))
+$B/out/plantage_inconnu.txt: FIRMWARE := $B/o/apres/start.o $B/o/apres/firmware_inconnu.o
+$B/out/plantage_inconnu.txt: $B/apps/plantage/plantage.app $B/o/apres/start.o $B/o/apres/firmware_inconnu.o $B/mipsim
+	$(call run_app,plantage_inconnu,$<,$(call shown,apps/plantage),)
+	@echo "  plantage_inconnu"
 # exemple_<nom> : l'exemple du SDK, avec d'autres fichiers et d'autres touches
 define sample_rules
 $B/out/exemple_$1.txt: $(FULL)/samples/$1/.stamp $(wildcard apps/exemple_$1/*) $(FIRMWARE) $B/mipsim
@@ -623,8 +638,8 @@ $(foreach a,$(NOMXU),$(eval $(call nomxu_rules,$a)))
 $B/out/mxu_perdu.txt: $B/apps/mxu/mxu.app $(FIRMWARE) $B/mipsim
 	$(call run_app,mxu_perdu,$<,,-x 2)
 	@echo "  mxu_perdu"
-VARIED := deux_decale libc_memoire_ailleurs libc_memoire_livre sdl_attente_repli sml_flux_interrompu fgl_profondeur_trace \
-	$(NOMXU:%=%_nomxu) mxu_perdu
+VARIED := plantages plantage_inconnu deux_decale libc_memoire_ailleurs libc_memoire_livre sdl_attente_repli sml_flux_interrompu \
+	fgl_profondeur_trace $(NOMXU:%=%_nomxu) mxu_perdu
 TESTS  += $(NOMXU:%=%_nomxu) mxu_perdu
 
 # ---------------------------------------------------------------- Les mêmes programmes, avec chacun des deux SDK

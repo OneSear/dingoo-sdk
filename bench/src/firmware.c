@@ -23,6 +23,7 @@
 #include <dingoo/fsys.h>
 #include <dingoo/jz4740.h>
 #include <dingoo/keyboard.h>
+#include "erreur.h"
 typedef struct {
 	const char* name;
 	const u8 *start, *end;
@@ -335,8 +336,11 @@ static void schedule(void) {
 			else if(task[i].sp && task[i].wake < first)
 				first = task[i].wake;
 		if(next == TASKS) {
-			if(first == NEVER)
+			if(first == NEVER) {
+				while(REG_WDT_TCER & 1) { /* la console va redémarrer */
+				}
 				finish("toutes les taches attendent");
+			}
 			now = first;
 		}
 	} while(next == TASKS);
@@ -444,16 +448,23 @@ static int fw_task_del(u8 prio) {
 static u32 counter_start[8];
 static bool counter_on[8];
 static u32 keys_at(u32 t);
-static void counters(void) {
+/* Les broches du port D (3) ou du port C (2) à un moment donné */
+static u32 key_pins(u32 t, u32 port) {
 	/* Touches : broche du port D pour chaque bit de l'état que donne le firmware (START est sur la broche 17 du port C) */
 	static const u8 pin[12][2] = {{0, 31}, {1, 21}, {2, 6}, {19, 16}, {6, 20}, {27, 27},
 	                              {5, 28}, {18, 18}, {14, 8}, {15, 29}, {17, 10}, {29, 7}};
-	u32 i, held = keys_at(now / TICK), d = ~0u;
+	u32 i, held = keys_at(t), d = ~0u;
+	if(port == 2)
+		return held >> 11 & 1 ? ~(1u << 17) : ~0u;
 	for(i = 0; i < 12; i++)
 		if(held >> pin[i][1] & 1)
 			d &= ~(1u << pin[i][0]); /* une broche est à 0 tant que sa touche est enfoncée */
-	REG_GPIO_PXPIN(3) = d;
-	REG_GPIO_PXPIN(2) = held >> 11 & 1 ? ~(1u << 17) : ~0u;
+	return d;
+}
+static void counters(void) {
+	u32 i;
+	REG_GPIO_PXPIN(3) = key_pins(now / TICK, 3);
+	REG_GPIO_PXPIN(2) = key_pins(now / TICK, 2);
 	BENCH_NOW = now;
 	REG_RTC_RSR = now / TICK;
 #ifndef NO_TIMER
@@ -566,6 +577,30 @@ static int fw_sem_post(sem_t* sem) {
 /* ---- Écran : lu en mémoire vive comme le fait le DMA, donc sans ce qui est resté dans le cache ---- */
 static u16 shown[320 * 240] __attribute__((aligned(32)));
 static u32 images, images_sum;
+/* L'écran d'erreur du SDK travaille avec les interruptions coupées (Status.EXL ou Status.IE) : plus rien d'autre ne tourne. Le simulateur
+ * change alors les touches aux moments voulus, pendant 12 secondes, et l'heure suit les cycles de l'application. */
+static u32 errors, error_now, error_cycles;
+static bool interrupts_on(void) {
+	u32 status;
+	asm volatile("mfc0 %0, $12" : "=r"(status));
+	return (status & 7) == 1;
+}
+static void error_shown(void) {
+	u32 t, changes = 0;
+	if(errors++) {
+		now = error_now + ((u32)sc(9012, 0, 0, 0) - error_cycles) / 336;
+		return;
+	}
+	error_now = now;
+	error_cycles = sc(9012, 0, 0, 0);
+	for(t = now / TICK + 1; t < now / TICK + 1200 && changes < 32; t++)
+		if(keys_at(t) != keys_at(t - 1)) {
+			u32 wait = (t * TICK - now) * 336;
+			sc(9009, GPIO_PXPIN(3) & 0x1FFFFFFF, key_pins(t, 3), wait);
+			sc(9009, GPIO_PXPIN(2) & 0x1FFFFFFF, key_pins(t, 2), wait);
+			changes++;
+		}
+}
 /* Le vrai firmware garde l'adresse de l'image dans une variable. L'application peut la retrouver : lcd_get_frame() appelle, à sa
  * onzième instruction, une fonction qui ne fait que la lire, et la fonction qui suit lcd_get_cframe() donne l'adresse de la mémoire
  * de la sortie télé. Celles-ci ont la même forme. */
@@ -594,6 +629,10 @@ static void fw_lcd_set(void) {
 		asm volatile(".set push\n.set mips32\ncache 0x11, 0(%0)\n.set pop" : : "r"((u8*)shown + i));
 	sc(9007, (long)shown, screen_at, sizeof shown);
 	REG_DMAC_DSAR(0) = (screen_at & 0x1FFFFFFF) + sizeof shown; /* comme à la fin du transfert */
+	if(!interrupts_on()) {
+		error_shown();
+		return;
+	}
 	images++;
 	images_sum = (images_sum ^ crc(shown, sizeof shown)) * 16777619u;
 #ifdef REAL_TIME
@@ -779,6 +818,17 @@ static struct handle {
 	bool changed; /* sa taille n'est pas encore dans le dossier */
 } handle[16];
 static u32 files_read;
+/* Un seul verrou pour tous les fichiers, comme le firmware : après une erreur dans l'une de ces fonctions, les autres attendent sans fin.
+ * Pendant l'écran d'erreur, la carte prend du temps, et les autres tâches tournent. */
+static bool card_busy;
+static void card_take(void) {
+	while(card_busy)
+		wait(NEVER);
+	card_busy = true;
+	if(errors)
+		wait_ticks(2);
+}
+static void card_give(void) { card_busy = false; }
 static struct handle* new_handle(void) {
 	u32 i;
 	for(i = 0; i < 16; i++)
@@ -834,7 +884,7 @@ static void* fw_open(const char* path, const char* mode) {
 	if(mode[0] != 'r' && mode[0] != 'w' && mode[0] != 'a')
 		return 0;
 	for(i = 0; path[i]; i++)
-		if(same(path + i, "sans_memoire"))
+		if(starts(path + i, "sans_memoire"))
 			return (void*)-1;
 	h = new_handle();
 	if(!h || (mode[0] == 'r' && !f && n < 0))
@@ -888,6 +938,10 @@ static void show(int n) {
 		return;
 	out(2, "  fichier cree : ");
 	out(2, new_file[n].name);
+	if(errors) { /* crash.txt : il contient des adresses, qui changent avec chaque version du SDK */
+		out(2, "\n");
+		return;
+	}
 	out(2, " ");
 	outu(2, size, 0);
 	out(2, " octets ");
@@ -944,6 +998,32 @@ static u32 timed_read(void* p, u32 size, u32 n, struct handle* h) {
 }
 #define fw_read timed_read
 #endif
+static void* locked_open(const char* path, const char* mode) {
+	void* h;
+	card_take();
+	h = fw_open(path, mode);
+	card_give();
+	return h;
+}
+static int locked_close(struct handle* h) {
+	int result;
+	card_take();
+	result = fw_close(h);
+	card_give();
+	return result;
+}
+static u32 locked_read(void* p, u32 size, u32 n, struct handle* h) {
+	card_take();
+	n = fw_read(p, size, n, h);
+	card_give();
+	return n;
+}
+static u32 locked_write(const void* p, u32 size, u32 n, struct handle* h) {
+	card_take();
+	n = fw_write(p, size, n, h);
+	card_give();
+	return n;
+}
 static int fw_seek(struct handle* h, int offset, int from) {
 	check(h->data != 0, "fseek() dans un fichier ferme");
 	if(from != FSYS_SEEK_SET && from != FSYS_SEEK_CUR && from != FSYS_SEEK_END)
@@ -1163,7 +1243,7 @@ static const struct {
     {"OSSemPost", fw_sem_post}, {"waveout_open", fw_wave_open}, {"waveout_close", fw_wave_close},
     {"waveout_write", fw_wave_write}, {"waveout_can_write", fw_wave_can_write}, {"waveout_set_volume", fw_nothing},
     {"waveout_close_at_once", fw_wave_close_now}, {"pcm_can_write", fw_wave_can_write},
-    {"fsys_fopen", fw_open}, {"fsys_fclose", fw_close}, {"fsys_fread", fw_read}, {"fsys_fwrite", fw_write},
+    {"fsys_fopen", locked_open}, {"fsys_fclose", locked_close}, {"fsys_fread", locked_read}, {"fsys_fwrite", locked_write},
     {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_nothing},
     {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_flush}, {"fsys_remove", fw_remove},
     {"fsys_removeW", fw_removeW}, {"fsys_rename", fw_rename}, {"fsys_mkdir", fw_mkdir},
@@ -1212,9 +1292,21 @@ static void say(const char* text, u32 v) {
 	out(2, text);
 	outu(2, v, 0);
 }
-static void finish(const char* why) {
-	static u8 rgb[320 * 240 * 3];
-	u32 i;
+/* L'erreur d'une application : voir erreur.h. Le chien de garde mène à restarted(), sans rien garder des registres. */
+extern void stopped(void), restarted(void);
+u32 restart_stack[1024];
+asm(".text\n.set noreorder\n.globl stopped\nstopped:\n li $2, 9016\n syscall\n"
+    ".globl restarted\nrestarted:\n la $29, restart_stack + 4080\n jal restart\n nop\n.set reorder\n");
+void restart(void) {
+	REG_WDT_TCER = 0;
+	finish("la console redemarre");
+}
+static void show_end_of_error(void) {
+	int wanted = find_new("muet_attendu.txt"), file = find_new("crash.txt");
+	show_error(shown, wanted < 0 ? "" : (const char*)CARD + wanted * CARD_SIZE, wanted < 0 ? 0 : new_file[wanted].size,
+	           file < 0 ? 0 : (const char*)CARD + file * CARD_SIZE, file < 0 ? 0 : new_file[file].size);
+}
+static void show_summary(void) {
 	say("  ", images);
 	out(2, " images ");
 	outx(2, images_sum);
@@ -1229,7 +1321,16 @@ static void finish(const char* why) {
 	say(" octets de code et de variables, ", peak);
 	say(" reserves au plus, ", in_use);
 	say(" a la fin en ", blocks);
-	out(2, " blocs\n  ");
+	out(2, " blocs\n");
+}
+static void finish(const char* why) {
+	static u8 rgb[320 * 240 * 3];
+	u32 i;
+	if(errors)
+		show_end_of_error();
+	else
+		show_summary();
+	out(2, "  ");
 	out(2, why ? why : problem ? problem : "fin normale");
 	out(2, "\n");
 #ifdef TIMES
@@ -1262,7 +1363,7 @@ static void finish(const char* why) {
 			sc(4004, 1, (long)(CARD + i * CARD_SIZE), new_file[i].size);
 		}
 #endif
-	sc(4001, why || problem, 0, 0);
+	sc(4001, problem || (why && !errors && find_new("muet_redemarre.txt") < 0), 0, 0); /* l'application a pu prévoir ce redémarrage */
 }
 int main(void) {
 	const u32* imports = (const u32*)(app + head[0x28 / 4]);
@@ -1287,6 +1388,8 @@ int main(void) {
 	fill(SCREEN, HEAP, 0);
 	fill(HEAP, HEAP + HEAP_SIZE, FILL * 0x01010101u);
 	fill((void*)TELEVISION, (void*)(TELEVISION + 0x60000), 0);
+	low_begin(stopped);
+	sc(9017, (long)restarted, 0, 0);
 	table = (u32*)(base + total) <= TABLE; /* sinon, l'application l'a remplacée en se chargeant */
 	for(i = 0; table && i < 8; i++)
 		TABLE[i] = 0x80123450 + 4 * i;
@@ -1339,6 +1442,7 @@ int main(void) {
 	for(i = 0; table && i < 8; i++)
 		check(TABLE[i] == 0x80123450 + 4 * i, "adresses du firmware en 0x80E80000 perdues");
 	idle_end();
+	check(!low_problem(), low_problem());
 	finish(0);
 	return 0;
 }

@@ -89,6 +89,18 @@ grande basse 0x806C0000 0
 grande grosse 0x80A00000 7000000
 grande grosse_et_basse 0x806C0000 7000000
 grande enorme 0x806C0000 10000000
+# Avec l'option -g, l'application ne change pas, et le .elf garde de quoi retrouver la ligne d'une adresse de l'écran d'erreur
+printf 'int lit(int* p) {\n\treturn *p;\n}\nint AppMain(void) {\n\treturn lit((int*)16);\n}\n' > ligne.c
+rm -rf mini/lib && mkdir mini/lib && (cd mini && bash ./install > /dev/null 2>&1) # Le script install d'origine y écrit dingoo.xn
+script=$(ls "$sdk/src/dingoo/dingoo.xn" mini/lib/dingoo.xn 2> /dev/null | head -n 1)
+mipsel-linux-gcc -x c -c /dev/null -o dingoo.o
+for g in -g0 -g; do
+	mipsel-linux-gcc -G0 -mno-abicalls -fno-pic $g -c ligne.c -o ligne.o
+	mipsel-linux-ld --script "$script" ligne.o essai.o -o ligne$g.elf && "$elf2app" ligne$g > sortie.txt 2>&1
+done
+echo "option -g : $(cmp -s ligne-g0.app ligne-g.app && echo même application || echo application différente)"
+adresse=$(mipsel-linux-nm ligne-g.elf | awk '$3 == "lit" {print $1}')
+echo "option -g, ligne d'une adresse : $(mipsel-linux-addr2line -e ligne-g.elf "ffffffff$adresse" | sed 's,.*/,,')"
 
 echo "--- mipstools_fix"
 gcc -w mini/tools/mipstools_fix/src/mipstools_fix.c -o mipstools_fix

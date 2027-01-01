@@ -18,6 +18,7 @@
  *          interruption ou une autre tâche prend toute la place : ce que fait le programme ne doit pas en dépendre
  *   -x 1   comme avec un firmware qui n'aurait pas mis en marche l'unité MXU
  *   -x 2   comme avec un firmware qui ne garderait pas les registres de MXU quand il passe d'une tâche à l'autre
+ *   -k N   nombre que renvoie l'appel 9018 : un même programme peut ainsi faire plusieurs essais, un par lancement
  *
  * Durée des instructions : manuel de programmation du JZ4740, section 2.3.
  * Caches : 16 Ko chacun, 4 voies, lignes de 32 octets, LRU, write-back. Avec -c, le cache d'instructions garde ce qu'il a lu :
@@ -26,7 +27,12 @@
  * L'instruction pause, qui ne fait rien sur la console, dit que le programme attend : l'interruption demandée par l'appel 9010
  * arrive tout de suite.
  * Coprocesseur 0 : registres de la TLB et instructions tlbwi, tlbwr, tlbr et tlbp. Les adresses de 0x04000000 à 0x7fffffff
- * passent par la TLB ; une adresse sans page arrête le programme. Config7 : le bit 1 vide la prédiction de branchement.
+ * passent par la TLB. Config7 : le bit 1 vide la prédiction de branchement.
+ * Erreurs du programme (adresse mal alignée ou sans mémoire, division par zéro, instruction inconnue...) : elles arrêtent le
+ * simulateur tant que rien n'est écrit en 0x80000000 et en 0x80000180. Ensuite elles mènent là, comme sur la console : voir
+ * error(). L'instruction eret en revient.
+ * Chien de garde : quand il arrive au bout, le programme reprend à l'adresse donnée par l'appel 9017, comme une console qui
+ * redémarre.
  *
  * Appels système : exit (4001) et write (4004), comme sous Linux, plus ceux du banc :
  *   9001  renvoie le nombre de cycles écoulés
@@ -35,7 +41,8 @@
  *   9006  remet le profil à zéro
  *   9007  copie des octets comme le DMA, en mémoire vive et sans passer par le cache
  *   9008  renvoie le nombre d'accès aux registres d'une autre largeur que celle prévue par le manuel, puis le remet à zéro
- *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail
+ *   9009  donne une valeur à un registre après un certain nombre de cycles, comme le matériel à la fin d'un travail. Plusieurs
+ *         demandes peuvent attendre : la plus ancienne passe toujours la première
  *   9010  appelle une fonction après un certain nombre d'instructions, comme une interruption, ou dès que l'application reprend
  *         la main si le troisième paramètre n'est pas nul. $27 contient l'adresse où reprendre
  *   9011  à chaque écriture à une adresse, recopie ce que d'autres contiennent à ce moment-là. Reçoit cette adresse, et une
@@ -46,7 +53,11 @@
  *   9014  comme les interruptions et les changements de tâche du firmware, sans compter de temps : garde les registres de MXU,
  *         de xr1 à xr16, dans 16 mots (1), ou leur redonne ces valeurs (0)
  *   9015  renvoie 1 si une application peut se servir de MXU, donc sans l'option -x
+ *   9016  arrête le simulateur avec le message de la dernière erreur du programme, comme si rien ne l'avait reçue
+ *   9017  adresse où reprendre quand le chien de garde redémarre la console
+ *   9018  renvoie le nombre donné par l'option -k
  */
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -70,7 +81,8 @@ static u32 emptied;     /* option -z */
 static struct {
 	u32 a, v;
 	u64 when;
-} later; /* appel 9009 */
+} later[64]; /* appel 9009 */
+static u32 later_in, later_out;
 static u32 handler;       /* appel 9010 */
 static u64 alarm = ~0ull; /* nombre d'instructions où l'appeler */
 static int alarm_in_app;  /* attend-on pour cela que l'application ait la main ? */
@@ -79,7 +91,8 @@ static u32 watched, watch_list, watch_count; /* appel 9011 */
 static u64 in_app;    /* appel 9012 */
 static int count_all; /* appel 9013 */
 static int profile;
-static u64 budget = 3000000000ull;
+static u64 budget = 3000000000ull, limit;
+static u32 number; /* option -k */
 
 typedef struct {
 	u32 tag[128][4];
@@ -106,8 +119,63 @@ static struct {
 
 static void die(const char* m, u32 a) {
 	fflush(stdout);
+	if((pc & 3) || pc < 0x1000)
+		fprintf(stderr, "jump to %08x, ra=%08x\n", pc, R[31]);
 	fprintf(stderr, "SIM ERROR: %s pc=%08x arg=%08x insn=%08x\n", m, pc, a, *(u32*)(mem + (pc & MASK)));
 	exit(99);
+}
+
+/* Les registres des périphériques, en 0x10000000, sont dans mem à la même place que le début de la mémoire vive. Les 64 premiers
+ * Ko de celle-ci sont donc rangés plus haut : xlat() y mène. */
+#define LOW 0x03ff0000u
+static jmp_buf trapped;
+static struct {
+	const char* message;
+	u32 arg, pc;
+} fault; /* la dernière erreur, pour l'appel 9016 */
+static u32 slot; /* la dernière instruction qui suit un branchement */
+static u64 slot_at;
+/* Une erreur du programme, avec son numéro et l'adresse fautive (manuel du MIPS32, volume III). BadVAddr, EntryHi et Context ne
+ * changent que pour une erreur d'adresse. Dans une interruption ou une autre erreur (Status.EXL à 1), EPC et Cause.BD gardent leur
+ * valeur, et tout mène en 0x80000180. */
+enum { MOD = 1, TLBL, TLBS, ADEL, ADES, SYS = 8, BP, RI, CPU, OV, TR };
+static void error(u32 code, u32 vector, u32 va, const char* m, u32 a) {
+	if(cp0[12] & 2)
+		vector = 0x180;
+	if(!*(u32*)((ram ? ram : mem) + LOW + vector))
+		die(m, a);
+	fault.message = m;
+	fault.arg = a;
+	fault.pc = pc;
+	if(!(cp0[12] & 2)) {
+		u32 after = slot == pc && icount - slot_at <= 1;
+		cp0[14] = pc - 4 * after;
+		cp0[13] = (cp0[13] & 0x7fffffffu) | after << 31;
+	}
+	cp0[13] = (cp0[13] & ~0x3000007cu) | (code & 31) << 2 | (code >> 8) << 28; /* numéro du coprocesseur, pour CPU */
+	if(code <= ADES)
+		cp0[8] = va;
+	if(code <= TLBS) {
+		cp0[10] = (va & 0xffffe000u) | (cp0[10] & 0xff);
+		cp0[4] = (cp0[4] & 0xff800000u) | (va >> 13 << 4);
+	}
+	cp0[12] |= 2;
+	pc = 0x80000000u + vector;
+	longjmp(trapped, 1);
+}
+
+/* Chien de garde (manuel du JZ4740, chapitre du TCU) : il compte à partir de TCNT et redémarre la console quand il atteint TDR. Les
+ * bits 3 à 5 de TCSR divisent son horloge, prise ici à 32 768 Hz. Le bit 16 de TSR l'arrête. */
+static u64 reset_at = ~0ull;
+static u32 reset_to; /* appel 9017 */
+static void watchdog(void) {
+	u32 control = *(uint16_t*)(mem + 0x200c), steps = (*(uint16_t*)(mem + 0x2000) - *(uint16_t*)(mem + 0x2008)) & 0xffff;
+	reset_at = ~0ull;
+	limit = budget;
+	if(mem[0x2004] & 1 && control & 7 && !(mem[0x201e] & 1)) {
+		reset_at = cyc + ((u64)steps << 2 * (control >> 3 & 7)) * (336000000 / 32768);
+		limit = icount;
+	}
 }
 
 /* Option -b. D'après son réglage, lu dans le firmware, la mémoire vive a quatre bancs de 8 Mo, et chacun garde ouverte la dernière
@@ -175,9 +243,9 @@ static inline void dacc(u32 a, int wr) {
 		if(bus_free > cyc)
 			cyc = bus_free;
 		cyc += T_FILL / 2;
-		if(later.when && cyc >= later.when) {
-			*(u32*)(mem + (later.a & MASK)) = later.v;
-			later.when = 0;
+		while(later_out != later_in && cyc >= later[later_out % 64].when) {
+			*(u32*)(mem + (later[later_out % 64].a & MASK)) = later[later_out % 64].v;
+			later_out++;
 		}
 		return;
 	}
@@ -507,13 +575,18 @@ static void report(void) {
 	} while(0)
 
 /* Option -c : la console n'a rien à cette adresse. Le banc met ses propres programmes à 0x00400000. */
-static void check_memory(const char* m, u32 a) {
+static void check_memory(const char* m, u32 a, int wr) {
 	if(ram && (a < 0x00100000u || a >= 0xc0000000u))
-		die(m, a);
+		error(wr ? TLBS : TLBL, 0, a, m, a);
 }
 /* Adresses virtuelles de 0x04000000 à 0x7fffffff : elles passent par la TLB, comme sur la console. Le résultat est l'adresse
- * correspondante du segment kseg0. Plus bas, le banc garde ses propres programmes, sans traduction. */
-static u32 tlb_find(u32 a, int wr) {
+ * correspondante du segment kseg0. Plus bas, le banc garde ses propres programmes, sans traduction. « align » vaut la taille lue
+ * ou écrite moins un : une adresse mal alignée passe avant une adresse sans page. */
+static u32 tlb_find(u32 a, int wr, u32 align) {
+	if(a >= 0x80000000u) /* les 64 premiers Ko de la mémoire vive */
+		return a + LOW;
+	if(a & align)
+		return a; /* l'erreur vient juste après */
 	for(int i = 0; i < 32; i++) {
 		u32 pair = tlb[i].mask | 0x1fff; /* masque des deux pages de l'entrée */
 		if(((a ^ tlb[i].hi) & ~pair) != 0)
@@ -522,15 +595,17 @@ static u32 tlb_find(u32 a, int wr) {
 			continue;
 		u32 page = (pair + 1) >> 1, lo = tlb[i].lo[(a & page) != 0];
 		if(!(lo & 2))
-			die("TLB : page invalide", a);
+			error(wr ? TLBS : TLBL, 0x180, a, "TLB : page invalide", a);
 		if(wr && !(lo & 4))
-			die("TLB : page en lecture seule", a);
+			error(MOD, 0x180, a, "TLB : page en lecture seule", a);
 		return 0x80000000u | ((((lo >> 6) << 12) & ~(page - 1)) & 0x1fffffffu) | (a & (page - 1));
 	}
-	die("TLB : adresse sans page", a);
+	error(wr ? TLBS : TLBL, 0, a, "TLB : adresse sans page", a);
 	return 0;
 }
-static inline u32 xlat(u32 a, int wr) { return (u32)(a - 0x04000000u) < 0x7c000000u ? tlb_find(a, wr) : a; }
+static inline u32 xlat(u32 a, int wr, u32 align) {
+	return (u32)(a - 0x04000000u) < 0x7c010000u ? tlb_find(a, wr, align) : a;
+}
 
 /* MXU : les instructions SIMD du JZ4740 (« release I »), rangées dans SPECIAL2. Leurs registres vont de xr1 à xr15 ; xr0 vaut
  * toujours 0. xr16 règle l'unité : bit 0, en marche ; bit 1, arrondi de D16MULF et D16MACF ; bit 2, une moitié juste va toujours
@@ -805,10 +880,12 @@ int main(int ac, char** av) {
 		case 'x': old_mxu = atoi(av[++i]); break;
 		case 'z': emptied = atoi(av[++i]); break;
 		case 'n': budget = strtoull(av[++i], 0, 10); break;
+		case 'k': number = atoi(av[++i]); break;
 		}
 	}
 	if(i >= ac) {
-		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-b] [-m N] [-n N] [-x N] [-z N] [-c] [-l] [-p | -P N] [-s programme] "
+		fprintf(stderr, "usage : mipsim [-f N] [-w N] [-b] [-m N] [-n N] [-x N] [-z N] [-k N] [-c] [-l] [-p | -P N] "
+		                "[-s programme] "
 		                "programme\n");
 		return 2;
 	}
@@ -824,27 +901,45 @@ int main(int ac, char** av) {
 		*(u32*)(mem + 0x03050000) = 1u << 31;       /* LCD_CFG : écran de la console, et non sortie TV */
 		*(u32*)(mem + 0x03020010) = 1u << 31 | 8 | 1; /* DCCSR(0) : le firmware a déjà envoyé une image */
 	}
-	u64 when = emptied ? 0 : ~0ull;
+	cp0[12] = 0x10000401; /* Status, comme le firmware le laisse : interruptions permises */
+	limit = budget;
+	static u64 when;
+	when = emptied ? 0 : ~0ull;
+	if(setjmp(trapped)) {
+		npc = pc + 4;
+		cyc += 3;
+	}
 	for(;;) {
 		u32 p = pc;
 		if(icount >= when)
 			when = icount + empty_cache();
 		if((p & 3) || p < 0x1000) {
-			fprintf(stderr, "jump to %08x, ra=%08x\n", p, R[31]);
-			die("bad pc (unresolved symbol?)", p);
+			error(p & 3 ? ADEL : TLBL, p & 3 ? 0x180 : 0, p, "bad pc (unresolved symbol?)", p);
 		}
-		if(icount > budget)
-			die("instruction budget exceeded", 0);
+		if(icount > limit) {
+			if(icount > budget)
+				die("instruction budget exceeded", 0);
+			if(cyc >= reset_at) {
+				if(!reset_to)
+					die("le chien de garde a redemarre la console", 0);
+				reset_at = ~0ull;
+				limit = budget;
+				cp0[12] = 0x10000400;
+				p = pc = reset_to;
+				npc = p + 4;
+			}
+		}
 		/* pas entre un branchement et l'instruction qui le suit */
-		if(icount >= alarm && npc == p + 4 && (!alarm_in_app || IN_APPLICATION(p))) {
+		if(icount >= alarm && npc == p + 4 && (cp0[12] & 7) == 1 && (!alarm_in_app || IN_APPLICATION(p))) {
 			alarm = ~0ull;
 			R[27] = p;
 			p = pc = handler;
 			npc = p + 4;
 		}
 		u64 c0 = cyc;
-		fetch(xlat(p, 0));
-		u32 x = ram ? *(const u32*)(iline + (p & 28)) : *(u32*)(mem + (p & MASK));
+		u32 q = xlat(p, 0, 0);
+		fetch(q);
+		u32 x = ram ? *(const u32*)(iline + (p & 28)) : *(u32*)(mem + (q & MASK));
 		u32 op = x >> 26, rs = (x >> 21) & 31, rt = (x >> 16) & 31, rd = (x >> 11) & 31, sh = (x >> 6) & 31,
 		    fn = x & 63;
 		s32 im = (int16_t)x;
@@ -955,9 +1050,11 @@ int main(int ac, char** av) {
 					R[2] = bad_width;
 					bad_width = 0;
 				} else if(n == 9009) {
-					later.a = R[4];
-					later.v = R[5];
-					later.when = cyc + R[6];
+					if(later_in - later_out == 64)
+						die("trop de demandes a l'appel 9009", 0);
+					later[later_in % 64].a = R[4];
+					later[later_in % 64].v = R[5];
+					later[later_in++ % 64].when = cyc + R[6];
 					R[2] = 0;
 				} else if(n == 9010) {
 					handler = R[4];
@@ -982,18 +1079,28 @@ int main(int ac, char** av) {
 					R[2] = 0;
 				} else if(n == 9015) {
 					R[2] = !old_mxu;
+				} else if(n == 9016) {
+					pc = fault.pc;
+					die(fault.message, fault.arg);
+				} else if(n == 9017) {
+					reset_to = R[4];
+					R[2] = 0;
+				} else if(n == 9018) {
+					R[2] = number;
 				} else if(n == 9011) {
 					watched = R[4];
 					watch_list = R[5];
 					watch_count = R[6];
 					R[2] = 0;
 				} else {
+					if(IN_APPLICATION(p))
+						error(SYS, 0x180, 0, "appel systeme inconnu", x);
 					R[2] = 89;
 					R[7] = 1;
 				}
 				break;
 			}
-			case 13: die("break", x); break;
+			case 13: error(BP, 0x180, 0, "break", x); break;
 			case 15: ISSUE(); break;
 			case 16:
 				if(mdu > t)
@@ -1102,6 +1209,8 @@ int main(int ac, char** av) {
 			case 33:
 				USE(rs);
 				USE(rt);
+				if(fn == 32 && (~(R[rs] ^ R[rt]) & (R[rs] ^ (R[rs] + R[rt]))) >> 31)
+					error(OV, 0x180, 0, "add, resultat trop grand", x);
 				SETR(rd, R[rs] + R[rt]);
 				ISSUE();
 				break;
@@ -1109,6 +1218,8 @@ int main(int ac, char** av) {
 			case 35:
 				USE(rs);
 				USE(rt);
+				if(fn == 34 && ((R[rs] ^ R[rt]) & (R[rs] ^ (R[rs] - R[rt]))) >> 31)
+					error(OV, 0x180, 0, "sub, resultat trop grand", x);
 				SETR(rd, R[rs] - R[rt]);
 				ISSUE();
 				break;
@@ -1153,9 +1264,15 @@ int main(int ac, char** av) {
 				USE(rt);
 				ISSUE();
 				if(R[rs] == R[rt])
-					die("teq trap", x);
+					error(TR, 0x180, 0, "teq trap", x);
 				break;
-			default: die("SPECIAL", fn);
+			case 1: error(CPU | 1 << 8, 0x180, 0, "movf ou movt, sans unite flottante", x); break;
+			case 48: /* les autres « trap » existent, mais aucun programme ne s'en sert */
+			case 49:
+			case 50:
+			case 51:
+			case 54: die("SPECIAL", fn); break;
+			default: error(RI, 0x180, 0, "SPECIAL", fn);
 			}
 			break;
 		case 1:
@@ -1240,6 +1357,8 @@ int main(int ac, char** av) {
 		case 8:
 		case 9:
 			USE(rs);
+			if(op == 8 && (~(R[rs] ^ im) & (R[rs] ^ (R[rs] + im))) >> 31)
+				error(OV, 0x180, 0, "addi, resultat trop grand", x);
 			SETR(rt, R[rs] + im);
 			ISSUE();
 			break;
@@ -1320,11 +1439,11 @@ int main(int ac, char** av) {
 					USEX(sh & 15);
 				if(!(X[16] & 1) || (fn & 2 ? (x >> 10 & 15) || (x >> 14 & 3) == 3 : x >> 20 & 1))
 					die("MXU, instruction absente de cette puce", x);
-				u32 v = R[rs] + (fn & 2 ? R[rt] << (x >> 14 & 3) : (u32)((s32)(x << 12) >> 22) * 4), a = xlat(v, fn & 1);
+				u32 v = R[rs] + (fn & 2 ? R[rt] << (x >> 14 & 3) : (u32)((s32)(x << 12) >> 22) * 4), a = xlat(v, fn & 1, 3);
 				ISSUE();
 				if(a & 3)
-					die("ADDRESS ERROR MXU", a);
-				check_memory("TLB ERROR MXU", a);
+					error(fn & 1 ? ADES : ADEL, 0x180, v, "ADDRESS ERROR MXU", a);
+				check_memory("TLB ERROR MXU", a, fn & 1);
 				dacc(a, fn & 1);
 				if(fn & 1)
 					*(u32*)(mem + (a & MASK)) = X[sh & 15];
@@ -1369,11 +1488,12 @@ int main(int ac, char** av) {
 			USE(rs);
 			if(op == 34 || op == 38)
 				USE(rt);
-			u32 a = xlat(R[rs] + im, 0);
+			u32 align = op == 33 || op == 37 ? 1 : op == 35 || op == 48 ? 3 : 0, a = xlat(R[rs] + im, 0, align);
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
-			check_memory("TLB ERROR load", a);
+			if(!(a & align))
+				check_memory("TLB ERROR load", a, 0);
 			dacc(a, 0);
 			if(a >> 29 == 5)
 				dma_channels();
@@ -1384,18 +1504,18 @@ int main(int ac, char** av) {
 			case 36: v = *m; break;
 			case 33:
 				if(a & 1)
-					die("ADDRESS ERROR lh", a);
+					error(ADEL, 0x180, R[rs] + im, "ADDRESS ERROR lh", a);
 				v = (s32) * (int16_t*)m;
 				break;
 			case 37:
 				if(a & 1)
-					die("ADDRESS ERROR lhu", a);
+					error(ADEL, 0x180, R[rs] + im, "ADDRESS ERROR lhu", a);
 				v = *(uint16_t*)m;
 				break;
 			case 35:
 			case 48:
 				if(a & 3)
-					die("ADDRESS ERROR lw", a);
+					error(ADEL, 0x180, R[rs] + im, "ADDRESS ERROR lw", a);
 				v = *(u32*)m;
 				break;
 			case 34: {
@@ -1424,11 +1544,12 @@ int main(int ac, char** av) {
 		case 56: {
 			USE(rs);
 			USE(rt);
-			u32 a = xlat(R[rs] + im, 1);
+			u32 align = op == 41 ? 1 : op == 43 || op == 56 ? 3 : 0, a = xlat(R[rs] + im, 1, align);
 			ISSUE();
 			if(a >> 29 == 5)
 				check_width(op, a);
-			check_memory("TLB ERROR store", a);
+			if(!(a & align))
+				check_memory("TLB ERROR store", a, 1);
 			dacc(a, 1);
 			uint8_t* m = mem + (a & MASK);
 			u32 v = R[rt];
@@ -1436,13 +1557,13 @@ int main(int ac, char** av) {
 			case 40: *m = v; break;
 			case 41:
 				if(a & 1)
-					die("ADDRESS ERROR sh", a);
+					error(ADES, 0x180, R[rs] + im, "ADDRESS ERROR sh", a);
 				*(uint16_t*)m = v;
 				break;
 			case 43:
 			case 56:
 				if(a & 3)
-					die("ADDRESS ERROR sw", a);
+					error(ADES, 0x180, R[rs] + im, "ADDRESS ERROR sw", a);
 				*(u32*)m = v;
 				if(op == 56)
 					SETR(rt, 1);
@@ -1461,8 +1582,10 @@ int main(int ac, char** av) {
 			}
 			}
 			if(a >> 29 == 5) {
-				if((a & 0x1fffffc0u) == 0x10002000u)
+				if((a & 0x1fffffc0u) == 0x10002000u) {
 					tcu_registers(a);
+					watchdog();
+				}
 				dma_channels();
 			}
 			if((a & ~3u) == watched)
@@ -1476,12 +1599,12 @@ int main(int ac, char** av) {
 			USE(rs);
 			ISSUE();
 			cyc++;
-			cache_op(rt, rt & 0x10 ? xlat(R[rs] + im, 0) : R[rs] + im);
+			cache_op(rt, rt & 0x10 ? xlat(R[rs] + im, 0, 0) : R[rs] + im);
 			break;
 		case 51:
 			USE(rs);
 			ISSUE();
-			if((u32)(R[rs] + im - 0x04000000u) < 0x7c000000u) /* adresse virtuelle : pref ne fait rien, pour simplifier */
+			if((u32)(R[rs] + im - 0x04000000u) < 0x7c010000u) /* adresse virtuelle : pref ne fait rien, pour simplifier */
 				break;
 			if(rt == 30)
 				pref30(R[rs] + im);
@@ -1527,10 +1650,22 @@ int main(int ac, char** av) {
 				for(u32 i = 0; i < 32; i++)
 					if(!((cp0[10] ^ tlb[i].hi) & ~(tlb[i].mask | 0x1fff)))
 						cp0[0] = i;
+			} else if(rs == 16 && fn == 24) { /* eret : pas d'instruction exécutée après lui */
+				ISSUE();
+				cp0[12] &= ~2u;
+				pc = cp0[14];
+				npc = pc + 4;
+				cyc += 3;
+				continue;
 			} else
 				die("COP0", x);
 			break;
-		default: die("opcode", op);
+		case 17: /* instructions à virgule flottante : ce processeur n'en a aucune */
+		case 49:
+		case 53:
+		case 57:
+		case 61: error(CPU | 1 << 8, 0x180, 0, "instruction a virgule flottante", x); break;
+		default: error(RI, 0x180, 0, "opcode", op);
 		}
 		if(rd && op == 0 && fn != 16 && fn != 18)
 			rdy[rd] = 0;
@@ -1546,15 +1681,23 @@ int main(int ac, char** av) {
 		pc = npc;
 		if(br) {
 			u64 b0 = cyc;
+			slot = p + 4;
+			slot_at = icount;
 			branch(p, taken, tgt, likely);
 			if(owner && p >= tbase && p < tend) {
 				int o = owner[(p - tbase) / 4];
 				if(o)
 					S[o - 1].c += cyc - b0;
 			}
-			if(taken)
+			if(taken) {
 				npc = tgt;
-			else if(likely) {
+				if(tgt == p && ((cp0[12] & 7) != 1 || alarm == ~0ull)) { /* boucle vide, que rien d'autre ne peut interrompre */
+					if(reset_at == ~0ull)
+						die("boucle sans fin", p);
+					if(cyc < reset_at)
+						cyc = reset_at;
+				}
+			} else if(likely) {
 				pc = p + 8;
 				npc = p + 12;
 			} else
