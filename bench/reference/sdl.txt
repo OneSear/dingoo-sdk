@@ -2,7 +2,7 @@ crc=a53c8043
 avant : SDL_GetTicks() et SDL_Delay() trop courtes : 37004 fausses ; SDL_Delay(), duree en trop la plus grande en us : 4882
 apres : SDL_GetTicks() et SDL_Delay() trop courtes : 0 fausses ; SDL_Delay(), duree en trop la plus grande en us : 11007
 ROW|SDL, copie opaque 320x240|1314995|362555|3.63
-ROW|SDL, copie opaque 32x32|13395|4129|3.24
-ROW|SDL, copie transparente 32x32|12762|6443|1.98
+ROW|SDL, copie opaque 32x32|13395|4144|3.23
+ROW|SDL, copie transparente 32x32|12762|6428|1.99
 ROW|SDL, remplissage 200x100|95784|43440|2.20
 ROW|SDL_GetTicks()|1753|267|6.57

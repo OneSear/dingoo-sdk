@@ -8,5 +8,5 @@ compression : memoire 6 ok,
 fichier compresse : memoire 22 dont 6 sans effet ok, fichier 4 dont 3 sans effet ok, lecture 1 ok, ecriture 1 ok, carte 7 ok
 images PNG : memoire 42 ok,
   0 images 00000000, 184 fichiers lus, 102 taches
-  memoire : 244132 octets de code et de variables, 295961 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 217812 octets de code et de variables, 295961 reserves au plus, 0 a la fin en 0 blocs
   fin normale

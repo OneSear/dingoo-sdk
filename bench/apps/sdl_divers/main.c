@@ -46,6 +46,8 @@ static u32 others(u16 color, int x0, int y0, int w, int h, bool around) {
 }
 static void test_screen(void) {
 	const SDL_VideoInfo* info = SDL_GetVideoInfo();
+	SDL_Cursor *arrow = SDL_GetCursor(), *other;
+	Uint8 square[32] = {255, 255, 255, 255};
 	check("SDL_GetVideoInfo() avant le premier mode, largeur", info->current_w, 320, 320);
 	check("SDL_GetVideoInfo() avant le premier mode, hauteur", info->current_h, 240, 240);
 	check("SDL_SetVideoMode(0, 0, ...)", SDL_SetVideoMode(0, 0, 16, 0) != NULL, 1, 1);
@@ -70,6 +72,10 @@ static void test_screen(void) {
 	blue_mode(320, 240, 32);
 	check("points de la fleche demandee, 32 bits", others(BLUE, 0, 0, 320, 240, false), 90, 100);
 	SDL_ShowCursor(SDL_DISABLE);
+	SDL_SetCursor(other = SDL_CreateCursor(square, square, 16, 16, 0, 0));
+	check("points changes par un autre curseur, cache", others(BLUE, 0, 0, 320, 240, false), 0, 0);
+	SDL_SetCursor(arrow);
+	SDL_FreeCursor(other);
 }
 /* SDL_UpdateRects() avec des rectangles qui dépassent de l'écran : seule leur partie visible est montrée, et la mémoire voisine,
  * celle de malloc(), garde ses valeurs. */
@@ -200,6 +206,11 @@ static void test_config(void) {
 	SDL_RWops* rw = SDL_RWFromConstMem(bytes, 8);
 	Uint64 v = SDL_ReadBE64(rw);
 	u32 words[2];
+	/* Ce que demande un fichier abîmé : l'adresse ne doit pas faire le tour de la mémoire */
+	SDL_RWseek(rw, 3, RW_SEEK_SET);
+	check("SDL_RWseek() de 2 Go en avant", SDL_RWseek(rw, 0x7fffffff, RW_SEEK_CUR), 8, 8);
+	check("SDL_RWseek() de 2 Go en arriere", SDL_RWseek(rw, -0x7fffffff - 1, RW_SEEK_CUR), 0, 0);
+	check("SDL_RWseek() de 2 octets avant la fin", SDL_RWseek(rw, -2, RW_SEEK_END), 6, 6);
 	SDL_RWclose(rw);
 	memcpy(words, &v, 8);
 	check("SDL_ReadBE64(), mot bas", words[0], 0x05060708, 0x05060708);

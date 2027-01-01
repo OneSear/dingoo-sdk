@@ -2,5 +2,5 @@ fondus de 0 ms, 20 fois chacun
 Mix_FadeOutChannel(0, 0) : la voie s'arrete : ok
 Mix_FadeInChannel(1, son, -1, 0) : plein volume : ok
   1 images 784ffd1f, son : 268288 octets 2ef63dc5, 0 fichiers lus, 3 taches
-  memoire : 419272 octets de code et de variables, 81011 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 351004 octets de code et de variables, 80971 reserves au plus, 0 a la fin en 0 blocs
   fin normale

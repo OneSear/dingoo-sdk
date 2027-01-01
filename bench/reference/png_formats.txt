@@ -19,17 +19,17 @@ Filtre Up : 600 lignes exactes  ok
 Filtre Average : 600 lignes exactes  ok
 Filtre Paeth : 600 lignes exactes  ok
 Filtre Sub (1 octet par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Sub (1 octet par point)|10953
+ROW|filtre PNG Sub (1 octet par point)|10950
 Filtre Sub (3 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Sub (3 octets par point)|4267
 Filtre Sub (4 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Sub (4 octets par point)|3358
 Filtre Up (1 octet par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (1 octet par point)|3814
+ROW|filtre PNG Up (1 octet par point)|3817
 Filtre Up (3 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (3 octets par point)|3814
+ROW|filtre PNG Up (3 octets par point)|3817
 Filtre Up (4 octets par point), 1200 octets : assez rapide  ok
-ROW|filtre PNG Up (4 octets par point)|3814
+ROW|filtre PNG Up (4 octets par point)|3817
 ROW|filtre PNG Average (1 octet par point)|16951
 Filtre Average (3 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Average (3 octets par point)|12156
@@ -41,12 +41,12 @@ Filtre Paeth (3 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Paeth (3 octets par point)|23383
 Filtre Paeth (4 octets par point), 1200 octets : assez rapide  ok
 ROW|filtre PNG Paeth (4 octets par point)|23556
-ROW|PNG 128x96 RGBA, filtre aucun|2337774
-ROW|PNG 128x96 RGBA, filtre Sub|2489485
-ROW|PNG 128x96 RGBA, filtre Up|2521235
-ROW|PNG 128x96 RGBA, filtre Average|3139493
-ROW|PNG 128x96 RGBA, filtre Paeth|3786970
-ROW|PNG 128x96 RGBA, filtre varie|2566883
+ROW|PNG 128x96 RGBA, filtre aucun|2331541
+ROW|PNG 128x96 RGBA, filtre Sub|2486905
+ROW|PNG 128x96 RGBA, filtre Up|2532455
+ROW|PNG 128x96 RGBA, filtre Average|3146298
+ROW|PNG 128x96 RGBA, filtre Paeth|3789199
+ROW|PNG 128x96 RGBA, filtre varie|2563214
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 393388 octets de code et de variables, 60287 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 367196 octets de code et de variables, 60287 reserves au plus, 0 a la fin en 0 blocs
   fin normale

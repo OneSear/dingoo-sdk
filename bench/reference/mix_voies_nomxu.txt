@@ -65,6 +65,12 @@ Mix_SetPosition(270), son a gauche : gauche : ok
 Mix_SetPosition(270), son a gauche : droite : ok
 Mix_SetPosition(-90), pareil : gauche : ok
 Mix_SetPosition(-90), pareil : droite : ok
+Mix_SetPosition(0), 24 angles et 3 distances : faux : ok
+Mix_SetDistance(0) : ok
+Mix_SetPanning(255, 255) : ok
+Mix_SetPosition(MIX_CHANNEL_POST), 24 angles et 3 distances : faux : ok
+Mix_SetDistance(0) : ok
+Mix_SetPanning(255, 255) : ok
 Mix_QuickLoad_WAV() : longueur : ok
   debut du son : ok
 Mix_VolumeChunk() : ok
@@ -77,11 +83,11 @@ Mix_SetReverseStereo(0, 1) : ok
 Mix_SetReverseStereo(0, 0) : ok
   gauche : ok
 Mix_UnregisterEffect(), effet absent : ok
-ROW|4 voies, 1024 echantillons|72789
-ROW|4 voies avec panoramique, 1024 echantillons|149024
+ROW|4 voies, 1024 echantillons|73295
+ROW|4 voies avec panoramique, 1024 echantillons|146043
 mono, 1001 echantillons, Mix_SetDistance() : ecritures apres le son : ok
 Mix_AllocateChannels(0) : ok
 Mix_Volume(-1, 64) sans voie : ok
-  1 images 784ffd1f, son : 1185792 octets 2f1463ff, 0 fichiers lus, 4 taches
-  memoire : 462064 octets de code et de variables, 91523 reserves au plus, 0 a la fin en 0 blocs
+  1 images 784ffd1f, son : 3090432 octets 457113ff, 0 fichiers lus, 4 taches
+  memoire : 372564 octets de code et de variables, 99766 reserves au plus, 0 a la fin en 0 blocs
   fin normale

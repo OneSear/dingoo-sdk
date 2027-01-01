@@ -402,6 +402,18 @@ int main(int argc, char** argv) {
 	Mix_FadeInMusicPos(other, 0, 0, 2.2);
 	SDL_Delay(400);
 	check("Mix_FadeInMusicPos(2.2) : niveau", level, 10500, 13500);
+	/* La même, qui joue déjà : son fondu de début, puis l'attente de son fondu de fin */
+	Mix_FadeInMusicPos(other, 0, 1600, 2.2);
+	SDL_Delay(400);
+	check("  relancee avec un fondu de 1,6 s : niveau", level, 2000, 4500);
+	Mix_FadeOutMusic(300);
+	again = SDL_GetTicks();
+	Mix_FadeInMusicPos(other, 0, 0, 2.2);
+	check("  relancee pendant un fondu de fin de 0,3 s : attente", SDL_GetTicks() - again, 200, 450);
+	Mix_HaltMusic();
+	Mix_FadeInMusicPos(other, 0, -1000, 2.2);
+	SDL_Delay(400);
+	check("  avec un fondu de duree negative : niveau", level, 10500, 13500);
 	Mix_FreeMusic(other);
 
 	/* Division par zéro : fondu de fin avant le premier tampon d'un fondu de début très court */

@@ -56,7 +56,7 @@ int main(void) {
 		{ "longs_blocs.ogg", "Blocs de 256 et 8192", 0x12bd7220 },
 		{ "ordre_un.ogg", "Courbe a un seul coefficient", 0x80f96e8e },
 	};
-	u32 h = 0, i, n, pass, time[2] = { 0, 0 };
+	u32 h = 0, i, n, pass, time[2] = { 0, 0 }, first[2];
 	for(n = 64; n <= 8192; n *= 2)
 		for(pass = 0; pass < 4; pass++) {
 			for(i = 0; i < n / 2; i++)
@@ -69,13 +69,18 @@ int main(void) {
 			h = h * 31 + crc(block, n * 4);
 		}
 	check("Transformee de 64 a 8192 valeurs", h, 0xb65ea969);
-	for(i = 0; i < sizeof file / sizeof *file; i++)
+	for(i = 0; i < sizeof file / sizeof *file; i++) {
 		check(file[i].text, play(file[i].name, 4096), file[i].sum);
+		if(i == 2 || i == 4)
+			first[i == 4] = opening;
+	}
 	check("t.ogg par morceaux au hasard", play("t.ogg", 0), 0x50706d4d);
 	check("t.ogg par blocs de 4096 octets", play("t.ogg", 4096), 0x50706d4d);
 	row("transformee de 256 valeurs", time[0]);
 	row("transformee de 2048 valeurs", time[1]);
 	row("ouverture de t.ogg", opening);
+	row("ouverture, blocs de 4096, fenetre calculee", first[0]);
+	row("ouverture, blocs de 8192, fenetre calculee", first[1]);
 	row("t.ogg, un echantillon stereo", reading / samples);
 	return 0;
 }

@@ -1,41 +1,43 @@
-U8 vers U8 : 128 conversions, somme 6dee9bba, ok
-U8 vers S8 : 128 conversions, somme 81038b8d, ok
-U8 vers U16LSB : 128 conversions, somme 28be3338, ok
-U8 vers S16LSB : 128 conversions, somme 5a62f338, ok
-U8 vers U16MSB : 128 conversions, somme bea7c48c, ok
-U8 vers S16MSB : 128 conversions, somme 7469688c, ok
-S8 vers U8 : 128 conversions, somme 130145ba, ok
-S8 vers S8 : 128 conversions, somme cb935e38, ok
-S8 vers U16LSB : 128 conversions, somme d0efbd38, ok
-S8 vers S16LSB : 128 conversions, somme 81c37638, ok
-S8 vers U16MSB : 128 conversions, somme 3a55480c, ok
-S8 vers S16MSB : 128 conversions, somme de76c30c, ok
-U16LSB vers U8 : 128 conversions, somme 307a0192, ok
-U16LSB vers S8 : 128 conversions, somme 842e2152, ok
-U16LSB vers U16LSB : 128 conversions, somme 5acc41d1, ok
-U16LSB vers S16LSB : 128 conversions, somme 825d3427, ok
-U16LSB vers U16MSB : 128 conversions, somme 741410f7, ok
-U16LSB vers S16MSB : 128 conversions, somme 796b0eb1, ok
-S16LSB vers U8 : 128 conversions, somme 842e2152, ok
-S16LSB vers S8 : 128 conversions, somme 307a0192, ok
-S16LSB vers U16LSB : 128 conversions, somme de757891, ok
-S16LSB vers S16LSB : 128 conversions, somme 64725d52, ok
-S16LSB vers U16MSB : 128 conversions, somme 7eb1fa37, ok
-S16LSB vers S16MSB : 128 conversions, somme a28dee6a, ok
-U16MSB vers U8 : 128 conversions, somme 0dd3967a, ok
-U16MSB vers S8 : 128 conversions, somme e2bf8a3a, ok
-U16MSB vers U16LSB : 128 conversions, somme d7c78ca1, ok
-U16MSB vers S16LSB : 128 conversions, somme 8e063fa4, ok
-U16MSB vers U16MSB : 128 conversions, somme 3e35e94f, ok
-U16MSB vers S16MSB : 128 conversions, somme 2ce6ba2c, ok
-S16MSB vers U8 : 128 conversions, somme e2bf8a3a, ok
-S16MSB vers S8 : 128 conversions, somme 0dd3967a, ok
-S16MSB vers U16LSB : 128 conversions, somme 31cdb5e1, ok
-S16MSB vers S16LSB : 128 conversions, somme 3d17d882, ok
-S16MSB vers U16MSB : 128 conversions, somme 14603e8f, ok
-S16MSB vers S16MSB : 128 conversions, somme f1f308c2, ok
-ROW|toutes ces conversions|9899803
-conversions qui demandent plus de place que le son avant et apres : 428
+U8 vers U8 : 256 conversions, somme 943e866a, ok
+U8 vers S8 : 256 conversions, somme 6fdf086a, ok
+U8 vers U16LSB : 256 conversions, somme 2a788ccb, ok
+U8 vers S16LSB : 256 conversions, somme 1834a1cb, ok
+U8 vers U16MSB : 256 conversions, somme 127ee24d, ok
+U8 vers S16MSB : 256 conversions, somme 44dff04d, ok
+S8 vers U8 : 256 conversions, somme 6d0ae6eb, ok
+S8 vers S8 : 256 conversions, somme 1f484feb, ok
+S8 vers U16LSB : 256 conversions, somme f40571cb, ok
+S8 vers S16LSB : 256 conversions, somme 20e16bcb, ok
+S8 vers U16MSB : 256 conversions, somme a72f74cd, ok
+S8 vers S16MSB : 256 conversions, somme 1fabb7cd, ok
+U16LSB vers U8 : 256 conversions, somme afd88922, ok
+U16LSB vers S8 : 256 conversions, somme bedf9022, ok
+U16LSB vers U16LSB : 256 conversions, somme c2415fe9, ok
+U16LSB vers S16LSB : 256 conversions, somme 9edb3fe9, ok
+U16LSB vers U16MSB : 256 conversions, somme 6e44c733, ok
+U16LSB vers S16MSB : 256 conversions, somme 12140833, ok
+S16LSB vers U8 : 256 conversions, somme be00dda1, ok
+S16LSB vers S8 : 256 conversions, somme 756312a1, ok
+S16LSB vers U16LSB : 256 conversions, somme 7be64d2d, ok
+S16LSB vers S16LSB : 256 conversions, somme f5c1cb2d, ok
+S16LSB vers U16MSB : 256 conversions, somme 10425e6f, ok
+S16LSB vers S16MSB : 256 conversions, somme e99cd26f, ok
+U16MSB vers U8 : 256 conversions, somme f4982fee, ok
+U16MSB vers S8 : 256 conversions, somme 0782e3ee, ok
+U16MSB vers U16LSB : 256 conversions, somme 7a5667a6, ok
+U16MSB vers S16LSB : 256 conversions, somme 782f84a6, ok
+U16MSB vers U16MSB : 256 conversions, somme cb923e3a, ok
+U16MSB vers S16MSB : 256 conversions, somme a8378b3a, ok
+S16MSB vers U8 : 256 conversions, somme cfe5b157, ok
+S16MSB vers S8 : 256 conversions, somme 65bf2b57, ok
+S16MSB vers U16LSB : 256 conversions, somme ab7a94dd, ok
+S16MSB vers S16LSB : 256 conversions, somme ea6c07dd, ok
+S16MSB vers U16MSB : 256 conversions, somme 215a7e33, ok
+S16MSB vers S16MSB : 256 conversions, somme d8341733, ok
+ROW|conversions qui gardent les voies|4575483
+ROW|conversions entre 1 et 2 voies|3122254
+ROW|conversions avec 4 ou 6 voies|61723255
+conversions qui demandent plus de place que le son avant et apres : 996
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 122672 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 109708 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -183,6 +183,33 @@ static void quick(void) {
 	Mix_FreeChunk(c);
 }
 
+/* Volume d'un haut-parleur pour un son qui vient d'un angle compté depuis l'avant (à gauche) ou l'arrière (à droite) : plus faible quand
+ * le son vient de l'autre côté de la tête, nul quand il vient juste de là */
+static int speaker(int angle, int distance) {
+	angle %= 360;
+	angle = angle < 90 ? 255 - 255 * angle / 89 : angle < 180 ? 255 * (angle - 90) / 89 : 255;
+	return (angle * (255 - distance) * 65536u + 65024) / 65025;
+}
+
+/* Tous les angles, de 15 en 15 degrés, et trois distances, sur la voie 0 puis sur le mélange entier */
+static void positions(void) {
+	static const int distances[3] = {0, 100, 255};
+	int channel, i, angle, wrong = 0;
+	for(channel = 0; channel >= MIX_CHANNEL_POST; channel += MIX_CHANNEL_POST) {
+		for(i = 0; i < 3; i++)
+			for(angle = 0; angle < 360; angle += 15) {
+				/* les deux voies sont échangées quand le son vient de la gauche */
+				const int a = angle > 180 ? 5000 : 10000, b = 15000 - a;
+				Mix_SetPosition(channel, angle - (angle & 1) * 360, distances[i]);
+				SDL_Delay(150);
+				wrong += left != a * speaker(angle, distances[i]) / 65536 || right != b * speaker(angle + 180, distances[i]) / 65536;
+			}
+		check(channel ? "Mix_SetPosition(MIX_CHANNEL_POST), 24 angles et 3 distances : faux" : "Mix_SetPosition(0), 24 angles et 3 distances : faux", wrong, 0, 0);
+		check("Mix_SetDistance(0)", Mix_SetDistance(channel, 0), 1, 1);
+		check("Mix_SetPanning(255, 255)", Mix_SetPanning(channel, 255, 255), 1, 1);
+	}
+}
+
 /* Voies 0 à 7 : la voie 8 n'existe pas, et rien ne doit être écrit après le tableau des voies */
 static void beyond(Mix_Chunk* c) {
 	int i, used;
@@ -313,6 +340,7 @@ int main(int argc, char** argv) {
 	SDL_Delay(200);
 	check("Mix_SetPosition(-90), pareil : gauche", left, 4999, 5000);
 	check("Mix_SetPosition(-90), pareil : droite", right, 0, 0);
+	positions();
 	Mix_HaltChannel(0);
 	quick();
 	for(i = 0; i < 4; i++)

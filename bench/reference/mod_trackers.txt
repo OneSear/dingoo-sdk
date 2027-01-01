@@ -1,0 +1,105 @@
+MOD, porta : ok
+MOD, glissando : ok
+MOD, tremolo : ok
+MOD, les seize accords fins : ok
+S3M, vibrato : ok
+S3M, vibrato fin : ok
+S3M, vibrato et volume : ok
+S3M, vibrato en rampe : ok
+S3M, vibrato carre : ok
+S3M, tremor : ok
+S3M, relance, volume plus fort : ok
+S3M, relance, volume moins fort : ok
+S3M, accord fin S2 : ok
+S3M, coupe SC0 : ok
+S3M, glissando : ok
+S3M, instrument seul apres un glissement : ok
+S3M, mono : ok
+XM, arpege : ok
+XM, glissando : ok
+XM, accord E5 : ok
+XM, accord E5 et 3 : ok
+XM, tremolo en rampe : ok
+XM, volume global : ok
+XM, relance, volume plus fort : ok
+XM, relance, volume moins fort : ok
+XM, relance aux deux tiers : ok
+XM, relance au double : ok
+XM, vibrato dans la colonne de volume : ok
+XM, vibrato sans profondeur : ok
+XM, glissement dans la colonne et 3 : ok
+XM, place apres la colonne : ok
+XM, arpege apres un glissement : ok
+XM, premiere note avec 3 : ok
+XM, vibrato qui continue : ok
+XM, instrument sans son : ok
+XM, saut a la ligne 10 : ok
+XM, saut trop loin : ok
+XM, enveloppe : ok
+XM, enveloppe tenue : ok
+XM, enveloppe en boucle : ok
+XM, enveloppe qui finit a 0 : ok
+XM, fondu : ok
+XM, enveloppe de place : ok
+XM, L : ok
+XM, L sur une note : ok
+XM, L trop loin : ok
+XM, L et point tenu : ok
+XM, instrument seul : ok
+XM, note sans instrument : ok
+XM, glissement et enveloppe : ok
+XM, relachee, puis instrument : ok
+XM, vibrato de l'instrument : ok
+XM, vibrato de l'instrument, lent : ok
+XM, periodes de l'Amiga, arpege : ok
+XM, periodes de l'Amiga, porta : ok
+XM, periodes de l'Amiga, vibrato : ok
+XM, periodes de l'Amiga, vibrato en rampe : ok
+XM, periodes de l'Amiga, accord E5 : ok
+XM, periodes de l'Amiga, glissando : ok
+IT, vibrato : ok
+IT, vibrato fin : ok
+IT, vibrato et volume : ok
+IT, vibrato en rampe : ok
+IT, vibrato, puis une note : ok
+IT, vieux effets, vibrato : ok
+IT, vieux effets, tremor : ok
+IT, periodes de l'Amiga, vibrato : ok
+IT, tremolo : ok
+IT, relance, volume moins fort : ok
+IT, coupe SC0 : ok
+IT, glissando : ok
+IT, volume global : ok
+IT, volume global qui glisse : ok
+IT, place : ok
+IT, porta dans la colonne de volume : ok
+IT, vibrato dans la colonne de volume : ok
+IT, colonne de volume et memoire de D : ok
+IT, fondue : ok
+IT, sans instruments, relachee : ok
+IT, enveloppe : ok
+IT, enveloppe tenue : ok
+IT, enveloppe en boucle : ok
+IT, enveloppe qui finit a 0 : ok
+IT, instrument seul : ok
+IT, note sans instrument : ok
+IT, glissement et enveloppe : ok
+IT, enveloppe de hauteur : ok
+IT, enveloppe de hauteur, forte : ok
+IT, enveloppe de hauteur, periodes de l'Amiga : ok
+IT, vibrato de l'instrument : ok
+GDM, porta : ok
+GDM, porta vers une note : ok
+GDM, porta fin : ok
+GDM, porta tres fin : ok
+GDM, volume fin : ok
+GDM, porta et volume : ok
+GDM, place : ok
+ULT, porta vers une note : ok
+ULT, place : ok
+ULT, volume : ok
+ULT, accord fin : ok
+101 morceaux justes sur 101
+  0 images 00000000, 0 fichiers lus, 1 taches
+  memoire : 226944 octets de code et de variables, 49172 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

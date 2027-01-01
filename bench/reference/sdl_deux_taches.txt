@@ -1,0 +1,8 @@
+interruptions, au moins 2000 : ok
+evenements du programme : ok
+evenements de l'autre tache : ok
+perdus, en double ou dans le desordre : ok
+abimes : ok
+  1 images 784ffd1f, 0 fichiers lus, 1 taches
+  memoire : 93192 octets de code et de variables, 4503 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

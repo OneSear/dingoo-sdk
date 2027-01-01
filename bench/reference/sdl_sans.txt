@@ -1,0 +1,30 @@
+MikMod n'est pas dans le programme : ok
+Tremor n'est pas dans le programme : ok
+libpng n'est pas dans le programme : ok
+zlib n'est pas dans le programme : ok
+Mix_Init() dit que MOD et OGG manquent : ok
+Mix_OpenAudio() : ok
+un seul genre de musique, WAVE : ok
+pas de sons OGG : ok
+musique OGG refusee : ok
+musique MOD refusee : ok
+son OGG refuse : ok
+musique WAV chargee : ok
+  jouee : ok
+  entendue, puis finie : ok
+  un WAV ne sait pas changer de place : ok
+  refermee : ok
+son WAV charge : ok
+IMG_Init() dit que PNG manque : ok
+image PNG refusee : ok
+image TGA chargee : ok
+SDL_SetColorKey() avec SDL_RLEACCEL : ok
+  dessinee : ok
+  reste une image ordinaire : ok
+SDL_SetAlpha() avec SDL_RLEACCEL : ok
+  dessinee : ok
+  reste une image ordinaire : ok
+memoire rendue : ok
+  2 images 459dd72e, son : 53248 octets dbd775dd, 0 fichiers lus, 3 taches
+  memoire : 190408 octets de code et de variables, 108796 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

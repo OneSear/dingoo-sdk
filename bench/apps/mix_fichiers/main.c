@@ -295,7 +295,7 @@ static void sounds(void) {
 
 int main(int argc, char** argv) {
 	Mix_Chunk* c;
-	int i, after = 0;
+	int i;
 
 	SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
 	Mix_OpenAudio(22050, AUDIO_S16SYS, 2, 1024);
@@ -330,12 +330,11 @@ int main(int argc, char** argv) {
 	c = Mix_LoadWAV_RW(open_file(), 1);
 	check("son AIFF coupe", c ? "accepte" : "refus", "refus");
 	check_int("  source refermee", closed, 1);
+	/* SDL ne sait pas convertir 3 voies : elle jouait un bruit */
 	make_aiff(THREE);
 	c = Mix_LoadWAV_RW(open_file(), 1);
-	for(i = 0; i < 4; i++)
-		after += c->abuf[c->alen + i] == (i & 1 ? 10000 & 255 : 10000 >> 8);
-	check_int("son AIFF de 3 voies : octets ecrits apres son tampon", after, 0);
-	Mix_FreeChunk(c);
+	check("son AIFF de 3 voies", c ? "accepte" : "refus", "refus");
+	check_int("  source refermee", closed, 1);
 	size = 0;
 	text("ce n'est pas un son");
 	c = Mix_LoadWAV_RW(open_file(), 1);
@@ -352,6 +351,8 @@ int main(int argc, char** argv) {
 	check_int("coupe.wav refuse 30 fois, puis court.wav 30 fois", load_30("court.wav"), 30);
 	test_voc();
 	sounds();
+	check_int("programme exterieur pour la musique : refuse", Mix_SetMusicCMD("mpg123"), -1);
+	check_int("  aucun : accepte", Mix_SetMusicCMD(NULL), 0);
 	Mix_CloseAudio();
 	SDL_Quit();
 	return 0;

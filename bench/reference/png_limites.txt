@@ -47,5 +47,5 @@ zTXt coupe, points faux : 0  ok
 zTXt coupe, a la fin, points faux : 0  ok
   blocs perdus et mauvaises liberations : 0  ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 865516 octets de code et de variables, 269558 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 839164 octets de code et de variables, 269558 reserves au plus, 0 a la fin en 0 blocs
   fin normale

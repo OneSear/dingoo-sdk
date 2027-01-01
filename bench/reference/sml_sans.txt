@@ -1,0 +1,43 @@
+-- boucles de scale.h
+scale_linear() et scale_256_nearest() : hors du programme : ok
+-- au plus proche
+320x240 : place : ok
+320x240, ligne par ligne : memes points : ok
+160x144, centree : place : ok
+160x144, centree, ligne par ligne : memes points : ok
+256x224, etiree : place : ok
+256x224, etiree, ligne par ligne : memes points : ok
+256x224, etiree en largeur : place : ok
+256x224, etiree en largeur, ligne par ligne : memes points : ok
+160x144 sur 240x216 : place : ok
+160x144 sur 240x216, ligne par ligne : memes points : ok
+320x200, etiree en hauteur : place : ok
+320x200, etiree en hauteur, ligne par ligne : memes points : ok
+-- lissees
+256x224 : degrade : ok
+256x224, ligne par ligne : memes points : ok
+256x224, palette : memes points que ses couleurs : ok
+256x224, palette, ligne par ligne : memes points : ok
+320x224 : degrade : ok
+320x224, ligne par ligne : memes points : ok
+320x224, palette : memes points que ses couleurs : ok
+320x224, palette, ligne par ligne : memes points : ok
+-- memoire
+DISPLAY_LINES : l'image est gardee en memoire : ok
+display_delete() : tout est rendu : ok
+-- reglages changes apres display_create()
+256x224, centree : place : ok
+256x224, etiree ensuite : place : ok
+256x224, lissee ensuite : affichee : ok
+-- cycles par image, caches vides
+ROW|320x240|369347
+ROW|160x144, centree|357789
+ROW|256x224, etiree|673244
+ROW|256x224, etiree en largeur|660037
+ROW|160x144 sur 240x216|477120
+ROW|320x200, etiree en hauteur|379632
+ROW|256x224, lissee|1652575
+ROW|256x224, lissee, palette|1885046
+  42 images 65a380c0, 0 fichiers lus, 1 taches
+  memoire : 445328 octets de code et de variables, 160194 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

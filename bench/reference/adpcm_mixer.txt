@@ -34,10 +34,10 @@ ADPCM de Microsoft : refuse : ok
 200 octets faux dans les donnees, 40 fichiers : joues en entier : ok
 carte retiree apres 10 blocs : la musique s'arrete : ok
   et ne repart pas sans fin : ok
-ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|5491
-ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28248
-ROW|sox.wav, 16 bits, 1 000 echantillons|8062
-ROW|sox.wav, ADPCM, 1 000 echantillons|55800
+ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|5562
+ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28232
+ROW|sox.wav, 16 bits, 1 000 echantillons|8133
+ROW|sox.wav, ADPCM, 1 000 echantillons|55747
   1 images 784ffd1f, son : 5710060 octets 9e61152a, 60 fichiers lus, 23 taches
-  memoire : 851360 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 778292 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
   fin normale

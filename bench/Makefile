@@ -101,7 +101,7 @@ $B/o/$1/media_%.o: src/media.S media/t.%
 endef
 $(foreach v,$(VERSIONS),$(eval $(call asm_rules,$v)))
 # Dans le SDK d'origine, tout est dans string.c, et il n'y a ni décodeur ADPCM ni boucles pour le MXU
-$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_mxu sound_mxu scale scale_mxu,$B/o/avant/$o.o): Makefile
+$(foreach o,mips32_string adpcm mxu_loops mxu_convert blend display_create display_mxu sound_mxu scale scale_mxu,$B/o/avant/$o.o): Makefile
 	@mkdir -p $(@D)
 	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
 
@@ -164,7 +164,7 @@ merge = $(if $(filter %profile.err,$1),for v in $2; do echo "$$$$v"; cat $B/out/
 MEM   := string mips32_string
 MXU   := mxu_usable mxu_loops mxu_convert blend display_mxu sound_mxu scale_mxu
 LIBC  := $(MEM) uclibc_memcmp $(MXU)
-DRAW  := graphics sprite display scale fixmath stubs $(LIBC)
+DRAW  := graphics sprite display display_create scale fixmath stubs $(LIBC)
 FRAME := start t_frame $(DRAW)
 $(call test,string,start t_string $(LIBC))
 $(call test,string_all,start t_string_all strings $(LIBC),-c,,apres)
@@ -172,17 +172,17 @@ $(call test,sizes,start t_sizes $(LIBC))
 $(call test,gfx,start t_gfx $(DRAW))
 $(call test,edges,start t_edges $(DRAW))
 $(call test,effects,start t_effects $(DRAW),,,apres)
-$(call test,display,start t_display display scale stubs_nolcd $(LIBC),-n 9000000000)
-$(call test,zones,start t_zones display scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
+$(call test,display,start t_display display display_create scale stubs_nolcd $(LIBC),-n 9000000000)
+$(call test,zones,start t_zones display display_create scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
 $(eval $(call variant_rules,apres,t_zones,src/t_display.c,-DZONES))
 $(call variant,stubs_nolcd,src/stubs.c,-DNO_LCD)
 $(call test,scale,start t_scale scale stubs $(LIBC),-n 6000000000,,apres)
 # Le cache vidé au hasard : une interruption peut prendre la place de n'importe quelle ligne à n'importe quel moment
 $(call test,string_cache,start t_string_all strings $(LIBC),-c -z 300,,apres)
-$(call test,playstation,start t_playstation display scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
+$(call test,playstation,start t_playstation display display_create scale stubs_nolcd $(LIBC),-n 9000000000,,apres)
 $(eval $(call variant_rules,apres,t_playstation,src/t_display.c,-DPSX))
-$(call test,playstation_nomxu,start t_playstation display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
-$(call test,display_cache,start t_cache display scale stubs_nolcd $(LIBC),-n 9000000000 -z 300,,apres)
+$(call test,playstation_nomxu,start t_playstation display display_create scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
+$(call test,display_cache,start t_cache display display_create scale stubs_nolcd $(LIBC),-n 9000000000 -z 300,,apres)
 $(eval $(call variant_rules,apres,t_cache,src/t_display.c,-DZONES -DCACHE))
 $(call test,frame,$(FRAME))
 $(call test,frame_profile,start t_profile $(DRAW),-p)
@@ -207,9 +207,9 @@ $(call test,frame_nopref30,$(call NOPREF,$(FRAME)),,,apres)
 # Avec des couleurs de 32 bits (option SML_COLOR_32BIT de la SML)
 $(foreach o,src/t_gfx src/t_edges src/t_effects $(addprefix $(SDK_apres)/src/sml/,graphics sprite),$(eval \
 	$(call variant_rules,apres,$(notdir $o)_32bit,$o.c,$(if $(findstring /sml/,$o),$(TUNE)) -DSML_COLOR_32BIT)))
-$(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
-$(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
-$(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display scale fixmath stubs $(LIBC),,,apres)
+$(call test,gfx_32bit,start t_gfx_32bit graphics_32bit sprite_32bit display display_create scale fixmath stubs $(LIBC),,,apres)
+$(call test,edges_32bit,start t_edges_32bit graphics_32bit sprite_32bit display display_create scale fixmath stubs $(LIBC),,,apres)
+$(call test,effects_32bit,start t_effects_32bit graphics_32bit sprite_32bit display display_create scale fixmath stubs $(LIBC),,,apres)
 
 # Options propres à libm dans son Makefile
 LIBM_OPT := -fno-strict-aliasing -D_IEEE_LIBM
@@ -227,7 +227,7 @@ $(call test,wav,start stdio_names t_wav wav adpcm stdio stubs $(LIBC))
 $(call test,fixmath,start t_fix fixmath stubs $(LIBC))
 $(call test,fixmath2,start t_fix2 fixmath stubs $(LIBC))
 $(call test,trig,start t_trig fixmath $(MEM) stubs_strict,-n 100000000)
-$(call test,tga,start stdio_names t_tga graphics sprite fixmath display scale stdio stubs $(LIBC))
+$(call test,tga,start stdio_names t_tga graphics sprite fixmath display display_create scale stdio stubs $(LIBC))
 $(call test,stdio,start stdio_names t_stdio stdio stubs $(LIBC))
 $(call test,resource,start stdio_names t_resource stdio ctype $(LIBC),,,apres)
 $(call test,sdl,start t_sdl time stubs $(LIBC))
@@ -245,8 +245,8 @@ $(call test,mxu_codes,start t_mxu $(MEM),,,apres)
 $(call test,blend_nomxu,start t_blend stubs $(LIBC),-x 1,,apres)
 $(call test,sdlmix_nomxu,start t_sdlmix time_10ms stubs $(LIBC),-x 1,,apres)
 $(call test,sound_nomxu,start t_snd adpcm fixmath stubs $(LIBC),-x 1,,apres)
-$(call test,display_nomxu,start t_display display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
-$(call test,zones_nomxu,start t_zones display scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
+$(call test,display_nomxu,start t_display display display_create scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
+$(call test,zones_nomxu,start t_zones display display_create scale stubs_nolcd $(LIBC),-n 9000000000 -x 1,,apres)
 $B/bin/apres/sdlmix_nomxu: $(LIBSDL_apres)
 $(call test,misc,start t_misc malloc snprintf stubs_libc $(MEM))
 $(call variant,stubs_libc,src/stubs.c,-DREAL_LIBC)
@@ -322,16 +322,16 @@ $(foreach v,$(VERSIONS),$(eval $(call fixall_rules,$v)))
 $(eval $(call result_rules,fix_all,$(VERSIONS)))
 
 # Bugs
-BUGS := display scale fixmath malloc $(LIBC) stubs_bugs
+BUGS := display display_create scale fixmath malloc $(LIBC) stubs_bugs
 $(call test,bugs,start t_bugs $(BUGS))
 $(call test,bugs_sqrt,start t_bugs_neg $(BUGS),-n 60000000)
 $(call variant,t_bugs_neg,src/t_bugs.c,-DNEG)
 $(call variant,stubs_bugs,src/stubs.c,-DREAL_LIBC -DNO_LCD)
-$(call test,bugs2,start stdio_names t_bugs2 display scale graphics fixmath mtaudio malloc stdio $(LIBC) time sys_time \
+$(call test,bugs2,start stdio_names t_bugs2 display display_create scale graphics fixmath mtaudio malloc stdio $(LIBC) time sys_time \
 	emc stubs_strict)
-$(call test,bugs3,start t_bugs3 display scale graphics sprite fixmath malloc $(LIBC) stubs_strict)
+$(call test,bugs3,start t_bugs3 display display_create scale graphics sprite fixmath malloc $(LIBC) stubs_strict)
 $(call test,bugs_mixer,start t_mixbug stubs $(LIBC),-n 300000000)
-$(call test,clip,start t_clip graphics sprite display scale fixmath stubs $(LIBC))
+$(call test,clip,start t_clip graphics sprite display display_create scale fixmath stubs $(LIBC))
 $(call test,exit,start t_exit malloc $(MEM) stubs_strict)
 $(call test,malloc,start t_malloc malloc $(MEM) stubs_strict)
 $(call test,malloc_add,start t_malloc2 malloc errno $(MEM),,,apres)
@@ -368,16 +368,16 @@ $(eval $(call result_rules,assert,$(VERSIONS)))
 
 # $(call option,nom,compilateur et options,éditeur de liens) : image type compilée avec d'autres options
 option = $(foreach v,$(VERSIONS),$(foreach d,$(SOURCES_$v),$(eval $(call option_rules,$v,$d,opt_$1,$2))))$(call \
-	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display scale fixmath string) stubs mips32_string uclibc_memcmp $(MXU),,$3)
+	test,opt_$1,start $(addprefix opt_$1/,t_frame graphics sprite display display_create scale fixmath string) stubs mips32_string uclibc_memcmp $(MXU),,$3)
 define option_rules
 $B/o/$1/$3/%.o: $2/%.c Makefile | $(HEADERS_$1)
 	@mkdir -p $$(@D)
 	@$4 $(INC_$1) $(EXTRA) -c $$< -o $$@
 endef
-# scale.c n'existe pas dans le SDK d'origine
-$B/o/avant/opt_%/scale.o: Makefile
+# scale.c et display_create.c n'existent pas dans le SDK d'origine
+$B/o/avant/opt_%/scale.o $B/o/avant/opt_%/display_create.o: Makefile
 	@mkdir -p $(@D)
-	@$(CC412) $(ARCH) -x assembler -c /dev/null -o $@
+	@for o in scale display_create; do $(CC412) $(ARCH) -x assembler -c /dev/null -o $(@D)/$$o.o || exit; done
 $(call option,O3_sdk,$(CC412) $(ARCH) -O3 -finline-functions -fno-builtin)
 $(call option,O2,$(CC412) $(ARCH) -O2 -fno-builtin)
 $(call option,Os,$(CC412) $(ARCH) -Os -fno-builtin)
@@ -516,6 +516,7 @@ APP_OPT_libc_gp     := -G8 -specs=$(FULL)/lib/small-data.specs
 APP_OPT_libc_gp_256 := -G256 -specs=$(FULL)/lib/small-data.specs
 APP_LD_libc_gp_256  := -G 256
 $B/apps/libc_gp_256/main.c.o: apps/libc_gp/main.c
+$B/apps/ttf_sans_autohint/main.c.o: apps/ttf_sans_bytecode/main.c
 # libc_memoire_large : comme libc_memoire, à l'adresse des applications de plus de 6 Mo
 APP_SCRIPT_libc_memoire_large := dingoo-large
 $B/apps/libc_memoire_large/main.c.o: apps/libc_memoire/main.c

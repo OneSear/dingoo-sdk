@@ -235,7 +235,7 @@ static void errors(void) {
 	Mix_CloseAudio();
 }
 /* Durée de la lecture et du décodage, sans la carte : la seconde de musique qui suit les premiers tampons */
-extern int WAVStream_PlaySome(Uint8* stream, int len);
+extern int WAVStream_PlaySome(void* wave, Uint8* stream, int len); /* wave : deuxième membre d'une musique */
 static void speed(const char* name, int rate, int sides) {
 	Mix_Music* music;
 	int kind, i;
@@ -248,7 +248,7 @@ static void speed(const char* name, int rate, int sides) {
 		SDL_LockAudio();
 		for(i = 0; i < 5; i++) {
 			memset(sound[0], 0, sizeof sound[0]);
-			COLDRUN(t, WAVStream_PlaySome((Uint8*)sound[0], 1000 * sides * 2));
+			COLDRUN(t, WAVStream_PlaySome(((void**)music)[1], (Uint8*)sound[0], 1000 * sides * 2));
 			total += t;
 		}
 		SDL_UnlockAudio();

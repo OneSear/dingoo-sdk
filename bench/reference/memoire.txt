@@ -1,9 +1,9 @@
-  2018 images 13cdf2c6, son : 835584 octets ccb6be55, 122 fichiers lus, 3 taches
-  memoire : 252156 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
+  2018 images f7a88eac, son : 835584 octets ccb6be55, 122 fichiers lus, 3 taches
+  memoire : 209596 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
   fin normale
-Memoire : application de 80a00000 a 80a3d900
+Memoire : application de 80a00000 a 80a332c0
 Pile du firmware : 806bbe70, image : 81000000
-Libre : 25568 Ko, plus grand bloc 15176 Ko
+Libre : 25609 Ko, plus grand bloc 15176 Ko
 Firmware, livres : 656 Ko en 802d6928, a zero
 Firmware, echo de la musique : 320 Ko en 80445eb0, a zero
 Firmware, videos : 192 Ko en 804ffee0, a zero
@@ -11,12 +11,12 @@ Processeur 00000000 00000000 00000000
 Horloges 40222220 1b000520, memoire 00000000 0000
 DMA de l'ecran 00000000, 00000000
 3328 Ko avant l'application : 0 valeurs changees
-5897 Ko apres : 0 valeurs changees
+5939 Ko apres : 0 valeurs changees
 656 Ko du firmware, livres : 0 valeurs changees
 320 Ko du firmware, echo de la musique : 0 valeurs changees
 192 Ko du firmware, videos : 0 valeurs changees
 3328 Ko avant l'application : 0 valeurs changees
-5897 Ko apres : 0 valeurs changees
+5939 Ko apres : 0 valeurs changees
 656 Ko du firmware, livres : 0 valeurs changees
 320 Ko du firmware, echo de la musique : 0 valeurs changees
 192 Ko du firmware, videos : 0 valeurs changees
@@ -25,30 +25,30 @@ Cette memoire est bien libre
 Cycles par ligne de 32 octets, a 336 MHz
 lire un mot                  43,9  dans le cache   4,1
 Mise en veille de la memoire : non
-  sans mise en veille        44,1  dans le cache   4,1
+  sans mise en veille        44,1  dans le cache   3,9
   pendant l'envoi d'image    44,6
-ecrire un mot                76,1  dans le cache   4,1
+ecrire un mot                75,8  dans le cache   4,1
 lire 8 mots                  51,1  dans le cache  11,1
 ecrire 8 mots                78,9  dans le cache  39,1
 reserver, ecrire 8 mots      40,0  dans le cache  40,0
 calculer                     67,1  dans le cache  67,1
-calculer, lire              107,8  dans le cache  68,0
+calculer, lire              108,0  dans le cache  68,0
 demander, calculer, lire     69,1  dans le cache  69,1
-mode 3, normal             ecrire  78,9 lire  50,9
+mode 3, normal             ecrire  79,1 lire  50,9
 mode 0, ecriture directe   ecrire  78,9 lire  50,9
-mode 2, sans cache         ecrire  78,9 lire  50,9
+mode 2, sans cache         ecrire  79,1 lire  50,9
 mode 1, sans, accelere     ecrire  78,9 lire  50,9
-mode 6, au fil de l'eau    ecrire  79,1 lire  50,9
+mode 6, au fil de l'eau    ecrire  78,9 lire  50,9
 Copies de 806c0000 vers 80740800 et 8106b800
-copier, meme banc    76,1  sans veille  75,9
+copier, meme banc    76,1  sans veille  75,8
   par 8 lignes       76,1  sans veille  76,1
-copier, autre banc   76,1  sans veille  75,9
+copier, autre banc   76,1  sans veille  76,1
   par 8 lignes       76,1  sans veille  76,1
 Envoi d'une image : 0 us
-Ecran : son adresse est en 02032420
+Ecran : son adresse est en 02027de0
 Memoire de la tele en 8026a000, a zero
 Ce texte est montre depuis un autre endroit
   lu en 802b5000 par le DMA
-  y copier une image  75,7 au lieu de  75,7
+  y copier une image  75,4 au lieu de  75,7
   depuis 81025f60
 Fini en 13 s. START : quitter

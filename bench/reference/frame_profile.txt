@@ -12,23 +12,23 @@ avant
   0.0%           42 cyc            2 insn  _start
   0.0%            5 cyc            2 insn  _lcd_set_frame
 apres
--- profile (1217285 cycles)
- 59.8%       728138 cyc       205274 insn  _memcpy
- 19.8%       240431 cyc       156402 insn  gfx_tex_draw
- 14.4%       175584 cyc       105690 insn  sprite_draw
-  3.4%        41206 cyc        29320 insn  gfx_font_print
-  1.1%        13943 cyc         5880 insn  _gfx_fill
-  0.8%         9243 cyc            8 insn  __dcache_writeback_all
+-- profile (1217328 cycles)
+ 59.8%       728177 cyc       205274 insn  _memcpy
+ 19.8%       240474 cyc       156402 insn  gfx_tex_draw
+ 14.4%       175589 cyc       105690 insn  sprite_draw
+  3.4%        41343 cyc        29320 insn  gfx_font_print
+  1.1%        13907 cyc         5880 insn  _gfx_fill
+  0.8%         9247 cyc            8 insn  __dcache_writeback_all
   0.3%         3563 cyc         2334 insn  main
   0.2%         2090 cyc         1086 insn  gfx_rect_fill_draw
-  0.1%         1260 cyc          107 insn  display_flip
-  0.1%          652 cyc           55 insn  _display_black_draw
-  0.0%          432 cyc           37 insn  _display_mxu_start
+  0.1%         1107 cyc          107 insn  display_flip
+  0.0%          604 cyc           55 insn  _display_black_draw
+  0.0%          435 cyc           37 insn  _display_mxu_start
   0.0%          255 cyc           12 insn  _display_area_set
   0.0%          199 cyc           24 insn  _memset
-  0.0%          139 cyc           14 insn  _display_scaled
+  0.0%          148 cyc           17 insn  _display_scaled
+  0.0%           86 cyc            3 insn  _lcd_get_frame
   0.0%           50 cyc            4 insn  memcpy
-  0.0%           46 cyc            3 insn  _lcd_get_frame
   0.0%           42 cyc            2 insn  _start
   0.0%            7 cyc            4 insn  memset
   0.0%            5 cyc            2 insn  _lcd_set_frame
