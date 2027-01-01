@@ -329,8 +329,11 @@ int SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained)
 		}
 	}
 	if ( desired->samples == 0 ) {
-		/* Pick a default of ~46 ms at desired frequency */
-		int samples = (desired->freq / 1000) * 46;
+		/* Pick a default of ~46 ms at desired frequency.  The Dingoo plays
+		   48000 Hz at most: more samples would only come later, and too many
+		   of them don't fit in the Uint16 */
+		int rate = (desired->freq > 48000) ? 48000 : desired->freq;
+		int samples = (rate / 1000) * 46;
 		int power2 = 1;
 		while ( power2 < samples ) {
 			power2 *= 2;

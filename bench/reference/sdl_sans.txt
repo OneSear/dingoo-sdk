@@ -26,5 +26,5 @@ SDL_SetAlpha() avec SDL_RLEACCEL : ok
   reste une image ordinaire : ok
 memoire rendue : ok
   2 images 459dd72e, son : 53248 octets dbd775dd, 0 fichiers lus, 3 taches
-  memoire : 190408 octets de code et de variables, 108796 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 190536 octets de code et de variables, 108796 reserves au plus, 0 a la fin en 0 blocs
   fin normale

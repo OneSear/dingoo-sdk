@@ -440,8 +440,8 @@ La quatorzième passe a comparé MikMod à OpenMPT, des conversions de sons et d
 | `memcpy`, 4 096 octets en cache | 24 694 | 2 871 | ×8,6 |
 | `memset`, une image | 806 643 | 160 750 | ×5,0 |
 | `memset`, 4 096 octets en cache | 16 457 | 1 538 | ×10,7 |
-| Copie SDL opaque, 320×240 | 1 314 995 | 362 555 | ×3,6 |
-| Copie SDL opaque, 32×32 | 13 395 | 4 144 | ×3,2 |
+| Copie SDL opaque, 320×240 | 1 314 995 | 362 472 | ×3,6 |
+| Copie SDL opaque, 32×32 | 13 395 | 4 141 | ×3,2 |
 
 **Points de vigilance.**
 
@@ -588,11 +588,11 @@ display* tempDisplay = display_create(320, 240, 0, (DISPLAY_FORMAT_RGB565 | DISP
 
 | Opération | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Image de jeu | 3 516 290 | 1 111 804 | ×3,2 |
-| Image de jeu avec `SDL_RLEACCEL`, fond décalé d'un pixel | 6 334 009 | 1 114 509 | ×5,7 |
-| Sprite 32×32 transparent | 12 222 | 5 749 | ×2,1 |
+| Image de jeu | 3 516 290 | 1 113 310 | ×3,2 |
+| Image de jeu avec `SDL_RLEACCEL`, fond décalé d'un pixel | 6 334 009 | 1 114 932 | ×5,7 |
+| Sprite 32×32 transparent | 12 222 | 5 759 | ×2,1 |
 | Sprite 32×32 translucide | 23 941 | 16 088 | ×1,5 |
-| Sprite 32×32 transparent et translucide | 106 598 | 18 432 | ×5,8 |
+| Sprite 32×32 transparent et translucide | 106 598 | 18 445 | ×5,8 |
 | `SDL_MixAudio()`, 500 valeurs au volume maximal | 17 120 | 3 063 | ×5,6 |
 
 L'image de jeu réunit un fond plein écran, 40 tuiles, 30 sprites transparents, 10 sprites translucides, 8 images de 32 bits et 24 lettres.
@@ -641,9 +641,9 @@ La quatorzième a retiré la plupart de ces boucles des applications qui n'étir
 | `sml_audio_demo` | 192 020 | 70 848 | −63 % |
 | `smlgui_keyboard` | 133 004 | 73 368 | −45 % |
 | `sdl_hello_world` | 401 692 | 174 152 | −57 % |
-| `SDLPong` | 1 210 088 | 504 524 | −58 % |
+| `SDLPong` | 1 210 088 | 504 652 | −58 % |
 | `fgl_cube_demo` | 276 404 | 103 948 | −62 % |
-| Ensemble des 20 exemples | 4 667 784 | 2 326 368 | −50 % |
+| Ensemble des 20 exemples | 4 667 784 | 2 326 496 | −50 % |
 
 Les 150 Ko du lancement s'ajoutaient à ces chiffres. Neuf exemples sur vingt les économisent : ceux qui utilisent `fgl` ou SDL, ceux qui n'affichent rien, et `zaxxon_hello_world`, qui écrit directement dans la mémoire de l'écran. Les autres en ont besoin pour dessiner, sauf avec `DISPLAY_DIRECT` (voir [3.6](#36-afficher-sans-recopier-limage)).
 
@@ -733,12 +733,12 @@ Chaque application prend aussi 161 Ko de moins. Un modèle animé en prend enco
 
 | Travail | Cycles, avant | Après | Part du processeur, avant | Après | Gain |
 |---|---:|---:|---:|---:|---:|
-| Morceau de 4 voies | 88 065 980 | 7 582 575 | 26,2 % | 2,3 % | ×11,6 |
-| Morceau de 8 voies | 165 891 270 | 10 758 927 | 49,4 % | 3,2 % | ×15,4 |
-| Morceau de 16 voies | 321 378 029 | 18 842 835 | 95,6 % | 5,6 % | ×17,1 |
-| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 441 594 | 12,1 % | 1,6 % | ×7,5 |
+| Morceau de 4 voies | 88 065 980 | 7 545 732 | 26,2 % | 2,2 % | ×11,7 |
+| Morceau de 8 voies | 165 891 270 | 10 719 314 | 49,4 % | 3,2 % | ×15,5 |
+| Morceau de 16 voies | 321 378 029 | 18 789 559 | 95,6 % | 5,6 % | ×17,1 |
+| `test.mod`, le morceau de `modplay_demo` | 40 735 130 | 5 415 893 | 12,1 % | 1,6 % | ×7,5 |
 
-Le mélange de 4 voies avec panoramique est onze fois plus rapide : 130 962 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 756 871 cycles au lieu de 6 526 854.
+Le mélange de 4 voies avec panoramique est onze fois plus rapide : 131 080 cycles pour 1 024 échantillons, au lieu de 1 491 040. Et `modplay` charge `test.mod` deux fois plus vite : 2 756 871 cycles au lieu de 6 526 854.
 
 **Exactitude.** Le son des musiques change un peu : l'écart reste sous 1 dB jusqu'à 7 kHz, et sous 4 dB au-delà. Celui du panoramique diffère d'une unité au plus sur 65 536.
 
@@ -808,8 +808,8 @@ La décompression de zlib seule prend 38 à 51 % de temps en moins, selon la ta
 | Textes | SDL_ttf, 20 lettres déjà vues | 38 403 | 24 949 | −35 % |
 | Son | MP3 à 128 kbit/s, par trame | 791 208 | 471 410 | −40 % |
 | Son | OGG, par échantillon stéréo | 958 | 477 | −50 % |
-| Son | `modplay`, 4 voies, une seconde à 44,1 kHz | 4 170 471 | 2 671 106 | −36 % |
-| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 18 842 835 | −39 % |
+| Son | `modplay`, 4 voies, une seconde à 44,1 kHz | 4 170 471 | 2 663 923 | −36 % |
+| Son | MikMod, 16 voies, une seconde à 44,1 kHz | 30 662 026 | 18 789 559 | −39 % |
 | Son | Mixeur de SML, 8 sons de 8 bits à 22 050 Hz | 1 132 918 | 470 494 | −58 % |
 | Bibliothèque C | `sprintf()` avec `"%d"` | 908 | 332 | −63 % |
 | Bibliothèque C | `fgets()`, 4 000 octets | 158 772 | 44 247 | −72 % |
@@ -1109,25 +1109,25 @@ Vers le haut ou vers la gauche, rien ne change : 347 068 et 350 301 cycles.
 
 | Son dans le fichier | Avant | Après | Gain | Mémoire gardée, avant | Après |
 |---|---:|---:|---:|---:|---:|
-| 22 kHz, stéréo, 16 bits | 179 308 | 96 248 | −46 % | 32 Ko | 32 Ko |
-| 44 kHz, stéréo, 16 bits | 314 413 | 216 104 | −31 % | 32 Ko | 16 Ko |
-| 44 kHz, mono, 16 bits | 712 582 | 261 256 | −63 % | 64 Ko | 32 Ko |
-| 11 kHz, mono, 8 bits | 2 307 674 | 1 883 343 | −18 % | 256 Ko | 256 Ko |
+| 22 kHz, stéréo, 16 bits | 179 308 | 96 526 | −46 % | 32 Ko | 32 Ko |
+| 44 kHz, stéréo, 16 bits | 314 413 | 217 020 | −31 % | 32 Ko | 16 Ko |
+| 44 kHz, mono, 16 bits | 712 582 | 261 443 | −63 % | 64 Ko | 32 Ko |
+| 11 kHz, mono, 8 bits | 2 307 674 | 1 884 013 | −18 % | 256 Ko | 256 Ko |
 
 Une fréquence trop haute est maintenant réduite d'abord : les filtres suivants ont moins de travail. Le son est converti là où il a été chargé, et la place en trop est rendue.
 
 | Musique WAV avec SDL_mixer, 1 000 échantillons | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 16 bits, mono, 22 kHz | 16 393 | 5 562 | −66 % |
-| 16 bits, stéréo, 44 kHz | 28 761 | 8 133 | −72 % |
-| IMA ADPCM, mono | 40 340 | 28 232 | −30 % |
-| IMA ADPCM, stéréo | 76 527 | 55 747 | −27 % |
+| 16 bits, mono, 22 kHz | 16 393 | 5 602 | −66 % |
+| 16 bits, stéréo, 44 kHz | 28 761 | 8 173 | −72 % |
+| IMA ADPCM, mono | 40 340 | 28 335 | −30 % |
+| IMA ADPCM, stéréo | 76 527 | 55 893 | −27 % |
 
 | Chargement ou retour en arrière | Avant | Après | Gain |
 |---|---:|---:|---:|
-| IT de 20 motifs, avec MikMod | 4 630 229 | 2 741 175 | −41 % |
-| XM de 60 instruments, avec MikMod | 3 284 372 | 1 722 374 | −48 % |
-| `test.mod`, avec MikMod | 7 833 913 | 7 610 988 | −3 % |
+| IT de 20 motifs, avec MikMod | 4 630 229 | 2 741 560 | −41 % |
+| XM de 60 instruments, avec MikMod | 3 284 372 | 1 736 967 | −47 % |
+| `test.mod`, avec MikMod | 7 833 913 | 7 576 078 | −3 % |
 | `test.mod`, avec modplay | 2 878 776 | 2 756 871 | −4 % |
 | OGG, ouverture | 1 738 641 | 1 589 545 | −9 % |
 | OGG, retour au début | 272 564 | 103 016 | −62 % |
@@ -1204,9 +1204,9 @@ Une image RGB565 sans filtre ne demande aucun calcul, et garde à peu près sa d
 | SML, 8 voies mono à 22 050 Hz, en ADPCM | 554 813 | 490 278 | ×1,13 |
 | `SDL_MixAudio()`, 500 valeurs, volume maximal | 3 915 | 3 063 | ×1,28 |
 | `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 5 943 | 3 391 | ×1,75 |
-| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 420 | ×1,45 |
-| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 18 842 835 | ×1,12 |
-| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 582 575 | ×1,07 |
+| SDL_mixer, 4 voies, 1 024 échantillons | 73 050 | 50 492 | ×1,45 |
+| MikMod, morceau de 16 voies, une seconde | 21 110 770 | 18 789 559 | ×1,12 |
+| MikMod, morceau de 4 voies, une seconde | 8 126 339 | 7 545 732 | ×1,08 |
 
 Pour SML, ces durées sont celles d'un buffer de 43 ms.
 
@@ -1974,10 +1974,10 @@ La quatorzième passe a pesé, symbole par symbole, tout ce que le SDK met dans 
 | Application | Avant | Après | Écart |
 |---|---:|---:|---:|
 | Petit programme avec SML (`sml_sprite_demo`, un exemple du SDK) | 114 464 | 71 936 | −37 % |
-| Son avec SDL seule (`sdl_son`, comme les suivantes dans le banc) | 424 816 | 356 388 | −16 % |
+| Son avec SDL seule (`sdl_son`, comme les suivantes dans le banc) | 425 072 | 356 740 | −16 % |
 | MP3 avec libmad (`mad_vitesse`) | 172 064 | 141 216 | −18 % |
-| Musique MOD avec SDL_mixer (`mod_mikmod`) | 536 280 | 463 212 | −14 % |
-| Musiques WAV, OGG et MOD avec SDL_mixer (`mix_musique`) | 616 680 | 543 548 | −12 % |
+| Musique MOD avec SDL_mixer (`mod_mikmod`) | 536 280 | 463 308 | −14 % |
+| Musiques WAV, OGG et MOD avec SDL_mixer (`mix_musique`) | 616 680 | 543 676 | −12 % |
 | Images de tous les formats (`img_formats`) | 404 164 | 365 564 | −10 % |
 | OGG avec Tremor (`ogg_abime`) | 290 888 | 264 328 | −9 % |
 | Textes avec SDL_ttf (`ttf_texte`) | 360 076 | 339 116 | −6 % |
@@ -2013,7 +2013,7 @@ Il reste un cas à connaître : une application qui ajoute l'un de ces réglage
 | Sa propre fonction `MikMod_RegisterAllLoaders()` | `mikmod.h` | Les formats de modules qu'elle ne cite pas | jusqu'à 75 Ko |
 | `#define MIKMOD_WITHOUT_HQMIXER` | `mikmod.h` | Le mélangeur de qualité de MikMod, que SDL_mixer n'emploie pas | 8 Ko |
 
-Un petit jeu SDL qui a du son, des images et du texte passe ainsi de 678 572 à 298 772 octets avec les six premières. `SDLPong`, qui joue un OGG et n'emploie pas `SDL_RLEACCEL`, en montre trois : il ne prend plus que 504 524 octets, au lieu de 794 912. Cinq applications du banc vérifient que ce qui est écarté est bien absent, et que le reste marche comme avant.
+Un petit jeu SDL qui a du son, des images et du texte passe ainsi de 678 636 à 298 868 octets avec les six premières. `SDLPong`, qui joue un OGG et n'emploie pas `SDL_RLEACCEL`, en montre trois : il ne prend plus que 504 652 octets, au lieu de 794 912. Cinq applications du banc vérifient que ce qui est écarté est bien absent, et que le reste marche comme avant.
 
 Avec les deux options de SDL_ttf ensemble, une lettre nouvelle prend moitié moins de temps, mais rien ne la place plus sur les pixels : elle est un peu floue.
 
@@ -2032,7 +2032,7 @@ Avec les deux options de SDL_ttf ensemble, une lettre nouvelle prend moitié moi
 | Bibliothèque | Lignes des fichiers touchés | Complexité de ces fichiers | Fonctions les plus complexes, avant et après |
 |---|---:|---:|---|
 | SDL_mixer | 4 314 → 2 600 | 1 103 → 663 | `Mix_LoadMUSType_RW()` 36 → 16, `music_internal_playing()` 30 → 1, `Mix_FreeMusic()` 27 → 7 |
-| SDL | 6 220 → 4 915 | 1 452 → 1 273 | `SDL_OpenAudio()` 39 → 32, `SDL_BuildAudioCVT()` 29 → 18 |
+| SDL | 6 220 → 4 924 | 1 452 → 1 278 | `SDL_OpenAudio()` 39 → 33, `SDL_BuildAudioCVT()` 29 → 20 |
 | SDL_image | 425 → 248 | 98 → 70 | – |
 | MikMod | 7 173 → 6 611 | 2 385 → 2 343 | `DoS3MEffectQ()` 24 → 9, `DoPTEffect7()` 14 → 1, `VC1_PlayStop()` 17 → 1 |
 | libpng | 3 204 → 3 217 | 675 → 677 | `png_init_read_transformations()` 79 → 65 et 16 |
@@ -2918,6 +2918,7 @@ Les passes précédentes avaient laissé du code que rien n'exécutait jamais. U
 | File des événements, `events/SDL_events.c:265` à `420` | Quand la tâche du son appelait `SDL_PushEvent()` pendant que le jeu lisait un événement, certains se perdaient, arrivaient deux fois ou mélangeaient leurs valeurs. L'essai en comptait 50. |
 | `SDL_ConvertAudio()`, `audio/SDL_audiocvt.c:438` et `615` | Passer un son de 8 bits de deux à quatre ou six voies écrivait avant le début du buffer. |
 | Le même fichier, `:139` à `1284` | Cinq conversions étaient fausses ou oubliées : de quatre à deux voies, de quatre à six, de six à quatre, les voies arrière d'un son non signé, et de 16 à 8 bits signés. Une conversion en plus de dix étapes écrivait après la liste. |
+| `SDL_OpenAudio()` sans taille de buffer, `audio/SDL_audio.c:468` | Au-dessus de 712 999 Hz, une fréquence qu'un fichier abîmé peut demander, la taille choisie valait 0 et l'ouverture ne finissait jamais. À 96 000 Hz, le buffer était deux fois trop long. |
 | Images à canal alpha avec `SDL_RLEACCEL`, `video/SDL_RLEaccel.c:1355` | Dessinées sur une image qui a elle aussi un canal alpha, elles l'effaçaient. |
 | Transparence à moitié sur une image de 15 bits, `SDL_RLEaccel.c:551` et `SDL_blit_A.c:2471` | Le bit qui ne sert pas entrait dans le rouge. |
 | `SDL_SetCursor()`, `video/SDL_cursor.c:225` | Changer de curseur pendant qu'il est caché effaçait un coin de l'image. |
@@ -2960,7 +2961,7 @@ Un essai du banc garde 101 de ces morceaux et n'admet, lui, aucun écart isolé.
 
 Ce code a été écrit pour un ARM, où décaler un nombre de 32 bits ou plus donne 0. Un MIPS ne regarde que les cinq derniers bits : décaler de 32 n'y change rien. Un décalage pouvait donc rendre une valeur énorme au lieu de 0. Aucun des fichiers essayés n'y arrive, mais il est maintenant limité à 31.
 
-Quatre nouvelles applications du banc vérifient ces corrections, et huit autres ont été complétées (voir le [guide du banc](bench/README.md)).
+Quatre nouvelles applications du banc vérifient ces corrections, et neuf autres ont été complétées (voir le [guide du banc](bench/README.md)).
 
 ## 7. Pourquoi `memcpy` est resté lent
 
@@ -3224,8 +3225,8 @@ Les sons de 16 bits à 48 000 Hz restent donc les moins coûteux. Tous les au
 
 | Musique WAV avec SDL_mixer, pour 1 000 échantillons | En 16 bits | En ADPCM |
 |---|---:|---:|
-| Mono, à 22 050 Hz | 5 562 | 28 232 |
-| Stéréo, à 44 100 Hz | 8 133 | 55 747 |
+| Mono, à 22 050 Hz | 5 602 | 28 335 |
+| Stéréo, à 44 100 Hz | 8 173 | 55 893 |
 
 Les fonctions qui pèsent le plus dans chaque décodeur :
 
@@ -3266,40 +3267,40 @@ Ces durées diffèrent un peu de celles du tableau A.2, car les fonctions ne son
 
 | Opération SDL | Avant | Après | Gain |
 |---|---:|---:|---:|
-| Copie opaque, 320×240 | 1 314 995 | 362 555 | ×3,6 |
+| Copie opaque, 320×240 | 1 314 995 | 362 472 | ×3,6 |
 | Remplissage, 200×100 | 95 784 | 43 440 | ×2,2 |
-| `SDL_UpdateRects()`, zone de 100×100 | 891 831 | 79 323 | ×11,2 |
-| `SDL_Flip()`, avec `SDL_DOUBLEBUF` | 19 757 | 20 050 | aucun |
-| `SDL_Flip()`, sans `SDL_DOUBLEBUF` | 19 726, mais l'écran scintille | 384 764 | – |
+| `SDL_UpdateRects()`, zone de 100×100 | 891 831 | 79 318 | ×11,2 |
+| `SDL_Flip()`, avec `SDL_DOUBLEBUF` | 19 757 | 20 053 | aucun |
+| `SDL_Flip()`, sans `SDL_DOUBLEBUF` | 19 726, mais l'écran scintille | 384 752 | – |
 | `SDL_MixAudio()`, 500 valeurs, volume maximal | 17 120 | 3 063 | ×5,6 |
 | `SDL_MixAudio()`, 500 valeurs, volume de 90 sur 128 | 17 120 | 3 391 | ×5,0 |
 
 | Copie d'un sprite de 32×32 avec SDL | Avant | Après | Gain |
 |---|---:|---:|---:|
-| 8 bits, opaque | 13 615 | 9 041 | ×1,5 |
-| 8 bits, transparente | 15 208 | 9 654 | ×1,6 |
+| 8 bits, opaque | 13 615 | 9 044 | ×1,5 |
+| 8 bits, transparente | 15 208 | 9 674 | ×1,6 |
 | 8 bits, translucide | 80 738 | 43 835 | ×1,8 |
 | 8 bits, transparente et translucide | 68 409 | 36 930 | ×1,9 |
-| 16 bits, opaque | 13 359 | 4 889 | ×2,7 |
-| 16 bits, transparente | 12 222 | 5 749 | ×2,1 |
-| 16 bits, transparente, RLE | 12 012 | 5 365 | ×2,2 |
+| 16 bits, opaque | 13 359 | 4 898 | ×2,7 |
+| 16 bits, transparente | 12 222 | 5 759 | ×2,1 |
+| 16 bits, transparente, RLE | 12 012 | 5 326 | ×2,3 |
 | 16 bits, translucide | 23 941 | 16 088 | ×1,5 |
-| 16 bits, transparente et translucide | 106 598 | 18 432 | ×5,8 |
-| 16 bits, transparente et translucide, RLE | 21 400 | 14 528 | ×1,5 |
-| 32 bits, opaque | 15 622 | 12 789 | ×1,22 |
-| 32 bits, transparente | 57 341 | 19 785 | ×2,9 |
-| 32 bits, transparence propre à chaque pixel | 25 918 | 20 746 | ×1,2 |
-| 32 bits, transparence propre à chaque pixel, RLE | 22 458 | 18 537 | ×1,2 |
+| 16 bits, transparente et translucide | 106 598 | 18 445 | ×5,8 |
+| 16 bits, transparente et translucide, RLE | 21 400 | 14 583 | ×1,5 |
+| 32 bits, opaque | 15 622 | 12 615 | ×1,24 |
+| 32 bits, transparente | 57 341 | 19 782 | ×2,9 |
+| 32 bits, transparence propre à chaque pixel | 25 918 | 20 760 | ×1,2 |
+| 32 bits, transparence propre à chaque pixel, RLE | 22 458 | 18 531 | ×1,2 |
 
 | Image de jeu SDL | Avant | Après | Avant, avec `SDL_RLEACCEL` | Après, avec `SDL_RLEACCEL` |
 |---|---:|---:|---:|---:|
-| Fond de 320×240 | 1 312 475 | 358 153 | 1 312 355 | 359 008 |
-| 40 tuiles 16×16 | 209 516 | 64 238 | 209 508 | 64 296 |
-| 30 sprites 32×32 transparents | 544 038 | 287 963 | 2 766 619 | 288 295 |
-| 10 sprites 32×32 transparents et translucides | 1 123 335 | 194 372 | 846 320 | 195 130 |
-| 8 images 32×32 de 32 bits | 273 520 | 165 015 | 1 145 852 | 165 155 |
-| 24 lettres 8×8 de 8 bits | 53 406 | 42 060 | 53 353 | 42 624 |
-| Image complète | 3 516 290 | 1 111 804 | 6 334 009 | 1 114 509 |
+| Fond de 320×240 | 1 312 475 | 358 159 | 1 312 355 | 358 761 |
+| 40 tuiles 16×16 | 209 516 | 64 614 | 209 508 | 64 444 |
+| 30 sprites 32×32 transparents | 544 038 | 288 305 | 2 766 619 | 288 608 |
+| 10 sprites 32×32 transparents et translucides | 1 123 335 | 194 613 | 846 320 | 194 987 |
+| 8 images 32×32 de 32 bits | 273 520 | 165 115 | 1 145 852 | 165 201 |
+| 24 lettres 8×8 de 8 bits | 53 406 | 42 502 | 53 353 | 42 930 |
+| Image complète | 3 516 290 | 1 113 310 | 6 334 009 | 1 114 932 |
 
 Avec `SDL_RLEACCEL`, le fond est aussi décalé d'un pixel en mémoire : cela ne ralentit plus sa copie.
 
@@ -3347,7 +3348,7 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `AstroLander` | 244 292 | 137 236 | −44 % | 121 552 | 115 600 | −5 % |
 | `ListDirectory` | 82 556 | 65 628 | −21 % | 83 056 | 69 104 | −17 % |
 | `MineSweeper` | 88 796 | 75 040 | −15 % | 89 520 | 78 736 | −12 % |
-| `SDLPong` | 1 210 088 | 504 524 | −58 % | 1 063 952 | 502 704 | −53 % |
+| `SDLPong` | 1 210 088 | 504 652 | −58 % | 1 063 952 | 502 832 | −53 % |
 | `fgl_cube_demo` | 276 404 | 103 948 | −62 % | 178 752 | 107 664 | −40 % |
 | `fgl_model_demo` | 277 236 | 108 428 | −61 % | 179 584 | 112 144 | −38 % |
 | `fgl_sphere_demo` | 276 148 | 105 588 | −62 % | 178 496 | 109 232 | −39 % |
@@ -3364,7 +3365,7 @@ Au chargement, en octets : code, données et variables. Ces valeurs viennent de
 | `testthread` | 161 020 | 141 840 | −12 % | 128 992 | 112 784 | −13 % |
 | `tga_viewer_sim` | 130 876 | 116 268 | −11 % | 131 200 | 119 568 | −9 % |
 | `zaxxon_hello_world` | 129 636 | 100 676 | −22 % | 130 768 | 104 976 | −20 % |
-| Ensemble | 4 667 784 | 2 326 368 | −50 % | 3 511 824 | 2 296 704 | −35 % |
+| Ensemble | 4 667 784 | 2 326 496 | −50 % | 3 511 824 | 2 296 832 | −35 % |
 
 Pour `tga_viewer_sim`, il s'agit d'un fichier `.sim`. `sml_resource_demo` est un nouvel exemple : il n'a pas d'équivalent dans le SDK d'origine.
 
@@ -3399,13 +3400,13 @@ Ils gardent leurs propres Makefiles. `bench/run.sh origine` refait ces mesures. 
 | `AstroLander` | 1 762 724 | 720 697 | ×2,4 | 1 679 344 | 809 780 | ×2,1 |
 | `ListDirectory` | 4 759 549 | 696 806 | ×6,8 | 1 379 651 | 736 192 | ×1,87 |
 | `MineSweeper` | 1 182 739 | 627 311 | ×1,89 | 1 378 921 | 735 568 | ×1,87 |
-| `SDLPong` | 2 597 362 | 832 405 | ×3,1 | 25 200 755 | 9 875 541 | ×2,6 |
+| `SDLPong` | 2 597 362 | 831 904 | ×3,1 | 25 200 755 | 9 910 233 | ×2,5 |
 | `fgl_cube_demo` | 3 640 897 | 1 476 243 | ×2,5 | 5 717 596 | 1 690 940 | ×3,4 |
 | `fgl_model_demo` | 7 974 232 | 3 263 940 | ×2,4 | 93 613 179 | 5 296 758 | ×17,7 |
 | `fgl_sphere_demo` | 5 180 623 | 2 480 609 | ×2,1 | 35 794 047 | 8 202 845 | ×4,4 |
 | `fgl_sprite_demo` | 2 816 844 | 971 186 | ×2,9 | 5 307 193 | 1 480 197 | ×3,6 |
 | `modplay_demo` | – | – | – | 10 009 362 | 2 165 990 | ×4,6 |
-| `sdl_hello_world` | 1 118 153 | 376 210 | ×3,0 | 4 895 590 | 1 314 823 | ×3,7 |
+| `sdl_hello_world` | 1 118 153 | 376 003 | ×3,0 | 4 895 590 | 1 314 420 | ×3,7 |
 | `sml_audio_demo` | – | – | – | 1 828 543 | 849 991 | ×2,2 |
 | `sml_mixer_demo` | – | – | – | 1 896 603 | 926 502 | ×2,0 |
 | `sml_overclock` | 1 233 798 | 613 762 | ×2,0 | 1 378 418 | 735 471 | ×1,87 |
@@ -3566,7 +3567,7 @@ Pour la douzième passe, les durées de la [3.30](#330-ménager-la-mémoire-vive
 
 Pour la treizième passe, `pannes_libc`, `pannes_sml`, `pannes_sdl`, `pannes_son` et `pannes_modules` refusent chaque demande à son tour. `bench/src/pannes.h` explique comment. Avec le SDK du commit `f2d5a08`, les quatre premières annoncent des résultats faux ou de la mémoire perdue, et toutes sauf `pannes_sml` s'arrêtent avant la fin, sur une adresse invalide ou une boucle sans fin. `libc_fichiers`, `sml_son` et `adpcm_mixer` vérifient `fmemopen()`, le son mono et la musique WAV à volume réduit. Les essais sur PC, le compte des cycles perdus et le contrôle de la mémoire ne sont pas dans `bench/` : ils demandent des fichiers trouvés ailleurs, les cœurs d'émulateurs ou un simulateur modifié.
 
-Pour la quatorzième passe, `mod_trackers` joue 101 des 558 morceaux de la [6.14](#614-trouvés-lors-de-la-quatorzième-passe), et `mod_hasard` des effets tirés au hasard. Avec le SDK du commit `870ec6f`, la première annonce 94 morceaux faux, et la seconde s'arrête sur une division par zéro. `sdl_deux_taches`, `sdl_rle`, `sdl_conversions`, `sdl_divers`, `mix_fichiers` et `mix_musique` vérifient les corrections de SDL et de SDL_mixer : chacune annonce alors de 2 à 36 résultats faux. `sdl_sans`, `mod_choix`, `ttf_sans_bytecode`, `ttf_sans_autohint` et `sml_sans` vérifient ce que les applications laissent de côté (voir [3.32](#332-alléger-les-applications)). La comparaison avec OpenMPT et la lecture des fichiers abîmés ne sont pas dans `bench/`.
+Pour la quatorzième passe, `mod_trackers` joue 101 des 558 morceaux de la [6.14](#614-trouvés-lors-de-la-quatorzième-passe), et `mod_hasard` des effets tirés au hasard. Avec le SDK du commit `870ec6f`, la première annonce 94 morceaux faux, et la seconde s'arrête sur une division par zéro. `sdl_deux_taches`, `sdl_rle`, `sdl_conversions`, `sdl_divers`, `mix_fichiers` et `mix_musique` vérifient les corrections de SDL et de SDL_mixer : chacune annonce alors de 2 à 36 résultats faux. `sdl_son`, qui ouvre aussi le son à 1 MHz, n'y finit pas. `sdl_sans`, `mod_choix`, `ttf_sans_bytecode`, `ttf_sans_autohint` et `sml_sans` vérifient ce que les applications laissent de côté (voir [3.32](#332-alléger-les-applications)). La comparaison avec OpenMPT et la lecture des fichiers abîmés ne sont pas dans `bench/`.
 
 Depuis la quatrième passe, le petit firmware qui lance les applications (`bench/src/firmware.c`) suit le firmware officiel, lu dans ses versions 1.20 et 1.22 : pas du système de 10,01 ms, tâches lancées avec la pile et le registre `gp` que le vrai leur donne, touches relues toutes les 20 ms, neuf fréquences de son et deux buffers, modes d'ouverture des fichiers, mémoire de 15 Mo où `malloc()` parcourt la liste des blocs, image de l'écran juste avant elle depuis la septième passe, mémoire libre avant l'application depuis la huitième, trois zones de ses variables à zéro depuis la neuvième, image de l'écran que l'on peut déplacer depuis la douzième, cache de données vidé à chaque image et à chaque morceau de son. Le simulateur garde ce que le cache d'instructions a lu, et traduit les adresses inférieures à 0x80000000 comme le processeur. Les mesures de [3.15](#315-affiner-lhorloge-et-les-attentes) et de [3.17](#317-servir-les-émulateurs) viennent des tests `clock`, `string` et `hw`, et des applications `sdl_attente`, `libc_code`, `sml_256`, `sml_touches`, `sml_tlb`, `libc_pile`, `libc_gp` et `libc_gp_256`.
 

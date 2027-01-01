@@ -552,6 +552,13 @@ static int SDL_BuildChannelCVT(SDL_AudioCVT *cvt, int from, int to)
 	return(0);
 }
 
+/* The filters only know samples of 8 and 16 bits: any other size would stop them
+   with a division by zero, or make them loop for ever */
+static int SDL_KnownFormat(Uint16 format)
+{
+	return((format & 0xFF) == 8 || (format & 0xFF) == 16);
+}
+
 /* Creates a set of audio filters to convert from one format to another. 
    Returns -1 if the format conversion is not supported, or 1 if the
    audio filter is set up.
@@ -570,6 +577,11 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 	cvt->len_mult = 1;
 	cvt->len_ratio = 1.0;
 	cvt->rate_incr = 0.0;
+
+	if ( !SDL_KnownFormat(src_format) || !SDL_KnownFormat(dst_format) ) {
+		SDL_SetError("Unsupported audio format");
+		return(-1);
+	}
 
 	/* First filters:  A lower rate, which leaves less work to the others and
 	   often avoids a larger buffer */

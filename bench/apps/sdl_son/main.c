@@ -224,6 +224,22 @@ int main(int argc, char** argv) {
 			SDL_Delay(100);
 			SDL_CloseAudio();
 		}
+		/* Sans la taille du tampon, SDL en choisit une. Elle dépassait 65 535 au-dessus de 712 999 Hz, et l'ouverture ne finissait pas */
+		for(i = 0; i < 4; i++) {
+			static const int rate[4] = {8000, 48000, 96000, 1000000};
+			static const int chosen[4] = {512, 4096, 4096, 4096};
+			SDL_AudioSpec spec, got;
+			char name[80];
+			memset(&spec, 0, sizeof spec);
+			memset(&got, 0, sizeof got);
+			spec.freq = rate[i];
+			spec.format = AUDIO_S16;
+			spec.channels = 2;
+			spec.callback = callback;
+			sprintf(name, "SDL_OpenAudio() a %d Hz : taille choisie", rate[i]);
+			check(name, SDL_OpenAudio(&spec, &got) < 0 ? 0 : got.samples, chosen[i], chosen[i]);
+			SDL_CloseAudio();
+		}
 	}
 	SDL_Quit();
 

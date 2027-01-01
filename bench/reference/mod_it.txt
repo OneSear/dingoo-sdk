@@ -6,12 +6,12 @@ IT, 16 bits : il s'entend : ok
    compresse avec la version 2.15 : le meme son : ok
 IT, motif de 256 lignes sur 64 voies : charge : ok
    la note de la derniere ligne s'entend, et rien juste avant : ok
-ROW|IT de 20 motifs de 8 voies, chargement|2741175
+ROW|IT de 20 motifs de 8 voies, chargement|2741560
 ROW|   memoire (octets)|20180
    rendue ensuite : ok
 IT coupe a 150 endroits : pas de plantage, memoire rendue : ok
 IT compresse, 300 fois avec quelques octets au hasard : ok
 XM, note tres grave relancee : pas de son aigu : ok
   0 images 00000000, son : 6209536 octets d06763cb, 0 fichiers lus, 3 taches
-  memoire : 458556 octets de code et de variables, 212997 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 458684 octets de code et de variables, 212997 reserves au plus, 0 a la fin en 0 blocs
   fin normale

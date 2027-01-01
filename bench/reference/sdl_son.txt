@@ -21,10 +21,14 @@ SDL_OpenAudio() a 30000 Hz : frequence obtenue : ok
 SDL_OpenAudio() a 44099 Hz : frequence obtenue : ok
 SDL_OpenAudio() a 46051 Hz : frequence obtenue : ok
 SDL_OpenAudio() a 96000 Hz : frequence obtenue : ok
+SDL_OpenAudio() a 8000 Hz : taille choisie : ok
+SDL_OpenAudio() a 48000 Hz : taille choisie : ok
+SDL_OpenAudio() a 96000 Hz : taille choisie : ok
+SDL_OpenAudio() a 1000000 Hz : taille choisie : ok
 SDL_BuildAudioCVT(), 8000 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 100 Hz vers 44100 Hz, multiple : ok
 SDL_BuildAudioCVT(), 40 Hz, refus : ok
 SDL_BuildAudioCVT(), 0 Hz, refus : ok
-  0 images 00000000, son : 705536 octets e272e406, 0 fichiers lus, 37 taches
-  memoire : 356388 octets de code et de variables, 85869 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, son : 705536 octets e272e406, 0 fichiers lus, 45 taches
+  memoire : 356740 octets de code et de variables, 128877 reserves au plus, 0 a la fin en 0 blocs
   fin normale

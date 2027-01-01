@@ -2,12 +2,12 @@ Cycles par image, mediane
 ROW|AstroLander|1762724|720697|2.45
 ROW|ListDirectory|4759549|696806|6.83
 ROW|MineSweeper|1182739|627311|1.89
-ROW|SDLPong|2597362|832405|3.12
+ROW|SDLPong|2597362|831904|3.12
 ROW|fgl_cube_demo|3640897|1476243|2.47
 ROW|fgl_model_demo|7974232|3263940|2.44
 ROW|fgl_sphere_demo|5180623|2480609|2.09
 ROW|fgl_sprite_demo|2816844|971186|2.90
-ROW|sdl_hello_world|1118153|376210|2.97
+ROW|sdl_hello_world|1118153|376003|2.97
 ROW|sml_overclock|1233798|613762|2.01
 ROW|sml_sprite_demo|1098811|567231|1.94
 ROW|smlgui_keyboard|960720|538372|1.78
@@ -17,13 +17,13 @@ Cycles du lancement a la premiere image
 ROW|AstroLander|1679344|809780|2.07
 ROW|ListDirectory|1379651|736192|1.87
 ROW|MineSweeper|1378921|735568|1.87
-ROW|SDLPong|25200755|9875541|2.55
+ROW|SDLPong|25200755|9910233|2.54
 ROW|fgl_cube_demo|5717596|1690940|3.38
 ROW|fgl_model_demo|93613179|5296758|17.67
 ROW|fgl_sphere_demo|35794047|8202845|4.36
 ROW|fgl_sprite_demo|5307193|1480197|3.59
 ROW|modplay_demo|10009362|2165990|4.62
-ROW|sdl_hello_world|4895590|1314823|3.72
+ROW|sdl_hello_world|4895590|1314420|3.72
 ROW|sml_audio_demo|1828543|849991|2.15
 ROW|sml_mixer_demo|1896603|926502|2.05
 ROW|sml_overclock|1378418|735471|1.87
@@ -36,7 +36,7 @@ Octets de code et de variables
 ROW|AstroLander|244292|177380|1.38
 ROW|ListDirectory|82564|107124|0.77
 ROW|MineSweeper|88804|113396|0.78
-ROW|SDLPong|1210100|793988|1.52
+ROW|SDLPong|1210100|794084|1.52
 ROW|fgl_cube_demo|276404|139524|1.98
 ROW|fgl_model_demo|277236|141540|1.96
 ROW|fgl_sphere_demo|276148|139204|1.98
@@ -44,7 +44,7 @@ ROW|fgl_sprite_demo|274804|137956|1.99
 ROW|modplay_demo|250712|171776|1.46
 ROW|posix_readdir|69580|54764|1.27
 ROW|printf_replacement|68268|53292|1.28
-ROW|sdl_hello_world|401700|225892|1.78
+ROW|sdl_hello_world|401700|225988|1.78
 ROW|sml_audio_demo|192020|121060|1.59
 ROW|sml_mixer_demo|221268|154580|1.43
 ROW|sml_overclock|93812|118516|0.79
@@ -78,7 +78,7 @@ Octets du fichier .app ou .sim
 ROW|AstroLander|121552|155568|0.78
 ROW|ListDirectory|83056|110448|0.75
 ROW|MineSweeper|89520|116944|0.77
-ROW|SDLPong|1063952|789648|1.35
+ROW|SDLPong|1063952|789744|1.35
 ROW|fgl_cube_demo|178752|142992|1.25
 ROW|fgl_model_demo|179584|145008|1.24
 ROW|fgl_sphere_demo|178496|142672|1.25
@@ -86,7 +86,7 @@ ROW|fgl_sprite_demo|177152|141424|1.25
 ROW|modplay_demo|142816|164752|0.87
 ROW|posix_readdir|70320|58704|1.20
 ROW|printf_replacement|69264|57488|1.20
-ROW|sdl_hello_world|258656|224112|1.15
+ROW|sdl_hello_world|258656|224208|1.15
 ROW|sml_audio_demo|94416|124592|0.76
 ROW|sml_mixer_demo|98736|132976|0.74
 ROW|sml_overclock|94560|122032|0.77
