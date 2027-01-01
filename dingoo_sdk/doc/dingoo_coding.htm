@@ -324,6 +324,37 @@ for(int x=0;x&lt;320;x++)
 <p><strong>SDK note.</strong> The second function is named <code>spin_unlock_irqrestore()</code>.</p>
 </div>
 
+<h2>When an application makes an error</h2>
+
+<div class="sdknote">
+<p><strong>SDK note.</strong> The page has no section about these. When an application reads through a null pointer or divides by zero, for instance, the processor calls the firmware, which then loops without a word: the last image stays on the screen. An application of this SDK shows what happened instead:</p>
+<pre><code>GAME.APP stopped on an error
+
+Read at 00000000
+There is no memory there: a null pointer?
+
+At 80A007F0: 8C820000, in the application
+Called from 80A00830 80A00880 80A00C98 80A00688
+
+at 00000000  t0 02080000  s0 00000000  t8 00000008
+...
+pc 80A007F0  t7 80A056A0  s7 02006D20  lo 00000010
+
+cause 00800008  status 10000403  address 00000000
+
+A: write this in A:\GAME\crash.txt
+Other keys: restart the console</code></pre>
+<ul>
+<li><code>At</code> gives the address of the instruction, then the instruction itself, and <code>Called from</code> gives the calls which led there, the last one first. To get the functions and the lines of the program, compile it with the option <code>-g</code>, which changes nothing in the .app, and give these addresses to this command with the .elf of the same build. The letters <code>ffffffff</code> in front of each address are for the older versions of the tool, which find nothing without them. With GCC&nbsp;12, the tool is <code>mipsel-linux-gnu-addr2line</code>:
+<pre><code>mipsel-linux-addr2line -f -e game.elf ffffffff80A007F0 ffffffff80A00830 ffffffff80A00880</code></pre></li>
+<li><code>Perhaps from</code> takes the place of <code>Called from</code> when the stack is damaged: these addresses were found in what remains of it, and may belong to calls which were already over.</li>
+<li>The A key writes the same text in crash.txt, next to the application, with the first 256 bytes of the stack. Any other key restarts the console: the application can't go on, and its memory, or the one of the firmware, may be damaged. If the error happened while the firmware was reading or writing a file, crash.txt may not be written: the console then restarts by itself after 10 seconds. During an interrupt, the screen doesn't offer to write it.</li>
+<li>All this takes no time while the application runs, and nothing from the memory of <code>malloc()</code>: it uses 15&nbsp;KB at 0x80000400, which none of the ten firmwares of the A320 which were read touches. The screen adds 5.5&nbsp;KB to the application, which can do without it: define the macro <code>APP_WITHOUT_ERROR_SCREEN</code> before <code>dingoo/entry.h</code> is included, in any source file of the program.</li>
+<li><code>abort()</code> and a wrong <code>assert()</code> don't lead to this screen: they end the application, as before.</li>
+</ul>
+<p>Tried in the simulator of the bench and in QEMU, not on a console.</p>
+</div>
+
 <h2>Memory, caches and speed</h2>
 
 <div class="sdknote">

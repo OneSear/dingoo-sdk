@@ -34,6 +34,11 @@ int     _libc_exit_status;
 
 extern void _atexit_run(void); // from stdlib.c
 
+#ifdef MPU_JZ4740
+extern void _crash_install(void); // from crash.c
+extern void _crash_remove(void);
+#endif
+
 // From dingoo.xn. The functions of the objects that have an init_priority are before __CTOR_LIST__, the first to call being
 // the last one, and after __DTOR_PRIORITY__.
 typedef void (*_PVFV)();
@@ -174,6 +179,10 @@ int AppMain(wchar_t* respath, void* unknown) {
 
 	char* tempArgs[2] = { tempPath, NULL };
 
+#ifdef MPU_JZ4740
+	_crash_install();
+#endif
+
 	// The destructors left to call: none until all the objects are built.
 	const _PVFV* volatile tempDtor         = __DTOR_LIST__;
 	const _PVFV* volatile tempDtorPriority = __DTOR_END__;
@@ -209,6 +218,8 @@ int AppMain(wchar_t* respath, void* unknown) {
 	_memsys_cleanup();
 
 #ifdef MPU_JZ4740
+	_crash_remove();
+
 	// Revert patches, probably un-needed.
 	dl_patch(&fread, __fread);
 	dl_patch(&fwrite, __fwrite);

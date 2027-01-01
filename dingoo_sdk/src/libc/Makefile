@@ -75,6 +75,8 @@ $(OBJ_S) : %.o : %.S
 
 # memcpy() and the like are worth larger code on the A330. On the Dingoo, they are in mips32_string.S.
 string.o : CC_OPTS += -O3
+# The error screen is in every application and only runs once: small is better than fast.
+crash.o : CC_OPTS += -Os
 
 
 
