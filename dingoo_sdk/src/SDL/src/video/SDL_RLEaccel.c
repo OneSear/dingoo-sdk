@@ -548,7 +548,7 @@ do {							\
     SDL_AveragePixels16((Uint16 *)(to), (Uint16 *)(from), length, 0xf7de)
 
 #define ALPHA_BLIT16_555_50(to, from, length, bpp, alpha)	\
-    SDL_AveragePixels16((Uint16 *)(to), (Uint16 *)(from), length, 0xfbde)
+    SDL_AveragePixels16((Uint16 *)(to), (Uint16 *)(from), length, 0x7bde)
 
 #ifdef MMX_ASMBLIT
 
@@ -1353,6 +1353,8 @@ static int RLEAlphaSurface(SDL_Surface *surface)
     df = dest->format;
     if(surface->format->BitsPerPixel != 32)
 	return -1;		/* only 32bpp source supported */
+    if(df->Amask)
+	return -1;		/* the encoded pixels would overwrite its alpha */
 
     /* find out whether the destination is one we support,
        and determine the max size of the encoded result */

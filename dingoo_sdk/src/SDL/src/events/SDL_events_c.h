@@ -29,9 +29,9 @@ extern int SDL_StartEventLoop(Uint32 flags);
 extern void SDL_StopEventLoop(void);
 extern void SDL_QuitInterrupt(void);
 
-extern void SDL_Lock_EventThread(void);
-extern void SDL_Unlock_EventThread(void);
-extern Uint32 SDL_EventThreadID(void);
+/* There is no event thread */
+#define SDL_Lock_EventThread()
+#define SDL_Unlock_EventThread()
 
 /* Event handler init routines */
 extern int  SDL_AppActiveInit(void);

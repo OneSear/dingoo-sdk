@@ -23,6 +23,8 @@
 
 /* General event handling code for SDL */
 
+#include <dingoo/ucos2.h>
+
 #include "SDL.h"
 #include "SDL_syswm.h"
 #include "SDL_sysevents.h"
@@ -37,179 +39,27 @@ SDL_EventFilter SDL_EventOK = NULL;
 Uint8 SDL_ProcessEvents[SDL_NUMEVENTS];
 static Uint32 SDL_eventstate = 0;
 
-/* Private data -- event queue */
+/* Private data -- event queue
+   The sound callback of an application, which runs in another task, may call
+   SDL_PushEvent() at any time: the queue only changes with the interrupts off. */
 #define MAXEVENTS	128
+#define MAXWMMSGS	8
+#define NEXT(spot)	(((spot)+1)%MAXEVENTS)
+#define PREVIOUS(spot)	(((spot)+MAXEVENTS-1)%MAXEVENTS)
 static struct {
-	SDL_mutex *lock;
 	int active;
-	int head;
-	int tail;
+	unsigned int head;
+	unsigned int tail;
 	SDL_Event event[MAXEVENTS];
 	int wmmsg_next;
-	struct SDL_SysWMmsg wmmsg[MAXEVENTS];
+	struct SDL_SysWMmsg wmmsg[MAXWMMSGS];
 } SDL_EventQ;
-
-/* Private data -- event locking structure */
-static struct {
-	SDL_mutex *lock;
-	int safe;
-} SDL_EventLock;
-
-/* Thread functions */
-static SDL_Thread *SDL_EventThread = NULL;	/* Thread handle */
-static Uint32 event_thread;			/* The event thread id */
-
-void SDL_Lock_EventThread(void)
-{
-	if ( SDL_EventThread && (SDL_ThreadID() != event_thread) ) {
-		/* Grab lock and spin until we're sure event thread stopped */
-		SDL_mutexP(SDL_EventLock.lock);
-		while ( ! SDL_EventLock.safe ) {
-			SDL_Delay(1);
-		}
-	}
-}
-void SDL_Unlock_EventThread(void)
-{
-	if ( SDL_EventThread && (SDL_ThreadID() != event_thread) ) {
-		SDL_mutexV(SDL_EventLock.lock);
-	}
-}
-
-#ifdef __OS2__
-/*
- * We'll increase the priority of GobbleEvents thread, so it will process
- *  events in time for sure! For this, we need the DosSetPriority() API
- *  from the os2.h include file.
- */
-#define INCL_DOSPROCESS
-#include <os2.h>
-#include <time.h>
-#endif
-
-static int SDLCALL SDL_GobbleEvents(void *unused)
-{
-	event_thread = SDL_ThreadID();
-
-#ifdef __OS2__
-#ifdef USE_DOSSETPRIORITY
-	/* Increase thread priority, so it will process events in time for sure! */
-	DosSetPriority(PRTYS_THREAD, PRTYC_REGULAR, +16, 0);
-#endif
-#endif
-
-	while ( SDL_EventQ.active ) {
-		SDL_VideoDevice *video = current_video;
-		SDL_VideoDevice *this  = current_video;
-
-		/* Get events from the video subsystem */
-		if ( video ) {
-			video->PumpEvents(this);
-		}
-
-		/* Queue pending key-repeat events */
-		SDL_CheckKeyRepeat();
-
-#if !SDL_JOYSTICK_DISABLED
-		/* Check for joystick state change */
-		if ( SDL_numjoysticks && (SDL_eventstate & SDL_JOYEVENTMASK) ) {
-			SDL_JoystickUpdate();
-		}
-#endif
-
-		/* Give up the CPU for the rest of our timeslice */
-		SDL_EventLock.safe = 1;
-		if ( SDL_timer_running ) {
-			SDL_ThreadedTimerCheck();
-		}
-		SDL_Delay(1);
-
-		/* Check for event locking.
-		   On the P of the lock mutex, if the lock is held, this thread
-		   will wait until the lock is released before continuing.  The
-		   safe flag will be set, meaning that the other thread can go
-		   about it's business.  The safe flag is reset before the V,
-		   so as soon as the mutex is free, other threads can see that
-		   it's not safe to interfere with the event thread.
-		 */
-		SDL_mutexP(SDL_EventLock.lock);
-		SDL_EventLock.safe = 0;
-		SDL_mutexV(SDL_EventLock.lock);
-	}
-	SDL_SetTimerThreaded(0);
-	event_thread = 0;
-	return(0);
-}
-
-static int SDL_StartEventThread(Uint32 flags)
-{
-	/* Reset everything to zero */
-	SDL_EventThread = NULL;
-	SDL_memset(&SDL_EventLock, 0, sizeof(SDL_EventLock));
-
-	/* Create the lock and set ourselves active */
-#if !SDL_THREADS_DISABLED
-	SDL_EventQ.lock = SDL_CreateMutex();
-	if ( SDL_EventQ.lock == NULL ) {
-#ifdef __MACOS__ /* MacOS classic you can't multithread, so no lock needed */
-		;
-#else
-		return(-1);
-#endif
-	}
-#endif /* !SDL_THREADS_DISABLED */
-	SDL_EventQ.active = 1;
-
-	if ( (flags&SDL_INIT_EVENTTHREAD) == SDL_INIT_EVENTTHREAD ) {
-		SDL_EventLock.lock = SDL_CreateMutex();
-		if ( SDL_EventLock.lock == NULL ) {
-			return(-1);
-		}
-		SDL_EventLock.safe = 0;
-
-		/* The event thread will handle timers too */
-		SDL_SetTimerThreaded(2);
-#if (defined(__WIN32__) && !defined(_WIN32_WCE)) && !defined(HAVE_LIBC) && !defined(__SYMBIAN32__)
-#undef SDL_CreateThread
-		SDL_EventThread = SDL_CreateThread(SDL_GobbleEvents, NULL, NULL, NULL);
-#else
-		SDL_EventThread = SDL_CreateThread(SDL_GobbleEvents, NULL);
-#endif
-		if ( SDL_EventThread == NULL ) {
-			return(-1);
-		}
-	} else {
-		event_thread = 0;
-	}
-	return(0);
-}
-
-static void SDL_StopEventThread(void)
-{
-	SDL_EventQ.active = 0;
-	if ( SDL_EventThread ) {
-		SDL_WaitThread(SDL_EventThread, NULL);
-		SDL_EventThread = NULL;
-		SDL_DestroyMutex(SDL_EventLock.lock);
-		SDL_EventLock.lock = NULL;
-	}
-#ifndef IPOD
-	SDL_DestroyMutex(SDL_EventQ.lock);
-	SDL_EventQ.lock = NULL;
-#endif
-}
-
-Uint32 SDL_EventThreadID(void)
-{
-	return(event_thread);
-}
 
 /* Public functions */
 
 void SDL_StopEventLoop(void)
 {
-	/* Halt the event thread, if running */
-	SDL_StopEventThread();
+	SDL_EventQ.active = 0;
 
 	/* Shutdown event handlers */
 	SDL_AppActiveQuit();
@@ -229,8 +79,6 @@ int SDL_StartEventLoop(Uint32 flags)
 	int retcode;
 
 	/* Clean out the event queue */
-	SDL_EventThread = NULL;
-	SDL_EventQ.lock = NULL;
 	SDL_StopEventLoop();
 
 	/* No filter to start with, process most event types */
@@ -252,11 +100,13 @@ int SDL_StartEventLoop(Uint32 flags)
 		return(-1);
 	}
 
-	/* Create the lock and event thread */
-	if ( SDL_StartEventThread(flags) < 0 ) {
+	/* The events come from SDL_PumpEvents(): SDL has no threads here */
+	if ( flags&SDL_INIT_EVENTTHREAD ) {
 		SDL_StopEventLoop();
+		SDL_SetError("SDL not configured with thread support");
 		return(-1);
 	}
+	SDL_EventQ.active = 1;
 	return(0);
 }
 
@@ -264,132 +114,114 @@ int SDL_StartEventLoop(Uint32 flags)
 /* Add an event to the event queue -- called with the queue locked */
 static int SDL_AddEvent(SDL_Event *event)
 {
-	int tail, added;
+	unsigned int tail = NEXT(SDL_EventQ.tail);
+	SDL_Event *added = &SDL_EventQ.event[SDL_EventQ.tail];
 
-	tail = (SDL_EventQ.tail+1)%MAXEVENTS;
 	if ( tail == SDL_EventQ.head ) {
 		/* Overflow, drop event */
-		added = 0;
-	} else {
-		SDL_EventQ.event[SDL_EventQ.tail] = *event;
-		if (event->type == SDL_SYSWMEVENT) {
-			/* Note that it's possible to lose an event */
-			int next = SDL_EventQ.wmmsg_next;
-			SDL_EventQ.wmmsg[next] = *event->syswm.msg;
-		        SDL_EventQ.event[SDL_EventQ.tail].syswm.msg =
-						&SDL_EventQ.wmmsg[next];
-			SDL_EventQ.wmmsg_next = (next+1)%MAXEVENTS;
-		}
-		SDL_EventQ.tail = tail;
-		added = 1;
+		return(0);
 	}
-	return(added);
+	*added = *event;
+	if (event->type == SDL_SYSWMEVENT) {
+		/* Note that it's possible to lose an event */
+		int next = SDL_EventQ.wmmsg_next;
+		SDL_EventQ.wmmsg[next] = *event->syswm.msg;
+		added->syswm.msg = &SDL_EventQ.wmmsg[next];
+		SDL_EventQ.wmmsg_next = (next+1)%MAXWMMSGS;
+	}
+	SDL_EventQ.tail = tail;
+	return(1);
 }
 
-/* Cut an event, and return the next valid spot, or the tail */
-/*                           -- called with the queue locked */
-static int SDL_CutEvent(int spot)
+/* Give the first events of the queue that fit the mask, and take them out of it
+   if they are not only looked at -- called with the queue locked */
+static int SDL_FindEvents(SDL_Event *events, int numevents, int taken, Uint32 mask)
 {
-	if ( spot == SDL_EventQ.head ) {
-		SDL_EventQ.head = (SDL_EventQ.head+1)%MAXEVENTS;
-		return(SDL_EventQ.head);
-	} else
-	if ( (spot+1)%MAXEVENTS == SDL_EventQ.tail ) {
-		SDL_EventQ.tail = spot;
-		return(SDL_EventQ.tail);
-	} else
-	/* We cut the middle -- shift everything over */
-	{
-		int here, next;
+	const Uint8 TAKEN = 0xFF;	/* not the type of any event */
+	unsigned int spot = SDL_EventQ.head;
+	unsigned int head;
+	int used = 0;
 
-		/* This can probably be optimized with SDL_memcpy() -- careful! */
-		if ( --SDL_EventQ.tail < 0 ) {
-			SDL_EventQ.tail = MAXEVENTS-1;
+	while ( (used < numevents) && (spot != SDL_EventQ.tail) ) {
+		SDL_Event *event = &SDL_EventQ.event[spot];
+		if ( mask & SDL_EVENTMASK(event->type) ) {
+			events[used++] = *event;
+			if ( taken ) {
+				event->type = TAKEN;
+			}
 		}
-		for ( here=spot; here != SDL_EventQ.tail; here = next ) {
-			next = (here+1)%MAXEVENTS;
-			SDL_EventQ.event[here] = SDL_EventQ.event[next];
-		}
-		return(spot);
+		spot = NEXT(spot);
 	}
-	/* NOTREACHED */
+	if ( taken && used ) {
+		/* The ones which were skipped, if any, close the gaps */
+		head = spot;
+		while ( spot != SDL_EventQ.head ) {
+			spot = PREVIOUS(spot);
+			if ( SDL_EventQ.event[spot].type != TAKEN ) {
+				head = PREVIOUS(head);
+				SDL_EventQ.event[head] = SDL_EventQ.event[spot];
+			}
+		}
+		SDL_EventQ.head = head;
+	}
+	return(used);
 }
 
 /* Lock the event queue, take a peep at it, and unlock it */
 int SDL_PeepEvents(SDL_Event *events, int numevents, SDL_eventaction action,
 								Uint32 mask)
 {
+	SDL_Event tmpevent;
+	uint32_t status;
 	int i, used;
 
 	/* Don't look after we've quit */
 	if ( ! SDL_EventQ.active ) {
 		return(-1);
 	}
-	/* Lock the event queue */
-	used = 0;
-	if ( SDL_mutexP(SDL_EventQ.lock) == 0 ) {
-		if ( action == SDL_ADDEVENT ) {
-			for ( i=0; i<numevents; ++i ) {
-				used += SDL_AddEvent(&events[i]);
-			}
-		} else {
-			SDL_Event tmpevent;
-			int spot;
-
-			/* If 'events' is NULL, just see if they exist */
-			if ( events == NULL ) {
-				action = SDL_PEEKEVENT;
-				numevents = 1;
-				events = &tmpevent;
-			}
-			spot = SDL_EventQ.head;
-			while ((used < numevents)&&(spot != SDL_EventQ.tail)) {
-				if ( mask & SDL_EVENTMASK(SDL_EventQ.event[spot].type) ) {
-					events[used++] = SDL_EventQ.event[spot];
-					if ( action == SDL_GETEVENT ) {
-						spot = SDL_CutEvent(spot);
-					} else {
-						spot = (spot+1)%MAXEVENTS;
-					}
-				} else {
-					spot = (spot+1)%MAXEVENTS;
-				}
-			}
+	if ( action == SDL_ADDEVENT ) {
+		used = 0;
+		for ( i=0; i<numevents; ++i ) {
+			status = OSCPUSaveSR();
+			used += SDL_AddEvent(&events[i]);
+			OSCPURestoreSR(status);
 		}
-		SDL_mutexV(SDL_EventQ.lock);
-	} else {
-		SDL_SetError("Couldn't lock event queue");
-		used = -1;
+		return(used);
 	}
+	/* If 'events' is NULL, just see if they exist */
+	if ( events == NULL ) {
+		action = SDL_PEEKEVENT;
+		numevents = 1;
+		events = &tmpevent;
+	}
+	status = OSCPUSaveSR();
+	used = SDL_FindEvents(events, numevents, (action == SDL_GETEVENT), mask);
+	OSCPURestoreSR(status);
 	return(used);
 }
 
 /* Run the system dependent event loops */
 void SDL_PumpEvents(void)
 {
-	if ( !SDL_EventThread ) {
-		SDL_VideoDevice *video = current_video;
-		SDL_VideoDevice *this  = current_video;
+	SDL_VideoDevice *video = current_video;
+	SDL_VideoDevice *this  = current_video;
 
-		/* Get events from the video subsystem */
-		if ( video ) {
-			video->PumpEvents(this);
-		}
+	/* Get events from the video subsystem */
+	if ( video ) {
+		video->PumpEvents(this);
+	}
 
-		/* Queue pending key-repeat events */
-		SDL_CheckKeyRepeat();
+	/* Queue pending key-repeat events */
+	SDL_CheckKeyRepeat();
 
 #if !SDL_JOYSTICK_DISABLED
-		/* Check for joystick state change */
-		if ( SDL_numjoysticks && (SDL_eventstate & SDL_JOYEVENTMASK) ) {
-			SDL_JoystickUpdate();
-		}
+	/* Check for joystick state change */
+	if ( SDL_numjoysticks && (SDL_eventstate & SDL_JOYEVENTMASK) ) {
+		SDL_JoystickUpdate();
+	}
 #endif
-#if SDL_THREADS_DISABLED
-		if ( SDL_timer_running ) {
-			SDL_ThreadedTimerCheck();
-		}
-#endif
+	if ( SDL_timer_running ) {
+		SDL_ThreadedTimerCheck();
 	}
 }
 

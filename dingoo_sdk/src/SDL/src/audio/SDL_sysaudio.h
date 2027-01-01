@@ -24,9 +24,6 @@
 #ifndef _SDL_sysaudio_h
 #define _SDL_sysaudio_h
 
-#include "SDL_mutex.h"
-#include "SDL_thread.h"
-
 /* The SDL audio driver */
 typedef struct SDL_AudioDevice SDL_AudioDevice;
 
@@ -47,11 +44,6 @@ struct SDL_AudioDevice {
 	/* * * */
 	/* Public driver functions */
 	int  (*OpenAudio)(_THIS, SDL_AudioSpec *spec);
-	void (*ThreadInit)(_THIS);	/* Called by audio thread at start */
-	void (*WaitAudio)(_THIS);
-	void (*PlayAudio)(_THIS);
-	Uint8 *(*GetAudioBuf)(_THIS);
-	void (*WaitDone)(_THIS);
 	void (*CloseAudio)(_THIS);
 
 	/* * * */
@@ -72,16 +64,6 @@ struct SDL_AudioDevice {
 	int enabled;
 	int paused;
 	int opened;
-
-	/* Fake audio buffer for when the audio hardware is busy */
-	Uint8 *fake_stream;
-
-	/* A semaphore for locking the mixing buffers */
-	SDL_mutex *mixer_lock;
-
-	/* A thread to feed the audio device */
-	SDL_Thread *thread;
-	Uint32 threadid;
 
 	/* * * */
 	/* Data private to this driver */

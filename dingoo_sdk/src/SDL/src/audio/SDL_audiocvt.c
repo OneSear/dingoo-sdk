@@ -28,342 +28,132 @@
 #include <dingoo/cache.h>
 
 
-/* Effectively mix right and left channels into a single channel */
-void SDLCALL SDL_ConvertMono(SDL_AudioCVT *cvt, Uint16 format)
+/* A sample of any format, as a signed number */
+static int SDL_GetSample(const Uint8 *data, Uint16 format)
 {
-	int i;
-	Sint32 sample;
+	const int flip = (format & 0x8000) ? 0 : 0x8000;
+	int sample;
+
+	if ( (format & 0xFF) == 8 ) {
+		return (Sint8)(data[0] ^ (flip >> 8));
+	}
+	if ( format & 0x1000 ) {
+		sample = (data[0]<<8)|data[1];
+	} else {
+		sample = (data[1]<<8)|data[0];
+	}
+	return (Sint16)(sample ^ flip);
+}
+static void SDL_PutSample(Uint8 *data, Uint16 format, int sample)
+{
+	const int flip = (format & 0x8000) ? 0 : 0x8000;
+
+	if ( (format & 0xFF) == 8 ) {
+		data[0] = (Uint8)(sample ^ (flip >> 8));
+	} else {
+		sample ^= flip;
+		data[(format & 0x1000) != 0] = (Uint8)sample;
+		data[(format & 0x1000) == 0] = (Uint8)(sample >> 8);
+	}
+}
+
+/* Change the number of channels.  Their order is front left, front right, rear
+   left, rear right, center, low frequencies. */
+static void SDL_ConvertChannels(SDL_AudioCVT *cvt, Uint16 format, int from, int to)
+{
+	const int size = (format & 0xFF)/8;
+	const int frames = cvt->len_cvt/(from*size);
+	Uint8 *src = cvt->buf;
+	Uint8 *dst = cvt->buf;
+	int src_step = from*size;
+	int dst_step = to*size;
+	int sample[6];
+	int i = frames;
+	int j;
 
 #ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting to mono\n");
+	fprintf(stderr, "Converting %d channels to %d\n", from, to);
 #endif
-	switch (format&0x8018) {
-
-		case AUDIO_U8: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			for ( i=cvt->len_cvt/2; i; --i ) {
-				sample = src[0] + src[1];
-				*dst = (Uint8)(sample / 2);
-				src += 2;
-				dst += 1;
-			}
+	if ( to == 1 && format == AUDIO_S16SYS && ((uintptr_t)src & 1) == 0 ) {
+		/* The most usual one */
+		for ( ; i; --i, src+=4, dst+=2 ) {
+			*(Sint16 *)dst = (((Sint16 *)src)[0] + ((Sint16 *)src)[1])/2;
 		}
-		break;
-
-		case AUDIO_S8: {
-			Sint8 *src, *dst;
-
-			src = (Sint8 *)cvt->buf;
-			dst = (Sint8 *)cvt->buf;
-			for ( i=cvt->len_cvt/2; i; --i ) {
-				sample = src[0] + src[1];
-				*dst = (Sint8)(sample / 2);
-				src += 2;
-				dst += 1;
-			}
-		}
-		break;
-
-		case AUDIO_U16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					sample = (Uint16)((src[0]<<8)|src[1])+
-					         (Uint16)((src[2]<<8)|src[3]);
-					sample /= 2;
-					dst[1] = (sample&0xFF);
-					sample >>= 8;
-					dst[0] = (sample&0xFF);
-					src += 4;
-					dst += 2;
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					sample = (Uint16)((src[1]<<8)|src[0])+
-					         (Uint16)((src[3]<<8)|src[2]);
-					sample /= 2;
-					dst[0] = (sample&0xFF);
-					sample >>= 8;
-					dst[1] = (sample&0xFF);
-					src += 4;
-					dst += 2;
-				}
-			}
-		}
-		break;
-
-		case AUDIO_S16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					sample = (Sint16)((src[0]<<8)|src[1])+
-					         (Sint16)((src[2]<<8)|src[3]);
-					sample /= 2;
-					dst[1] = (sample&0xFF);
-					sample >>= 8;
-					dst[0] = (sample&0xFF);
-					src += 4;
-					dst += 2;
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					sample = (Sint16)((src[1]<<8)|src[0])+
-					         (Sint16)((src[3]<<8)|src[2]);
-					sample /= 2;
-					dst[0] = (sample&0xFF);
-					sample >>= 8;
-					dst[1] = (sample&0xFF);
-					src += 4;
-					dst += 2;
-				}
-			}
-		}
-		break;
 	}
-	cvt->len_cvt /= 2;
+	if ( to > from ) {
+		/* A longer sound: from its end, in order not to overwrite the source */
+		src += (frames-1)*src_step;
+		dst += (frames-1)*dst_step;
+		src_step = -src_step;
+		dst_step = -dst_step;
+	}
+	for ( ; i; --i, src+=src_step, dst+=dst_step ) {
+		for ( j=0; j<from; ++j ) {
+			sample[j] = SDL_GetSample(src+j*size, format);
+		}
+		if ( to == 1 ) {
+			sample[0] = (sample[0] + sample[1])/2;
+		} else if ( from == 2 ) {
+			/* pseudo-surround */
+			sample[2] = (sample[1] - sample[0])/2;
+			sample[3] = (sample[0] - sample[1])/2;
+			sample[4] = sample[5] = (sample[0] + sample[1])/2;
+		} else if ( from == 4 && to == 2 ) {
+			sample[0] = (sample[0] + sample[2])/2;
+			sample[1] = (sample[1] + sample[3])/2;
+		} else if ( from == 4 ) {
+			sample[4] = sample[5] = (sample[0] + sample[1])/2;
+		}
+		for ( j=0; j<to; ++j ) {
+			SDL_PutSample(dst+j*size, format, sample[j]);
+		}
+	}
+	cvt->len_cvt = frames*to*size;
 	if ( cvt->filters[++cvt->filter_index] ) {
 		cvt->filters[cvt->filter_index](cvt, format);
 	}
+}
+
+/* Effectively mix right and left channels into a single channel */
+void SDLCALL SDL_ConvertMono(SDL_AudioCVT *cvt, Uint16 format)
+{
+	SDL_ConvertChannels(cvt, format, 2, 1);
+}
+
+/* Mix the front and the rear of a quad stream */
+static void SDLCALL SDL_ConvertQuad(SDL_AudioCVT *cvt, Uint16 format)
+{
+	SDL_ConvertChannels(cvt, format, 4, 2);
+}
+
+/* Add the last two channels of a 5.1 stream to a quad one */
+static void SDLCALL SDL_ConvertQuadSurround(SDL_AudioCVT *cvt, Uint16 format)
+{
+	SDL_ConvertChannels(cvt, format, 4, 6);
 }
 
 /* Discard top 4 channels */
 void SDLCALL SDL_ConvertStrip(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Sint32 lsample, rsample;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting down to stereo\n");
-#endif
-	switch (format&0x8018) {
-
-		case AUDIO_U8: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			for ( i=cvt->len_cvt/6; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 6;
-				dst += 2;
-			}
-		}
-		break;
-
-		case AUDIO_S8: {
-			Sint8 *src, *dst;
-
-			src = (Sint8 *)cvt->buf;
-			dst = (Sint8 *)cvt->buf;
-			for ( i=cvt->len_cvt/6; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 6;
-				dst += 2;
-			}
-		}
-		break;
-
-		case AUDIO_U16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/12; i; --i ) {
-					lsample = (Uint16)((src[0]<<8)|src[1]);
-					rsample = (Uint16)((src[2]<<8)|src[3]);
-						dst[1] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[0] = (lsample&0xFF);
-						dst[3] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[2] = (rsample&0xFF);
-					src += 12;
-					dst += 4;
-				}
-			} else {
-				for ( i=cvt->len_cvt/12; i; --i ) {
-					lsample = (Uint16)((src[1]<<8)|src[0]);
-					rsample = (Uint16)((src[3]<<8)|src[2]);
-						dst[0] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[1] = (lsample&0xFF);
-						dst[2] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[3] = (rsample&0xFF);
-					src += 12;
-					dst += 4;
-				}
-			}
-		}
-		break;
-
-		case AUDIO_S16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/12; i; --i ) {
-					lsample = (Sint16)((src[0]<<8)|src[1]);
-					rsample = (Sint16)((src[2]<<8)|src[3]);
-						dst[1] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[0] = (lsample&0xFF);
-						dst[3] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[2] = (rsample&0xFF);
-					src += 12;
-					dst += 4;
-				}
-			} else {
-				for ( i=cvt->len_cvt/12; i; --i ) {
-					lsample = (Sint16)((src[1]<<8)|src[0]);
-					rsample = (Sint16)((src[3]<<8)|src[2]);
-						dst[0] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[1] = (lsample&0xFF);
-						dst[2] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[3] = (rsample&0xFF);
-					src += 12;
-					dst += 4;
-				}
-			}
-		}
-		break;
-	}
-	cvt->len_cvt /= 3;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_ConvertChannels(cvt, format, 6, 2);
 }
-
 
 /* Discard top 2 channels of 6 */
 void SDLCALL SDL_ConvertStrip_2(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Sint32 lsample, rsample;
+	SDL_ConvertChannels(cvt, format, 6, 4);
+}
 
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting 6 down to quad\n");
-#endif
-	switch (format&0x8018) {
+/* Duplicate a stereo channel to a pseudo-5.1 stream */
+void SDLCALL SDL_ConvertSurround(SDL_AudioCVT *cvt, Uint16 format)
+{
+	SDL_ConvertChannels(cvt, format, 2, 6);
+}
 
-		case AUDIO_U8: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			for ( i=cvt->len_cvt/4; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 4;
-				dst += 2;
-			}
-		}
-		break;
-
-		case AUDIO_S8: {
-			Sint8 *src, *dst;
-
-			src = (Sint8 *)cvt->buf;
-			dst = (Sint8 *)cvt->buf;
-			for ( i=cvt->len_cvt/4; i; --i ) {
-				dst[0] = src[0];
-				dst[1] = src[1];
-				src += 4;
-				dst += 2;
-			}
-		}
-		break;
-
-		case AUDIO_U16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/8; i; --i ) {
-					lsample = (Uint16)((src[0]<<8)|src[1]);
-					rsample = (Uint16)((src[2]<<8)|src[3]);
-						dst[1] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[0] = (lsample&0xFF);
-						dst[3] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[2] = (rsample&0xFF);
-					src += 8;
-					dst += 4;
-				}
-			} else {
-				for ( i=cvt->len_cvt/8; i; --i ) {
-					lsample = (Uint16)((src[1]<<8)|src[0]);
-					rsample = (Uint16)((src[3]<<8)|src[2]);
-						dst[0] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[1] = (lsample&0xFF);
-						dst[2] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[3] = (rsample&0xFF);
-					src += 8;
-					dst += 4;
-				}
-			}
-		}
-		break;
-
-		case AUDIO_S16: {
-			Uint8 *src, *dst;
-
-			src = cvt->buf;
-			dst = cvt->buf;
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/8; i; --i ) {
-					lsample = (Sint16)((src[0]<<8)|src[1]);
-					rsample = (Sint16)((src[2]<<8)|src[3]);
-						dst[1] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[0] = (lsample&0xFF);
-						dst[3] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[2] = (rsample&0xFF);
-					src += 8;
-					dst += 4;
-				}
-			} else {
-				for ( i=cvt->len_cvt/8; i; --i ) {
-					lsample = (Sint16)((src[1]<<8)|src[0]);
-					rsample = (Sint16)((src[3]<<8)|src[2]);
-						dst[0] = (lsample&0xFF);
-						lsample >>= 8;
-						dst[1] = (lsample&0xFF);
-						dst[2] = (rsample&0xFF);
-						rsample >>= 8;
-						dst[3] = (rsample&0xFF);
-					src += 8;
-					dst += 4;
-				}
-			}
-		}
-		break;
-	}
-	cvt->len_cvt /= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+/* Duplicate a stereo channel to a pseudo-4.0 stream */
+void SDLCALL SDL_ConvertSurround_4(SDL_AudioCVT *cvt, Uint16 format)
+{
+	SDL_ConvertChannels(cvt, format, 2, 4);
 }
 
 /* Duplicate a mono channel to both stereo channels */
@@ -426,336 +216,6 @@ void SDLCALL SDL_ConvertStereo(SDL_AudioCVT *cvt, Uint16 format)
 			dst[0] = src[0];
 			dst[1] = src[0];
 		}
-	}
-	cvt->len_cvt *= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
-}
-
-
-/* Duplicate a stereo channel to a pseudo-5.1 stream */
-void SDLCALL SDL_ConvertSurround(SDL_AudioCVT *cvt, Uint16 format)
-{
-	int i;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting stereo to surround\n");
-#endif
-	switch (format&0x8018) {
-
-		case AUDIO_U8: {
-			Uint8 *src, *dst, lf, rf, ce;
-
-			src = (Uint8 *)(cvt->buf+cvt->len_cvt);
-			dst = (Uint8 *)(cvt->buf+cvt->len_cvt*3);
-			for ( i=cvt->len_cvt; i; --i ) {
-				dst -= 6;
-				src -= 2;
-				lf = src[0];
-				rf = src[1];
-				ce = (lf/2) + (rf/2);
-				dst[0] = lf;
-				dst[1] = rf;
-				dst[2] = lf - ce;
-				dst[3] = rf - ce;
-				dst[4] = ce;
-				dst[5] = ce;
-			}
-		}
-		break;
-
-		case AUDIO_S8: {
-			Sint8 *src, *dst, lf, rf, ce;
-
-			src = (Sint8 *)cvt->buf+cvt->len_cvt;
-			dst = (Sint8 *)cvt->buf+cvt->len_cvt*3;
-			for ( i=cvt->len_cvt; i; --i ) {
-				dst -= 6;
-				src -= 2;
-				lf = src[0];
-				rf = src[1];
-				ce = (lf/2) + (rf/2);
-				dst[0] = lf;
-				dst[1] = rf;
-				dst[2] = lf - ce;
-				dst[3] = rf - ce;
-				dst[4] = ce;
-				dst[5] = ce;
-			}
-		}
-		break;
-
-		case AUDIO_U16: {
-			Uint8 *src, *dst;
-			Uint16 lf, rf, ce, lr, rr;
-
-			src = cvt->buf+cvt->len_cvt;
-			dst = cvt->buf+cvt->len_cvt*3;
-
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 12;
-					src -= 4;
-					lf = (Uint16)((src[0]<<8)|src[1]);
-					rf = (Uint16)((src[2]<<8)|src[3]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[1] = (lf&0xFF);
-						dst[0] = ((lf>>8)&0xFF);
-						dst[3] = (rf&0xFF);
-						dst[2] = ((rf>>8)&0xFF);
-
-						dst[1+4] = (lr&0xFF);
-						dst[0+4] = ((lr>>8)&0xFF);
-						dst[3+4] = (rr&0xFF);
-						dst[2+4] = ((rr>>8)&0xFF);
-
-						dst[1+8] = (ce&0xFF);
-						dst[0+8] = ((ce>>8)&0xFF);
-						dst[3+8] = (ce&0xFF);
-						dst[2+8] = ((ce>>8)&0xFF);
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 12;
-					src -= 4;
-					lf = (Uint16)((src[1]<<8)|src[0]);
-					rf = (Uint16)((src[3]<<8)|src[2]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[0] = (lf&0xFF);
-						dst[1] = ((lf>>8)&0xFF);
-						dst[2] = (rf&0xFF);
-						dst[3] = ((rf>>8)&0xFF);
-
-						dst[0+4] = (lr&0xFF);
-						dst[1+4] = ((lr>>8)&0xFF);
-						dst[2+4] = (rr&0xFF);
-						dst[3+4] = ((rr>>8)&0xFF);
-
-						dst[0+8] = (ce&0xFF);
-						dst[1+8] = ((ce>>8)&0xFF);
-						dst[2+8] = (ce&0xFF);
-						dst[3+8] = ((ce>>8)&0xFF);
-				}
-			}
-		}
-		break;
-
-		case AUDIO_S16: {
-			Uint8 *src, *dst;
-			Sint16 lf, rf, ce, lr, rr;
-
-			src = cvt->buf+cvt->len_cvt;
-			dst = cvt->buf+cvt->len_cvt*3;
-
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 12;
-					src -= 4;
-					lf = (Sint16)((src[0]<<8)|src[1]);
-					rf = (Sint16)((src[2]<<8)|src[3]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[1] = (lf&0xFF);
-						dst[0] = ((lf>>8)&0xFF);
-						dst[3] = (rf&0xFF);
-						dst[2] = ((rf>>8)&0xFF);
-
-						dst[1+4] = (lr&0xFF);
-						dst[0+4] = ((lr>>8)&0xFF);
-						dst[3+4] = (rr&0xFF);
-						dst[2+4] = ((rr>>8)&0xFF);
-
-						dst[1+8] = (ce&0xFF);
-						dst[0+8] = ((ce>>8)&0xFF);
-						dst[3+8] = (ce&0xFF);
-						dst[2+8] = ((ce>>8)&0xFF);
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 12;
-					src -= 4;
-					lf = (Sint16)((src[1]<<8)|src[0]);
-					rf = (Sint16)((src[3]<<8)|src[2]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[0] = (lf&0xFF);
-						dst[1] = ((lf>>8)&0xFF);
-						dst[2] = (rf&0xFF);
-						dst[3] = ((rf>>8)&0xFF);
-
-						dst[0+4] = (lr&0xFF);
-						dst[1+4] = ((lr>>8)&0xFF);
-						dst[2+4] = (rr&0xFF);
-						dst[3+4] = ((rr>>8)&0xFF);
-
-						dst[0+8] = (ce&0xFF);
-						dst[1+8] = ((ce>>8)&0xFF);
-						dst[2+8] = (ce&0xFF);
-						dst[3+8] = ((ce>>8)&0xFF);
-				}
-			}
-		}
-		break;
-	}
-	cvt->len_cvt *= 3;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
-}
-
-
-/* Duplicate a stereo channel to a pseudo-4.0 stream */
-void SDLCALL SDL_ConvertSurround_4(SDL_AudioCVT *cvt, Uint16 format)
-{
-	int i;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting stereo to quad\n");
-#endif
-	switch (format&0x8018) {
-
-		case AUDIO_U8: {
-			Uint8 *src, *dst, lf, rf, ce;
-
-			src = (Uint8 *)(cvt->buf+cvt->len_cvt);
-			dst = (Uint8 *)(cvt->buf+cvt->len_cvt*2);
-			for ( i=cvt->len_cvt; i; --i ) {
-				dst -= 4;
-				src -= 2;
-				lf = src[0];
-				rf = src[1];
-				ce = (lf/2) + (rf/2);
-				dst[0] = lf;
-				dst[1] = rf;
-				dst[2] = lf - ce;
-				dst[3] = rf - ce;
-			}
-		}
-		break;
-
-		case AUDIO_S8: {
-			Sint8 *src, *dst, lf, rf, ce;
-
-			src = (Sint8 *)cvt->buf+cvt->len_cvt;
-			dst = (Sint8 *)cvt->buf+cvt->len_cvt*2;
-			for ( i=cvt->len_cvt; i; --i ) {
-				dst -= 4;
-				src -= 2;
-				lf = src[0];
-				rf = src[1];
-				ce = (lf/2) + (rf/2);
-				dst[0] = lf;
-				dst[1] = rf;
-				dst[2] = lf - ce;
-				dst[3] = rf - ce;
-			}
-		}
-		break;
-
-		case AUDIO_U16: {
-			Uint8 *src, *dst;
-			Uint16 lf, rf, ce, lr, rr;
-
-			src = cvt->buf+cvt->len_cvt;
-			dst = cvt->buf+cvt->len_cvt*2;
-
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 8;
-					src -= 4;
-					lf = (Uint16)((src[0]<<8)|src[1]);
-					rf = (Uint16)((src[2]<<8)|src[3]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[1] = (lf&0xFF);
-						dst[0] = ((lf>>8)&0xFF);
-						dst[3] = (rf&0xFF);
-						dst[2] = ((rf>>8)&0xFF);
-
-						dst[1+4] = (lr&0xFF);
-						dst[0+4] = ((lr>>8)&0xFF);
-						dst[3+4] = (rr&0xFF);
-						dst[2+4] = ((rr>>8)&0xFF);
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 8;
-					src -= 4;
-					lf = (Uint16)((src[1]<<8)|src[0]);
-					rf = (Uint16)((src[3]<<8)|src[2]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[0] = (lf&0xFF);
-						dst[1] = ((lf>>8)&0xFF);
-						dst[2] = (rf&0xFF);
-						dst[3] = ((rf>>8)&0xFF);
-
-						dst[0+4] = (lr&0xFF);
-						dst[1+4] = ((lr>>8)&0xFF);
-						dst[2+4] = (rr&0xFF);
-						dst[3+4] = ((rr>>8)&0xFF);
-				}
-			}
-		}
-		break;
-
-		case AUDIO_S16: {
-			Uint8 *src, *dst;
-			Sint16 lf, rf, ce, lr, rr;
-
-			src = cvt->buf+cvt->len_cvt;
-			dst = cvt->buf+cvt->len_cvt*2;
-
-			if ( (format & 0x1000) == 0x1000 ) {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 8;
-					src -= 4;
-					lf = (Sint16)((src[0]<<8)|src[1]);
-					rf = (Sint16)((src[2]<<8)|src[3]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[1] = (lf&0xFF);
-						dst[0] = ((lf>>8)&0xFF);
-						dst[3] = (rf&0xFF);
-						dst[2] = ((rf>>8)&0xFF);
-
-						dst[1+4] = (lr&0xFF);
-						dst[0+4] = ((lr>>8)&0xFF);
-						dst[3+4] = (rr&0xFF);
-						dst[2+4] = ((rr>>8)&0xFF);
-				}
-			} else {
-				for ( i=cvt->len_cvt/4; i; --i ) {
-					dst -= 8;
-					src -= 4;
-					lf = (Sint16)((src[1]<<8)|src[0]);
-					rf = (Sint16)((src[3]<<8)|src[2]);
-					ce = (lf/2) + (rf/2);
-					rr = lf - ce;
-					lr = rf - ce;
-						dst[0] = (lf&0xFF);
-						dst[1] = ((lf>>8)&0xFF);
-						dst[2] = (rf&0xFF);
-						dst[3] = ((rf>>8)&0xFF);
-
-						dst[0+4] = (lr&0xFF);
-						dst[1+4] = ((lr>>8)&0xFF);
-						dst[2+4] = (rr&0xFF);
-						dst[3+4] = ((rr>>8)&0xFF);
-				}
-			}
-		}
-		break;
 	}
 	cvt->len_cvt *= 2;
 	if ( cvt->filters[++cvt->filter_index] ) {
@@ -839,7 +299,7 @@ void SDLCALL SDL_Convert8(SDL_AudioCVT *cvt, Uint16 format)
 		src += 2;
 		dst += 1;
 	}
-	format = ((format & ~0x9010) | AUDIO_U8);
+	format = ((format & ~0x1010) | AUDIO_U8);
 	cvt->len_cvt /= 2;
 	if ( cvt->filters[++cvt->filter_index] ) {
 		cvt->filters[cvt->filter_index](cvt, format);
@@ -904,182 +364,49 @@ void SDLCALL SDL_ConvertEndian(SDL_AudioCVT *cvt, Uint16 format)
 
 
 
-/* Convert rate up by multiple of 2, for stereo */
+/* Convert rate up by multiple of 2: each frame twice */
+static void SDL_DoubleRate(SDL_AudioCVT *cvt, Uint16 format, int channels)
+{
+	const int size = channels*((format & 0xFF)/8);	/* of a frame */
+	Uint8 *src = cvt->buf+cvt->len_cvt;
+	Uint8 *dst = cvt->buf+cvt->len_cvt*2;
+	int i = cvt->len_cvt/size;
+	int j;
+
+#ifdef DEBUG_CONVERT
+	fprintf(stderr, "Converting audio rate * 2\n");
+#endif
+	if ( size == 4 && (((uintptr_t)src | (uintptr_t)dst) & 3) == 0 ) {
+		for ( ; i; --i ) {
+			Uint32 samples = *(Uint32 *)(src -= 4);
+			dst -= 8;
+			((Uint32 *)dst)[0] = samples;
+			((Uint32 *)dst)[1] = samples;
+		}
+	}
+	for ( ; i; --i ) {
+		src -= size;
+		dst -= 2*size;
+		for ( j=size-1; j>=0; --j ) {
+			dst[j+size] = dst[j] = src[j];
+		}
+	}
+	cvt->len_cvt *= 2;
+	if ( cvt->filters[++cvt->filter_index] ) {
+		cvt->filters[cvt->filter_index](cvt, format);
+	}
+}
 void SDLCALL SDL_RateMUL2_c2(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate * 2\n");
-#endif
-	src = cvt->buf+cvt->len_cvt;
-	dst = cvt->buf+cvt->len_cvt*2;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/2; i; --i ) {
-				src -= 2;
-				dst -= 4;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[0];
-				dst[3] = src[1];
-			}
-			break;
-		case 16:
-			i = cvt->len_cvt/4;
-			if ( (((uintptr_t)src | (uintptr_t)dst) & 3) == 0 ) {
-				/* a pair of samples at a time */
-				Uint32 *pair = (Uint32 *)src;
-				Uint32 *twice = (Uint32 *)dst;
-				for ( ; i; --i ) {
-					Uint32 samples = *--pair;
-					twice -= 2;
-					twice[0] = samples;
-					twice[1] = samples;
-				}
-			}
-			for ( ; i; --i ) {
-				src -= 4;
-				dst -= 8;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[0];
-				dst[5] = src[1];
-				dst[6] = src[2];
-				dst[7] = src[3];
-			}
-			break;
-	}
-	cvt->len_cvt *= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_DoubleRate(cvt, format, 2);
 }
-
-/* Convert rate up by multiple of 2, for quad */
 void SDLCALL SDL_RateMUL2_c4(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate * 2\n");
-#endif
-	src = cvt->buf+cvt->len_cvt;
-	dst = cvt->buf+cvt->len_cvt*2;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/4; i; --i ) {
-				src -= 4;
-				dst -= 8;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[0];
-				dst[5] = src[1];
-				dst[6] = src[2];
-				dst[7] = src[3];
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/8; i; --i ) {
-				src -= 8;
-				dst -= 16;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				dst[6] = src[6];
-				dst[7] = src[7];
-				dst[8] = src[0];
-				dst[9] = src[1];
-				dst[10] = src[2];
-				dst[11] = src[3];
-				dst[12] = src[4];
-				dst[13] = src[5];
-				dst[14] = src[6];
-				dst[15] = src[7];
-			}
-			break;
-	}
-	cvt->len_cvt *= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_DoubleRate(cvt, format, 4);
 }
-
-
-/* Convert rate up by multiple of 2, for 5.1 */
 void SDLCALL SDL_RateMUL2_c6(SDL_AudioCVT *cvt, Uint16 format)
 {
-	int i;
-	Uint8 *src, *dst;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate * 2\n");
-#endif
-	src = cvt->buf+cvt->len_cvt;
-	dst = cvt->buf+cvt->len_cvt*2;
-	switch (format & 0xFF) {
-		case 8:
-			for ( i=cvt->len_cvt/6; i; --i ) {
-				src -= 6;
-				dst -= 12;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				dst[6] = src[0];
-				dst[7] = src[1];
-				dst[8] = src[2];
-				dst[9] = src[3];
-				dst[10] = src[4];
-				dst[11] = src[5];
-			}
-			break;
-		case 16:
-			for ( i=cvt->len_cvt/12; i; --i ) {
-				src -= 12;
-				dst -= 24;
-				dst[0] = src[0];
-				dst[1] = src[1];
-				dst[2] = src[2];
-				dst[3] = src[3];
-				dst[4] = src[4];
-				dst[5] = src[5];
-				dst[6] = src[6];
-				dst[7] = src[7];
-				dst[8] = src[8];
-				dst[9] = src[9];
-				dst[10] = src[10];
-				dst[11] = src[11];
-				dst[12] = src[0];
-				dst[13] = src[1];
-				dst[14] = src[2];
-				dst[15] = src[3];
-				dst[16] = src[4];
-				dst[17] = src[5];
-				dst[18] = src[6];
-				dst[19] = src[7];
-				dst[20] = src[8];
-				dst[21] = src[9];
-				dst[22] = src[10];
-				dst[23] = src[11];
-			}
-			break;
-	}
-	cvt->len_cvt *= 2;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
+	SDL_DoubleRate(cvt, format, 6);
 }
 
 /* Convert rate down by multiple of 2: one frame out of two stays */
@@ -1132,86 +459,6 @@ void SDLCALL SDL_RateDIV2_c6(SDL_AudioCVT *cvt, Uint16 format)
 	SDL_HalveRate(cvt, format, 6);
 }
 
-
-
-
-
-
-/* Very slow rate conversion routine */
-void SDLCALL SDL_RateSLOW(SDL_AudioCVT *cvt, Uint16 format)
-{
-	double ipos;
-	int i, clen;
-
-#ifdef DEBUG_CONVERT
-	fprintf(stderr, "Converting audio rate * %4.4f\n", 1.0/cvt->rate_incr);
-#endif
-	clen = (int)((double)cvt->len_cvt / cvt->rate_incr);
-	if ( cvt->rate_incr > 1.0 ) {
-		switch (format & 0xFF) {
-			case 8: {
-				Uint8 *output;
-
-				output = cvt->buf;
-				ipos = 0.0;
-				for ( i=clen; i; --i ) {
-					*output = cvt->buf[(int)ipos];
-					ipos += cvt->rate_incr;
-					output += 1;
-				}
-			}
-			break;
-
-			case 16: {
-				Uint16 *output;
-
-				clen &= ~1;
-				output = (Uint16 *)cvt->buf;
-				ipos = 0.0;
-				for ( i=clen/2; i; --i ) {
-					*output=((Uint16 *)cvt->buf)[(int)ipos];
-					ipos += cvt->rate_incr;
-					output += 1;
-				}
-			}
-			break;
-		}
-	} else {
-		switch (format & 0xFF) {
-			case 8: {
-				Uint8 *output;
-
-				output = cvt->buf+clen;
-				ipos = (double)cvt->len_cvt;
-				for ( i=clen; i; --i ) {
-					ipos -= cvt->rate_incr;
-					output -= 1;
-					*output = cvt->buf[(int)ipos];
-				}
-			}
-			break;
-
-			case 16: {
-				Uint16 *output;
-
-				clen &= ~1;
-				output = (Uint16 *)(cvt->buf+clen);
-				ipos = (double)cvt->len_cvt/2;
-				for ( i=clen/2; i; --i ) {
-					ipos -= cvt->rate_incr;
-					output -= 1;
-					*output=((Uint16 *)cvt->buf)[(int)ipos];
-				}
-			}
-			break;
-		}
-	}
-	cvt->len_cvt = clen;
-	if ( cvt->filters[++cvt->filter_index] ) {
-		cvt->filters[cvt->filter_index](cvt, format);
-	}
-}
-
 int SDL_ConvertAudio(SDL_AudioCVT *cvt)
 {
 	/* Make sure there's data to convert */
@@ -1231,14 +478,22 @@ int SDL_ConvertAudio(SDL_AudioCVT *cvt)
 	return(0);
 }
 
-/* The buffer of the caller must hold the sound after each filter: this one
-   makes it this many times longer */
-static void SDL_GrowCVT(SDL_AudioCVT *cvt, int times)
+/* Adds a filter, which makes the sound `times` times longer, and `parts` times
+   shorter.  The buffer of the caller must hold the sound after each of them. */
+static int SDL_AddFilter(SDL_AudioCVT *cvt,
+	void (SDLCALL *filter)(SDL_AudioCVT *cvt, Uint16 format), int times, int parts)
 {
-	cvt->len_ratio *= times;
+	/* The last filter has to be NULL */
+	if ( cvt->filter_index >= (int)SDL_arraysize(cvt->filters)-1 ) {
+		SDL_SetError("Unsupported sound rate");
+		return(-1);
+	}
+	cvt->filters[cvt->filter_index++] = filter;
+	cvt->len_ratio = cvt->len_ratio*times/parts;
 	while ( cvt->len_mult < cvt->len_ratio ) {
 		++cvt->len_mult;
 	}
+	return(0);
 }
 
 /* Adds the filters that change the rate of a sound with this many channels */
@@ -1255,25 +510,46 @@ static int SDL_BuildRateCVT(SDL_AudioCVT *cvt, int channels, Uint32 src_rate, Ui
 		case 2: rate_cvt = lower ? SDL_RateDIV2_c2 : SDL_RateMUL2_c2; break;
 		case 4: rate_cvt = lower ? SDL_RateDIV2_c4 : SDL_RateMUL2_c4; break;
 		case 6: rate_cvt = lower ? SDL_RateDIV2_c6 : SDL_RateMUL2_c6; break;
-		default: return -1;
+		default: return(-1);
 	}
 	/* If hi_rate = lo_rate*2^x then conversion is easy.  Otherwise, punt and
-	   hope the rate distortion isn't great: SDL_RateSLOW() would give buffers
-	   of a size that may not be acceptable for the audio driver. */
+	   hope the rate distortion isn't great: another ratio would give buffers of
+	   a size that may not be acceptable for the audio driver. */
 	for ( ; ((lo_rate*2)/100) <= (hi_rate/100); lo_rate *= 2 ) {
-		/* The last filter has to be NULL */
-		if ( cvt->filter_index >= (int)SDL_arraysize(cvt->filters)-1 ) {
-			SDL_SetError("Unsupported sound rate");
-			return -1;
-		}
-		cvt->filters[cvt->filter_index++] = rate_cvt;
-		if ( lower ) {
-			cvt->len_ratio /= 2;
-		} else {
-			SDL_GrowCVT(cvt, 2);
+		if ( SDL_AddFilter(cvt, rate_cvt, lower ? 1 : 2, lower ? 2 : 1) < 0 ) {
+			return(-1);
 		}
 	}
-	return 0;
+	return(0);
+}
+
+/* Adds the filters that change the number of channels of a sound */
+static int SDL_BuildChannelCVT(SDL_AudioCVT *cvt, int from, int to)
+{
+	void (SDLCALL *channel_cvt)(SDL_AudioCVT *cvt, Uint16 format);
+	int next;
+
+	for ( ; from != to; from = next ) {
+		/* A mono sound becomes stereo first, and becomes mono last */
+		next = (from == 1 || (from > 2 && to == 1)) ? 2 : to;
+		switch ((from<<8) | next) {
+			case 0x102: channel_cvt = SDL_ConvertStereo; break;
+			case 0x201: channel_cvt = SDL_ConvertMono; break;
+			case 0x204: channel_cvt = SDL_ConvertSurround_4; break;
+			case 0x206: channel_cvt = SDL_ConvertSurround; break;
+			case 0x402: channel_cvt = SDL_ConvertQuad; break;
+			case 0x406: channel_cvt = SDL_ConvertQuadSurround; break;
+			case 0x602: channel_cvt = SDL_ConvertStrip; break;
+			case 0x604: channel_cvt = SDL_ConvertStrip_2; break;
+			default:
+				SDL_SetError("Unsupported number of channels");
+				return(-1);
+		}
+		if ( SDL_AddFilter(cvt, channel_cvt, next, from) < 0 ) {
+			return(-1);
+		}
+	}
+	return(0);
 }
 
 /* Creates a set of audio filters to convert from one format to another. 
@@ -1304,97 +580,44 @@ int SDL_BuildAudioCVT(SDL_AudioCVT *cvt,
 
 	/* Next filter:  Endian conversion from src to dst */
 	if ( (src_format & 0x1000) != (dst_format & 0x1000)
-	     && ((src_format & 0xff) == 16) && ((dst_format & 0xff) == 16)) {
-		cvt->filters[cvt->filter_index++] = SDL_ConvertEndian;
+	     && ((src_format & 0xff) == 16) && ((dst_format & 0xff) == 16)
+	     && SDL_AddFilter(cvt, SDL_ConvertEndian, 1, 1) < 0 ) {
+		return(-1);
 	}
 	
 	/* Next filter:  Sign conversion -- signed/unsigned */
-	if ( (src_format & 0x8000) != (dst_format & 0x8000) ) {
-		cvt->filters[cvt->filter_index++] = SDL_ConvertSign;
+	if ( (src_format & 0x8000) != (dst_format & 0x8000)
+	     && SDL_AddFilter(cvt, SDL_ConvertSign, 1, 1) < 0 ) {
+		return(-1);
 	}
 
 	/* Next filter:  Convert 16 bit <--> 8 bit PCM */
 	if ( (src_format & 0xFF) != (dst_format & 0xFF) ) {
+		int added = 0;
 		switch (dst_format&0x10FF) {
 			case AUDIO_U8:
-				cvt->filters[cvt->filter_index++] =
-							 SDL_Convert8;
-				cvt->len_ratio /= 2;
+				added = SDL_AddFilter(cvt, SDL_Convert8, 1, 2);
 				break;
 			case AUDIO_U16LSB:
-				cvt->filters[cvt->filter_index++] =
-							SDL_Convert16LSB;
-				SDL_GrowCVT(cvt, 2);
+				added = SDL_AddFilter(cvt, SDL_Convert16LSB, 2, 1);
 				break;
 			case AUDIO_U16MSB:
-				cvt->filters[cvt->filter_index++] =
-							SDL_Convert16MSB;
-				SDL_GrowCVT(cvt, 2);
+				added = SDL_AddFilter(cvt, SDL_Convert16MSB, 2, 1);
 				break;
+		}
+		if ( added < 0 ) {
+			return(-1);
 		}
 	}
 
-	/* Next filter:  Mono/Stereo conversion */
-	if ( src_channels != dst_channels ) {
-		if ( (src_channels == 1) && (dst_channels > 1) ) {
-			cvt->filters[cvt->filter_index++] = 
-						SDL_ConvertStereo;
-			src_channels = 2;
-			SDL_GrowCVT(cvt, 2);
-		}
-		if ( (src_channels == 2) &&
-				(dst_channels == 6) ) {
-			cvt->filters[cvt->filter_index++] =
-						 SDL_ConvertSurround;
-			src_channels = 6;
-			SDL_GrowCVT(cvt, 3);
-		}
-		if ( (src_channels == 2) &&
-				(dst_channels == 4) ) {
-			cvt->filters[cvt->filter_index++] =
-						 SDL_ConvertSurround_4;
-			src_channels = 4;
-			SDL_GrowCVT(cvt, 2);
-		}
-		while ( (src_channels*2) <= dst_channels ) {
-			cvt->filters[cvt->filter_index++] = 
-						SDL_ConvertStereo;
-			src_channels *= 2;
-			SDL_GrowCVT(cvt, 2);
-		}
-		if ( (src_channels == 6) &&
-				(dst_channels <= 2) ) {
-			cvt->filters[cvt->filter_index++] =
-						 SDL_ConvertStrip;
-			src_channels = 2;
-			cvt->len_ratio /= 3;
-		}
-		if ( (src_channels == 6) &&
-				(dst_channels == 4) ) {
-			cvt->filters[cvt->filter_index++] =
-						 SDL_ConvertStrip_2;
-			src_channels = 4;
-			cvt->len_ratio /= 2;
-		}
-		/* This assumes that 4 channel audio is in the format:
-		     Left {front/back} + Right {front/back}
-		   so converting to L/R stereo works properly.
-		 */
-		while ( ((src_channels%2) == 0) &&
-				((src_channels/2) >= dst_channels) ) {
-			cvt->filters[cvt->filter_index++] =
-						 SDL_ConvertMono;
-			src_channels /= 2;
-			cvt->len_ratio /= 2;
-		}
-		if ( src_channels != dst_channels ) {
-			/* Uh oh.. */;
-		}
+	/* Next filters:  Mono/Stereo conversion */
+	if ( SDL_BuildChannelCVT(cvt, src_channels, dst_channels) < 0 ) {
+		return(-1);
 	}
 
 	/* Last filters:  A higher rate */
 	if ( (src_rate/100) < (dst_rate/100) &&
-	     SDL_BuildRateCVT(cvt, src_channels, src_rate, dst_rate) < 0 ) {
+	     SDL_BuildRateCVT(cvt, dst_channels, src_rate, dst_rate) < 0 ) {
 		return(-1);
 	}
 

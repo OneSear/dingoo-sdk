@@ -2468,7 +2468,8 @@ static void Blit555to555SurfaceAlpha(SDL_BlitInfo *info)
 {
 	unsigned alpha = info->src->alpha;
 	if(alpha == 128) {
-		Blit16to16SurfaceAlpha(info, 0xfbde, SDL_AveragePixels16);
+		/* the unused bit must stay out of the red */
+		Blit16to16SurfaceAlpha(info, 0x7bde, SDL_AveragePixels16);
 	} else {
 		Blit16to16SurfaceAlpha(info, alpha >> 3, SDL_BlendPixels555);
 	}

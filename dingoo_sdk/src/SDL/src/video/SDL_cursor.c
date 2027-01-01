@@ -38,7 +38,6 @@
 volatile int SDL_cursorstate = CURSOR_VISIBLE;
 SDL_Cursor *SDL_cursor = NULL;
 static SDL_Cursor *SDL_defcursor = NULL;
-SDL_mutex *SDL_cursorlock = NULL;
 
 /* Public functions */
 void SDL_CursorQuit(void)
@@ -56,10 +55,6 @@ void SDL_CursorQuit(void)
 			SDL_defcursor = NULL;
 			SDL_FreeCursor(cursor);
 		}
-	}
-	if ( SDL_cursorlock != NULL ) {
-		SDL_DestroyMutex(SDL_cursorlock);
-		SDL_cursorlock = NULL;
 	}
 }
 int SDL_CursorInit(Uint32 multithreaded)
@@ -80,32 +75,9 @@ int SDL_CursorInit(Uint32 multithreaded)
 		SDL_SetCursor(SDL_defcursor);
 	}
 
-	/* Create a lock if necessary */
-	if ( multithreaded ) {
-		SDL_cursorlock = SDL_CreateMutex();
-	}
-
 	/* That's it! */
 	return(0);
 }
-
-/* Multi-thread support for cursors */
-#ifndef SDL_LockCursor
-void SDL_LockCursor(void)
-{
-	if ( SDL_cursorlock ) {
-		SDL_mutexP(SDL_cursorlock);
-	}
-}
-#endif
-#ifndef SDL_UnlockCursor
-void SDL_UnlockCursor(void)
-{
-	if ( SDL_cursorlock ) {
-		SDL_mutexV(SDL_cursorlock);
-	}
-}
-#endif
 
 /* Software cursor drawing support */
 SDL_Cursor * SDL_CreateCursor (Uint8 *data, Uint8 *mask, 
@@ -223,6 +195,8 @@ void SDL_SetCursor (SDL_Cursor *cursor)
 		/* Erase window manager mouse (cursor not visible) */
 		if ( SDL_cursor && (SDL_cursorstate & CURSOR_USINGSW) ) {
 			SDL_EraseCursor(SDL_VideoSurface);
+			/* Only once: what is saved is not on the screen any more */
+			SDL_cursorstate &= ~CURSOR_USINGSW;
 		} else {
 			if ( video ) {
 				if ( video->ShowWMCursor ) {

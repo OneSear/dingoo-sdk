@@ -32,9 +32,6 @@
 
 /* Audio driver functions */
 static int DINGOO_OpenAudio(_THIS, SDL_AudioSpec *spec);
-static void DINGOO_WaitAudio(_THIS);
-static void DINGOO_PlayAudio(_THIS);
-static Uint8 *DINGOO_GetAudioBuf(_THIS);
 static void DINGOO_CloseAudio(_THIS);
 static void DINGOO_LockAudio(_THIS);
 static void DINGOO_UnlockAudio(_THIS);
@@ -76,9 +73,6 @@ static SDL_AudioDevice *Audio_CreateDevice(int devindex)
 
 	/* Set the function pointers */
 	this->OpenAudio = DINGOO_OpenAudio;
-	this->WaitAudio = DINGOO_WaitAudio;
-	this->PlayAudio = DINGOO_PlayAudio;
-	this->GetAudioBuf = DINGOO_GetAudioBuf;	
 	this->CloseAudio = DINGOO_CloseAudio;
 	this->LockAudio   = DINGOO_LockAudio;
     this->UnlockAudio = DINGOO_UnlockAudio;
@@ -155,20 +149,6 @@ static void FillSound(void *stream, uint32_t len)
 	convert->buf = buf;
 }
 
-/* Dummy functions -- we don't use thread-based audio */
-void DINGOO_WaitAudio(_THIS)
-{
-	return;
-}
-void DINGOO_PlayAudio(_THIS)
-{
-	return;
-}
-Uint8 *DINGOO_GetAudioBuf(_THIS)
-{
-	return(NULL);
-}
-
 void DINGOO_CloseAudio(_THIS)
 {
 	Uint8 tempError;
@@ -183,35 +163,17 @@ void DINGOO_CloseAudio(_THIS)
 
 int DINGOO_OpenAudio(_THIS, SDL_AudioSpec *spec)
 {
-	int valid_datatype = 0;
+	int bits = spec->format & 0xFF;
 	waveout_args waveformat;
+
+	if ((bits != 8 || (spec->format & 0x7F00)) && (bits != 16 || (spec->format & 0x6F00))) {
+		SDL_SetError("Unsupported audio format");
+		return(-1);
+	}
+	/* The Dingoo only plays signed samples of 16 bits: SDL converts the other ones */
+	spec->format = AUDIO_S16LSB;
 	memset(&waveformat, 0, sizeof(waveformat));
-	Uint16 test_format = SDL_FirstAudioFormat(spec->format);
-
-	while ((!valid_datatype) && (test_format)) {
-        valid_datatype = 1;
-        spec->format = test_format;
-        switch (test_format) {
-
-            //case AUDIO_U8:
-            //    waveformat.format = 8;
-            //    break;
-
-            case AUDIO_S16LSB:
-                waveformat.format = 16;
-                break;
-
-            default:
-                valid_datatype = 0;
-                test_format = SDL_NextAudioFormat();
-                break;
-        }
-    }
-
-	if (!valid_datatype) { /* shouldn't happen, but just in case... */
-        SDL_SetError("Unsupported audio format");
-        return (-1);
-    }
+	waveformat.format = 16;
 
 	if (spec->channels > 2)
         spec->channels = 2;  /* no more than stereo on the Dingoo. */

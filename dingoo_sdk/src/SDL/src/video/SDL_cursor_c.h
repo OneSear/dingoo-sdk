@@ -35,29 +35,9 @@ extern void SDL_ResetCursor(void);
 extern void SDL_MoveCursor(int x, int y);
 extern void SDL_CursorQuit(void);
 
-#define INLINE_MOUSELOCK
-#ifdef INLINE_MOUSELOCK
-/* Inline (macro) versions of the mouse lock functions */
-#include "SDL_mutex.h"
-
-extern SDL_mutex *SDL_cursorlock;
-
-#define SDL_LockCursor()						\
-	do {								\
-		if ( SDL_cursorlock ) {					\
-			SDL_mutexP(SDL_cursorlock);			\
-		}							\
-	} while ( 0 )
-#define SDL_UnlockCursor()						\
-	do {								\
-		if ( SDL_cursorlock ) {					\
-			SDL_mutexV(SDL_cursorlock);			\
-		}							\
-	} while ( 0 )
-#else
-extern void SDL_LockCursor(void);
-extern void SDL_UnlockCursor(void);
-#endif /* INLINE_MOUSELOCK */
+/* Only the task of the application draws the cursor: there is nothing to lock */
+#define SDL_LockCursor()
+#define SDL_UnlockCursor()
 
 /* Only for low-level mouse cursor drawing */
 extern SDL_Cursor *SDL_cursor;

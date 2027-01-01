@@ -633,6 +633,32 @@ extern DECLSPEC int SDLCALL SDL_SetColorKey
 extern DECLSPEC int SDLCALL SDL_SetAlpha(SDL_Surface *surface, Uint32 flag, Uint8 alpha);
 
 /**
+ * SDL_RLEACCEL keeps about 19 KB in the memory of every program that draws an
+ * image, used or not.  To do without it, define SDL_WITHOUT_RLE before this file
+ * is included, in any source file of the program: these functions replace it, and
+ * the images are then drawn as if SDL_RLEACCEL had not been requested.
+ */
+#ifdef SDL_WITHOUT_RLE
+extern int SDL_RLESurface(SDL_Surface *surface) __attribute__((weak));
+extern int SDL_RLEBlit(SDL_Surface *src, SDL_Rect *srcrect,
+			SDL_Surface *dst, SDL_Rect *dstrect) __attribute__((weak));
+extern int SDL_RLEAlphaBlit(SDL_Surface *src, SDL_Rect *srcrect,
+			SDL_Surface *dst, SDL_Rect *dstrect) __attribute__((weak));
+extern void SDL_UnRLESurface(SDL_Surface *surface, int recode) __attribute__((weak));
+int SDL_RLESurface(SDL_Surface *surface) { (void)surface; return(-1); }
+int SDL_RLEBlit(SDL_Surface *src, SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect)
+{
+	(void)src; (void)srcrect; (void)dst; (void)dstrect;
+	return(-1);
+}
+int SDL_RLEAlphaBlit(SDL_Surface *src, SDL_Rect *srcrect, SDL_Surface *dst, SDL_Rect *dstrect)
+{
+	return(SDL_RLEBlit(src, srcrect, dst, dstrect));
+}
+void SDL_UnRLESurface(SDL_Surface *surface, int recode) { (void)surface; (void)recode; }
+#endif
+
+/**
  * Sets the clipping rectangle for the destination surface in a blit.
  *
  * If the clip rectangle is NULL, clipping will be disabled.

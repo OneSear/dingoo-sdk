@@ -374,23 +374,26 @@ static int SDLCALL mem_seek(SDL_RWops *context, int offset, int whence)
 
 	switch (whence) {
 		case RW_SEEK_SET:
-			newpos = context->hidden.mem.base+offset;
+			newpos = context->hidden.mem.base;
 			break;
 		case RW_SEEK_CUR:
-			newpos = context->hidden.mem.here+offset;
+			newpos = context->hidden.mem.here;
 			break;
 		case RW_SEEK_END:
-			newpos = context->hidden.mem.stop+offset;
+			newpos = context->hidden.mem.stop;
 			break;
 		default:
 			SDL_SetError("Unknown value for 'whence'");
 			return(-1);
 	}
-	if ( newpos < context->hidden.mem.base ) {
+	/* Compared before the addition, which may wrap: a damaged file asked to
+	   skip 2 GB, and was read again from its start */
+	if ( offset < context->hidden.mem.base - newpos ) {
 		newpos = context->hidden.mem.base;
-	}
-	if ( newpos > context->hidden.mem.stop ) {
+	} else if ( offset > context->hidden.mem.stop - newpos ) {
 		newpos = context->hidden.mem.stop;
+	} else {
+		newpos += offset;
 	}
 	context->hidden.mem.here = newpos;
 	return(context->hidden.mem.here-context->hidden.mem.base);

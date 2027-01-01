@@ -47,7 +47,6 @@ struct _SDL_TimerID {
 };
 
 static SDL_TimerID SDL_timers = NULL;
-static SDL_mutex *SDL_timer_mutex;
 static volatile SDL_bool list_changed = SDL_FALSE;
 
 /* Set whether or not the timer should use a thread.
@@ -78,11 +77,6 @@ int SDL_TimerInit(void)
 	if ( ! SDL_timer_threaded ) {
 		retval = SDL_SYS_TimerInit();
 	}
-#if !SDL_THREADS_DISABLED
-	if ( SDL_timer_threaded ) {
-		SDL_timer_mutex = SDL_CreateMutex();
-	}
-#endif
 	if ( retval == 0 ) {
 		SDL_timer_started = 1;
 	}
@@ -95,10 +89,6 @@ void SDL_TimerQuit(void)
 	if ( SDL_timer_threaded < 2 ) {
 		SDL_SYS_TimerQuit();
 	}
-	if ( SDL_timer_threaded ) {
-		SDL_DestroyMutex(SDL_timer_mutex);
-		SDL_timer_mutex = NULL;
-	}
 	SDL_timer_started = 0;
 	SDL_timer_threaded = 0;
 }
@@ -108,7 +98,6 @@ void SDL_ThreadedTimerCheck(void)
 	Uint32 now, ms;
 	SDL_TimerID t, prev, next;
 	SDL_bool removed;
-#if SDL_THREADS_DISABLED
 	static SDL_bool checking = SDL_FALSE;
 
 	/* A callback may call SDL_Delay() or SDL_PumpEvents() */
@@ -116,9 +105,7 @@ void SDL_ThreadedTimerCheck(void)
 		return;
 	}
 	checking = SDL_TRUE;
-#endif
 
-	SDL_mutexP(SDL_timer_mutex);
 	list_changed = SDL_FALSE;
 	now = SDL_GetTicks();
 	for ( prev = NULL, t = SDL_timers; t; t = next ) {
@@ -139,9 +126,7 @@ void SDL_ThreadedTimerCheck(void)
 				t, SDL_ThreadID());
 #endif
 			timer = *t;
-			SDL_mutexV(SDL_timer_mutex);
 			ms = timer.cb(timer.interval, timer.param);
-			SDL_mutexP(SDL_timer_mutex);
 			if ( list_changed ) {
 				/* Abort, list of timers modified */
 				/* FIXME: what if ms was changed? */
@@ -171,10 +156,7 @@ void SDL_ThreadedTimerCheck(void)
 			prev = t;
 		}
 	}
-	SDL_mutexV(SDL_timer_mutex);
-#if SDL_THREADS_DISABLED
 	checking = SDL_FALSE;
-#endif
 }
 
 static SDL_TimerID SDL_AddTimerInternal(Uint32 interval, SDL_NewTimerCallback callback, void *param)
@@ -208,9 +190,7 @@ SDL_TimerID SDL_AddTimer(Uint32 interval, SDL_NewTimerCallback callback, void *p
 		SDL_SetError("Multiple timers require threaded events!");
 		return NULL;
 	}
-	SDL_mutexP(SDL_timer_mutex);
 	t = SDL_AddTimerInternal(interval, callback, param);
-	SDL_mutexV(SDL_timer_mutex);
 	return t;
 }
 
@@ -220,7 +200,6 @@ SDL_bool SDL_RemoveTimer(SDL_TimerID id)
 	SDL_bool removed;
 
 	removed = SDL_FALSE;
-	SDL_mutexP(SDL_timer_mutex);
 	/* Look for id in the linked list of timers */
 	for (t = SDL_timers; t; prev=t, t = t->next ) {
 		if ( t == id ) {
@@ -239,7 +218,6 @@ SDL_bool SDL_RemoveTimer(SDL_TimerID id)
 #ifdef DEBUG_TIMERS
 	printf("SDL_RemoveTimer(%08x) = %d num_timers = %d thread = %d\n", (Uint32)id, removed, SDL_timer_running, SDL_ThreadID());
 #endif
-	SDL_mutexV(SDL_timer_mutex);
 	return removed;
 }
 
@@ -259,9 +237,6 @@ int SDL_SetTimer(Uint32 ms, SDL_TimerCallback callback)
 #endif
 	retval = 0;
 
-	if ( SDL_timer_threaded ) {
-		SDL_mutexP(SDL_timer_mutex);
-	}
 	if ( SDL_timer_running ) {	/* Stop any currently running timer */
 		if ( SDL_timer_threaded ) {
 			while ( SDL_timers ) {
@@ -287,9 +262,6 @@ int SDL_SetTimer(Uint32 ms, SDL_TimerCallback callback)
 			SDL_alarm_callback = callback;
 			retval = SDL_SYS_StartTimer();
 		}
-	}
-	if ( SDL_timer_threaded ) {
-		SDL_mutexV(SDL_timer_mutex);
 	}
 
 	return retval;

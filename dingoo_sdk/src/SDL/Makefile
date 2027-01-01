@@ -103,6 +103,14 @@ $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
 $(OBJ_CPP) : %.o : %.cpp
 	$(CPP) $(CPP_OPTS) -o $@ $<
 
+# Used once, or a few times for each picture: as small as possible
+SMALL   = $(addprefix src/, SDL SDL_error audio/SDL_audio audio/dingoo/dingoo_sound cdrom/SDL_cdrom cpuinfo/SDL_cpuinfo \
+	events/SDL_active events/SDL_events events/SDL_expose events/SDL_keyboard events/SDL_mouse events/SDL_quit events/SDL_resize \
+	joystick/SDL_joystick stdlib/SDL_getenv stdlib/SDL_iconv stdlib/SDL_string thread/SDL_thread timer/SDL_timer \
+	video/SDL_gamma video/SDL_video video/SDL_yuv) \
+	SDL_image/IMG SDL_image/IMG_png $(addprefix SDL_mixer/, load_aiff load_ogg load_voc mixer music music_mod music_ogg wavestream)
+$(SMALL:%=%.o) : CC_OPTS += -Os
+
 $(OBJ_C) : %.o : %.c
 	$(CC) $(CC_OPTS) -o $@ $<
 

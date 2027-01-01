@@ -341,7 +341,7 @@ SDL_AudioSpec * SDL_LoadWAV_RW (SDL_RWops *src, int freesrc,
 
 	/* Don't return a buffer that isn't a multiple of samplesize */
 	samplesize = ((spec->format & 0xFF)/8)*spec->channels;
-	*audio_len &= ~(samplesize-1);
+	*audio_len = samplesize ? *audio_len - *audio_len % samplesize : 0;
 
 done:
 	if ( format != NULL ) {
