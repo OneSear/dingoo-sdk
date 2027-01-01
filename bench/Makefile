@@ -136,6 +136,8 @@ $B/pcmdiff $B/ieee: $B/%: %.c src/float_ops.h
 
 # $(call test,nom,objets[,options de mipsim[,éditeur de liens[,versions]]])
 # L'ordre des objets fixe les adresses, donc les conflits de cache : le changer modifie un peu les durées.
+# Un résultat long à obtenir n'a son nom qu'une fois complet (.part jusque-là) : si la machine s'arrête d'un coup, le
+# lancement suivant le refait.
 test = $(foreach v,$(or $5,$(VERSIONS)),$(eval $(call run_rules,$v,$1,$2,$3,$4)))$(eval \
 	$(call result_rules,$1,$(or $5,$(VERSIONS))))
 define run_rules
@@ -146,7 +148,8 @@ $B/bin/$1/$2: $(patsubst %,$B/o/$1/%.o,$3) $(LIBGCC_$1) bench.ld Makefile
 		2> $B/log/$1/$2.txt || { cat $B/log/$1/$2.txt; false; }
 $B/out/$1/$2.out: $B/bin/$1/$2 $B/mipsim Makefile
 	@mkdir -p $$(@D)
-	@timeout 600 $B/mipsim $4 $$< > $$@ 2> $$(@:.out=.err) || echo "rc=$$$$?" >> $$(@:.out=.err)
+	@timeout 600 $B/mipsim $4 $$< > $$@.part 2> $$(@:.out=.err) || echo "rc=$$$$?" >> $$(@:.out=.err)
+	@mv $$@.part $$@
 endef
 
 # $(call result_rules,nom,versions) : réunit les résultats d'un test, sauf la sortie 1 si elle n'est pas du texte
@@ -306,7 +309,7 @@ $B/doubleall: doubleall.c $B/host_libm.o $B/old_libm.o
 TESTS += float_all double_all
 $B/out/float_all.txt $B/out/double_all.txt: $B/out/%_all.txt: $B/%all
 	@mkdir -p $(@D)
-	@$< > $@
+	@$< > $@.part && mv $@.part $@
 	@echo "  $*_all"
 
 # Virgule fixe sur toutes les valeurs, sans passer par le simulateur
@@ -316,7 +319,7 @@ $B/fixall_$1: fixall.c src/exact.h $(SDK_$1)/src/sml/fixmath.c $(SDK_$1)/src/sml
 	@gcc -O2 -fopenmp $(if $(filter avant,$1),-DORIGINAL) -I$(SDK_$1)/src/sml $$< -o $$@ -lm
 $B/out/$1/fix_all.out: $B/fixall_$1
 	@mkdir -p $$(@D)
-	@$$< > $$@; : > $$(@:.out=.err)
+	@$$< > $$@.part; : > $$(@:.out=.err); mv $$@.part $$@
 endef
 $(foreach v,$(VERSIONS),$(eval $(call fixall_rules,$v)))
 $(eval $(call result_rules,fix_all,$(VERSIONS)))
@@ -473,7 +476,8 @@ define run_app
 		echo '.section .data.files'; echo '.word 0, 0, 0'; } > $B/o/apps/$1.S
 	@$(CC412) $(ARCH) -c $B/o/apps/$1.S -o $B/o/apps/$1.o
 	@$(LD412) --defsym _origin=0x02000000 $(LDFLAGS) --fatal-warnings -o $B/bin/apps/$1 $(FIRMWARE) $B/o/apps/$1.o
-	@timeout 300 $B/mipsim -c $4 $B/bin/apps/$1 > $B/out/apps/$1.ppm 2> $@ || echo "rc=$$?" >> $@
+	@timeout 300 $B/mipsim -c $4 $B/bin/apps/$1 > $B/out/apps/$1.ppm 2> $@.part || echo "rc=$$?" >> $@.part
+	@mv $@.part $@
 endef
 # $(call shown,dossiers) : leurs fichiers, sans les sources ni ce que donne la compilation
 shown = $$(find $1 -type f | grep -vE '\.(c|cpp|h|S|o|elf|bin|app|sim|opendingux|stamp)$$|/Makefile$$' | sort)
