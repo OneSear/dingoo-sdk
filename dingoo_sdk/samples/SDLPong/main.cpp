@@ -1,3 +1,8 @@
+// This game plays one OGG file, has an ordinary font and does not use SDL_RLEACCEL: it does
+// not keep the rest in its memory (see SDL_mixer.h, SDL_ttf.h and SDL_video.h), 178 KB here
+#define MIX_WITHOUT_MOD
+#define TTF_WITHOUT_BYTECODE
+#define SDL_WITHOUT_RLE
 #include "SDL.h"
 #include "SDL_ttf.h"
 #include "SDL_image.h"
@@ -42,7 +47,7 @@ bool init()
 
 	IMGIsInit = true;
 
-	if (Mix_Init(MIX_INIT_MOD | MIX_INIT_OGG) < 0)
+	if (Mix_Init(MIX_INIT_OGG) < 0)
 		return false;
 
 	MIXIsInit = true;

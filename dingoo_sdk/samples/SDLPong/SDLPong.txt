@@ -8,6 +8,7 @@ The sample provides the following:
 * SDL_mixer usage (sound and music)
 * SDL_ttf usage (fonts and text)
 * A way to handle keys
+* How to leave out of the program what it does not use in the libraries (main.cpp)
 
 The sample supports optional music, simply put music.ogg in the same directory.
 
