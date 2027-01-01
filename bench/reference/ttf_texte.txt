@@ -3,21 +3,21 @@ TTF_RenderUTF8_Shaded(), quatre styles : images : ok
 TTF_RenderUTF8_Blended(), quatre styles : images : ok
 trois modes avec et sans TTF_ByteSwappedUNICODE(1) : images egales : ok
 dix lignes, premier affichage : lectures de la police : ok
-ROW|dix lignes, premier affichage|5355066
+ROW|dix lignes, premier affichage|5352916
 dix lignes, affichage suivant : lectures : ok
-ROW|dix lignes, affichage suivant|177437
+ROW|dix lignes, affichage suivant|170749
 dix lignes avec TTF_SetFontStyle() : lectures : ok
-ROW|dix lignes avec TTF_SetFontStyle()|171183
+ROW|dix lignes avec TTF_SetFontStyle()|165418
 dix lignes avec des caracteres apres 255 : lectures : ok
-ROW|dix lignes avec des caracteres apres 255|115613
+ROW|dix lignes avec des caracteres apres 255|116147
 trois modes avec un crenage : images : ok
-ROW|dix lignes avec un crenage, affichage suivant|377944
+ROW|dix lignes avec un crenage, affichage suivant|373925
 lettres placees avant l'image : ecritures avant elle : ok
-ROW|une ligne de 20 lettres, Solid|20821
+ROW|une ligne de 20 lettres, Solid|21225
 une ligne de 20 lettres, Solid : assez rapide : ok
-ROW|une ligne de 20 lettres, Shaded|23797
+ROW|une ligne de 20 lettres, Shaded|23995
 une ligne de 20 lettres, Shaded : assez rapide : ok
-ROW|une ligne de 20 lettres, Blended|35269
+ROW|une ligne de 20 lettres, Blended|35492
 une ligne de 20 lettres, Blended : assez rapide : ok
 TTF_RenderGlyph_Solid() souligne, tailles 8 a 13 : images sans soulignement : ok
 TTF_RenderGlyph_Shaded() souligne, tailles 8 a 13 : images sans soulignement : ok
@@ -86,6 +86,7 @@ images de lettres de 4 bit(s), Blended, texte : points faux : ok
   lettre faite de deux images : points faux : ok
   lettre faite d'elle-meme : pixels differents des contours : ok
 TTF_WasInit() apres TTF_Quit() : ok
-  1 images 784ffd1f, 118 fichiers lus, 0 taches
-  memoire : 339116 octets de code et de variables, 199283 reserves au plus, 0 a la fin en 0 blocs
+TTF_CloseFont() apres TTF_Quit() : ok
+  1 images 784ffd1f, 119 fichiers lus, 0 taches
+  memoire : 338864 octets de code et de variables, 214656 reserves au plus, 0 a la fin en 0 blocs
   fin normale

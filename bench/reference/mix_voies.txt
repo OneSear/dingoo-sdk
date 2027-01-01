@@ -83,11 +83,11 @@ Mix_SetReverseStereo(0, 1) : ok
 Mix_SetReverseStereo(0, 0) : ok
   gauche : ok
 Mix_UnregisterEffect(), effet absent : ok
-ROW|4 voies, 1024 echantillons|50492
-ROW|4 voies avec panoramique, 1024 echantillons|131080
+ROW|4 voies, 1024 echantillons|50681
+ROW|4 voies avec panoramique, 1024 echantillons|131252
 mono, 1001 echantillons, Mix_SetDistance() : ecritures apres le son : ok
 Mix_AllocateChannels(0) : ok
 Mix_Volume(-1, 64) sans voie : ok
   1 images 784ffd1f, son : 3090432 octets 1e4e3bff, 0 fichiers lus, 5 taches
-  memoire : 372660 octets de code et de variables, 99766 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 372756 octets de code et de variables, 99766 reserves au plus, 0 a la fin en 0 blocs
   fin normale

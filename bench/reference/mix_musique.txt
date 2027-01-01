@@ -145,7 +145,7 @@ en-tete WAV seul, Mix_LoadMUSType_RW(un autre type, 1) : type : ok
   fichier cree : marches.wav 8937 octets 1b82e46f
 fichier OGG nomme marches.wav : type : ok
 Mix_LoadMUS(absent.ogg) : ok
-ROW|Mix_LoadMUS() et Mix_FreeMusic(), fichier OGG|1084513
+ROW|Mix_LoadMUS() et Mix_FreeMusic(), fichier OGG|1087591
 60 chargements : octets perdus : ok
 pause, fondu de fin, puis Mix_PlayMusic() : duree en ms : ok
 pause, fondu de fin, puis Mix_FreeMusic() : duree en ms : ok
@@ -160,7 +160,29 @@ Mix_FadeInMusicPos(2.2) : niveau : ok
   avec un fondu de duree negative : niveau : ok
 fondu de debut de 50 ms, puis Mix_FadeOutMusic(500) : ok
   puis Mix_PlayingMusic() : ok
+WAV de 5512 Hz a 1 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 11025 Hz a 1 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 22050 Hz a 1 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 44100 Hz a 1 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 96000 Hz a 1 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 5512 Hz a 2 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 11025 Hz a 2 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 22050 Hz a 2 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 44100 Hz a 2 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+WAV de 96000 Hz a 2 voies, repetee, sortie a 22050 Hz a 1 voies : echantillons faux : ok
+  WAV d'un seul echantillon, repetee : Mix_PlayingMusic() : ok
+WAV de 5512 Hz a 1 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 11025 Hz a 1 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 22050 Hz a 1 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 44100 Hz a 1 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 96000 Hz a 1 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 5512 Hz a 2 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 11025 Hz a 2 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 22050 Hz a 2 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 44100 Hz a 2 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+WAV de 96000 Hz a 2 voies, repetee, sortie a 22050 Hz a 2 voies : echantillons faux : ok
+  WAV d'un seul echantillon, repetee : Mix_PlayingMusic() : ok
 OGG de 30 tampons joue deux fois : echantillons nuls de suite : ok
-  1 images 784ffd1f, son : 7303200 octets 404b5053, 66 fichiers lus, 5 taches
-  memoire : 543676 octets de code et de variables, 395195 reserves au plus, 0 a la fin en 0 blocs
+  1 images 784ffd1f, son : 8284158 octets 00287809, 66 fichiers lus, 9 taches
+  memoire : 544788 octets de code et de variables, 395195 reserves au plus, 0 a la fin en 0 blocs
   fin normale

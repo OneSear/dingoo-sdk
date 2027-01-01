@@ -1,6 +1,7 @@
 /* Musique de SDL_mixer : fondu plus court qu'un tampon, fondu pendant une répétition ou une pause, position et reprise d'un fichier OGG
  * (marches.ogg : 5 s, de plus en plus fort à chaque seconde), état d'une musique répétée, musiques qui se suivent, chargement par un
- * nom ou par un SDL_RWops, et qui le ferme. À la fin : fondu de fin pendant un fondu de début très court. */
+ * nom ou par un SDL_RWops, et qui le ferme, puis fondu de fin pendant un fondu de début très court. À la fin : musiques répétées dont
+ * la durée n'est pas un nombre entier de tampons. */
 #include "bench.h"
 #include "mod_essai.h"
 #include <SDL.h>
@@ -216,6 +217,66 @@ static void chained(Mix_Music* second) {
 	removed("WAV", &wav, sizeof(wav));
 }
 
+/* Musiques WAV d'une seule valeur à gauche, et d'une autre à droite. Une fois la musique convertie, sa fin tombe entre deux
+ * échantillons de la sortie, et le tampon de 1837 échantillons n'est un multiple de rien. La répétition doit pourtant suivre sans
+ * silence, et aucun échantillon n'être décalé d'un octet ni d'une voie */
+#define LEFT 0x1230
+#define RIGHT -0x3210
+static int wanted[2], wrong, heard;
+static void constant(void* data, Uint8* stream, int len) {
+	Sint16* s = (Sint16*)stream;
+	int i, voices = (int)data;
+	for(i = 0; i < len / 2; i++) {
+		if(!heard && !s[i])
+			continue;
+		heard++;
+		if(s[i] != wanted[i % voices])
+			wrong++;
+	}
+}
+static void short_loops(void) {
+	static const int rates[] = {5512, 11025, 22050, 44100, 96000};
+	Mix_Music* m;
+	char t[120];
+	int i, k, sides, voices;
+	for(voices = 1; voices <= 2; voices++) {
+		Mix_OpenAudio(22050, AUDIO_S16SYS, voices, 1837);
+		for(sides = 1; sides <= 2; sides++) {
+			for(i = 0; i < (int)(sizeof(wav.samples) / sizeof(*wav.samples)); i++)
+				wav.samples[i] = i % sides ? RIGHT : LEFT;
+			wav.channels = sides;
+			wav.align = 2 * sides;
+			wav.data_size = 2347 * wav.align;
+			for(k = 0; k < (int)(sizeof(rates) / sizeof(*rates)); k++) {
+				int half = k % 2; /* un volume sur deux */
+				wav.rate = rates[k];
+				wav.bytes = rates[k] * wav.align;
+				m = Mix_LoadMUS_RW(SDL_RWFromMem(&wav, sizeof(wav)));
+				wanted[0] = (voices < sides ? (LEFT + RIGHT) / 2 : LEFT) / (half + 1);
+				wanted[1] = (sides == 2 ? RIGHT : LEFT) / (half + 1);
+				wrong = heard = 0;
+				Mix_VolumeMusic(MIX_MAX_VOLUME / (half + 1));
+				Mix_SetPostMix(constant, (void*)voices);
+				Mix_PlayMusic(m, -1);
+				SDL_Delay(700);
+				Mix_SetPostMix(NULL, NULL);
+				Mix_FreeMusic(m);
+				sprintf(t, "WAV de %d Hz a %d voies, repetee, sortie a 22050 Hz a %d voies : echantillons faux",
+				        rates[k], sides, voices);
+				check(t, heard ? wrong : -1, 0, 0);
+			}
+		}
+		/* Une fois convertie, celle-ci ne dure plus un seul échantillon : la répéter n'a pas de fin */
+		wav.data_size = wav.align;
+		m = Mix_LoadMUS_RW(SDL_RWFromMem(&wav, sizeof(wav)));
+		Mix_PlayMusic(m, -1);
+		SDL_Delay(200);
+		check("  WAV d'un seul echantillon, repetee : Mix_PlayingMusic()", Mix_PlayingMusic(), 0, 0);
+		Mix_FreeMusic(m);
+		Mix_CloseAudio();
+	}
+}
+
 /* marches.ogg dure 30 tampons de 3675 échantillons exactement : sa répétition suit sans silence */
 static void whole_buffers(void) {
 	Mix_Music* m;
@@ -423,6 +484,7 @@ int main(int argc, char** argv) {
 	check("  puis Mix_PlayingMusic()", Mix_PlayingMusic(), 0, 0);
 	Mix_FreeMusic(music);
 	Mix_CloseAudio();
+	short_loops();
 	whole_buffers();
 	SDL_Quit();
 	return 0;

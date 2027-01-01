@@ -414,6 +414,7 @@ int main(int argc, char** argv) {
 	/* Sommes obtenues avant l'ajout du cache */
 	static const u32 expected[3] = {0x73057008, 0xac0ab02e, 0xa5c762d0};
 	char t[100];
+	void* again[150];
 	TTF_Font* font;
 	int i, j, k, n;
 	u32 sum;
@@ -526,8 +527,18 @@ int main(int argc, char** argv) {
 	TTF_CloseFont(font);
 	newer_versions();
 	bitmaps();
+
+	/* Police encore ouverte : TTF_Quit() en rend une partie, et cette mémoire peut resservir avant TTF_CloseFont() */
+	font = open_font(14);
 	TTF_Quit();
 	check("TTF_WasInit() apres TTF_Quit()", TTF_WasInit(), 0, 0);
+	for(i = 0; i < 150; i++)
+		if((again[i] = malloc(32 + 8 * i)) != NULL)
+			memset(again[i], 0xA5, 32 + 8 * i);
+	TTF_CloseFont(font);
+	for(i = 0; i < 150; i++)
+		free(again[i]);
+	check("TTF_CloseFont() apres TTF_Quit()", 0, 0, 0);
 	SDL_Quit();
 	return 0;
 }

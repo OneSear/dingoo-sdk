@@ -236,7 +236,7 @@ static void errors(void) {
 }
 /* Durée de la lecture et du décodage, sans la carte : la seconde de musique qui suit les premiers tampons */
 extern int WAVStream_PlaySome(void* wave, Uint8* stream, int len); /* wave : deuxième membre d'une musique */
-static void speed(const char* name, int rate, int sides) {
+static void speed(const char* name, int rate, int sides, const char* note) {
 	Mix_Music* music;
 	int kind, i;
 	read_file(name);
@@ -252,7 +252,7 @@ static void speed(const char* name, int rate, int sides) {
 			total += t;
 		}
 		SDL_UnlockAudio();
-		sprintf(line, "%s, %s, 1 000 echantillons", name, kind ? "ADPCM" : "16 bits");
+		sprintf(line, "%s, %s%s, 1 000 echantillons", name, kind ? "ADPCM" : "16 bits", note);
 		row(line, total / 5);
 		Mix_HaltMusic();
 		Mix_FreeMusic(music);
@@ -268,8 +268,10 @@ int main(int argc, char** argv) {
 	compare("sox.wav", 11025, 1, 512);
 	half_volume("sox.wav");
 	errors();
-	speed("ffmpeg.wav", 22050, 1);
-	speed("sox.wav", 44100, 2);
+	speed("ffmpeg.wav", 22050, 1, "");
+	speed("sox.wav", 44100, 2, "");
+	speed("ffmpeg.wav", 44100, 2, ", convertis en 44 100 Hz stereo");
+	speed("sox.wav", 22050, 1, ", convertis en 22 050 Hz mono");
 	SDL_Quit();
 	return 0;
 }

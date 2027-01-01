@@ -5,27 +5,27 @@ ROW|Affichage|2042.8|1059.2|1.93
 ROW|Ecran d'une couleur|1082.2|512.0|2.11
 ROW|Decor 320x240|9581.0|1082.2|8.85
 ROW|100 sprites 32x32|11455.9|1654.5|6.92
-ROW|10 textes|1400.0|347.6|4.03
+ROW|10 textes|1400.0|348.2|4.02
 ROW|100 rectangles|7451.9|1943.7|3.83
-ROW|100 lignes|1853.7|1641.0|1.13
-ROW|50 triangles|3095.4|2235.6|1.38
+ROW|100 lignes|1853.7|1649.2|1.12
+ROW|50 triangles|3095.4|2249.4|1.38
 ROW|Jeu 2D, 1 image|17017.0|3003.0|5.67
 ROW|Sphere 3D, 1 image|15015.0|6903.4|2.18
 ROW|1000 malloc et free|42242.2|13947.3|3.03
-ROW|memcpy 64 Ko|1662.8|465.6|3.57
+ROW|memcpy 64 Ko|1662.8|464.5|3.58
 ROW|memset 64 Ko|1021.4|217.4|4.70
-ROW|100 petits memcpy|50.6|27.2|1.86
-ROW|20 sprintf|4550.0|76.7|59.32
+ROW|100 petits memcpy|50.6|26.7|1.90
+ROW|20 sprintf|4550.0|77.0|59.05
 ROW|768 calculs float|531.0|89.6|5.93
 ROW|256 divisions float|370.1|49.6|7.47
-ROW|16 sin et sqrt|645.8|26.5|24.35
-ROW|MP3, 2 s de son|280280.0|109109.0|2.57
+ROW|16 sin et sqrt|645.8|26.3|24.54
+ROW|MP3, 2 s de son|280280.0|108608.5|2.58
 ROW|OGG, 2 s de son|340340.0|128128.0|2.66
 ROW|Image PNG 320x240|18101.4|5976.6|3.03
 ROW|Image TGA 320x240|94094.0|4838.2|19.45
-ROW|SDL, voile 128x128|1378.1|529.6|2.60
+ROW|SDL, voile 128x128|1378.1|526.8|2.62
 ROW|SDL, halo 128x128|2022.2|1609.6|1.26
-ROW|SDL, un texte TTF|455.0|110.1|4.13
-ROW|SDL, 4 sons melanges|889.8|157.3|5.66
+ROW|SDL, un texte TTF|455.0|111.2|4.09
+ROW|SDL, 4 sons melanges|889.8|157.4|5.65
 ROW|Lire 256 Ko|6806.8|6651.8|1.02
-ROW|Lire 1000 x 16 octets|957.9|647.9|1.48
+ROW|Lire 1000 x 16 octets|957.9|645.8|1.48

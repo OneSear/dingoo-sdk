@@ -213,13 +213,24 @@ int main(int argc, char** argv) {
 	SDL_Delay(300);
 	result(loudest > 2000, 1);
 	Mix_CloseAudio();
-	out(2, "son rouvert avec ce morceau encore charge : pas de plantage, rendu ensuite :");
+	/* Mix_CloseAudio() a rendu les sons du morceau encore chargé, et l'autre en reçoit les numéros */
+	out(2, "son rouvert avec ce morceau encore charge, puis un autre : il ne joue pas les sons de l'autre :");
 	Mix_OpenAudio(44100, AUDIO_S16, 2, 2048);
+	other = Mix_LoadMUS("test.mod");
+	loudest = 0;
+	Mix_SetPostMix(listen, 0);
 	Mix_PlayMusic(music, 0);
 	SDL_Delay(300);
 	Mix_HaltMusic();
+	result(loudest, 0);
+	out(2, "une fois rendu, l'autre s'entend :");
 	Mix_FreeMusic(music);
-	result(1, 1);
+	loudest = 0;
+	Mix_PlayMusic(other, 0);
+	SDL_Delay(300);
+	Mix_HaltMusic();
+	Mix_FreeMusic(other);
+	result(loudest > 2000, 1);
 	Mix_CloseAudio();
 	SDL_Quit();
 	return 0;

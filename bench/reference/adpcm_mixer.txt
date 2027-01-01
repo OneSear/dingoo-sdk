@@ -12,7 +12,7 @@ sox.wav, sortie 44100 Hz stereo, tampon de 333, trois fois : 59998 valeurs non n
 sox.wav, sortie 44100 Hz stereo, tampon de 333, sans fin : 59998 valeurs non nulles, fausses : ok
 sox.wav, sortie 11025 Hz mono, tampon de 512, une fois : 3307 valeurs non nulles, fausses : ok
 sox.wav, sortie 11025 Hz mono, tampon de 512, trois fois : 9921 valeurs non nulles, fausses : ok
-sox.wav, sortie 11025 Hz mono, tampon de 512, sans fin : 59988 valeurs non nulles, fausses : ok
+sox.wav, sortie 11025 Hz mono, tampon de 512, sans fin : 60000 valeurs non nulles, fausses : ok
 sox.wav, 16 bits, a demi-volume, tampon de 333 : valeurs fausses : ok
 sox.wav, ADPCM, a demi-volume, tampon de 333 : valeurs fausses : ok
 sox.wav, 16 bits, a demi-volume, tampon de 4096 : valeurs fausses : ok
@@ -34,10 +34,14 @@ ADPCM de Microsoft : refuse : ok
 200 octets faux dans les donnees, 40 fichiers : joues en entier : ok
 carte retiree apres 10 blocs : la musique s'arrete : ok
   et ne repart pas sans fin : ok
-ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|5602
-ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28335
-ROW|sox.wav, 16 bits, 1 000 echantillons|8173
-ROW|sox.wav, ADPCM, 1 000 echantillons|55893
-  1 images 784ffd1f, son : 5710060 octets 9e61152a, 60 fichiers lus, 23 taches
-  memoire : 778388 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
+ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|5175
+ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28042
+ROW|sox.wav, 16 bits, 1 000 echantillons|7746
+ROW|sox.wav, ADPCM, 1 000 echantillons|55586
+ROW|ffmpeg.wav, 16 bits, convertis en 44 100 Hz stereo, 1 000 echantillons|17679
+ROW|ffmpeg.wav, ADPCM, convertis en 44 100 Hz stereo, 1 000 echantillons|31970
+ROW|sox.wav, 16 bits, convertis en 22 050 Hz mono, 1 000 echantillons|36415
+ROW|sox.wav, ADPCM, convertis en 22 050 Hz mono, 1 000 echantillons|125336
+  1 images 784ffd1f, son : 5710060 octets 21e59bab, 64 fichiers lus, 27 taches
+  memoire : 778620 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
   fin normale
