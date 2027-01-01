@@ -37,22 +37,32 @@ Pour adopter les nouveaux résultats comme références, après un `./run.sh` co
 
 ## Comparer les deux SDK
 
-`./run.sh origine` et `./run.sh vitesse` opposent le SDK d'origine, compilé en entier lui aussi, et celui du dépôt sur des programmes complets. À deux, elles prennent environ une minute avec quatre cœurs. `./run.sh` seul ne les lance pas. L'annexe A.9 de l'analyse présente leurs résultats.
+`./run.sh origine` et `./run.sh vitesse` opposent le SDK d'origine, compilé en entier lui aussi, et celui du dépôt sur des programmes complets. À deux, elles prennent quelques minutes avec quatre cœurs. `./run.sh` seul ne les lance pas. L'annexe A.9 de l'analyse présente leurs résultats.
 
 - **`origine`** compile les 20 exemples du SDK d'origine avec leurs propres Makefiles, sans rien y changer. Elle donne pour chacun les cycles d'une image et ceux du lancement, la mémoire et la taille du `.app`. Les cycles sont ceux de l'application et du SDK : le firmware et les attentes n'y sont pas.
 - **`vitesse`** compile `vitesse/main.c`, qui chronomètre trente opérations avec la seule horloge du système, celle dont dispose aussi une vraie console. Dans le simulateur, les essais sont raccourcis. Les versions complètes, à copier sur la console, sont `build/vitesse/vitesse_master.app` et `build/vitesse/vitesse_v2.app`.
 
-`./run.sh vitesse` prépare aussi trois programmes de contrôle pour la console, dans `build/vitesse/`. Chacun affiche son rapport et l'écrit dans un fichier du même nom, en `.txt`. Une version plus courte de chacun tourne dans le simulateur :
+`./run.sh vitesse` prépare aussi douze programmes de contrôle pour la console, dans `build/vitesse/`. Ils affichent leur rapport et l'écrivent dans un fichier du même nom, en `.txt`. Une version plus courte des six premiers tourne dans le simulateur :
 
 | Programme | Ce qu'il contrôle | Source | Référence |
 |---|---|---|---|
 | `essai_simd.app` | Les instructions SIMD du processeur. Il reprend le test `mxu_codes`, instruction par instruction, puis compare les images et les sons que font SML et SDL avec elles et sans elles | `vitesse/simd.c` | `simd.txt` |
 | `essai_memoire.app` | La mémoire que `malloc()` prend avant et après l'application, et dans trois zones des variables du firmware : il ne doit rien y écrire. Il mesure ensuite ce que coûte la mémoire vive, avec et sans sa mise en veille, et un changement de page. Enfin, il montre pendant deux secondes l'image de l'écran depuis un autre endroit | `vitesse/memoire.c` | `memoire.txt` |
 | `essai_grande.app` | La même chose, pour une application chargée plus bas en mémoire (`lib/dingoo-large.xn`) | `vitesse/memoire.c` | `grande.txt` |
+| `essai_divers.app` | L'horloge, la carte, le DMA, les caches, la table des adresses, le débit du son et les tâches | `vitesse/divers.c` | `divers.txt` |
+| `essai_frequence.app` | Les fréquences du processeur, de 336 à 432 MHz, avec une image, un son et des fichiers | `vitesse/frequence.c` | `frequence.txt` |
+| `essai_endurance.app` | Toute la mémoire, relue sans cesse pendant que des sons jouent et que des images défilent | `vitesse/endurance.c` | `endurance.txt` |
+| `essai_images.app` | Dix-sept images à juger à l'œil, puis les touches | `vitesse/images.c` | – |
+| `essai_sons.app` | Quatorze sons et musiques à juger à l'oreille | `vitesse/sons.c` | – |
+| `essai_banc.app` | Soixante-quatre petites applications, tirées de `apps/` et réunies en une seule. Elle note chaque application avant de la lancer : si la console se fige, la relancer suffit pour passer à la suivante | `vitesse/banc.c` et `vitesse/banc.sh` | – |
+| `essai_coupure.app` | Ce que la carte garde quand la console redémarre avant qu'un fichier soit fermé. À lancer deux fois | `vitesse/coupure.c` | – |
+| `plante.app` et `plante_en_jeu.app` | L'écran d'erreur, au lancement puis pendant un jeu | `vitesse/plante.c` | – |
 
-Ces programmes savent voir une erreur (mesuré). Avec un simulateur où une instruction a été rendue fausse exprès, le premier donne son nom et les images qu'elle abîme. Avec un petit firmware qui écrit exprès une valeur dans cette mémoire, les deux autres donnent son adresse.
+Les trois premiers savent voir une erreur (mesuré). Avec un simulateur où une instruction a été rendue fausse exprès, `essai_simd` donne son nom et les images qu'elle abîme. Avec un petit firmware qui écrit exprès une valeur dans cette mémoire, les deux autres donnent son adresse.
 
-La partie 10 de l'analyse dit comment se servir de ces cinq programmes.
+Une application de `apps/` peut entrer dans `essai_banc.app` si elle ne s'adresse au simulateur que par `src/bench.h` : ses appels y sont remplacés par ceux de `vitesse/banc.c`. Ce qui dépend du petit firmware s'y met sous `if(ALONE)`, faux dans ce programme. Entre deux applications, `clean()` remet comme au début ce qu'elles peuvent laisser derrière elles : fonctions du firmware détournées, son, fonctions données à SDL_mixer, image où l'on dessine, réglages de la 3D. La variable `BATCH` du `Makefile` donne leur liste.
+
+La partie 10 de l'analyse dit comment se servir de tous ces programmes.
 
 ## Tests
 
@@ -174,7 +184,7 @@ Il ne reprend ni la carte SD ni l'USB. Le temps n'y avance que dans ses propres 
 - `src/erreur.h` : pour le petit firmware, les sauts du vrai et la lecture de l'écran d'erreur. `src/sauts.h` dit à une application si ces sauts sont ceux du firmware ou ceux du SDK. L'option `-k` du simulateur choisit l'erreur de `plantages` : `build/mipsim -c -k 3 build/bin/apps/plantage > image.ppm`.
 - `src/ecran.h` : de quoi trouver la variable où le firmware garde l'adresse de l'image de l'écran, puis la changer.
 - `src/fgl_essai.h`, `src/mod_essai.h` et `src/adpcm.h` : la même chose pour la 3D, de quoi écrire de petits morceaux de musique, et un décodeur ADPCM écrit comme la norme le décrit.
-- `vitesse/` : les programmes pour la console. `main.c` est l'essai de vitesse, qui ne se sert que de ce que les deux SDK ont en commun, `simd.c` le contrôle des instructions SIMD et `memoire.c` celui de la mémoire. `rapport.h` écrit le rapport des deux derniers, à l'écran et dans un fichier.
+- `vitesse/` : les programmes pour la console. `main.c` est l'essai de vitesse, qui ne se sert que de ce que les deux SDK ont en commun, `simd.c` le contrôle des instructions SIMD et `memoire.c` celui de la mémoire. Les autres sont décrits plus haut. `rapport.h` écrit leur rapport, à l'écran et dans un fichier, et `controle.h` ajoute les contrôles et l'écoute du son. `sons/fait.py` a fait les quatre musiques de `sons/`.
 - `outils.sh` et `profil.sh` : les essais des outils du SDK et du profil, qui tournent sur l'ordinateur.
 - `merge.awk`, `origine.awk`, `vitesse.awk` et `compare.sh` : ils réunissent les résultats des deux SDK, puis les comparent aux références.
 - `pcmdiff.c`, `ieee.c`, `fixall.c`, `floatall.c` et `doubleall.c` : des outils qui vérifient les sons, les nombres flottants, la virgule fixe et les fonctions `float` et `double` de libm. Ils tournent directement sur l'ordinateur, sans le simulateur.

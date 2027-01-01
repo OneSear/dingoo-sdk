@@ -116,7 +116,7 @@ Elle a ensuite pesé tout ce que le SDK met dans une application. Les exemples d
 
 La quinzième passe rend les erreurs visibles. Une application qui lisait à une mauvaise adresse ou divisait par zéro figeait la console sans un mot. Elle affiche maintenant ce qui s'est passé, l'adresse de l'erreur et les appels qui y ont mené, et peut l'écrire sur la carte (voir [3.33](#333-montrer-les-erreurs)). SDL passe aussi à la version 1.2.15, la dernière de la série 1.2 (voir [3.34](#334-passer-à-sdl-1215)). SDL 2 et SDL 3 ont été mesurées, mais elles demandent trop à cette console (voir la [partie 5](#5-ce-qui-ne-sert-à-rien)).
 
-**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Un essai de vitesse, un contrôle des instructions SIMD et un examen de la mémoire sont prêts pour les vérifier : il suffit de lancer cinq programmes sur la console (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
+**Principale réserve : rien n'a encore tourné sur une vraie console.** Toutes les durées viennent d'un simulateur. Quatorze programmes sont prêts pour les vérifier sur la console, et pour contrôler tout le reste (voir la [partie 10](#10-ce-qui-reste-à-valider-sur-console)).
 
 ### Ce qui a été amélioré
 
@@ -3200,7 +3200,24 @@ Si les deux copies dans un même banc prennent le même temps, changer de page n
 
 Un écart avec ces valeurs dit si les gains annoncés seront plus grands ou plus petits : plus la mémoire est lente, plus les corrections du SDK comptent. Tout est aussi écrit dans `essai_memoire.txt` et `essai_grande.txt`.
 
-Les autres essais, dans l'ordre conseillé :
+**Enfin, les autres contrôles.** `bench/run.sh vitesse` range dans le même dossier neuf autres programmes, qui font presque tous les essais du tableau suivant :
+
+| Programme | Ce qu'il fait | Essais |
+|---|---|---|
+| `essai_divers.app` | Il contrôle tout seul l'horloge, la carte, le DMA, les caches, la table des adresses, le débit du son et les tâches | 8, 9, 12, 14, 16, 19, 21, 22, 24 à 26, 28 à 30 et 35 |
+| `essai_banc.app` | Il enchaîne soixante-quatre petites applications du banc et leurs contrôles. S'il se fige, le relancer : il passe celle qui l'a arrêté | Toutes les bibliothèques |
+| `essai_endurance.app` | Pendant cinq minutes, il relit sans cesse toute la mémoire, prend et rend de petits blocs et affiche des images, d'abord avec le son de SML, puis avec celui de SDL | 7, 23, 29, 33 et 34 |
+| `essai_images.app` | Il montre dix-sept images, dit ce qu'il faut voir et note la réponse, puis demande chaque touche | 5, 13, 20, 27, 32, 36 et 40 à 42 |
+| `essai_sons.app` | Il fait de même avec quatorze sons et musiques | 6, 11, 12, 17, 26 et 31 |
+| `essai_frequence.app` | Il fait tourner le processeur de 336 à 432 MHz, et demande avant chaque étape au-delà de 360 | 4 et 18 |
+| `essai_coupure.app` | Il écrit des lignes de trois façons, puis redémarre la console sans avoir fermé ses fichiers. Relancé, il compte celles que la carte a gardées | 25 |
+| `plante.app` et `plante_en_jeu.app` | Ils plantent exprès, le second pendant qu'un son joue | 43 |
+
+Chacun écrit son rapport à côté de lui, dans un fichier `.txt`, sauf les deux derniers, dont l'écran d'erreur écrit `crash.txt`. `essai_sons`, `essai_endurance` et `essai_banc` lisent des fichiers, que la même commande copie à côté d'eux. `essai_memoire.app` et `essai_grande.app` font déjà une partie des essais 28 et 34, et l'essai 39. Les exemples du SDK font les essais 1 à 3, 6, 10, 11, 14 et 15.
+
+Restent à faire à la main un émulateur entier (essai 37) et le profil (essai 38).
+
+Tous les essais, dans l'ordre conseillé :
 
 | À essayer | Pourquoi | Ce qu'il faut voir |
 |---|---|---|
@@ -3232,7 +3249,7 @@ Les autres essais, dans l'ordre conseillé :
 | 26. `SDL_OpenAudio()` à 20 000 Hz | Elle doit prendre 22 050 Hz. | Un son un peu plus aigu, et non deux fois trop grave |
 | 27. Une image de 256×224 avec `DISPLAY_STRETCH`, avec et sans `DISPLAY_FILTER_LINEAR` | Le chemin est nouveau. | Image entière, nette puis lissée, sans point égaré |
 | 28. Mesurer la durée de `_lcd_set_frame()`, la mémoire libre au lancement et le temps pris par chaque pas du système | Ces trois valeurs sont estimées : 4,8 ou 9,6 ms, 12,5 à 15 Mo, 0,35 à 2 % du processeur. | Les valeurs réelles. `essai_memoire.app` donne déjà les deux premières. |
-| 29. Une application qui prend et rend des milliers de petits blocs pendant plusieurs minutes, avec du son | `malloc()` découpe maintenant lui-même les petits blocs. | Aucun plantage, et `malloc_available()` revient à la même valeur |
+| 29. Une application qui prend et rend des milliers de petits blocs pendant plusieurs minutes, avec du son | `malloc()` découpe maintenant lui-même les petits blocs. | Aucun plantage, et `malloc_available()` revient à sa valeur, moins 16 à 45 Ko que `malloc()` garde pour les prochains petits blocs (mesuré) |
 | 30. Écrire un fichier, puis lui donner avec `rename()` le nom d'un fichier qui existe, plusieurs fois | Le SDK met l'ancien fichier de côté, renomme le nouveau, puis efface l'ancien. | Le nouveau contenu à chaque fois, et aucun fichier dont le nom finit par `~0` |
 | 31. Une musique WAV, puis un OGG, en boucle avec SDL_mixer | Le retour au début a été réécrit. | Aucun blanc entre deux tours |
 | 32. Une image PNG transparente convertie en ARGB 4444 | Sa boucle de dessin est nouvelle. | Image entière, bords lisses, et rien du fond à travers les points opaques |
@@ -3257,8 +3274,6 @@ En cas de problème avec la première application :
 make install_extra_libs CC="mipsel-linux-gcc -DNO_MXU" CPP="mipsel-linux-g++ -DNO_MXU"
 make install_extra_libs CC="mipsel-linux-gcc -DNO_PREF30 -DNO_PREF4" CPP="mipsel-linux-g++ -DNO_PREF30 -DNO_PREF4"
 ```
-
-Une petite application pourrait enchaîner ces autres essais, comme le font déjà les trois premiers. Elle reste à écrire. Avec `freopen()`, elle peut écrire ses résultats dans un fichier.
 
 ## Annexe A. Mesures détaillées
 
