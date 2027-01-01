@@ -10,7 +10,9 @@
  *          s'il lit ou écrit là où il n'y a pas de mémoire, à l'adresse 0 par exemple
  *   -d     ignore pref, sauf pref 30
  *   -l     comme sur la console : l'écran est actif et le contrôleur DMA fait les transferts que demandent ses registres.
- *          L'envoi d'une image à l'écran (canal 0) prend 5 ms, durée supposée.
+ *          L'envoi d'une image à l'écran (canal 0) prend 5 ms, durée supposée, comptée en cycles : il n'avance pas quand
+ *          l'application dort. SDL peut donc attendre ici un envoi qui serait fini sur la console : dans le contrôle des
+ *          instructions SIMD, la vidéo YV12 passe ainsi de 2,9 à 6,1 ms.
  *   -p     affiche à la fin le temps passé dans les 25 fonctions les plus longues
  *   -P N   pareil, pour N fonctions
  *   -s F   ajoute à ce profil les fonctions d'un second programme : l'application que le premier lance
