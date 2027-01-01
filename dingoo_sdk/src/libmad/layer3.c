@@ -341,7 +341,7 @@ static
 struct fixedfloat {
   unsigned long mantissa  : 27;
   unsigned short exponent :  5;
-} const rq_table[8207] = {
+} const rq_table[256] = {
 # include "rq_table.dat"
 };
 
@@ -883,6 +883,144 @@ void III_exponents(struct channel const *channel,
   }
 }
 
+# define MULH(x, y)	((signed long) (((signed long long) (x) * (y)) >> 32))
+
+/*
+ * NAME:	III_power()
+ * DESCRIPTION:	return value^(4/3) for 256 <= value <= 8206, the exponent in
+ *		the upper 5 bits: exactly what rq_table would contain. Loud
+ *		music at 320 kbit/s has a few of these values per frame
+ */
+static __attribute__((noinline, used))
+unsigned long III_power(unsigned int value)
+{
+  /* w^(-1/3) / 2, times 2^8, in the middle of w = 8/64 to 9/64, 9/64 to... */
+  static unsigned char const guess[56] = {
+    251, 242, 234, 227, 221, 215, 210, 205, 201, 197, 194, 190, 187, 184,
+    181, 179, 176, 174, 172, 170, 168, 166, 164, 162, 160, 159, 157, 156,
+    154, 153, 152, 150, 149, 148, 147, 146, 144, 143, 142, 141, 140, 139,
+    139, 138, 137, 136, 135, 134, 133, 133, 132, 131, 130, 130, 129, 128
+  };
+  unsigned int k, shift, w, hi;
+  unsigned long r, root;
+  signed long e;
+  unsigned long long x;
+
+  /* value = w * 8^k, 1/8 <= w < 1. Then Newton to the third order:
+     r = w^(-1/3) / 2, times 2^31, and e = 1 - w * (2 * r)^3, times 2^26 */
+  k = value < 512 ? 3 : value < 4096 ? 4 : 5;
+  w = value << (32 - 3 * k);
+  r = (unsigned long) guess[(w >> 26) - 8] << 23;
+
+  x = (unsigned long long) r * r;
+  x = (unsigned long long) (unsigned long) (x >> 32) * r;
+  x = (unsigned long long) (unsigned long) (x >> 32) * w;
+  e = (1L << 26) - (signed long) (x >> 32);
+
+  e  = MULH(e << 6, 0x55555556L);		/* e / 3, times 2^32 */
+  e += 2 * MULH(e, e);
+  r += MULH(r, e);
+
+  /* the same in whole numbers: 18 bits of r, then what is left, times 2^44 */
+  r    = (r + (1L << 12)) >> 13;
+  root = value * r;
+  x    = (1ULL << 51 << 3 * k) - root * ((unsigned long long) r * r);
+  shift = 7 + 3 * k;
+  e = (unsigned long) (x >> 32) << (32 - shift) | (unsigned long) x >> shift;
+
+  /* now with e / 3: 2*e + 5*e^2 + 13*e^3. The 4 makes up for the roundings, 512
+     and 4096 need it */
+  e  = MULH(e, 0x55555556L);
+  hi = MULH(e, e);
+  e  = 2 * e + (signed long) (5 * hi >> 12) + (13 * MULH(e, hi) >> 24) + 4;
+
+  /* value^(4/3) = (value * r)^2 * (1 + e) */
+  x     = (unsigned long long) root * root;
+  shift = __builtin_clz((unsigned long) (x >> 32)) - 1;
+  x   <<= shift;
+  x    += ((signed long long) (signed long) (x >> 32) * e) >> 12;
+
+  /* the table was rounded up from 3/4 */
+  hi = (unsigned long) (x >> 32);
+  w  = 32 - __builtin_clz(hi);
+
+  return ((hi + (1UL << (w - 29))) >> (w - 27)) |
+    (unsigned long) (w - 1 - 2 * k - shift) << 27;
+}
+
+# if defined(__mips__)
+/*
+ * The same for III_huffdecode(), whose loop needs every register: a call would
+ * move many of its values to the stack, for all frames. The value and the result
+ * are in $at, which the compiler does not use, and the other registers are kept.
+ */
+__asm__(
+  "	.section .text.III_power_at,\"ax\",@progbits\n"
+  "	.align	2\n"
+  "	.set	push\n"
+  "	.set	noreorder\n"
+  "	.set	noat\n"
+  "	.type	III_power_at, @function\n"
+  "III_power_at:\n"
+  "	addiu	$sp, $sp, -80\n"
+  "	sw	$2, 16($sp)\n"
+  "	sw	$3, 20($sp)\n"
+  "	sw	$4, 24($sp)\n"
+  "	sw	$5, 28($sp)\n"
+  "	sw	$6, 32($sp)\n"
+  "	sw	$7, 36($sp)\n"
+  "	sw	$8, 40($sp)\n"
+  "	sw	$9, 44($sp)\n"
+  "	sw	$10, 48($sp)\n"
+  "	sw	$11, 52($sp)\n"
+  "	sw	$12, 56($sp)\n"
+  "	sw	$13, 60($sp)\n"
+  "	sw	$14, 64($sp)\n"
+  "	sw	$15, 68($sp)\n"
+  "	sw	$24, 72($sp)\n"
+  "	sw	$25, 76($sp)\n"
+  "	sw	$31, 12($sp)\n"
+  "	jal	III_power\n"
+  "	move	$4, $1\n"
+  "	move	$1, $2\n"
+  "	lw	$31, 12($sp)\n"
+  "	lw	$25, 76($sp)\n"
+  "	lw	$24, 72($sp)\n"
+  "	lw	$15, 68($sp)\n"
+  "	lw	$14, 64($sp)\n"
+  "	lw	$13, 60($sp)\n"
+  "	lw	$12, 56($sp)\n"
+  "	lw	$11, 52($sp)\n"
+  "	lw	$10, 48($sp)\n"
+  "	lw	$9, 44($sp)\n"
+  "	lw	$8, 40($sp)\n"
+  "	lw	$7, 36($sp)\n"
+  "	lw	$6, 32($sp)\n"
+  "	lw	$5, 28($sp)\n"
+  "	lw	$4, 24($sp)\n"
+  "	lw	$3, 20($sp)\n"
+  "	lw	$2, 16($sp)\n"
+  "	jr	$31\n"
+  "	addiu	$sp, $sp, 80\n"
+  "	.size	III_power_at, .-III_power_at\n"
+  "	.set	pop\n"
+  "	.previous\n"
+);
+#  define III_POWER(power, value)  \
+  __asm__ (".set	push\n\t"  \
+	   ".set	noreorder\n\t"  \
+	   ".set	noat\n\t"  \
+	   "jal	III_power_at\n\t"  \
+	   "move	$1, %1\n\t"  \
+	   "move	%0, $1\n\t"  \
+	   ".set	pop"  \
+	   : "=r" (power)  \
+	   : "r" (value)  \
+	   : "$31", "hi", "lo")
+# else
+#  define III_POWER(power, value)  ((power) = III_power(value))
+# endif
+
 /*
  * NAME:	III_requantize()
  * DESCRIPTION:	requantize one (positive) value
@@ -892,14 +1030,23 @@ mad_fixed_t III_requantize(unsigned int value, signed int exp)
 {
   mad_fixed_t requantized;
   signed int frac;
-  struct fixedfloat const *power;
 
   frac = exp % 4;  /* assumes sign(frac) == sign(exp) */
   exp /= 4;
 
-  power = &rq_table[value];
-  requantized = power->mantissa;
-  exp += power->exponent;
+  if (value < 256) {
+    struct fixedfloat const *power = &rq_table[value];
+
+    requantized = power->mantissa;
+    exp += power->exponent;
+  }
+  else {
+    unsigned long power;
+
+    III_POWER(power, value);
+    requantized = power & 0x07ffffffUL;
+    exp += power >> 27;
+  }
 
   if (exp < 0) {
     if (-exp >= sizeof(mad_fixed_t) * CHAR_BIT) {
