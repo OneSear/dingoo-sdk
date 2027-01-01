@@ -69,6 +69,9 @@ $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
 $(OBJ_CPP) : %.o : %.cpp
 	$(CPP) $(CPP_OPTS) -o $@ $<
 
+# Used while loading, not while playing: as small as possible
+info.o sharedbook.o vorbisfile.o : CC_OPTS += -Os
+
 $(OBJ_C) : %.o : %.c
 	$(CC) $(CC_OPTS) -o $@ $<
 

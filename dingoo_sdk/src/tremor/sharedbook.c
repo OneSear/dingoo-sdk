@@ -263,9 +263,12 @@ ogg_int32_t *_book_unquantize(const static_codebook *b,int n,int *sparsemap,
       break;
     }
 
+    /* a MIPS only looks at the low 5 bits of a shift count */
     for(j=0;j<n*b->dim;j++)
-      if(rp[j]<*maxpoint)
-	r[j]>>=*maxpoint-rp[j];
+      if(rp[j]<*maxpoint){
+	int shift=*maxpoint-rp[j];
+	r[j]>>=shift<31?shift:31;
+      }
 	    
     _ogg_free(rp);
     return(r);

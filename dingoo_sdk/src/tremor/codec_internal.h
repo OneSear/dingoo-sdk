@@ -40,6 +40,7 @@ typedef void vorbis_info_mapping;
 typedef struct private_state {
   /* local lookup storage */
   const void             *window[2];
+  ogg_int32_t            *made[2];  /* those that are not tables */
 
   /* backend lookups are tied to the mode, not the backend or naked mapping */
   int                     modebits;

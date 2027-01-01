@@ -170,8 +170,16 @@ static int _vds_init(vorbis_dsp_state *v,vorbis_info *vi,int only16){
   b->modebits=ilog(ci->modes);
 
   /* Vorbis I uses only window type 0 */
-  b->window[0]=_vorbis_window(0,ci->blocksizes[0]/2);
-  b->window[1]=_vorbis_window(0,ci->blocksizes[1]/2);
+  for(i=0;i<2;i++){
+    b->window[i]=_vorbis_window(0,ci->blocksizes[i]/2);
+    if(!b->window[i]){
+      if(i && ci->blocksizes[0]==ci->blocksizes[1])
+	b->window[1]=b->window[0];
+      else
+	b->window[i]=b->made[i]=_vorbis_window_make(ci->blocksizes[i]/2);
+      if(!b->window[i])return(-1);
+    }
+  }
 
   /* finish the codebooks */
   if(!ci->fullbooks){
@@ -298,6 +306,8 @@ void vorbis_dsp_clear(vorbis_dsp_state *v){
     if(b){
       if(b->mode)_ogg_free(b->mode);    
       if(b->work)_ogg_free(b->work);
+      if(b->made[0])_ogg_free(b->made[0]);
+      if(b->made[1])_ogg_free(b->made[1]);
       _ogg_free(b);
     }
     
