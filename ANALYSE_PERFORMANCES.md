@@ -3658,7 +3658,7 @@ Tout ce qui a servi aux mesures se trouve dans le dossier [`bench/`](bench/READM
 bench/run.sh
 ```
 
-Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter moins de dix minutes avec quatre cœurs, et quelques minutes de plus la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, lancement des exemples du SDK, comparaison des mêmes programmes avec les deux SDK, compilation avec GCC 12.
+Elle prépare les compilateurs, lance tous les tests avec le SDK d'origine, puis avec celui du dépôt, et compare les résultats à ceux de cette analyse. Il faut compter une dizaine de minutes avec quatre cœurs, et quelques-unes de plus la première fois. Le [guide du banc](bench/README.md) présente les autres commandes : vérification avec QEMU, lancement des exemples du SDK, comparaison des mêmes programmes avec les deux SDK, compilation avec GCC 12.
 
 Les mesures des parties [3.11](#311-accélérer-la-3d) à [3.14](#314-reprendre-tout-le-code-pour-la-vitesse) viennent des petites applications de `bench/apps/`. Pour retrouver leurs valeurs d'avant, il faut les lancer avec le SDK du commit `7760719`, ou `0f2ece1` pour la partie 3.14. Celles des parties [3.15](#315-affiner-lhorloge-et-les-attentes) et [3.16](#316-garder-les-sons-compressés) viennent des tests `clock`, `sdl` et `sound`, et des applications `sdl_attente` et `adpcm_mixer`.
 

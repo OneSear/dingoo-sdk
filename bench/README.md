@@ -13,7 +13,7 @@ Ce dossier permet de refaire les mesures et les essais de l'[analyse des perform
 ./run.sh clean        # vide build/
 ```
 
-La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent moins de dix minutes avec quatre cœurs.
+La première fois, le script prépare une image Docker d'environ 900 Mo, avec les deux compilateurs. Ensuite, tous les tests prennent une dizaine de minutes avec quatre cœurs.
 
 La plupart des tests sont lancés deux fois : « avant », avec le SDK d'origine, puis « après », avec celui du dépôt. Chacun est compilé avec les options de ses propres Makefiles. Le script va chercher le SDK d'origine dans l'historique Git (commit `74c3184`).
 
