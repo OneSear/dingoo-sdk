@@ -7,6 +7,22 @@
 #include <sml/display.h>
 #include <sml/scale.h>
 
+// The functions of scale.h are only in the programs that call display_create() for an image they may have to stretch: see display.h
+// and display_create.c. Without them, display_flip() shows any image by itself, but it takes longer.
+#pragma weak scale_begin
+#pragma weak scale_lines
+#pragma weak scale_place
+#pragma weak scale_seek
+#pragma weak _scale_colors_size
+#pragma weak _scale_colors_update
+#pragma weak _scale_lines_colors
+#pragma weak _scale_line_masks
+#pragma weak _scale_line_mix
+
+static inline bool _display_scale_here() {
+	return (scale_begin != NULL);
+}
+
 #define SCREEN_WIDTH  320
 #define SCREEN_HEIGHT 240
 
@@ -175,7 +191,7 @@ static void _display_black_draw(uint16_t* outScreen, const _display_area_t* inAr
 // lines of the screen at most, and one line out of two at most is mixed with the one before it: beyond that, the linear filter
 // does better.
 static bool _display_scaled(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags, const _display_area_t* inArea) {
-	if((inFlags & (DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) != DISPLAY_STRETCH)
+	if(!_display_scale_here() || ((inFlags & (DISPLAY_STRETCH | DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)) != DISPLAY_STRETCH))
 		return false;
 	if((inFlags & DISPLAY_FILTER_LINEAR) == 0)
 		return ((inWidth == SCALE_256_SRC) && (inArea->width == SCALE_256_DEST));
@@ -187,7 +203,7 @@ static bool _display_scaled(uint32_t inWidth, uint32_t inHeight, uint32_t inFlag
 
 // With DISPLAY_LINES, can the lines go straight to the screen? If not, the image is first kept in memory.
 static bool _display_lines_direct(uint32_t inWidth, uint32_t inHeight, uint32_t inFlags, const _display_area_t* inArea) {
-	if(inFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE))
+	if(!_display_scale_here() || (inFlags & (DISPLAY_HFLIP | DISPLAY_VFLIP | DISPLAY_ROTATE)))
 		return false;
 	if((inFlags & DISPLAY_STRETCH) && (inFlags & DISPLAY_FILTER_LINEAR))
 		return _display_scaled(inWidth, inHeight, inFlags, inArea);
@@ -423,7 +439,7 @@ static bool _display_buffer_create(display* ioDisplay, void* inBuffer, const _di
 	return true;
 }
 
-display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, uint32_t inFlags, void* inBuffer, void* inPalette) {
+display* _display_create_plain(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, uint32_t inFlags, void* inBuffer, void* inPalette) {
 	if(!_display_arguments_valid(inWidth, inHeight, inStride, inFlags, inBuffer, inPalette))
 		return NULL;
 

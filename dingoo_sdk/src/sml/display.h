@@ -86,6 +86,19 @@ typedef struct {
 */
 extern display* display_create(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, uint32_t inFlags, void* inBuffer, void* inPalette);
 
+/*! display_create() brings the functions of scale.h into the program, 42 KB, for display_flip() and display_lines(). When the compiler
+	sees that inFlags has none of DISPLAY_STRETCH, DISPLAY_SIZE() and DISPLAY_LINES, it calls this function instead: it does the
+	same thing, and leaves them out.
+
+	A program where no display has these flags from the start, but which sets them afterwards or makes its displays by itself, still
+	shows its images, but takes two to five times longer. To have the functions of scale.h, it only has to write
+	(display_create)(...) once, with its name between parentheses.
+*/
+extern display* _display_create_plain(uint16_t inWidth, uint16_t inHeight, uint16_t inStride, uint32_t inFlags, void* inBuffer, void* inPalette);
+#define display_create(inWidth, inHeight, inStride, inFlags, inBuffer, inPalette) \
+	((__builtin_constant_p(inFlags) && (((inFlags) & (DISPLAY_STRETCH | DISPLAY_LINES)) == 0)) ? _display_create_plain : display_create) \
+		((inWidth), (inHeight), (inStride), (inFlags), (inBuffer), (inPalette))
+
 /*! Creates a display with Dingoo defaults: 320x240 screen and RGB565 (16-bit color).
 	\return a default configured display
 */
