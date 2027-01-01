@@ -634,6 +634,8 @@ extern DECLSPEC Mix_Chunk * SDLCALL Mix_GetChunk(int channel);
 /* Close the mixer, halting all playing audio.  The MOD, S3M, XM and IT music
    that is still loaded then loses its sounds: it remains silent, even if
    Mix_OpenAudio() is called again.  Free it, and load it after that call.
+   Sounds and other songs remain, but they are converted for the output they were
+   loaded with: load them again if the new one has another rate or other channels.
  */
 extern DECLSPEC void SDLCALL Mix_CloseAudio(void);
 
