@@ -1,0 +1,631 @@
+Lecture par un pointeur nul
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  registres 1 : ok
+  registres 2 : ok
+  registres 3 : ok
+  registres 4 : ok
+  registres 5 : ok
+  registres 6 : ok
+  registres 7 : ok
+  registres 8 : ok
+  registres 9 : ok
+  * pile : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Ecriture sans memoire
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Write at 20000004
+    There is no memory there
+    At XXXXXXXX: AC840004, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Lecture d'un mot mal aligne
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at XXXXXXXX
+    This address is not aligned
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Lecture d'un demi-mot mal aligne
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at XXXXXXXX
+    This address is not aligned
+    At XXXXXXXX: 94820001, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Ecriture d'un demi-mot mal aligne
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Write at XXXXXXXX
+    This address is not aligned
+    At XXXXXXXX: A4820003, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Ecriture dans une page en lecture seule
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Write at 1FC00005
+    This memory can only be read
+    At XXXXXXXX: A0840005, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction qui suit un branchement
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 20000008
+    There is no memory there
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction qui suit un appel
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 20000008
+    There is no memory there
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Appel d'une fonction nulle
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Jump to 00000000
+    There is no memory there: a null pointer?
+    At 00000000: 00000000, outside of the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Saut sans memoire
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Jump to 20000000
+    There is no memory there
+    At 20000000: 00000000, outside of the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Saut mal aligne
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Jump to XXXXXXXX
+    This address is not aligned
+    At XXXXXXXX: 00000000, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Division par zero, en C
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Division by zero
+    At XXXXXXXX: 008001F4, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Division par zero, signalee par break
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Division by zero
+    At XXXXXXXX: 0007000D, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction break
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Instruction break
+    At XXXXXXXX: 0005000D, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction teq
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Instruction trap
+    At XXXXXXXX: 00000034, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction inconnue
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Unknown instruction
+    At XXXXXXXX: FFFFFFFF, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Instruction flottante
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Floating-point instruction: this console has none
+    At XXXXXXXX: 46000000, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Addition qui deborde
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Overflow of a signed addition
+    At XXXXXXXX: 01084820, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Appel systeme
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    System call
+    At XXXXXXXX: 0000000C, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Pile a une adresse impossible
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  - fin : ok
+  la console redemarre
+Pile a la fin de la memoire
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  - fin : ok
+  la console redemarre
+Dans une autre tache
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  - fin : ok
+  la console redemarre
+Dans une interruption : pas de fichier
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: 3C0880A0, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    In an interrupt, or in a task of the firmware.
+    Any key: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Dans une fonction de fichiers du firmware : il n'en ouvre plus
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Write at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: 00000000, outside of the application
+    Perhaps from XXXXXXXX XXXXXXXX XXXXXXXX
+    Writing A:\GAME\crash.txt
+  titre : ok
+  nature : ok
+  - fin : ok
+  la console redemarre
+Dans une autre fonction du firmware
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, outside of the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  adresse de l'erreur : ok
+  appels : ok
+  - fin : ok
+  la console redemarre
+Fichier refuse
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    The file could not be written.
+    Any key: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Dossier de l'application perdu : a la racine de la carte
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    A: write this in A:\crash.txt
+    Other keys: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Carte pleine
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    The file could not be written.
+    Any key: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Seconde erreur, pendant l'ecriture du fichier
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    The file could not be written.
+    Any key: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Seconde erreur, dans une autre tache, pendant l'ecriture du fichier
+  une autre tache se trompe pendant l'ecriture
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Seconde erreur, pendant le dessin
+  0 images 00000000, 0 fichiers lus, 0 taches
+  memoire : 58576 octets de code et de variables, 14981 reserves au plus, 14437 a la fin en 6 blocs
+  la console redemarre
+A deja enfoncee, puis une autre touche : pas de fichier
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    A: write this in A:\GAME\crash.txt
+    Other keys: restart the console
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Autre touche deja enfoncee, puis A
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre
+Dans une fonction donnee a atexit()
+  fichier cree : crash.txt
+  ecran d'erreur :
+    ESSAI.APP stopped on an error
+    Read at 00000010
+    There is no memory there: a null pointer?
+    At XXXXXXXX: XXXXXXXX, in the application
+    Called from XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX
+                XXXXXXXX XXXXXXXX
+    Written.
+    Any key: restart the console
+  crash.txt, le meme texte : ok
+  titre : ok
+  nature : ok
+  explication : ok
+  adresse de l'erreur : ok
+  appels : ok
+  appels, suite : ok
+  - fin : ok
+  la console redemarre

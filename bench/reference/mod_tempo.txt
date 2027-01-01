@@ -4,5 +4,5 @@ S3M, tempo 20 : comme 125 : ok
 S3M, tempo 0 : comme 125 : ok
 S3M, format change au milieu d'un tick, valeurs ecrites avant le tampon : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 190576 octets de code et de variables, 10164 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 196312 octets de code et de variables, 10164 reserves au plus, 0 a la fin en 0 blocs
   fin normale

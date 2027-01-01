@@ -92,5 +92,5 @@ entiers de 64 bits : conversions en float et en double, bits a un, zeros au debu
 fonction marquee constructor : appelee avant main() : ok
 fonction marquee destructor : appelee a la fin
   0 images 00000000, 6 fichiers lus, 0 taches
-  memoire : 67816 octets de code et de variables, 10133 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 73520 octets de code et de variables, 10133 reserves au plus, 0 a la fin en 0 blocs
   fin normale

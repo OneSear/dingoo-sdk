@@ -20,5 +20,5 @@ pthread_mutex_destroy() d'un mutex jamais utilise : ok
 remove() dans un thread : ok
   le fichier n'existe plus : ok
   0 images 00000000, 0 fichiers lus, 309 taches
-  memoire : 41224 octets de code et de variables, 68246 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 46928 octets de code et de variables, 68246 reserves au plus, 0 a la fin en 0 blocs
   fin normale

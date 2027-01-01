@@ -15,10 +15,10 @@ SDL_UpdateRects(), rectangles qui depassent, points faux : ok
   rectangles de l'application, modifies : ok
 SDL_FillRect() avec une zone de decoupe vide, octets modifies : ok
 SDL_SoftStretch(), points faux : ok
-ROW|SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits|282131
-ROW|SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits|388030
-ROW|SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits|377809
-ROW|SDL_SoftStretch(), 240 x 160 -> 320 x 240, 16 bits|315403
+ROW|SDL_SoftStretch(), 160 x 120 -> 320 x 240, 16 bits|282934
+ROW|SDL_SoftStretch(), 256 x 224 -> 320 x 240, 16 bits|388131
+ROW|SDL_SoftStretch(), 320 x 200 -> 320 x 240, 16 bits|377074
+ROW|SDL_SoftStretch(), 240 x 160 -> 320 x 240, 16 bits|315674
 SDL_RWseek() de 2 Go en avant : ok
 SDL_RWseek() de 2 Go en arriere : ok
 SDL_RWseek() de 2 octets avant la fin : ok
@@ -30,7 +30,7 @@ touches dont le code unicode est faux : ok
 SDL_SetTimer(), resultat : ok
 SDL_SetTimer(20, ...), appels en 400 ms avec SDL_Delay() : ok
 SDL_SetTimer(20, ...), appels en 400 ms avec SDL_PollEvent() : ok
-ROW|SDL_PollEvent(), rien ne se passe, moyenne de 100|6712
+ROW|SDL_PollEvent(), rien ne se passe, moyenne de 100|7033
 SDL_SetTimer(0, NULL), appels ensuite : ok
 SDL_AddTimer(50, ...), appels en 500 ms : ok
 SDL_AddTimer(100, ...), appels en 500 ms : ok
@@ -39,5 +39,5 @@ SDL_PushEvent() dans une minuterie, evenements recus : ok
 SDL_RemoveTimer(), appels ensuite : ok
   et de l'autre minuterie : ok
   22 images ec1222fa, 0 fichiers lus, 1 taches
-  memoire : 253248 octets de code et de variables, 1038010 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 258728 octets de code et de variables, 1038010 reserves au plus, 0 a la fin en 0 blocs
   fin normale

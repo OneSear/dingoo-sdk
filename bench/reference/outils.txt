@@ -48,6 +48,9 @@ apres :   Warning: "enorme" needs 10004128 bytes of memory, and has 9699328 on t
 apres :   Use malloc() for its largest arrays.
 avant :   adresse écrite dans l'application : 80a00000
 apres :   adresse écrite dans l'application : 806c0000
+option -g : même application
+avant : option -g, ligne d'une adresse : ??:0
+apres : option -g, ligne d'une adresse : ligne.c:1
 --- mipstools_fix
 avant : INFO: Changing bad drive letters to 'c'.
 apres : INFO: Changing bad drive letters to 'g'.

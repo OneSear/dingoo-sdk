@@ -19,9 +19,9 @@ ligne (-300, -200) - (500, 400), pixels qui manquent : ok
 triangle (24090, 199) (-26111, 125) (25028, -30508) juste : ok
 200 triangles dans -32768..32767, nombre de faux : ok
 ROW|ligne (10, 10) - (200, 100)|2541
-ROW|ligne (-10, -10) - (400, 300)|6911
-ROW|ligne (-26600, -20564) - (31852, 24622)|9963
-ROW|triangle de 100x100|11793
+ROW|ligne (-10, -10) - (400, 300)|6919
+ROW|ligne (-26600, -20564) - (31852, 24622)|10123
+ROW|triangle de 100x100|11546
 ROW|triangle de 6x5|647
 ROW|triangle de 51139x30707|135405
   fichier cree : small.tga 3618 octets fdedd331
@@ -34,5 +34,5 @@ sprite_save(), image de 40x30 : ok
 sprite_save(), carte pleine : ok
 gfx_init(NULL) : ok
   0 images 00000000, 0 fichiers lus, 1 taches
-  memoire : 1071960 octets de code et de variables, 1764076 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 1077664 octets de code et de variables, 1764076 reserves au plus, 0 a la fin en 0 blocs
   fin normale

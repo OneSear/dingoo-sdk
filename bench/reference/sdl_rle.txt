@@ -7,31 +7,31 @@ avec de l'alpha : ecart de 9 sur 255 au plus
 avec les deux : ecart de 9 sur 255 au plus
 melange a moitie en 15 bits : ok
 melange a moitie en 15 bits, SDL_RLEACCEL : ok
-ROW|disque de 32 x 32, 8 bits|10123
-ROW|disque de 32 x 32, 8 bits, SDL_RLEACCEL|9777
-ROW|disque de 32 x 32, 8 bits, SDL_RLEACCEL (premiere copie)|26834
-ROW|disque de 32 x 32, RGB 565|5855
-ROW|disque de 32 x 32, RGB 565, SDL_RLEACCEL|5594
-ROW|disque de 32 x 32, RGB 565, SDL_RLEACCEL (premiere copie)|49202
-ROW|disque de 32 x 32, RGB 565, alpha|18803
-ROW|disque de 32 x 32, RGB 565, alpha, SDL_RLEACCEL|15296
-ROW|disque de 32 x 32, RGB 565, alpha, SDL_RLEACCEL (premiere copie)|62183
-ROW|disque de 32 x 32, RGB 565, a moitie|13825
-ROW|disque de 32 x 32, RGB 565, a moitie, SDL_RLEACCEL|9445
-ROW|disque de 32 x 32, RGB 565, a moitie, SDL_RLEACCEL (premiere copie)|52981
-ROW|disque de 32 x 32, ARGB 32 bits, alpha par point|17429
-ROW|disque de 32 x 32, ARGB 32 bits, alpha par point, SDL_RLEACCEL|8080
-ROW|disque de 32 x 32, ARGB 32 bits, alpha par point, SDL_RLEACCEL (premiere copie)|101235
-ROW|disque de 128 x 128, RGB 565|122084
-ROW|disque de 128 x 128, RGB 565, SDL_RLEACCEL|119223
-ROW|disque de 128 x 128, RGB 565, SDL_RLEACCEL (premiere copie)|609550
-ROW|disque de 128 x 128, RGB 565, alpha|266884
-ROW|disque de 128 x 128, RGB 565, alpha, SDL_RLEACCEL|215362
-ROW|disque de 128 x 128, RGB 565, alpha, SDL_RLEACCEL (premiere copie)|709396
-ROW|disque de 128 x 128, ARGB 32 bits, alpha par point|247342
-ROW|disque de 128 x 128, ARGB 32 bits, alpha par point, SDL_RLEACCEL|138840
-ROW|disque de 128 x 128, ARGB 32 bits, alpha par point, SDL_RLEACCEL (premiere copie)|1297198
+ROW|disque de 32 x 32, 8 bits|10127
+ROW|disque de 32 x 32, 8 bits, SDL_RLEACCEL|10047
+ROW|disque de 32 x 32, 8 bits, SDL_RLEACCEL (premiere copie)|26904
+ROW|disque de 32 x 32, RGB 565|6018
+ROW|disque de 32 x 32, RGB 565, SDL_RLEACCEL|5512
+ROW|disque de 32 x 32, RGB 565, SDL_RLEACCEL (premiere copie)|49333
+ROW|disque de 32 x 32, RGB 565, alpha|18808
+ROW|disque de 32 x 32, RGB 565, alpha, SDL_RLEACCEL|15097
+ROW|disque de 32 x 32, RGB 565, alpha, SDL_RLEACCEL (premiere copie)|62260
+ROW|disque de 32 x 32, RGB 565, a moitie|13821
+ROW|disque de 32 x 32, RGB 565, a moitie, SDL_RLEACCEL|9368
+ROW|disque de 32 x 32, RGB 565, a moitie, SDL_RLEACCEL (premiere copie)|52858
+ROW|disque de 32 x 32, ARGB 32 bits, alpha par point|17617
+ROW|disque de 32 x 32, ARGB 32 bits, alpha par point, SDL_RLEACCEL|8093
+ROW|disque de 32 x 32, ARGB 32 bits, alpha par point, SDL_RLEACCEL (premiere copie)|100622
+ROW|disque de 128 x 128, RGB 565|122289
+ROW|disque de 128 x 128, RGB 565, SDL_RLEACCEL|118462
+ROW|disque de 128 x 128, RGB 565, SDL_RLEACCEL (premiere copie)|611283
+ROW|disque de 128 x 128, RGB 565, alpha|266829
+ROW|disque de 128 x 128, RGB 565, alpha, SDL_RLEACCEL|214168
+ROW|disque de 128 x 128, RGB 565, alpha, SDL_RLEACCEL (premiere copie)|710516
+ROW|disque de 128 x 128, ARGB 32 bits, alpha par point|247335
+ROW|disque de 128 x 128, ARGB 32 bits, alpha par point, SDL_RLEACCEL|140273
+ROW|disque de 128 x 128, ARGB 32 bits, alpha par point, SDL_RLEACCEL (premiere copie)|1297694
 memoire rendue : ok
   1 images 784ffd1f, 0 fichiers lus, 1 taches
-  memoire : 171832 octets de code et de variables, 486100 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 177376 octets de code et de variables, 486100 reserves au plus, 0 a la fin en 0 blocs
   fin normale

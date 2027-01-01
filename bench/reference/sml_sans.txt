@@ -31,13 +31,13 @@ display_delete() : tout est rendu : ok
 256x224, lissee ensuite : affichee : ok
 -- cycles par image, caches vides
 ROW|320x240|369347
-ROW|160x144, centree|357789
-ROW|256x224, etiree|673244
-ROW|256x224, etiree en largeur|660037
-ROW|160x144 sur 240x216|477120
-ROW|320x200, etiree en hauteur|379632
-ROW|256x224, lissee|1652575
-ROW|256x224, lissee, palette|1885046
+ROW|160x144, centree|357751
+ROW|256x224, etiree|673711
+ROW|256x224, etiree en largeur|662139
+ROW|160x144 sur 240x216|476311
+ROW|320x200, etiree en hauteur|379942
+ROW|256x224, lissee|1657954
+ROW|256x224, lissee, palette|1864318
   42 images 65a380c0, 0 fichiers lus, 1 taches
-  memoire : 445328 octets de code et de variables, 160194 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 451064 octets de code et de variables, 160194 reserves au plus, 0 a la fin en 0 blocs
   fin normale

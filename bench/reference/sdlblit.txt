@@ -14,17 +14,17 @@ apres : 16 bits, transparente et alpha : ace0f66e, ecart maximal de 238 centieme
 32 bits, alpha par pixel : 5a19e435, ecart maximal de 240 centiemes de niveau
 avant : 32 bits, alpha par pixel, RLE : f0754b6e, ecart maximal de 248 centiemes de niveau
 apres : 32 bits, alpha par pixel, RLE : eac45856, ecart maximal de 248 centiemes de niveau
-ROW|8 bits, opaque|13615|9044|1.51
-ROW|8 bits, transparente|15208|9674|1.57
+ROW|8 bits, opaque|13615|9047|1.50
+ROW|8 bits, transparente|15208|9662|1.57
 ROW|8 bits, alpha|80738|43835|1.84
 ROW|8 bits, transparente et alpha|68409|36930|1.85
-ROW|16 bits, opaque|13359|4898|2.73
-ROW|16 bits, transparente|12222|5759|2.12
-ROW|16 bits, transparente, RLE|12012|5326|2.26
-ROW|16 bits, alpha|23941|16088|1.49
-ROW|16 bits, transparente et alpha|106598|18445|5.78
-ROW|16 bits, transparente et alpha, RLE|21400|14583|1.47
-ROW|32 bits, opaque|15622|12615|1.24
-ROW|32 bits, transparente|57341|19782|2.90
-ROW|32 bits, alpha par pixel|25918|20760|1.25
-ROW|32 bits, alpha par pixel, RLE|22458|18531|1.21
+ROW|16 bits, opaque|13359|4886|2.73
+ROW|16 bits, transparente|12222|5742|2.13
+ROW|16 bits, transparente, RLE|12012|5371|2.24
+ROW|16 bits, alpha|23941|16094|1.49
+ROW|16 bits, transparente et alpha|106598|18442|5.78
+ROW|16 bits, transparente et alpha, RLE|21400|14571|1.47
+ROW|32 bits, opaque|15622|12603|1.24
+ROW|32 bits, transparente|57341|19788|2.90
+ROW|32 bits, alpha par pixel|25918|20752|1.25
+ROW|32 bits, alpha par pixel, RLE|22458|18541|1.21

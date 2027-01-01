@@ -1,16 +1,16 @@
 points : d9c57ecd
-ROW|fgl : points|319111
+ROW|fgl : points|319419
 lignes : be9c230e
-ROW|fgl : lignes|6642545
+ROW|fgl : lignes|6643243
 triangles d'une couleur : 5734604c
-ROW|fgl : triangles d'une couleur|73659665
+ROW|fgl : triangles d'une couleur|73685862
 triangles en degrade : 3e1d78d0
-ROW|fgl : triangles en degrade|105206802
+ROW|fgl : triangles en degrade|105224523
 sprites : feea12df
-ROW|fgl : sprites|44762147
+ROW|fgl : sprites|44770818
 bande de triangles : 3a9c61a3
-ROW|fgl : bande de triangles|97492502
+ROW|fgl : bande de triangles|97510439
 pixels hors de l'image : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 420720 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 426424 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

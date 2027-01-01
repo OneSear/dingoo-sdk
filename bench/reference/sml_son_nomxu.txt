@@ -35,5 +35,5 @@ blocs a une voie : joues a la bonne vitesse : ok
 la sortie n'est pas rouverte sur la petite pile de la tache : ok
 sound_play() sans sound_init() : ok
   0 images 00000000, son : 423680 octets 0036a366, 0 fichiers lus, 12 taches
-  memoire : 209608 octets de code et de variables, 107174 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 215344 octets de code et de variables, 107174 reserves au plus, 0 a la fin en 0 blocs
   fin normale

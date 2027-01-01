@@ -1,9 +1,9 @@
 avant : crc=dd4c23b9
 apres : crc=0f607389
-ROW|fond 320x240|1312475|358159|3.66
-ROW|40 tuiles 16x16|209516|64614|3.24
-ROW|30 sprites 32x32 transparents|544038|288305|1.89
-ROW|10 sprites 32x32 translucides|1123335|194613|5.77
-ROW|8 images 32x32, 32 bits|273520|165115|1.66
-ROW|24 lettres 8x8, 8 bits|53406|42502|1.26
-ROW|image complete|3516290|1113310|3.16
+ROW|fond 320x240|1312475|358220|3.66
+ROW|40 tuiles 16x16|209516|64265|3.26
+ROW|30 sprites 32x32 transparents|544038|288146|1.89
+ROW|10 sprites 32x32 translucides|1123335|194462|5.78
+ROW|8 images 32x32, 32 bits|273520|165116|1.66
+ROW|24 lettres 8x8, 8 bits|53406|41866|1.28
+ROW|image complete|3516290|1112078|3.16

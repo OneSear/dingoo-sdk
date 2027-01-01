@@ -12,5 +12,5 @@ En-tetes changes au hasard : ouverts ou refuses, sans planter  ok
 Courbe de 56 points : lue  ok
 Courbes de 64 a 248 points : refusees  ok
   0 images 00000000, 1 fichiers lus, 0 taches
-  memoire : 264328 octets de code et de variables, 121827 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 270032 octets de code et de variables, 121827 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -6,6 +6,6 @@ pause : blocs joues : ok
 reprise : blocs joues : ok
 valeurs qui ne se suivent pas : rupture a la pause seulement : ok
 ouvert 40 fois : echecs : ok
-  0 images 00000000, son : 7615246 octets e7f9e711, 0 fichiers lus, 50 taches
-  memoire : 53352 octets de code et de variables, 73910 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, son : 7598146 octets 019a34fa, 0 fichiers lus, 50 taches
+  memoire : 59056 octets de code et de variables, 73910 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -1,6 +1,6 @@
 mxu_usable() : oui, en 10 ms
 deuxieme appel : oui, en 0 ms
-ROW|mxu_usable(), une fois la reponse connue|85
+ROW|mxu_usable(), une fois la reponse connue|88
 0 octets de plus reserves
 tache principale : oui, en 10 ms
 tache de priorite 5 : non, en 0 ms
@@ -9,5 +9,5 @@ priorites 5 a 22 prises : non, en 0 ms
 priorites rendues : oui, en 10 ms
 0 octets de plus reserves
   0 images 00000000, 0 fichiers lus, 24 taches
-  memoire : 54092 octets de code et de variables, 15726650 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 59828 octets de code et de variables, 15726650 reserves au plus, 0 a la fin en 0 blocs
   fin normale

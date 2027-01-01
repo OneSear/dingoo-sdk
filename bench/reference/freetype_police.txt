@@ -1,19 +1,19 @@
 FT_MulFix(), FT_MulDiv() et FT_DivFix() : resultats faux  ok
-ROW|FreeType : FT_Init_FreeType()|44635
-ROW|FreeType : FT_New_Memory_Face()|60975
+ROW|FreeType : FT_Init_FreeType()|43831
+ROW|FreeType : FT_New_Memory_Face()|59335
 Police simple
 Dessin normal  ok
-ROW|FreeType, 76 lettres : Dessin normal|8657858
+ROW|FreeType, 76 lettres : Dessin normal|8593675
 Dessin sans ajustement  ok
-ROW|FreeType, 76 lettres : Dessin sans ajustement|4614126
+ROW|FreeType, 76 lettres : Dessin sans ajustement|4604709
 Dessin avec l'ajustement automatique  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|8274108
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement automatique|8208237
 Dessin avec l'ajustement leger  ok
-ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7553729
+ROW|FreeType, 76 lettres : Dessin avec l'ajustement leger|7503420
 Dessin en noir et blanc  ok
-ROW|FreeType, 76 lettres : Dessin en noir et blanc|8137170
+ROW|FreeType, 76 lettres : Dessin en noir et blanc|8068586
 Dessin pour ecran LCD  ok
-ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8608840
+ROW|FreeType, 76 lettres : Dessin pour ecran LCD|8552277
 Erreurs  ok
 Police variable (style par defaut)
 Dessin normal  ok
@@ -28,5 +28,5 @@ Modules utiles  ok
 Modules des polices PostScript  ok
 Memoire du programme : assez petite  ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 191164 octets de code et de variables, 50420 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 196868 octets de code et de variables, 50420 reserves au plus, 0 a la fin en 0 blocs
   fin normale

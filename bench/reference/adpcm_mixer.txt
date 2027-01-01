@@ -35,13 +35,13 @@ ADPCM de Microsoft : refuse : ok
 carte retiree apres 10 blocs : la musique s'arrete : ok
   et ne repart pas sans fin : ok
 ROW|ffmpeg.wav, 16 bits, 1 000 echantillons|5175
-ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28042
-ROW|sox.wav, 16 bits, 1 000 echantillons|7746
-ROW|sox.wav, ADPCM, 1 000 echantillons|55586
-ROW|ffmpeg.wav, 16 bits, convertis en 44 100 Hz stereo, 1 000 echantillons|17679
-ROW|ffmpeg.wav, ADPCM, convertis en 44 100 Hz stereo, 1 000 echantillons|31970
-ROW|sox.wav, 16 bits, convertis en 22 050 Hz mono, 1 000 echantillons|36415
-ROW|sox.wav, ADPCM, convertis en 22 050 Hz mono, 1 000 echantillons|125336
+ROW|ffmpeg.wav, ADPCM, 1 000 echantillons|28267
+ROW|sox.wav, 16 bits, 1 000 echantillons|7706
+ROW|sox.wav, ADPCM, 1 000 echantillons|55993
+ROW|ffmpeg.wav, 16 bits, convertis en 44 100 Hz stereo, 1 000 echantillons|17637
+ROW|ffmpeg.wav, ADPCM, convertis en 44 100 Hz stereo, 1 000 echantillons|32099
+ROW|sox.wav, 16 bits, convertis en 22 050 Hz mono, 1 000 echantillons|36239
+ROW|sox.wav, ADPCM, convertis en 22 050 Hz mono, 1 000 echantillons|125841
   1 images 784ffd1f, son : 5710060 octets 21e59bab, 64 fichiers lus, 27 taches
-  memoire : 778620 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 784164 octets de code et de variables, 484153 reserves au plus, 0 a la fin en 0 blocs
   fin normale
