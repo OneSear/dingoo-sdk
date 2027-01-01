@@ -7107,6 +7107,9 @@
 
   /* documentation is in ttinterp.h */
 
+  /* Weak: a program that defines its own (see TTF_WITHOUT_BYTECODE in    */
+  /* SDL_ttf.h) leaves this one and all the instructions out of its memory. */
+  __attribute__(( weak ))
   FT_EXPORT_DEF( FT_Error )
   TT_RunIns( TT_ExecContext  exc )
   {

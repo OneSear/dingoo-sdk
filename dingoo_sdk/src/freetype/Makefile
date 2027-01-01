@@ -87,6 +87,9 @@ $(LIB_PATH)/lib$(LIB_NAME).a : $(OBJ)
 
 
 
+# All but what draws the glyphs: as small as possible
+$(filter-out objs/raster.o objs/smooth.o,$(OBJ)) : CC_OPTS += -Os
+
 #
 # FreeType2 library base
 #

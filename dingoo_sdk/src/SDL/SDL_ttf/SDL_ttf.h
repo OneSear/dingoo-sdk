@@ -82,6 +82,29 @@ typedef struct _TTF_Font TTF_Font;
 /* Initialize the TTF engine - returns 0 if successful, -1 on error */
 extern DECLSPEC int SDLCALL TTF_Init(void);
 
+/* FreeType can align the letters on the pixels in two ways, and keeps both in the
+   memory of every program.  A program that does not want one of them defines one
+   of these, in any of its source files, before this file is included:
+   - TTF_WITHOUT_BYTECODE: no interpreter for the instructions that some fonts
+     have for this (20 KB).  FreeType only follows those of a few old Chinese
+     fonts that cannot be drawn without them (MingLiU, DFKai-SB...): the letters
+     of all the other ones are the same.
+   - TTF_WITHOUT_AUTOHINT: no automatic alignment (24 KB), and a letter is drawn
+     for the first time 30% faster.  The letters change: FreeType follows the
+     instructions of the font, if it has some.
+   With both, the letters are never aligned: they are a little blurred, but they
+   are drawn twice as fast, and 44 KB are saved. */
+#ifdef TTF_WITHOUT_BYTECODE
+__attribute__((weak)) int TT_RunIns(void *exec) { return 0; }
+#endif
+#ifdef TTF_WITHOUT_AUTOHINT
+/* An FT_Module_Class that does nothing: 20 is the size of an FT_ModuleRec */
+extern const void * const autofit_module_class[9] __attribute__((weak));
+const void * const autofit_module_class[9] = {
+	0, (void *)20, "autofitter", (void *)0x10000, (void *)0x20000, 0, 0, 0, 0
+};
+#endif
+
 /* Open a font file and create a font of the specified point size.
  * Some .fon fonts will have several sizes embedded in the file, so the
  * point size becomes the index of choosing which size.  If the value
