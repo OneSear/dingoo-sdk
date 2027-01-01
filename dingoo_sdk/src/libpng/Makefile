@@ -60,6 +60,9 @@ $(LIB_PATH)/lib$(LIB_NAME).a: $(OBJS) $(OBJS_S)
 	$(AR) rcs $(LIB_PATH)/lib$(LIB_NAME).a $^
 	make headers
 
+# Used while loading, not while playing: as small as possible
+png.o pngerror.o pngget.o pngmem.o pngread.o pngrio.o pngset.o : CC_OPTS += -Os
+
 $(OBJS) : %.o : %.c
 	$(CC) $(CC_OPTS) -o $@ $<
 

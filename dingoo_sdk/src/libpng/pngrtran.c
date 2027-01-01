@@ -89,6 +89,17 @@ png_set_crc_action(png_structp png_ptr, int crit_action, int ancil_action)
    }
 }
 
+/* The background, the gamma and the gray take 16 KB, without pow() and the
+ * doubles that they need. They are called through these pointers, which only
+ * the functions that ask for them fill: a program that does not call these
+ * functions, as SDL_image, does not contain them.
+ */
+static void png_init_colors(png_structp png_ptr);
+static void (*png_init_colors_fn)(png_structp png_ptr);
+static __typeof__(png_do_background) *png_do_background_fn;
+static __typeof__(png_do_gamma) *png_do_gamma_fn;
+static __typeof__(png_do_rgb_to_gray) *png_do_rgb_to_gray_fn;
+
 #if defined(PNG_READ_BACKGROUND_SUPPORTED) && \
     defined(PNG_FLOATING_POINT_SUPPORTED)
 /* Handle alpha and tRNS via a background color */
@@ -107,6 +118,8 @@ png_set_background(png_structp png_ptr,
       return;
    }
 
+   png_init_colors_fn = png_init_colors;
+   png_do_background_fn = png_do_background;
    png_ptr->transformations |= PNG_BACKGROUND;
    png_memcpy(&(png_ptr->background), background_color,
       png_sizeof(png_color_16));
@@ -570,6 +583,8 @@ png_set_gamma(png_structp png_ptr, double scrn_gamma, double file_gamma)
        (png_ptr->color_type & PNG_COLOR_MASK_ALPHA) ||
        (png_ptr->color_type == PNG_COLOR_TYPE_PALETTE))
      png_ptr->transformations |= PNG_GAMMA;
+   png_init_colors_fn = png_init_colors;
+   png_do_gamma_fn = png_do_gamma;
    png_ptr->gamma = (float)file_gamma;
    png_ptr->screen_gamma = (float)scrn_gamma;
 }
@@ -687,6 +702,8 @@ png_set_rgb_to_gray_fixed(png_structp png_ptr, int error_action,
    if (png_ptr == NULL)
       return;
 
+   png_init_colors_fn = png_init_colors;
+   png_do_rgb_to_gray_fn = png_do_rgb_to_gray;
    switch(error_action)
    {
       case 1: png_ptr->transformations |= PNG_RGB_TO_GRAY;
@@ -751,20 +768,13 @@ png_set_read_user_transform_fn(png_structp png_ptr, png_user_transform_ptr
 }
 #endif
 
-/* Initialize everything needed for the read.  This includes modifying
- * the palette.
+/* The part of png_init_read_transformations() for the background, the gamma
+ * and the gray.
  */
-void /* PRIVATE */
-png_init_read_transformations(png_structp png_ptr)
+static void
+png_init_colors(png_structp png_ptr)
 {
-   png_debug(1, "in png_init_read_transformations");
-
-  {
-#if defined(PNG_READ_BACKGROUND_SUPPORTED) || \
-    defined(PNG_READ_SHIFT_SUPPORTED) || \
-    defined(PNG_READ_GAMMA_SUPPORTED)
    int color_type = png_ptr->color_type;
-#endif
 
 #if defined(PNG_READ_EXPAND_SUPPORTED) && defined(PNG_READ_BACKGROUND_SUPPORTED)
 
@@ -1134,6 +1144,26 @@ png_init_read_transformations(png_structp png_ptr)
       png_ptr->transformations |= PNG_STRIP_ALPHA;
    }
 #endif /* PNG_READ_BACKGROUND_SUPPORTED */
+}
+
+/* Initialize everything needed for the read.  This includes modifying
+ * the palette.
+ */
+void /* PRIVATE */
+png_init_read_transformations(png_structp png_ptr)
+{
+   png_debug(1, "in png_init_read_transformations");
+
+  {
+#if defined(PNG_READ_BACKGROUND_SUPPORTED) || \
+    defined(PNG_READ_SHIFT_SUPPORTED) || \
+    defined(PNG_READ_GAMMA_SUPPORTED)
+   int color_type = png_ptr->color_type;
+#endif
+
+   if (png_ptr->transformations & (PNG_BACKGROUND | PNG_BACKGROUND_EXPAND |
+       PNG_GAMMA | PNG_RGB_TO_GRAY))
+      (*png_init_colors_fn)(png_ptr);
 
 #ifdef PNG_READ_SHIFT_SUPPORTED
    if ((png_ptr->transformations & PNG_SHIFT) &&
@@ -1373,7 +1403,7 @@ png_do_read_transformations(png_structp png_ptr)
    if (png_ptr->transformations & PNG_RGB_TO_GRAY)
    {
       int rgb_error =
-         png_do_rgb_to_gray(png_ptr, &(png_ptr->row_info),
+         (*png_do_rgb_to_gray_fn)(png_ptr, &(png_ptr->row_info),
              png_ptr->row_buf + 1);
       if (rgb_error)
       {
@@ -1432,7 +1462,7 @@ png_do_read_transformations(png_structp png_ptr)
    if ((png_ptr->transformations & PNG_BACKGROUND) &&
       ((png_ptr->num_trans != 0 ) ||
       (png_ptr->color_type & PNG_COLOR_MASK_ALPHA)))
-      png_do_background(&(png_ptr->row_info), png_ptr->row_buf + 1,
+      (*png_do_background_fn)(&(png_ptr->row_info), png_ptr->row_buf + 1,
          &(png_ptr->trans_color), &(png_ptr->background)
 #ifdef PNG_READ_GAMMA_SUPPORTED
          , &(png_ptr->background_1),
@@ -1452,7 +1482,7 @@ png_do_read_transformations(png_structp png_ptr)
        (png_ptr->color_type & PNG_COLOR_MASK_ALPHA))) &&
 #endif
        (png_ptr->color_type != PNG_COLOR_TYPE_PALETTE))
-      png_do_gamma(&(png_ptr->row_info), png_ptr->row_buf + 1,
+      (*png_do_gamma_fn)(&(png_ptr->row_info), png_ptr->row_buf + 1,
           png_ptr->gamma_table, png_ptr->gamma_16_table,
           png_ptr->gamma_shift);
 #endif

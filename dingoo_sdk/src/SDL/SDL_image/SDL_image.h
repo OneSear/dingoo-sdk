@@ -123,6 +123,27 @@ extern DECLSPEC SDL_Surface * SDLCALL IMG_LoadXV_RW(SDL_RWops *src);
 
 extern DECLSPEC SDL_Surface * SDLCALL IMG_ReadXPMFromArray(char **xpm);
 
+/* A program that loads an image keeps the decoders of all the formats in memory,
+   and the one of PNG is by far the largest: about 87 KB with libpng and zlib.  To
+   do without it, define IMG_WITHOUT_PNG before this file is included, in any
+   source file of the program: these functions replace it, and PNG images are then
+   refused. */
+#ifdef IMG_WITHOUT_PNG
+extern int IMG_InitPNG() __attribute__((weak));
+extern void IMG_QuitPNG() __attribute__((weak));
+extern int SDLCALL IMG_isPNG(SDL_RWops *src) __attribute__((weak));
+extern SDL_Surface * SDLCALL IMG_LoadPNG_RW(SDL_RWops *src) __attribute__((weak));
+int IMG_InitPNG() { return(-1); }
+void IMG_QuitPNG() { }
+int SDLCALL IMG_isPNG(SDL_RWops *src) { (void)src; return(0); }
+SDL_Surface * SDLCALL IMG_LoadPNG_RW(SDL_RWops *src)
+{
+	(void)src;
+	SDL_SetError("PNG images are not supported");
+	return(0);
+}
+#endif
+
 /* We'll use SDL for reporting errors */
 #define IMG_SetError	SDL_SetError
 #define IMG_GetError	SDL_GetError
