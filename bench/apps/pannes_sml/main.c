@@ -1,4 +1,4 @@
-/* Mémoire, sémaphore, tâche, son ou fichier refusé, un à la fois : SML, clavier à l'écran et 3D. */
+/* Mémoire, sémaphore, tâche, son ou fichier refusé, un à la fois : SML, polices de la console, clavier à l'écran et 3D. */
 #include "pannes.h"
 #include <stdio.h>
 #include <string.h>
@@ -8,6 +8,7 @@
 #include <sml/sound.h>
 #include <sml/wav.h>
 #include <sml/mtaudio.h>
+#include <sml/sysfont.h>
 #include <smlgui/vrtkey.h>
 #include <fgl/fgl.h>
 
@@ -43,6 +44,19 @@ static int images(void) {
 	remove("muet.tga");
 	return bon;
 }
+static int texte(int page) {
+	static u16 pixels[320 * 20];
+	sysfont* f = sysfont_open(page, 20);
+	if(!f)
+		return 0;
+	memset(pixels, 0, sizeof pixels);
+	sysfont_draw(pixels, 640, 320, 20, 0, 0, f, "ab\260\241\260\242", COLOR_WHITE);
+	charge(pixels, sizeof pixels);
+	sysfont_close(f);
+	return 1;
+}
+static int francais(void) { return texte(1252); }
+static int chinois(void) { return texte(936); } /* caractères lus à mesure : si c'est refusé, le texte a un blanc à leur place */
 static int sprites(void) {
 	static u16 pixels[64 * 64];
 	gfx_texture dessin = {pixels, 64, 64};
@@ -140,6 +154,10 @@ static int trois_d(void) {
 int main(int argc, char** argv) {
 	pannes("affichages", affichages, 1);
 	pannes("images et police", images, 1);
+	pannes("police de la console", francais, 1);
+	pannes_sans = 1;
+	pannes("police chinoise de la console", chinois, 1);
+	pannes_sans = 0;
 	pannes("sprites", sprites, 1);
 	pannes("sons", sons, 1);
 	pannes("son en continu", flux, 1);

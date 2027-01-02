@@ -526,6 +526,7 @@ APP_SCRIPT_libc_memoire_large := dingoo-large
 $B/apps/libc_memoire_large/main.c.o: apps/libc_memoire/main.c
 APP_LD_sml_flux     := --wrap=waveout_write
 APP_LD_zlib_limites := --wrap=write
+APP_LD_sml_police   := --wrap=fsys_fopen --wrap=fsys_fread --wrap=__to_unicode_le
 # pannes_* : les demandes de toutes les bibliothèques passent par src/pannes.h, qui les refuse une à une
 $(foreach a,$(filter pannes_%,$(APPS)),$(eval APP_LD_$a := $(addprefix --wrap=,_malloc _realloc calloc memalign OSSemCreate \
 	OSSemDel OSTaskCreate waveout_open waveout_close fsys_fopen fsys_fclose fsys_fread fsys_fwrite fsys_fseek fsys_ftell fsys_feof \
@@ -720,10 +721,10 @@ $B/out/vitesse.txt: $(foreach p,$(SPEED_PARTS),$(VERSIONS:%=$B/out/vitesse/%_$(f
 # (essai_simd.app), la mémoire que le SDK emploie en plus de celle du firmware, par une application chargée à l'adresse
 # habituelle (essai_memoire.app), puis juste après le firmware (essai_grande.app), ce que seule la console peut montrer
 # (essai_divers.app), les fréquences du processeur (essai_frequence.app) et un long moment de travail (essai_endurance.app).
-# essai_images.app et essai_sons.app se jugent à l'œil et à l'oreille, et essai_coupure.app redémarre la console : ils ne passent pas
-# au simulateur ici.
+# essai_images.app, essai_polices.app et essai_sons.app se jugent à l'œil et à l'oreille, et essai_coupure.app redémarre la console :
+# ils ne passent pas au simulateur ici.
 TRIALS  := simd memoire grande divers frequence endurance
-JUDGED  := images sons coupure
+JUDGED  := images polices sons coupure
 FAULTS  := plante plante_en_jeu
 TRIAL_SOURCE_grande        := memoire
 TRIAL_SOURCE_plante_en_jeu := plante
@@ -784,14 +785,14 @@ $(TRIALS:%=$B/out/%.txt): $B/out/%.txt: $B/vitesse/court/essai_%.app $B/vitesse/
 # parties au même endroit, à la fin de .bss : il y en a 15 Mo en tout, et 1 Mo au plus dans chacune.
 # Restent de côté : ce qui attend des touches (clavier_texte, sml_touches, exemple_*), ce qui demande quelque chose au simulateur
 # (libc_code, *_deux_taches, mxu, sdl_attente, sdl_double, sdl_relance, sml_jz4740), ce qui a ses propres options pour GCC ou pour
-# le linker (*_gcc12, *_sans*, libc_gp*, libc_memoire*, libc_pile, pannes_*, sml_flux, zlib_limites), les erreurs provoquées
+# le linker (*_gcc12, *_sans*, libc_gp*, libc_memoire*, libc_pile, pannes_*, sml_flux, sml_police, zlib_limites), les erreurs provoquées
 # (plantage), ce qui change le code de l'application (sdl_son_refus), ce qui contrôle surtout la compilation (cpp_*,
 # libc_manques, sml_entetes), ce qui n'est qu'une mesure, déjà faite par vitesse_v2.app (deux_vitesse), et mod_choix, qui contrôle
 # ce que l'éditeur de liens garde de MikMod : il garderait ici ce que demandent les autres.
 BATCH := $(filter-out clavier_texte sml_touches exemple_% libc_code libc_deux_taches sdl_deux_taches mxu sdl_attente sdl_double \
 	sdl_relance sml_jz4740 %_gcc12 plantage_sans sdl_sans sml_sans ttf_sans_autohint ttf_sans_bytecode libc_gp libc_gp_256 \
-	libc_memoire libc_memoire_large libc_pile pannes_% sml_flux zlib_limites plantage sdl_son_refus cpp_% libc_manques sml_entetes \
-	deux_vitesse mod_choix,$(APPS))
+	libc_memoire libc_memoire_large libc_pile pannes_% sml_flux sml_police zlib_limites plantage sdl_son_refus cpp_% libc_manques \
+	sml_entetes deux_vitesse mod_choix,$(APPS))
 # Ceux qui laissent une bibliothèque dans un état quelconque passent en dernier
 BATCH := $(filter-out mod_hasard fgl_hasard fgl_plantages,$(BATCH)) mod_hasard fgl_plantages fgl_hasard
 BATCH_DIR    := $B/vitesse/banc
