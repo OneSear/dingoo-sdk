@@ -137,4 +137,4 @@ variables through the register gp, which is a bit faster.
 
 The doc directory also holds what is known of the console itself: dingoo_functions.txt lists the functions of its
 firmware, with what was read in its code about each of them, and dingoo_coding.htm is an earlier guide to which notes
-were added.
+were added. It tells, among other things, how to write texts with the fonts of the console.

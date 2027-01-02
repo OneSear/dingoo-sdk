@@ -250,7 +250,8 @@ FSYS_FILE* fsys_fopen(const char*, const char*);  [fsys.h]
 	the file is then immediate. Without it, moving backwards reads the chain of the file again from its beginning.
 	The firmware opens its own media files with "rbf", and fopen() of the SDK does the same.
 	Returns NULL when the file cannot be opened, and -1, not NULL, when the memory is short.
-	A path which begins with "z:" names a file kept inside the firmware.
+	A path whose first character is z or Z names a file of the hidden drive z:, even without a colon: see below. Give
+	the drive of a file such as "zelda.gb". fopen() of the SDK always does.
 	The path is copied in 260 characters and the mode in 10 bytes, without a check: a longer path or a mode of 10
 	characters or more overwrites the memory of the firmware. 100 files can be open at once, those of the firmware
 	and the searches of fsys_findfirst() included, and each one takes 88 bytes and one cluster of the drive (4 to
@@ -318,6 +319,22 @@ int fsys_findclose(fsys_file_info_t*);  [fsys.h]
 fsys_fopen_flash(path, mode)
 fsys_fclose_flash(file)
 	fsys_fopenW() and fsys_fcloseW(), with messages for the serial port.
+
+The hidden drive z: holds what the console needs to start, such as the fonts of its menus, in "z:\system\font\" (see part
+12). An application may read its files, but they do not behave like the others:
+	- fsys_fopen() is the only function which knows this drive. fsys_findfirst(), fsys_remove() and fsys_rename() send
+	  its paths to the reader of the other drives, which finds nothing there: the name of a file has to be known;
+	- a name has 55 characters at most, in capital or small letters;
+	- fsys_fopen() returns NULL when the file cannot be opened, and reads again a table of about 78 KB each time: keep
+	  open a file which is often needed;
+	- fsys_fread() returns the number of bytes read, not the number of items. fsys_fseek(), fsys_ftell() and
+	  fsys_fclose() do as for the other files, with one trap: a place counted from the end of the file may be out of
+	  it, and fsys_fread() would then copy without end;
+	- fsys_feof(), fsys_ferror() and fsys_clearerr() must not be called. The first two read after the end of what
+	  fsys_fopen() took for the file, 24 bytes, and answer anything; the third one may write there;
+	- never open a file of this drive for writing: the console might not start again.
+In the SDK, fopen() refuses to write there, with EROFS, and the other functions of stdio.h do as for any file. stat() and
+opendir() find nothing.
 
 
 
@@ -530,6 +547,11 @@ wchar_t* __to_unicode_le(char*);  [entry.h]
 	buffer of the firmware, one per priority of task, used again by the next call. It only works in the tasks of
 	priority 20, 22, 23, 24 and 36, so in main() but not in a thread of the application, and for 511 characters at
 	most: otherwise it gives the first two characters, without an end.
+	The code page is 437, 932 (Japanese), 936 (simplified Chinese), 949 (Korean), 950 (traditional Chinese), 1250
+	(Central Europe), 1251 (Cyrillic) or 1252 (Western Europe). The names of files have the same one, in fsys_fopen()
+	as in fsys_findnext(). No function tells which one it is, and the table which gives the one of each language is not
+	the same in all the versions, but __to_unicode_le("\xD0\xA1") shows it, in any task. Its first character is
+	0x2568, 0xFF90, 0x5C0F, 0x9B3C, 0x82E4, 0x0110, 0x0420 or 0x00D0, in the order of the pages above.
 
 char* __to_locale_ansi(wchar_t*);  [entry.h]
 	The reverse. It works in every task, and its buffer grows as needed.
@@ -546,6 +568,23 @@ av_uft8_2_unicode
 av_upper_4cc(code)
 	av_upper_4cc() returns its argument with each of its four bytes turned into a capital letter when it is a small
 	one.
+
+The fonts of the menus. No exported function draws a text, but an application can read the fonts of the console, and
+sml/sysfont.h of the SDK writes with them. They are in "z:\system\font\", the same in the versions 1.01, 1.02, 1.03, 1.1,
+1.20 and 1.22. The versions TD-1, TD-2 and TD-3 have them in "a:\system\font\". Their licence is unknown: read them
+there, do not give them away. Each one comes in 16 and in 20 points:
+	- asc_16x8.bmf and asc_20x10.bmf: the codes 0 to 126, all of the same width, for all the pages;
+	- cp1250_16.bmf to cp1254_16.bmf, cp1256_16.bmf, and the same with _20: the codes 128 to 255 of these pages, 1253
+	  for Greek, 1254 for Turkish and 1256 for Arabic. Each character has its own width;
+	- cp932_16.bmf and cp932_20.bmf: Japanese, from the code 0x8140, 192 characters for each first byte, without those
+	  from 0xA0 to 0xDF. Each character has its own width. The 63 small katakana, at the end, are blank;
+	- gbk_16x16.bmf and gbk_20x20.bmf: simplified Chinese, from 0x8140, 190 characters for each first byte;
+	- cp949_16.bmf and cp949_20.bmf: Korean, from 0x8140, 192 characters for each first byte;
+	- big5_16x16.bmf and big5_20x20.bmf: traditional Chinese, from 0xA140, 157 characters for each first byte.
+After a header of 64 bytes, which starts with "BF", come the characters. Each line of a character starts with a new byte and
+has one bit for each pixel, the first one being the highest bit. When each character has its own width, two bytes give it
+before its first line, the lowest one first. The header tells the size of the characters and their number, but it is wrong in
+five of the files: don't trust it.
 
 
 

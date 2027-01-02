@@ -149,6 +149,17 @@ finally call <code>lcd_set_frame()</code> to copy the temporary framebuffer to t
 <div class="sdknote">
 <p><strong>SDK note.</strong> Read in the firmware: <code>lcd_get_frame()</code> always returns the same address, 153600 bytes taken with <code>malloc()</code> when the console starts. <code>lcd_set_frame()</code> writes the whole data cache back to memory, which empties it, then starts the DMA and returns. If the transfer before is not over, it first waits for it, keeping the processor. A transfer takes 5 to 10&nbsp;ms: this is computed from the clock of the pixels, not measured. Nothing tells when the screen begins a new picture: an image may be shown torn, whatever the method.</p>
 <p>In this SDK, <code>DISPLAY_DIRECT</code> (<code>sml/display.h</code>) draws straight into this image, without a second one, and SDL sends its surface without a copy with <code>SDL_DOUBLEBUF</code>. With <code>DISPLAY_LINES</code>, <code>display_lines()</code> enlarges an image a few lines at a time, as an emulator draws them. An emulator whose console has a palette gives its pixels of 8 bits as they are, with <code>DISPLAY_FORMAT_CLUT8</code>: SML finds their colors with SIMD instructions while it changes the size of the image, which spares 4 to 17% of the processor (measured on the simulator).</p>
+<p>No function of the firmware writes a text for an application, but the fonts of its menus are in the console, in 16 and 20 points, with the letters of most languages. SML reads them: see <code>sml/sysfont.h</code>. A list of games can then show names with accents, or in Russian, Greek, Japanese, Korean or Chinese, as the menus do:</p>
+<pre><code>sysfont* font = sysfont_open(0, 16); /* 0: the code page that the console uses for the names of files */
+if(font != NULL)
+	sysfont_print(4, 20, font, name, COLOR_WHITE);</code></pre>
+<p>The program carries no font for this. It only takes 7 KB of memory in 16 points, or 12 KB for an Asian language, whose characters are read from the console when they are needed. <code>sysfont_open()</code> returns NULL when it does not find the font, which has not been tried on a console yet: keep another way to write, such as <code>gfx_font_print()</code> with a font in a TGA image.</p>
+<p>An SDL program may draw with SML too, once its screen has 16 bits per pixel: for SML, this screen is an image like any other. Its width must be a multiple of 16, and its lines must follow each other, which is the case of the screen of 320x240.</p>
+<pre><code>gfx_texture target = { screen-&gt;pixels, screen-&gt;w, screen-&gt;h };
+gfx_render_target_set(&amp;target);
+gfx_circle_draw(160, 120, 50, COLOR_RED);
+sysfont_print(4, 20, font, name, COLOR_WHITE);</code></pre>
+<p>There is no such limit for <code>sysfont_draw()</code>, which writes in any surface of 16 bits: it is given its address, its <code>pitch</code> and its size.</p>
 </div>
 
 <h3>FIFO</h3>
@@ -304,6 +315,7 @@ for(int x=0;x&lt;320;x++)
 <li><code>fsys_fseek()</code> returns the new position, not 0, or -1 once the memory card has been removed.</li>
 <li>When the memory card is damaged, <code>fsys_fread()</code> gives fewer bytes than asked, and nothing else tells it: <code>fsys_ferror()</code> still returns 0.</li>
 <li><code>fsys_flush_cache()</code> takes no argument, and writes on the drives what the firmware keeps in memory for all the open files. <code>fsys_fclose()</code> does so for its file.</li>
+<li>There is a third drive, <code>z:</code>, where the console keeps what it needs to start. Only <code>fsys_fopen()</code> knows it, and its files have their own rules: see <code>dingoo_functions.txt</code>. Never open one of them for writing. Any path which starts with a z goes there, even <code>zelda.gb</code>: always give the drive to <code>fsys_fopen()</code>.</li>
 <li><code>printf()</code> of the firmware only writes to the serial port when a variable is set, which the firmware clears when it starts: otherwise it returns at once.</li>
 </ul>
 <p>In this SDK, <code>fopen()</code>, <code>fread()</code>, <code>printf()</code> and the others are functions of its own C library, built on the <code>fsys_</code> functions: they are the ones to use. <code>freopen()</code> sends <code>printf()</code> to a file. <code>ferror()</code> also tells that a damaged memory card could not be read.</p>
