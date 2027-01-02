@@ -194,6 +194,11 @@ static void circles(bool full) {
 		}
 		BOTH((full ? gfx_circle_fill_draw : gfx_circle_draw)(x, y, r, c), m_circle(x, y, r, c, full));
 	}
+	/* Ceux qui touchent un bord, et ceux qui le dépassent d'un point : un cercle entier est dessiné autrement que les autres */
+	for(k = 0; k < 16 * (H / 2); k++) {
+		int r = k / 16, x = k & 1 ? r - (k >> 1 & 1) : W - 1 - r + (k >> 1 & 1), y = k & 4 ? r - (k >> 3 & 1) : H - 1 - r + (k >> 3 & 1);
+		BOTH((full ? gfx_circle_fill_draw : gfx_circle_draw)(x, y, r, k), m_circle(x, y, r, k, full));
+	}
 	report(full ? "gfx_circle_fill_draw    " : "gfx_circle_draw         ");
 }
 int main(void) {

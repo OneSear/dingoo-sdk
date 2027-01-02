@@ -973,6 +973,36 @@ static inline int32_t _gfx_circle_width(int32_t inRadius, int32_t inY, int32_t i
 void gfx_circle_draw(int16_t inX, int16_t inY, int16_t inRadius, gfx_color inColor) {
 	int32_t tempY, tempNext;
 	int32_t tempWidth = inRadius;
+
+	if((inRadius >= 0) && (inX >= inRadius) && (inY >= inRadius) && ((inX + inRadius) < gfx_render_target->width)
+			&& ((inY + inRadius) < gfx_render_target->height)) {
+		// The circle is all on the screen: each pixel of one eighth of it also gives those of the seven others, without any check.
+		int32_t    tempPitch = gfx_render_target->width;
+		int32_t    tempLeft  = inRadius; // What _gfx_circle_width() calls tempMax, less the square of the width.
+		gfx_color* tempDown  = &((gfx_color*)gfx_render_target->address)[(inY * tempPitch) + inX]; // tempY lines below the center.
+		gfx_color* tempUp    = tempDown;                                                           // tempY lines above.
+		gfx_color* tempLow   = &tempDown[inRadius * tempPitch];                                    // tempWidth lines below.
+		gfx_color* tempHigh  = &tempDown[-inRadius * tempPitch];                                   // tempWidth lines above.
+		for(tempY = 0; tempY <= tempWidth; tempY++, tempDown += tempPitch, tempUp -= tempPitch) {
+			tempDown[tempWidth]  = inColor;
+			tempDown[-tempWidth] = inColor;
+			tempUp[tempWidth]    = inColor;
+			tempUp[-tempWidth]   = inColor;
+			tempLow[tempY]       = inColor;
+			tempLow[-tempY]      = inColor;
+			tempHigh[tempY]      = inColor;
+			tempHigh[-tempY]     = inColor;
+			tempLeft -= ((tempY * 2) + 1);
+			if(tempLeft < 0) {
+				tempLeft += ((tempWidth * 2) - 1);
+				tempWidth--;
+				tempLow  -= tempPitch;
+				tempHigh += tempPitch;
+			}
+		}
+		return;
+	}
+
 	for(tempY = 0; tempY <= inRadius; tempY++, tempWidth = tempNext) {
 		// The edge is made of the end of the line, and of the pixels that go past the end of the next one.
 		tempNext = _gfx_circle_width(inRadius, (tempY + 1), tempWidth);
