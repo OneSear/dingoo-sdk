@@ -35,6 +35,7 @@ typedef struct {
 	bool         buffer_write; // The small writes may wait in the buffer.
 	bool         buffer_busy;  // The buffer is being written: meanwhile, the writes of the other tasks do without it.
 	bool         sync;         // Each write goes to the drive at once: stderr, once freopen() has given it a file.
+	bool         internal;     // A file of the firmware, on the z drive. See _file_at_end().
 	uint16_t     buffer_out;   // Number of bytes to write. buffer_pos and buffer_len are then 0.
 	uint8_t*     buffer;       // Bytes read ahead or written late by the small accesses, NULL until the first one.
 	size_t       buffer_pos;   // Next byte that the application will read.
@@ -150,9 +151,22 @@ static void _file_buffer_sync(_file_t* inFile) {
 		fsys_fseek((FILE*)inFile->data, -tempAhead, FSYS_SEEK_CUR);
 }
 
+// Is a file at its end? The firmware has another kind of structure for the files of the z drive, smaller than what fsys_feof(),
+// fsys_ferror() and fsys_clearerr() expect: the first two would answer at random, and the last one write in a block of someone else.
+static bool _file_at_end(_file_t* inFile) {
+	FILE* tempFile = (FILE*)inFile->data;
+	if(!inFile->internal)
+		return fsys_feof(tempFile);
+	uint32_t tempPos = fsys_ftell(tempFile); // Maybe out of the file: see fseek().
+	if((uint32_t)fsys_fseek(tempFile, 0, FSYS_SEEK_END) <= tempPos)
+		return true;
+	fsys_fseek(tempFile, tempPos, FSYS_SEEK_SET);
+	return false;
+}
+
 // Reads a file of the firmware, and returns the number of bytes read.
 static size_t _file_read(_file_t* inFile, void* outPtr, size_t inLength) {
-	if(fsys_feof((FILE*)inFile->data))
+	if(_file_at_end(inFile))
 		return 0;
 	int tempRead = fsys_fread(outPtr, 1, inLength, (FILE*)inFile->data);
 	if(tempRead > 0)
@@ -366,8 +380,12 @@ FILE* fopen(const char* filename, const char* mode) {
 	}
 
 	memset(tempFile, 0, sizeof(_file_t));
-	tempFile->type = _file_type_file;
-	tempFile->data = _file_open(tempPath, mode);
+	tempFile->type     = _file_type_file;
+	tempFile->internal = ((tempPath[0] == 'z') || (tempPath[0] == 'Z'));
+	if(tempFile->internal && ((mode[0] != 'r') || (strchr(mode, '+') != NULL)))
+		errno = EROFS; // The console needs these files to start.
+	else
+		tempFile->data = _file_open(tempPath, mode);
 	free(tempPath);
 	if(tempFile->data == NULL) {
 		free(tempFile);
@@ -593,12 +611,13 @@ int fseek(FILE* stream, long int offset, int origin) {
 		long int tempAhead = _file_buffer_clear(tempFile);
 		if(origin == FSYS_SEEK_CUR)
 			offset -= tempAhead;
+		// On the z drive, a place counted from the end of the file may be out of it, even before its beginning.
 		int pos = fsys_fseek((FILE*)tempFile->data, offset, origin);
-		if(pos < 0) { // The card was removed.
+		if((pos < 0) && !tempFile->internal) { // The card was removed.
 			errno = EIO;
 			return -1;
 		}
-		if((origin == FSYS_SEEK_END) && (offset < 0) && fsys_feof((FILE*)tempFile->data)) {
+		if((origin == FSYS_SEEK_END) && (offset < 0) && _file_at_end(tempFile)) {
 			fsys_fseek((FILE*)tempFile->data, tempFrom, FSYS_SEEK_SET);
 			errno = EINVAL;
 			return -1;
@@ -671,7 +690,7 @@ int ferror(FILE* stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 	if(tempFile->type == _file_type_file)
-		return ((tempFile->error || tempFile->failed) ? 1 : fsys_ferror((FILE*)tempFile->data));
+		return ((tempFile->error || tempFile->failed) ? 1 : (tempFile->internal ? 0 : fsys_ferror((FILE*)tempFile->data)));
 
 	return 0;
 }
@@ -850,7 +869,7 @@ void clearerr(FILE *stream) {
 	_file_t* tempFile = (_file_t*)stream;
 
 #ifdef MPU_JZ4740
-	if(tempFile->type == _file_type_file)
+	if((tempFile->type == _file_type_file) && !tempFile->internal)
 		fsys_clearerr((FILE*)tempFile->data);
 #endif
 

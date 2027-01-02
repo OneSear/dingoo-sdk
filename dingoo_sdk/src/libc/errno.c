@@ -28,6 +28,7 @@ __attribute__((weak)) char* strerror(int inError) {
 		case ENOTTY:  return "Inappropriate ioctl for device";
 		case EPERM:   return "Operation not permitted";
 		case ERANGE:  return "Numerical result out of range";
+		case EROFS:   return "Read-only file system";
 		case ESRCH:   return "No such process";
 	}
 	return "Unknown error";

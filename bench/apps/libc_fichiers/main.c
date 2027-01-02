@@ -1,5 +1,5 @@
 /* Fichiers de la bibliothèque C : modes de open(), petites écritures regroupées, fichiers en mémoire, et plus de huit fichiers
- * ouverts à la fois. Tous les fichiers sont créés par le programme. */
+ * ouverts à la fois. Tous les fichiers sont créés par le programme, sauf ceux du lecteur caché z:. */
 #include "bench.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <dingoo/fsys.h>
+#include "polices.h"
 
 static void ok(const char* what, long got, long wanted) {
 	char s[160];
@@ -364,9 +365,59 @@ static void outputs(void) {
 	__icache_invalidate_all();
 }
 
+/* Le lecteur caché z:, où la console garde ce qu'il lui faut pour démarrer : ses fichiers ne sont pas comme les autres pour le
+ * firmware, qui ne sait pas dire s'ils sont finis, et la bibliothèque refuse d'y écrire */
+static void hidden_drive(void) {
+	static const char path[] = "Z:/system/font/cp1252_16.bmf";
+	static const char* const writing[] = {"w", "wb", "a", "r+", "rb+", "w+", "a+"};
+	static u8 all[6000];
+	const police_t* p = polices;
+	struct stat st;
+	FILE* f = fopen(path, "rb");
+	u32 i, size, good;
+	int fd;
+	ok("fopen() dans z:", f != NULL, 1);
+	if(!f)
+		return;
+	while(p->page != 1252)
+		p++;
+	size = police_size(p);
+	ok("fread() de tout le fichier, et au-dela", fread(all, 1, sizeof all, f), size);
+	for(i = good = 0; i < size; i++)
+		good += all[i] == police_byte(p, i) || !ALONE; /* la vraie console a la vraie police */
+	ok("  octets justes", good, size);
+	ok("  feof() et ferror()", feof(f) && !ferror(f) && fgetc(f) == EOF, 1);
+	rewind(f);
+	ok("rewind()", !feof(f) && ftell(f) == 0 && fgetc(f) == 'B' && ftell(f) == 1, 1);
+	ok("fread() par morceaux de 100 octets", fread(all + 1, 100, 59, f), (size - 1) / 100);
+	clearerr(f);
+	ok("fseek(SEEK_SET)", fseek(f, 1000, SEEK_SET) == 0 && fgetc(f) == all[1000] && ftell(f) == 1001, 1);
+	ok("fseek(SEEK_CUR)", fseek(f, -500, SEEK_CUR) == 0 && fgetc(f) == all[501], 1);
+	ok("fseek(SEEK_END)", fseek(f, -2, SEEK_END) == 0 && fgetc(f) == all[size - 2], 1);
+	ok("  avant le debut : refuse, sans changer de place", fseek(f, -(long)size - 1, SEEK_END) != 0 && ftell(f) == size - 1, 1);
+	ok("  au debut", fseek(f, -(long)size, SEEK_END) == 0 && fgetc(f) == 'B', 1);
+	ok("  apres la fin : plus rien a lire, sans erreur", fseek(f, 9, SEEK_END) == 0 && fgetc(f) == EOF && feof(f) && !ferror(f), 1);
+	ok("  taille par ftell()", fseek(f, 0, SEEK_END) == 0 && ftell(f) == size, 1);
+	f = freopen(path, "r", f);
+	ok("freopen()", f && fgetc(f) == 'B' && fgetc(f) == 'F', 1);
+	fclose(f);
+	fd = open(path, O_RDONLY);
+	ok("open(), fstat() et read()", fd >= 0 && fstat(fd, &st) == 0 && st.st_size == size && read(fd, all, 2) == 2 && all[1] == 'F', 1);
+	close(fd);
+	errno = 0;
+	ok("fichier absent de z:", fopen("z:/system/font/absent.bmf", "r") == NULL && errno == ENOENT, 1);
+	for(i = good = 0; i < 7; i++) {
+		errno = 0;
+		good += fopen(path, writing[i]) == NULL && errno == EROFS;
+	}
+	ok("fopen() dans z: avec un mode qui ecrit : refuse sans appeler le firmware", good, 7);
+	same("  message", strerror(EROFS), "Read-only file system");
+}
+
 int main(void) {
 	open_modes();
 	firmware_modes();
+	hidden_drive();
 	outputs();
 	writes();
 	memory_files();

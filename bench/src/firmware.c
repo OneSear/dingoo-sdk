@@ -24,6 +24,7 @@
 #include <dingoo/jz4740.h>
 #include <dingoo/keyboard.h>
 #include "erreur.h"
+#include "polices.h"
 typedef struct {
 	const char* name;
 	const u8 *start, *end;
@@ -812,6 +813,7 @@ static struct {
 } new_file[NEW_FILES];
 static struct handle {
 	const u8* data; /* 0 si le fichier est fermé */
+	const police_t* font; /* dans le lecteur z: */
 	u32 size, pos;
 	int number; /* dans new_file, ou -1 */
 	bool read, write, append;
@@ -832,8 +834,10 @@ static void card_give(void) { card_busy = false; }
 static struct handle* new_handle(void) {
 	u32 i;
 	for(i = 0; i < 16; i++)
-		if(!handle[i].data)
+		if(!handle[i].data) {
+			handle[i].font = 0;
 			return &handle[i];
+		}
 	check(false, "trop de fichiers ouverts");
 	return 0;
 }
@@ -866,6 +870,19 @@ static int find_new(const char* path) {
 			return i;
 	return -1;
 }
+/* Le lecteur caché z:, où la console garde ce qu'il lui faut pour démarrer. Il n'a ici que les polices, inventées : voir polices.h */
+static bool hidden(const char* path) { return lower(path[0]) == 'z'; } /* même sans les deux-points */
+static const police_t* find_font(const char* path) {
+	static const char start[] = "z:\\system\\font\\";
+	u32 i;
+	for(i = 0; start[i]; i++)
+		if(lower(path[i]) != start[i])
+			return 0;
+	for(path += i, i = 0; i < POLICES; i++)
+		if(same_name(polices[i].name, path))
+			return &polices[i];
+	return 0;
+}
 /* Modes de fsys_fopen(), comme le firmware : r, w ou a, puis b, t, f ou +. Avec +, le fichier n'est PAS vidé, même après w.
  * Le firmware recopie le mode dans 10 octets et le chemin dans 260 caractères, sans contrôle : au-delà, il écrase sa mémoire.
  * Il renvoie -1, et non NULL, quand la mémoire lui manque : ici, pour un nom qui contient « sans_memoire ».
@@ -887,6 +904,17 @@ static void* fw_open(const char* path, const char* mode) {
 		if(starts(path + i, "sans_memoire"))
 			return (void*)-1;
 	h = new_handle();
+	if(h && hidden(path)) {
+		check(mode[0] == 'r' && !both, "fichier de z: ouvert en ecriture : la console ne demarrerait peut-etre plus");
+		h->font = find_font(path);
+		h->data = (const u8*)h->font;
+		h->size = h->font ? police_size(h->font) : 0;
+		h->pos = 0;
+		h->read = true;
+		h->write = h->changed = false;
+		files_read += h->data != 0;
+		return h->data ? h : 0;
+	}
 	if(!h || (mode[0] == 'r' && !f && n < 0))
 		return 0;
 	empty = mode[0] == 'w' && !both;
@@ -962,8 +990,15 @@ static int fw_close(struct handle* h) {
 }
 static u32 fw_read(void* p, u32 size, u32 n, struct handle* h) {
 	check(h->data != 0 && h->read, "lecture d'un fichier ferme ou ouvert en ecriture");
+	check(!h->font || h->pos <= size_of(h), "lecture hors d'un fichier de z: : le vrai firmware copierait sans fin");
 	if(!size || !n || h->pos >= size_of(h))
 		return 0;
+	if(h->font) { /* rend des octets, et non des éléments */
+		u32 i, bytes = size * n < size_of(h) - h->pos ? size * n : size_of(h) - h->pos;
+		for(i = 0; i < bytes; i++)
+			((u8*)p)[i] = police_byte(h->font, h->pos++);
+		return bytes;
+	}
 	if(size * n > size_of(h) - h->pos) { /* le firmware compte comme lu un dernier élément incomplet */
 		u32 bytes = size_of(h) - h->pos;
 		_memcpy(p, h->data + h->pos, bytes);
@@ -1029,12 +1064,25 @@ static int fw_seek(struct handle* h, int offset, int from) {
 	if(from != FSYS_SEEK_SET && from != FSYS_SEEK_CUR && from != FSYS_SEEK_END)
 		return -1;
 	h->pos = offset + (from == FSYS_SEEK_SET ? 0 : from == FSYS_SEEK_CUR ? h->pos : size_of(h));
+	if(h->font && from == FSYS_SEEK_END) /* dans z:, rien n'arrête un déplacement compté depuis la fin */
+		return h->pos;
 	if(h->pos > size_of(h)) /* au-delà de la fin ou avant le début : le firmware s'arrête à la fin */
 		h->pos = size_of(h);
 	return h->pos; /* la nouvelle position, et non 0 */
 }
 static int fw_tell(struct handle* h) { return h->pos; }
-static int fw_eof(struct handle* h) { return h->pos >= size_of(h); }
+/* Le firmware n'y reconnaît pas les fichiers de z:, dont la structure est plus petite : il lit, et écrit même, dans le bloc suivant */
+static void not_hidden(struct handle* h) {
+	check(!h->font, "fsys_feof(), fsys_ferror() ou fsys_clearerr() sur un fichier de z:");
+}
+static int fw_eof(struct handle* h) {
+	not_hidden(h);
+	return h->pos >= size_of(h);
+}
+static int fw_error(struct handle* h) {
+	not_hidden(h);
+	return 0;
+}
 static int fw_remove(const char* path) {
 	int n = find_new(path);
 	if(n >= 0)
@@ -1244,8 +1292,8 @@ static const struct {
     {"waveout_write", fw_wave_write}, {"waveout_can_write", fw_wave_can_write}, {"waveout_set_volume", fw_nothing},
     {"waveout_close_at_once", fw_wave_close_now}, {"pcm_can_write", fw_wave_can_write},
     {"fsys_fopen", locked_open}, {"fsys_fclose", locked_close}, {"fsys_fread", locked_read}, {"fsys_fwrite", locked_write},
-    {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_nothing},
-    {"fsys_clearerr", fw_nothing}, {"fsys_flush_cache", fw_flush}, {"fsys_remove", fw_remove},
+    {"fsys_fseek", fw_seek}, {"fsys_ftell", fw_tell}, {"fsys_feof", fw_eof}, {"fsys_ferror", fw_error},
+    {"fsys_clearerr", fw_error}, {"fsys_flush_cache", fw_flush}, {"fsys_remove", fw_remove},
     {"fsys_removeW", fw_removeW}, {"fsys_rename", fw_rename}, {"fsys_mkdir", fw_mkdir},
     {"fsys_findfirst", fw_find_first}, {"fsys_findnext", fw_find_next}, {"fsys_findclose", fw_find_close},
     {"get_dl_handle", fw_dl}, {"dl_res_open", fw_res_open}, {"dl_res_get_size", fw_res_size},
