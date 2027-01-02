@@ -34,10 +34,10 @@ S16MSB vers U16LSB : 256 conversions, somme ab7a94dd, ok
 S16MSB vers S16LSB : 256 conversions, somme ea6c07dd, ok
 S16MSB vers U16MSB : 256 conversions, somme 215a7e33, ok
 S16MSB vers S16MSB : 256 conversions, somme d8341733, ok
-ROW|conversions qui gardent les voies|4583109
-ROW|conversions entre 1 et 2 voies|3126604
-ROW|conversions avec 4 ou 6 voies|61716330
+ROW|conversions qui gardent les voies|4576830
+ROW|conversions entre 1 et 2 voies|3126396
+ROW|conversions avec 4 ou 6 voies|61604164
 conversions qui demandent plus de place que le son avant et apres : 996
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 115860 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 116020 octets de code et de variables, 1619 reserves au plus, 0 a la fin en 0 blocs
   fin normale

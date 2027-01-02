@@ -1,5 +1,5 @@
   222 images d6fb9cbc, son : 1515520 octets 81d30bf6, 1 fichiers lus, 5 taches
-  memoire : 624020 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 624308 octets de code et de variables, 15726205 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 Endurance : 8 s, sans rien toucher
 ok   deux images et quinze sons

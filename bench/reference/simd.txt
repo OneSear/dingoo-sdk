@@ -1,8 +1,8 @@
-  199 images 10b28967, son : 155648 octets 2634f483, 0 fichiers lus, 3 taches
-  memoire : 858468 octets de code et de variables, 15724301 reserves au plus, 0 a la fin en 0 blocs
+  199 images a91fc5e7, son : 155648 octets 2634f483, 0 fichiers lus, 3 taches
+  memoire : 858724 octets de code et de variables, 15724301 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 Instructions SIMD : essai sur la console
-Memoire libre : 24824 Ko
+Memoire libre : 24823 Ko
 Envoi a l'ecran : 0 puis 0 microsecondes
 Le firmware les permet : oui (reglages 00000003)
 Instructions justes : 58 sur 58
@@ -10,18 +10,18 @@ Microsecondes                sans  avec  gain
 ok   Palette 256x224         2122   917  2,31
 ok   Palette 256x224 filtre  1845  1013  1,82
 ok   Palette 160x120         1354   661  2,04
-ok   RGBA5551 256x224        2325  1483  1,56
-ok   RGB565 272x224 filtre   9131  5003  1,82
-ok   RGB565 320x224 envers   5579  2304  2,42
-ok   RGB888 320x240          3616  1494  2,42
+ok   RGBA5551 256x224        2314  1483  1,56
+ok   RGB565 272x224 filtre   9131  5002  1,82
+ok   RGB565 320x224 envers   5578  2304  2,42
+ok   RGB888 320x240          3615  1493  2,42
 ok   RGBA8888 320x240        3253  1685  1,93
 ok   SDL, palette            1408  1045  1,34
-ok   SDL, BGR555             4074  1098  3,71
-ok   SDL, 24 bits            2368  1482  1,59
-ok   SDL, 32 bits            2496  1674  1,49
-ok   SDL, video YV12         4906  2912  1,68
-ok   SDL, voile              3317  2091  1,58
-ok   SDL, 0,8 s de son       3594  1664  2,15
+ok   SDL, BGR555             4075  1109  3,67
+ok   SDL, 24 bits            2347  1472  1,59
+ok   SDL, 32 bits            2485  1685  1,47
+ok   SDL, video YV12         4917  2912  1,68
+ok   SDL, voile              3317  2090  1,58
+ok   SDL, 0,8 s de son       3584  1664  2,15
 16 sons : 7,5 puis 3,6 % du processeur
 Pendant les sons : 26 images justes sur 26
 Tout est juste

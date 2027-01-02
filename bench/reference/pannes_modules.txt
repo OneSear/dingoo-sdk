@@ -2,5 +2,5 @@ MikMod : memoire 105 dont 18 sans effet ok, fichier 1 dont 1 sans effet ok, lect
 modplay : memoire 53 dont 2 sans effet ok, fichier 1 dont 1 sans effet ok, lecture 1 ok, carte 4 ok
 Tremor : memoire 33 dont 4 sans effet ok, fichier 1 dont 1 sans effet ok, lecture 22 dont 17 sans effet ok, carte 29 ok
   0 images 00000000, 631 fichiers lus, 1 taches
-  memoire : 331112 octets de code et de variables, 399415 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 331368 octets de code et de variables, 399415 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -54,5 +54,5 @@ chdir("a:") : ok
 getcwd() : ok
 getcwd(NULL, 0) donne un bloc de malloc() : ok
   0 images 00000000, 6 fichiers lus, 0 taches
-  memoire : 50780 octets de code et de variables, 11205 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 51036 octets de code et de variables, 11205 reserves au plus, 0 a la fin en 0 blocs
   fin normale

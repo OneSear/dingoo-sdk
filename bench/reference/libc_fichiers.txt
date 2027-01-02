@@ -33,6 +33,24 @@ fopen() d'un chemin de 300 caracteres : refuse : ok
 stat() d'un chemin de 300 caracteres : refuse : ok
 opendir() d'un chemin de 300 caracteres : refuse : ok
 open() d'un chemin de 300 caracteres : refuse : ok
+fopen() dans z: : ok
+fread() de tout le fichier, et au-dela : ok
+  octets justes : ok
+  feof() et ferror() : ok
+rewind() : ok
+fread() par morceaux de 100 octets : ok
+fseek(SEEK_SET) : ok
+fseek(SEEK_CUR) : ok
+fseek(SEEK_END) : ok
+  avant le debut : refuse, sans changer de place : ok
+  au debut : ok
+  apres la fin : plus rien a lire, sans erreur : ok
+  taille par ftell() : ok
+freopen() : ok
+open(), fstat() et read() : ok
+fichier absent de z: : ok
+fopen() dans z: avec un mode qui ecrit : refuse sans appeler le firmware : ok
+  message : ok
 printf() sans fichier : nombre de caracteres rendu : ok
 freopen(stdout) : ok
   fflush() ne fait pas ecrire tous les disques : ok
@@ -79,11 +97,11 @@ fsync(fileno(f)) : ok
   apres fclose(), le numero n'est plus celui d'un fichier : ok
   et il ressert pour le fichier suivant : ok
 fileno(stdout), qui n'est pas un fichier : ok
-ROW|4096 x fputc()|425022
+ROW|4096 x fputc()|449603
 fputc() rend l'octet ecrit : ok
 ftell() pendant les ecritures : ok
   fichier cree : a.txt 4096 octets d9384dc5
-ROW|500 x fprintf()|354801
+ROW|500 x fprintf()|358493
   fichier cree : a.txt 4927 octets a0e3f5f2
 500 lignes ecrites puis relues : ok
 rien apres la derniere ligne : ok
@@ -124,6 +142,6 @@ fmemopen("a+") : ecriture a la fin : ok
 open() reprend la place rendue par fdopen() et fclose() : ok
 10 fichiers ouverts a la fois avec open() : ok
   fichier cree : erreurs2.txt 6 octets a100a12f
-  0 images 00000000, 69 fichiers lus, 0 taches
-  memoire : 59492 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
+  0 images 00000000, 72 fichiers lus, 0 taches
+  memoire : 69108 octets de code et de variables, 15701 reserves au plus, 0 a la fin en 0 blocs
   fin normale

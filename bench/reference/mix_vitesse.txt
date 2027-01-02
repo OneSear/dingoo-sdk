@@ -1,23 +1,23 @@
-ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1044905
+ROW|modplay, 4 voies, 1 seconde a 22 kHz mono|1045214
 modplay, 4 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2658497
+ROW|modplay, 4 voies, 1 seconde a 44,1 kHz stereo|2657983
 modplay, 4 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4065871
+ROW|modplay, 16 voies, 1 seconde a 22 kHz mono|4065464
 modplay, 16 voies, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9195700
+ROW|modplay, 16 voies, 1 seconde a 44,1 kHz stereo|9193823
 modplay, 16 voies, 1 seconde a 44,1 kHz stereo : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4362701
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono|4363036
 modplay, 16 voies de 16 bits, 1 seconde a 22 kHz mono : ok
-ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9712169
+ROW|modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo|9700607
 modplay, 16 voies de 16 bits, 1 seconde a 44,1 kHz stereo : ok
 ROW|1500 echantillons de 16 bits, mono vers stereo|7246
 1500 echantillons de 16 bits, mono vers stereo : ok
-ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|27556
+ROW|1500 echantillons de 16 bits, mono vers stereo et 2 fois plus|27549
 1500 echantillons de 16 bits, mono vers stereo et 2 fois plus : ok
-ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16274
+ROW|1500 echantillons de 16 bits, stereo vers 2 fois plus|16354
 1500 echantillons de 16 bits, stereo vers 2 fois plus : ok
-ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|91527
+ROW|1500 echantillons de 8 bits, mono vers stereo et 4 fois plus|91433
 1500 echantillons de 8 bits, mono vers stereo et 4 fois plus : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 261016 octets de code et de variables, 26217 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 261176 octets de code et de variables, 26217 reserves au plus, 0 a la fin en 0 blocs
   fin normale

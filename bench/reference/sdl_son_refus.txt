@@ -3,5 +3,5 @@ priorite 5 prise : resultat de SDL_OpenAudio() : ok
 priorite 5 prise : appels de la fonction en 300 ms : ok
 priorite 5 prise : SDL_CloseAudio() : ok
   0 images 00000000, son : 30720 octets b2ccfdc5, 0 fichiers lus, 4 taches
-  memoire : 104828 octets de code et de variables, 77563 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 104988 octets de code et de variables, 77563 reserves au plus, 0 a la fin en 0 blocs
   fin normale

@@ -17,7 +17,7 @@ isprint(0x1F) : ok
 isgraph(' ') : ok
 longjmp(env, 0) : setjmp() rend 1 : ok
 ROW|qsort() 1000 entiers|398887
-ROW|qsort() 1000 structures de 24 octets|983217
+ROW|qsort() 1000 structures de 24 octets|982894
 qsort() : ok
 expf() : 0.52 ulp d'ecart au plus : ok
 ROW|expf()|106
@@ -34,5 +34,5 @@ sqrt(2) : ok
 rint(3.5) : ok
 rint(390178.75) : ok
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 104784 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 104944 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

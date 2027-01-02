@@ -12,5 +12,5 @@ qualite, 16 bits, 2 voies : 12 morceaux, 0 refuses, somme acad30af
 qualite, 1 voie, lisse : 12 morceaux, 0 refuses, somme 341a8bda
 qualite, 8 bits, echo : 12 morceaux, 0 refuses, somme ea223aa0
   0 images 00000000, 0 fichiers lus, 1 taches
-  memoire : 115872 octets de code et de variables, 155472 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 116032 octets de code et de variables, 155472 reserves au plus, 0 a la fin en 0 blocs
   fin normale

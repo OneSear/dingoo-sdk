@@ -4,5 +4,5 @@ sox.wav : memoire 23 dont 12 sans effet ok, semaphore 1 ok, tache 3 ok, sortie a
 test.mod : memoire 33 dont 8 sans effet ok, semaphore 1 ok, tache 3 ok, sortie audio 1 ok, fichier 1 dont 1 sans effet ok, lecture 26 dont 25 sans effet ok, carte 27 dont 25 sans effet ok
 t.ogg : memoire 61 dont 39 sans effet ok, semaphore 1 ok, tache 3 ok, sortie audio 1 ok, fichier 1 dont 1 sans effet ok, lecture 23 dont 18 sans effet ok, carte 16 dont 6 sans effet ok
   0 images 00000000, son : 6494208 octets 7af57dc5, 848 fichiers lus, 1369 taches
-  memoire : 372244 octets de code et de variables, 460615 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 372532 octets de code et de variables, 460615 reserves au plus, 0 a la fin en 0 blocs
   fin normale

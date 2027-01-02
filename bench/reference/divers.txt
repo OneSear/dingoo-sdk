@@ -1,17 +1,17 @@
-  55 images 1175ad13, son : 1053116 octets e6f7212b, 12 fichiers lus, 17 taches
-  memoire : 350556 octets de code et de variables, 15727233 reserves au plus, 0 a la fin en 0 blocs
+  55 images a13db9dd, son : 1053116 octets e6f7212b, 12 fichiers lus, 17 taches
+  memoire : 350844 octets de code et de variables, 15727233 reserves au plus, 0 a la fin en 0 blocs
   fin normale
 Essais divers du SDK
 ok   Tableau local de 200 Ko (APP_STACK_SIZE)
 ok   Horloge fine : 200 pas du systeme en 2,00 s
-ok   clock(), 284906 lectures : 0 reculs
+ok   clock(), 281797 lectures : 0 reculs
 ok     plus precise que 1 ms, trou maximal 3 us
 ok   time() : 2 secondes, 0 sauts
-     un pas du systeme : 1,42 us, 0,01 % du temps
+     un pas du systeme : 1,37 us, 0,01 % du temps
 ok   4 taches, sprintf("%f") : 0 textes faux
 ok   20000 petits blocs : 0 faux, 0 refuses
-ok     memoire libre : 25216 Ko, puis 25184 Ko
-     6,96 us par demande
+ok     memoire libre : 25215 Ko, puis 25183 Ko
+     6,97 us par demande
 ok   Code ecrit puis lance 1000 fois : 0 faux
 ok   Memoire vue a 0x10000000 et 0x30000000
 ok     32 entrees libres, rendues
@@ -19,15 +19,15 @@ ok   DMA : 100 copies de 150 Ko, 0 mots faux
      1159 us par copie
 ok     vers l'image de l'ecran
 ok     le son, pendant ce temps : 0 trous, 0 us de silence
-ok   Ecrire 512 Ko pendant un son : 67421 Ko/s
+ok   Ecrire 512 Ko pendant un son : 67412 Ko/s
 ok     le son, pendant l'ecriture : 0 trous, 0 us de silence
-     lire par 512 octets : 41666 Ko/s
-     lire par 4096 octets : 44692 Ko/s
-     lire par 16384 octets : 38214 Ko/s
+     lire par 512 octets : 41078 Ko/s
+     lire par 4096 octets : 44607 Ko/s
+     lire par 16384 octets : 38277 Ko/s
      lire par 65536 octets : 38461 Ko/s
 ok     relu en entier : 0 morceaux faux
 ok     200 sauts, en avant et en arriere : 0 faux
-     un saut puis 4 Ko : 150 us, 128 us au plus
+     un saut puis 4 Ko : 151 us, 107 us au plus
 ok     depuis la fin, puis en arriere
 ok     efface
 ok   rename() sur un fichier qui existe, 10 fois : 0 faux, 0 restes

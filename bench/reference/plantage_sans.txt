@@ -1,5 +1,5 @@
   sauts du firmware
   ecran d'erreur absent
   0 images 00000000, 0 fichiers lus, 0 taches
-  memoire : 31268 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 31428 octets de code et de variables, 1590 reserves au plus, 0 a la fin en 0 blocs
   fin normale

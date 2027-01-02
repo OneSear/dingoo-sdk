@@ -1,0 +1,33 @@
+  1200 textes, 210531 points, 0 faux
+textes au hasard, dix pages et deux tailles : ok
+sysfont_print() : ok
+  page 932 : 255 lectures pour 255 caracteres, puis 0 ; un de plus, 1, et le plus ancien, 255
+    3000 caracteres pris parmi 400 : 1207 lectures
+  page 936 : 255 lectures pour 255 caracteres, puis 0 ; un de plus, 1, et le plus ancien, 255
+    3000 caracteres pris parmi 400 : 1187 lectures
+  page 949 : 255 lectures pour 255 caracteres, puis 0 ; un de plus, 1, et le plus ancien, 255
+    3000 caracteres pris parmi 400 : 1210 lectures
+  page 950 : 255 lectures pour 255 caracteres, puis 0 ; un de plus, 1, et le plus ancien, 255
+    3000 caracteres pris parmi 400 : 1170 lectures
+caracteres gardes en memoire : ok
+page d'apres la langue de la console : ok
+polices sur la carte : ok
+aucune police : ok
+sans la police des codes ASCII : ok
+sans celle de la page : ok
+fsys_fopen() sans memoire : ok
+fichiers qui ne sont pas des polices : ok
+fichiers trop courts : ok
+pages et tailles inconnues : ok
+sans police ni texte : ok
+largeur fausse dans le fichier : ok
+caractere illisible : ok
+dans une autre tache : ok
+SML dans l'ecran de SDL : ok
+sysfont_draw() dans une image de SDL : ok
+  16 points : 865 cycles par lettre, 1392 par caractere chinois deja lu
+  20 points : 1223 cycles par lettre, 2081 par caractere chinois deja lu
+tout est juste
+  2 images 0f78874e, 100 fichiers lus, 1 taches
+  memoire : 554572 octets de code et de variables, 175683 reserves au plus, 0 a la fin en 0 blocs
+  fin normale

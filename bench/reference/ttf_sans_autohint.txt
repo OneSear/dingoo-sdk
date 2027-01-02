@@ -3,8 +3,8 @@ TTF_Init() : ok
 quatre tailles, trois dessins : ok
   images attendues : ok
 police sans instructions : dessinee : ok
-ROW|26 lettres, premier affichage|2614164
+ROW|26 lettres, premier affichage|2634870
 memoire rendue : ok
   1 images 784ffd1f, 6 fichiers lus, 0 taches
-  memoire : 302940 octets de code et de variables, 127777 reserves au plus, 0 a la fin en 0 blocs
+  memoire : 303228 octets de code et de variables, 127777 reserves au plus, 0 a la fin en 0 blocs
   fin normale
